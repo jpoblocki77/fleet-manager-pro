@@ -48,7 +48,7 @@
   {% if r.targets %}<h3>Targets{% if r.current %} <span class="small muted">({{ '%.0f'|format(pace * 100) }}% of the month gone)</span>{% endif %}</h3>
   {% for t in r.targets %}<div style="margin:8px 0">
     <div class="between"><span>{{ t.label }} <span class="small muted">{{ t.kind }} {{ t.goal|money if t.money else '{:,.0f}'.format(t.goal) }}</span></span>
-      <b class="{{ 'pos' if t.met else ('neg' if t.kind == 'at most' or not r.current else '') }}">{{ t.have|money if t.money else '{:,.0f}'.format(t.have) }}{% if t.met %} ✓{% endif %}</b></div>
+      <b class="{{ 'pos' if t.met else ('neg' if t.kind == 'at most' or not r.current else '') }}">{{ t.have|money if t.money else '{:,.0f}'.format(t.have) }}{% if t.met %} (met){% endif %}</b></div>
     <div class="bar {{ 'navy' if t.met else '' }}"><i style="width:{{ t.pct }}%"></i></div>
     {% if r.current and t.kind == 'at least' and not t.met %}<div class="small muted">{{ 'On pace' if t.pct / 100 >= pace else 'Behind pace' }}</div>{% endif %}
   </div>{% endfor %}{% endif %}
