@@ -34,6 +34,33 @@
   $("#u-speed").textContent = FMP.speedU();
 
   const pctBar = (label, frac, cls = "navy", txt) => `<div style="margin-bottom:8px"><div class="between small"><span class="muted">${label}</span><b>${txt ?? Math.round(frac * 100) + "%"}</b></div><div class="bar ${cls}"><i style="width:${Math.max(0, Math.min(100, frac * 100))}%"></i></div></div>`;
+  // job advisor: expected profit, in time, fuel to the destination, cheapest diesel on the way
+  const tone = { ok: "pos", good: "pos", tight: "", none: "muted", late: "neg", short: "neg", loss: "neg" };
+  function advice(a) {
+    const box = $("#v-advice");
+    if (!box) return;
+    if (!a) { box.style.display = "none"; return; }
+    const p = a.parts, perU = FMP.imp() ? " per mi" : " per km";
+    const per = a.per_km == null ? "" : ` · ${FMP.money(FMP.imp() ? a.per_km * 1.609344 : a.per_km)}${perU}`;
+    const cost = [["driver pay", p.pay], ["fuel", p.fuel], ["tolls", p.tolls], ["fines", p.fines], ["cargo damage", p.damage]]
+      .filter(([, x]) => x >= 0.5).map(([k, x]) => `${k} ${FMP.money(x)}`).join(" · ");
+    const f = a.fuel;
+    const ftext = f.state === "ok" ? `Enough fuel: ${FMP.dist(f.range_km)} of range for ${FMP.dist(f.left_km)}.`
+      : f.state === "tight" ? `Just enough fuel (${FMP.dist(f.range_km)} of range for ${FMP.dist(f.left_km)}): refuel to be safe.`
+      : `Not enough fuel: about ${FMP.liq(f.short_l)} more needed to get there.`;
+    const unitP = (x) => FMP.cur + (FMP.imp() ? x / 0.264172 : x).toFixed(2) + (FMP.imp() ? "/gal" : "/L");
+    const s0 = a.stops && a.stops[0];
+    const stopTxt = s0 ? `Cheapest diesel on the way: <b>${esc(s0.place)}</b> (${esc(s0.city)}) ${unitP(s0.price)}` +
+      (a.full_tank_saving ? `, about ${FMP.money(a.full_tank_saving)} less for a full tank than ${unitP(a.fuel_price)} here.` : ".") : "";
+    box.innerHTML = `<div class="between"><b>Job advisor</b><span class="small muted">expected profit</span></div>
+      <div style="font-size:22px;font-weight:750" class="${tone[a.verdict]}">${FMP.money(a.profit)}<span class="small muted" style="font-weight:400">${per}</span></div>
+      <div class="small muted">offer ${FMP.money(p.offer)}${p.bonus ? " + bonus " + FMP.money(p.bonus) : ""}${cost ? " − " + cost : ""}</div>
+      ${a.lane ? `<div class="small muted">This lane: ${a.lane.loads} load${a.lane.loads === 1 ? "" : "s"} before, ${FMP.money(a.lane.avg_profit)} average profit.</div>` : ""}
+      <div class="small ${tone[a.on_time.state]}" style="margin-top:6px">⏱ ${esc(a.on_time.text)}</div>
+      ${f.state === "none" ? "" : `<div class="small ${tone[f.state]}">⛽ ${ftext}</div>`}
+      ${stopTxt && f.state !== "ok" && f.state !== "none" ? `<div class="small">${stopTxt}</div>` : ""}`;
+    box.style.display = "";
+  }
   const kv = (rows) => `<dl class="kv">${rows.filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
   const lamp = (label, on, color = "") => `<span class="lamp ${on ? "on " + color : ""}">${label}</span>`;
   const fixed = (n, d = 1) => Number(n).toFixed(d);
@@ -67,7 +94,9 @@
           j && ["Tolls / fines", FMP.money(j.tolls) + " / " + FMP.money(j.fines)], j && ["Top speed", Math.round(FMP.speed(j.max_speed)) + " " + FMP.speedU()],
           j && j.driving_s > 0 && ["Speeding", fixed(j.speeding_s / j.driving_s * 100, 1) + "% of time"],
           j && j.contract_id && ["Contract", `<a href="/dispatch">#${j.contract_id}</a>`]]);
+      advice(d.advice);
     } else {
+      advice(null);
       $("#v-jobstate").innerHTML = '<span class="badge">free roam</span>';
       $("#v-job").innerHTML = '<p class="muted">No job loaded. Pick one up from the freight market, cargo market or a contract.</p>';
     }

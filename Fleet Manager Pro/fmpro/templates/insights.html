@@ -59,6 +59,30 @@
       <td class="num">{{ rate(d.profit_per) }}</td><td class="num">{{ pct(d.on_time_pct) }}</td><td class="num">{{ '%.0f'|format(d.score or 0) }}</td></tr>
     {% else %}<tr><td colspan="6" class="empty">No deliveries in this period.</td></tr>{% endfor %}</tbody></table></div></div>
 </div>
+
+<h2 class="section-title" id="costs">Truck costs over time</h2>
+<div class="card flush" style="margin-bottom:16px"><div class="card-head pad"><h2>Net per month</h2><span class="right small muted">profit from loads minus repairs &amp; services, last 6 months</span></div>
+  <div class="table-wrap"><table><thead><tr><th>Truck</th>{% for s in (costs[0].series if costs else []) %}<th class="num">{{ s.label }}</th>{% endfor %}<th class="num">Last 90 days</th></tr></thead><tbody>
+  {% for t in costs %}<tr><td><a href="/fleet/truck/{{ t.id }}">{{ t.brand }} {{ t.model }}</a> <span class="small faint">{{ t.plate }}</span>{% for f in t.flags %}<br><span class="badge {{ 'crimson' if f == 'losing money' else '' }}" style="margin-top:3px" title="{{ 'repairs in the last 30 days: ' ~ (t.upkeep30|money) ~ ' vs ' ~ (t.upkeep_avg|money) ~ ' a month before' if f == 'repairs rising' else 'costs more than it earns over the last 90 days' }}">{{ f }}</span>{% endfor %}</td>
+    {% for s in t.series %}<td class="num {{ 'neg' if s.net < 0 }}" title="profit {{ s.profit|money }} · upkeep {{ s.upkeep|money }} · {{ s.loads }} loads">{{ s.net|money if s.loads or s.upkeep else '—' }}</td>{% endfor %}
+    <td class="num {{ 'pos' if t.net90 > 0 else 'neg' }}"><b>{{ t.net90|money }}</b></td></tr>
+  {% else %}<tr><td colspan="8" class="empty">No truck has loads or repairs in the last 6 months.</td></tr>{% endfor %}</tbody></table></div></div>
+
+<div class="grid g2">
+  <div class="card flush"><div class="card-head pad"><h2>Fuel economy</h2><span class="right small muted">{% if econ.fleet_l100 %}fleet {{ ('%.1f mpg'|format(235.215 / econ.fleet_l100)) if unit == 'mi' else ('%.1f L/100 km'|format(econ.fleet_l100)) }}{% endif %}</span></div>
+    <div class="table-wrap"><table><thead><tr><th>Truck</th><th class="num">Loads</th><th class="num">{{ 'mpg' if unit == 'mi' else 'L/100 km' }}</th><th class="num">Fuel per {{ unit }}</th></tr></thead><tbody>
+    {% for t in econ.trucks %}<tr><td><a href="/fleet/truck/{{ t.id }}">{{ t.brand }} {{ t.model }}</a> <span class="small faint">{{ t.plate }}</span></td><td class="num">{{ t.loads }}</td>
+      <td class="num"><b>{{ '%.1f'|format(t.mpg if unit == 'mi' else t.l100) }}</b></td><td class="num">{{ rate(t.cost_per_km * (1.609344 if unit == 'mi' else 1)) }}</td></tr>
+    {% else %}<tr><td colspan="4" class="empty">No loads with fuel figures in this period.</td></tr>{% endfor %}</tbody></table></div></div>
+  <div class="card"><div class="card-head"><h2>Cargo damage &amp; fines</h2></div>
+    {% set tt = dmg.total %}
+    <p class="small muted">{{ tt.damaged or 0 }} of {{ tt.loads or 0 }} loads damaged · {{ (tt.lost or 0)|money }} lost to damage · {{ (tt.fines or 0)|money }} in fines</p>
+    {% if dmg.cargo %}<h3>Cargo that gets damaged</h3><table><tbody>{% for r in dmg.cargo %}<tr><td>{{ r.name }}</td><td class="num small muted">{{ r.damaged }}/{{ r.loads }} loads</td><td class="num">{{ '%.1f'|format((r.avg_damage or 0) * 100) }}%</td><td class="num neg">{{ (-(r.lost or 0))|money }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+    {% if dmg.offences %}<h3 style="margin-top:10px">Fines by offence</h3><table><tbody>{% for r in dmg.offences %}<tr><td style="text-transform:capitalize">{{ (r.name or 'offence')|replace('_', ' ') }}</td><td class="num small muted">{{ r.n }}×</td><td class="num neg">{{ (-r.total)|money }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+    {% if dmg.drivers %}<h3 style="margin-top:10px">By driver</h3><table><tbody>{% for r in dmg.drivers %}<tr><td>{{ r.name }}</td><td class="num small muted">{{ r.damaged }} damaged · {{ r.fined_loads }} fined</td><td class="num neg">{{ (-r.fines)|money }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+    {% if not dmg.cargo and not dmg.offences and not dmg.drivers %}<p class="muted">No damaged loads or fines in this period. Nice driving.</p>{% endif %}
+  </div>
+</div>
 {% endblock %}
 {% block scripts %}
 <script>

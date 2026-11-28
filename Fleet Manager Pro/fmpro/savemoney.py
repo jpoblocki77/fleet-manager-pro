@@ -1,0 +1,399 @@
+"""The save game is the truth about money.
+
+The Owner links game profiles on this PC to Fleet Manager Pro accounts (Save game page):
+  company   the company account follows the bank balance in one profile's newest save (the Owner's, one game);
+  driver    a driver's My Bank follows the bank balance in their own profile's newest save.
+Every time the game saves (autosaves too), the account's balance as it was when the save was written is compared with
+the save's bank balance, and the difference is booked as one "adjustment" entry dated at the save, so the account
+equals the game. Anything Fleet Manager Pro booked that the game doesn't know about is undone that way, and anything
+the game did that telemetry couldn't see (truck and garage purchases, game loans, repairs at real prices) comes in.
+
+Reading saves is read-only: the game's files are never changed. The first adjustment ever made is preceded by a backup
+of the company database.
+"""
+import logging
+import math
+import os
+import re
+import struct
+import threading
+import time
+
+from . import db, savegame
+
+log = logging.getLogger("fmpro.savemoney")
+CATEGORY = "save game"
+LATE = 5            # seconds: telemetry may book an event just after the game saved it
+SETTLE = 2          # seconds: a save younger than this may still be being written
+EVERY = 5           # seconds between checks for a newer save (only file times are read)
+GAMES = ("ats", "ets2")
+lock = threading.RLock()
+_errors = {}        # link key -> what went wrong at the last check
+_names = {}         # save folder -> (info.sii time, slot name)
+_details = {}       # game.sii path -> (time, details) for the Save game page
+_last_run = [0.0]
+
+# --------------------------------------------------------------------------------------------- reading a save
+UNIT_RE = re.compile(r"^(\w+) : ([\w.]+) \{\r?\n(.*?)^\}", re.M | re.S)
+FIELD_RE = re.compile(r"^ ([\w\[\]]+): ?(.*?)\r?$", re.M)
+PART_RE = re.compile(r"^/def/vehicle/truck/([\w.]{1,80})/(engine|transmission|chassis|cabin)/(\w{1,80})\.sii$")
+TAG_RE = re.compile(r"<[^>]*>")
+
+
+def parse_units(text, wanted=None):
+    """{unit id: (type, {field: value})} for the wanted unit types."""
+    units = {}
+    for m in UNIT_RE.finditer(text):
+        typ, uid, body = m.group(1), m.group(2), m.group(3)
+        if wanted and typ not in wanted:
+            continue
+        fields = {}
+        for k, v in FIELD_RE.findall(body):
+            v = v.strip()
+            if len(v) >= 2 and v[0] == '"' and v[-1] == '"':
+                v = v[1:-1]
+            fields[k] = v
+        units[uid] = (typ, fields)
+    return units
+
+
+def num(v, default=0):
+    """A number from the save, or default. NaN, infinity and absurd values (damaged saves) count as missing."""
+    try:
+        x = int(v)
+    except (TypeError, ValueError):
+        try:
+            x = float(v)
+        except (TypeError, ValueError):
+            return default
+    if isinstance(x, float) and not math.isfinite(x) or abs(x) > 10 ** 15:
+        return default
+    return x
+
+
+def arr(fields, name):
+    """An array field. Its count comes from the file, so it's capped: a damaged save can't make a huge list."""
+    n = num(fields.get(name, 0))
+    n = max(0, min(int(n) if isinstance(n, (int, float)) else 0, len(fields)))
+    return [fields.get(f"{name}[{i}]") for i in range(n)]
+
+
+def sii_float(v):
+    """A decimal: plain ('0.1') or SCS's hex float ('&3dcccccd'). None when it's neither or not sane."""
+    v = (v or "").strip() if isinstance(v, str) else v
+    if isinstance(v, str) and v.startswith("&"):
+        try:
+            x = struct.unpack(">f", bytes.fromhex(v[1:].rjust(8, "0")[-8:]))[0]
+        except ValueError:
+            return None
+    else:
+        x = num(v, None)
+    return float(x) if x is not None and math.isfinite(x) and abs(x) < 10 ** 6 else None
+
+
+def nice(token):
+    """'company.volatile.gld_frm.dodge_city' / 'dodge_city' -> 'Dodge City'."""
+    return (token or "").split(".")[-1].replace("_", " ").title()
+
+
+def plate_text(v):
+    return " ".join(TAG_RE.sub("", str(v or "")).split("|")[0].split())[:40]
+
+
+def bank_of(text):
+    """The money in a save: {"balance", "game_time"}. Raises SaveError when the save has no bank."""
+    units = parse_units(text, {"economy", "bank"})
+    econ = next((f for t, f in units.values() if t == "economy"), None)
+    if econ is None:
+        raise savegame.SaveError("The save has no economy section (damaged, or not a game save).")
+    bank = units.get(econ.get("bank"), ("", None))[1]
+    if bank is None or num(bank.get("money_account"), None) is None:
+        raise savegame.SaveError("The save has no bank balance.")
+    return {"balance": float(num(bank.get("money_account"))), "game_time": num(econ.get("game_time"), None)}
+
+
+def details(text):
+    """Everything about money and the business in a save, for the Save game page: bank, game loans, your hired
+    (AI) drivers with what they earned and cost, garages and your trucks."""
+    units = parse_units(text, {"economy", "bank", "player", "driver_ai", "driver_player", "profit_log",
+                               "profit_log_entry", "garage", "bank_loan", "vehicle", "vehicle_accessory"})
+    econ = next((f for t, f in units.values() if t == "economy"), None)
+    if econ is None:
+        raise savegame.SaveError("The save has no economy section (damaged, or not a game save).")
+    bank = units.get(econ.get("bank"), ("", {}))[1]
+    player = units.get(econ.get("player"), ("", {}))[1]
+    loans = []
+    for lid in arr(bank, "loans"):
+        lf = units.get(lid, ("", {}))[1]
+        loans.append({"amount": num(lf.get("amount")), "original": num(lf.get("original_amount")),
+                      "rate": sii_float(lf.get("interest_rate")), "months": num(lf.get("duration")),
+                      "left": num(lf.get("time_left"))})
+
+    def entries(log_id):
+        lf = units.get(log_id, ("", {}))[1]
+        out = []
+        for eid in arr(lf, "stats_data"):
+            e = units.get(eid, ("", {}))[1]
+            if e:
+                out.append({k: num(e.get(k)) for k in ("revenue", "wage", "maintenance", "fuel", "distance")}
+                           | {"cargo": nice(e.get("cargo", "")), "from": nice(e.get("source_city", "")),
+                              "to": nice(e.get("destination_city", "")), "day": num(e.get("timestamp_day"))})
+        return out
+
+    drivers, you = [], []
+    for did in arr(player, "drivers"):
+        typ, df = units.get(did, ("", {})) if did and did != "null" else ("", {})
+        if typ == "driver_player":
+            you = entries(df.get("profit_log"))
+        elif typ == "driver_ai":
+            es = entries(df.get("profit_log"))
+            drivers.append({"id": did.split(".")[-1], "xp": num(df.get("experience_points")),
+                            "home": nice(df.get("hometown")), "city": nice(df.get("current_city")),
+                            "skills": {k: num(df.get(k)) for k in ("adr", "long_dist", "heavy", "fragile", "urgent",
+                                                                   "mechanical")},
+                            "jobs": sum(1 for e in es if e["revenue"] > 0), "revenue": sum(e["revenue"] for e in es),
+                            "costs": sum(e["wage"] + e["maintenance"] + e["fuel"] for e in es),
+                            "km": sum(e["distance"] for e in es)})
+    garages = []
+    for uid, (t, f) in units.items():
+        if t == "garage" and num(f.get("status")) > 0:
+            garages.append({"city": nice(uid), "drivers": len([x for x in arr(f, "drivers") if x and x != "null"]),
+                            "trucks": len([x for x in arr(f, "vehicles") if x and x != "null"]),
+                            "slots": max(len(arr(f, "vehicles")), len(arr(f, "drivers")))})
+    garages.sort(key=lambda g: g["city"])
+    trucks = []
+    ids = []
+    for tid in [player.get("assigned_truck"), player.get("my_truck")] + arr(player, "trucks"):
+        if tid and tid != "null" and tid not in ids:
+            ids.append(tid)
+    for tid in ids[:100]:
+        typ, vf = units.get(tid, ("", {}))
+        if typ != "vehicle":
+            continue
+        model = None
+        for aid in arr(vf, "accessories"):
+            at, af = units.get(aid, ("", {}))
+            m = PART_RE.match(af.get("data_path", "")) if at == "vehicle_accessory" else None
+            if m:
+                model = m.group(1)
+                break
+        if model:
+            odo = num(vf.get("odometer"))
+            trucks.append({"plate": plate_text(vf.get("license_plate")), "model": model.replace(".", " ").title(),
+                           "odo_km": odo if 0 < odo < 10 ** 8 else None})
+    return {"balance": num(bank.get("money_account")), "game_time": num(econ.get("game_time"), None),
+            "loans": loans, "loan_total": sum(x["amount"] for x in loans), "deductible": num(bank.get("coinsurance_fixed")),
+            "drivers": drivers, "you": {"jobs": sum(1 for e in you if e["revenue"] > 0),
+                                         "revenue": sum(e["revenue"] for e in you),
+                                         "repairs": sum(e["maintenance"] for e in you),
+                                         "fuel": sum(e["fuel"] for e in you)},
+            "garages": garages, "trucks": trucks}
+
+
+# --------------------------------------------------------------------------------------------- finding the newest save
+def _slot_name(folder):
+    info = os.path.join(folder, "info.sii")
+    try:
+        t = os.path.getmtime(info)
+    except OSError:
+        t = None
+    hit = _names.get(folder)
+    if hit and hit[0] == t:
+        return hit[1]
+    name = savegame._slot_name(folder)
+    _names[folder] = (t, name)
+    return name
+
+
+def newest_save(profile_dir):
+    """The newest real save in a profile: {"path", "slot", "name", "mtime"}, or None. This app's own contract slots
+    (copies of a save with a job added) don't count."""
+    sdir = os.path.join(profile_dir, "save")
+    try:
+        names = os.listdir(sdir)
+    except OSError:
+        return None
+    found = []
+    for s in names:
+        if s.startswith(savegame.SLOT_PREFIX) or s.endswith(".tmp"):
+            continue
+        g = os.path.join(sdir, s, "game.sii")
+        try:
+            found.append((os.path.getmtime(g), s, g))
+        except OSError:
+            pass
+    for mtime, s, g in sorted(found, reverse=True):
+        name = _slot_name(os.path.join(sdir, s))
+        if not name.startswith(savegame.TITLE_PREFIX):
+            return {"path": g, "slot": s, "name": name, "mtime": mtime}
+    return None
+
+
+def profiles(game, base_dirs=None):
+    """This PC's profiles for a game: [{dir, name, latest}], newest first."""
+    return [{"dir": p["dir"], "name": p["name"], "latest": p["latest"]} for p in savegame.list_profiles(game, base_dirs)]
+
+
+# --------------------------------------------------------------------------------------------- links
+def links():
+    """Every linked profile: [{key, account, user_id, label, game, profile}]. The company first."""
+    out = []
+    g, p = db.setting("save_company_game", "") or "", db.setting("save_company_profile", "") or ""
+    if g in GAMES and p:
+        out.append({"key": "company", "account": "company", "user_id": None, "game": g, "profile": p,
+                    "label": db.setting("company_name", "") or "Company"})
+    for r in db.q("""SELECT s.user_id, s.game, s.profile_dir, u.display_name FROM save_links s JOIN users u ON u.id=s.user_id
+                     WHERE u.status!='removed' ORDER BY u.display_name COLLATE NOCASE"""):
+        out.append({"key": f"driver:{r['user_id']}", "account": "driver", "user_id": r["user_id"], "game": r["game"],
+                    "profile": r["profile_dir"], "label": r["display_name"]})
+    return out
+
+
+def link_company(game, profile_dir):
+    """The company account follows this profile ('' / None: stop)."""
+    with lock:
+        if not profile_dir:
+            db.set_setting("save_company_game", "")
+            db.set_setting("save_company_profile", "")
+            return
+        db.ex("DELETE FROM save_links WHERE profile_dir=?", (profile_dir,))        # one profile, one account
+        db.set_setting("save_company_game", game)
+        db.set_setting("save_company_profile", profile_dir)
+        db.ex("DELETE FROM save_sync WHERE key='company'")
+
+
+def link_driver(uid, game, profile_dir):
+    """A driver's My Bank follows this profile ('' / None: stop)."""
+    with lock:
+        db.ex("DELETE FROM save_links WHERE user_id=?", (uid,))
+        db.ex("DELETE FROM save_sync WHERE key=?", (f"driver:{uid}",))
+        if not profile_dir:
+            return
+        if (db.setting("save_company_profile", "") or "") == profile_dir:
+            raise ValueError("That profile already sets the company balance. Pick another one.")
+        db.ex("DELETE FROM save_links WHERE profile_dir=?", (profile_dir,))
+        db.ex("INSERT INTO save_links(user_id, game, profile_dir, created_at) VALUES (?,?,?,?)",
+              (uid, game, profile_dir, time.time()))
+
+
+def account_balance(link, cutoff=None):
+    """The linked account's balance, counting only what was booked up to cutoff (a time)."""
+    cutoff = time.time() + 1 if cutoff is None else cutoff
+    if link["account"] == "company":
+        v = db.val("SELECT SUM(amount) FROM ledger WHERE account='company' AND created_at<=?", (cutoff,), 0.0)
+    else:
+        v = db.val("SELECT SUM(amount) FROM ledger WHERE account='driver' AND user_id=? AND created_at<=?",
+                   (link["user_id"], cutoff), 0.0)
+    return round(v or 0.0, 2)
+
+
+# --------------------------------------------------------------------------------------------- matching
+def sync(link, force=False):
+    """Match one linked account to its profile's newest save. Returns what happened ({"diff", ...}), or None when
+    there was nothing new to read."""
+    key = link["key"]
+    with lock:
+        s = newest_save(link["profile"])
+        if not s:
+            _errors[key] = "No saves found in this profile yet."
+            return None
+        st = db.one("SELECT * FROM save_sync WHERE key=?", (key,))
+        if not force and st and st["path"] == s["path"] and abs((st["mtime"] or 0) - s["mtime"]) < 0.001:
+            return None
+        if not force and time.time() - s["mtime"] < SETTLE:
+            return None                                       # the game may still be writing it
+        try:
+            money = bank_of(savegame.read_sii(s["path"]))
+        except (savegame.SaveError, OSError, ValueError) as e:
+            _errors[key] = str(e)
+            log.warning("save money: %s: %s", link["label"], e)
+            return None
+        except Exception as e:                                # e.g. 'cryptography' missing in a source copy
+            _errors[key] = f"Couldn't read the save ({e})."
+            log.exception("save money: reading %s failed", s["path"])
+            return None
+        _errors.pop(key, None)
+        cutoff = s["mtime"] + LATE
+        have = account_balance(link, cutoff)
+        diff = round(money["balance"] - have, 2)
+        cur = db.setting("currency", "$") or "$"
+        if abs(diff) >= 0.005:
+            if not db.val("SELECT 1 FROM ledger WHERE category=? LIMIT 1", (CATEGORY,)):
+                try:
+                    from .ops import backup_database
+                    backup_database("before-save-sync")
+                except Exception as e:                        # a failed backup must not stop the sync
+                    log.warning("backup before the first save adjustment failed: %s", e)
+            desc = (f"Matched to the save game ({s['name']}): bank {cur}{money['balance']:,.0f}, "
+                    f"Fleet Manager Pro had {cur}{have:,.2f}")
+            db.insert("ledger", account=link["account"], user_id=link["user_id"], category=CATEGORY, amount=diff,
+                      description=desc, created_at=s["mtime"])
+            log.info("save money: %s %s%s%s (save %s%s)", link["label"], "+" if diff > 0 else "-", cur, f"{abs(diff):,.2f}",
+                     cur, f"{money['balance']:,.0f}")
+            who = link["user_id"] or db.val("SELECT id FROM users WHERE role='owner' ORDER BY id LIMIT 1")
+            if who and abs(diff) >= 1:
+                where = "/finance" if link["account"] == "company" else "/bank"
+                db.notify(who, f"{'Company account' if link['account'] == 'company' else 'My Bank'} matched to your save game: "
+                               f"{'+' if diff > 0 else '-'}{cur}{abs(diff):,.0f} (bank {cur}{money['balance']:,.0f}).",
+                          where, "info")
+        db.ex("INSERT OR REPLACE INTO save_sync(key, path, slot, mtime, bank, had, diff, game_time, checked_at) "
+              "VALUES (?,?,?,?,?,?,?,?,?)", (key, s["path"], s["name"], s["mtime"], money["balance"], have, diff,
+                                            money["game_time"], time.time()))
+        return {"diff": diff, "bank": money["balance"], "had": have, "slot": s["name"], "mtime": s["mtime"]}
+
+
+def process(force=False):
+    """Check every link (the telemetry loop calls this every few seconds). Never raises."""
+    if not force and time.time() - _last_run[0] < EVERY:
+        return []
+    _last_run[0] = time.time()
+    out = []
+    for link in links():
+        try:
+            r = sync(link, force=force)
+            if r:
+                out.append((link, r))
+        except Exception:                                    # one bad profile must not stop the others
+            log.exception("save money: %s failed", link["key"])
+    return out
+
+
+def preview(link):
+    """What matching would book now, without booking: {"bank", "have", "diff", "slot", "mtime"} or {"error"}."""
+    s = newest_save(link["profile"])
+    if not s:
+        return {"error": "No saves found in this profile yet."}
+    try:
+        money = bank_of(savegame.read_sii(s["path"]))
+    except Exception as e:
+        return {"error": str(e)}
+    have = account_balance(link)
+    return {"bank": money["balance"], "have": have, "diff": round(money["balance"] - have, 2), "slot": s["name"],
+            "mtime": s["mtime"]}
+
+
+def save_details(link):
+    """details() of the link's newest save (kept while the save doesn't change), or {"error"}."""
+    s = newest_save(link["profile"])
+    if not s:
+        return {"error": "No saves found in this profile yet."}
+    hit = _details.get(s["path"])
+    if hit and hit[0] == s["mtime"]:
+        return hit[1]
+    try:
+        d = details(savegame.read_sii(s["path"])) | {"slot": s["name"], "mtime": s["mtime"]}
+    except Exception as e:
+        return {"error": str(e)}
+    _details.clear()
+    _details[s["path"]] = (s["mtime"], d)
+    return d
+
+
+def status():
+    """Each link with its last match and any problem, for the Save game page."""
+    rows = {r["key"]: r for r in db.q("SELECT * FROM save_sync")}
+    out = []
+    for link in links():
+        out.append(dict(link, last=rows.get(link["key"]), error=_errors.get(link["key"]),
+                        profile_name=savegame._profile_name(link["profile"]), balance=account_balance(link)))
+    return out

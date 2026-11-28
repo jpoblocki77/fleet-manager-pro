@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf %}
+{% block title %}Save game{% endblock %}
+{% macro gname(g) %}{{ 'ATS' if g == 'ats' else 'ETS2' }}{% endmacro %}
+{% macro picker(name_game, name_prof, cur_game, cur_prof) %}
+  <select name="{{ name_prof }}" aria-label="Game profile" onchange="this.form.elements['{{ name_game }}'].value = this.selectedOptions[0].dataset.game || ''">
+    <option value="" data-game="">Not linked</option>
+    {% for g in ('ats', 'ets2') %}{% if profiles[g] %}<optgroup label="{{ 'American Truck Simulator' if g == 'ats' else 'Euro Truck Simulator 2' }}">
+      {% for p in profiles[g] %}<option value="{{ p.dir }}" data-game="{{ g }}"{% if p.dir == cur_prof %} selected{% endif %}>{{ p.name }} (saved {{ p.latest|ago }})</option>{% endfor %}
+    </optgroup>{% endif %}{% endfor %}
+  </select><input type="hidden" name="{{ name_game }}" value="{{ cur_game or '' }}">
+{% endmacro %}
+{% block content %}
+<div class="page-head"><div><h1>Save game</h1>
+  <p>The game's own save is the truth about money. Link a profile, and every time the game saves (autosaves too) the
+    account is matched to the bank balance in that save, with the difference booked as a <b>save game</b> entry.</p></div>
+  <div class="actions"><form method="post" action="/savegame/check">{{ csrf() }}<button class="btn">{{ icon('refresh') }}Check now</button></form></div></div>
+
+<div class="grid g2" style="margin-bottom:16px">
+<div class="card"><h2>Company account</h2>
+  {% if company %}
+    <p class="small muted">Follows <b>{{ company.profile_name }}</b> ({{ gname(company.game) }}).
+      {% if company.last %}Last save read: <b>{{ company.last.slot }}</b>, {{ company.last.mtime|ago }}.{% endif %}</p>
+    <div class="between" style="margin:6px 0"><span>Bank in the save</span><b>{{ (company.last.bank if company.last else 0)|money }}</b></div>
+    <div class="between" style="margin:6px 0"><span>Company account now</span><b>{{ company.balance|money(2) }}</b></div>
+    {% if company.error %}<div class="flash error">{{ company.error }}</div>{% endif %}
+  {% else %}<p class="muted">Not linked: the company account is kept by Fleet Manager Pro alone.</p>{% endif %}
+  {% if can('owner') %}
+  <form method="post" action="/savegame/company" style="margin-top:10px">{{ csrf() }}
+    <div class="field"><label>The company's money follows this profile (your own, on this PC)</label>
+      {{ picker('game', 'profile', company.game if company else '', company.profile if company else '') }}</div>
+    <p class="small muted">Anything Fleet Manager Pro books that your game doesn't know about (other drivers' loads,
+      upkeep, wages, leases) is undone at your next save, because the save wins. A backup of the database is saved
+      before the first adjustment.</p>
+    <button class="btn primary" data-confirm="Match the company account to this save now? The difference is booked as an adjustment.">Save and match now</button>
+  </form>
+  {% endif %}
+  {% if not profiles.ats and not profiles.ets2 %}<p class="small muted">No ATS or ETS2 profiles found on this PC (Documents\American Truck Simulator\profiles or steam_profiles).</p>{% endif %}
+</div>
+
+<div class="card" id="drivers"><h2>Drivers' My Bank</h2>
+  <p class="small muted">A driver who plays on this PC can have their bank follow their own profile's save.</p>
+  {% for d in drivers %}{% set l = linked.get(d.id) %}
+  <div style="padding:8px 0;border-bottom:1px solid var(--line-soft)">
+    <div class="between"><b>{{ d.display_name }}</b>
+      <span class="small">{% if l %}{{ l.profile_name }} ({{ gname(l.game) }}) · bank {{ l.balance|money(2) }}{% else %}<span class="muted">not linked</span>{% endif %}</span></div>
+    {% if l and l.error %}<div class="small neg">{{ l.error }}</div>{% endif %}
+    {% if can('owner') %}<form method="post" action="/savegame/driver" class="row" style="margin-top:6px;flex-wrap:nowrap;gap:8px">{{ csrf() }}
+      <input type="hidden" name="user_id" value="{{ d.id }}">{{ picker('game', 'profile', l.game if l else '', l.profile if l else '') }}
+      <button class="btn sm">Save</button></form>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+</div>
+
+{% if info and not info.error %}
+<div class="card" style="margin-bottom:16px"><div class="card-head"><h2>What your save says</h2><span class="small muted right">{{ info.slot }} · {{ info.mtime|ago }}</span></div>
+  <div class="grid g4" style="margin:8px 0">
+    <div><div class="small muted">Bank</div><b style="font-size:20px">{{ info.balance|money }}</b></div>
+    <div><div class="small muted">Game loans</div><b style="font-size:20px">{{ info.loan_total|money }}</b></div>
+    <div><div class="small muted">Garages</div><b style="font-size:20px">{{ info.garages|length }}</b></div>
+    <div><div class="small muted">Hired drivers</div><b style="font-size:20px">{{ info.drivers|length }}</b></div>
+  </div>
+  {% if info.loans %}<h3>Game loans</h3><table><thead><tr><th>Owed</th><th>Borrowed</th><th>Rate</th><th>Months left</th></tr></thead><tbody>
+    {% for l in info.loans %}<tr><td class="num">{{ l.amount|money }}</td><td class="num">{{ l.original|money }}</td><td class="num">{{ '%.1f%%'|format((l.rate or 0) * 100) }}</td><td class="num">{{ l.left }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+  {% if info.drivers %}<h3 style="margin-top:12px">Hired drivers (from the game's profit logs)</h3>
+  <table><thead><tr><th>Driver</th><th>Now in</th><th class="num">Loads</th><th class="num">Revenue</th><th class="num">Costs</th><th class="num">Profit</th></tr></thead><tbody>
+    {% for d in info.drivers|sort(attribute='revenue', reverse=true) %}<tr><td>#{{ d.id }} <span class="small muted">from {{ d.home }}</span></td><td>{{ d.city }}</td><td class="num">{{ d.jobs }}</td>
+      <td class="num">{{ d.revenue|money }}</td><td class="num">{{ d.costs|money }}</td><td class="num {{ 'neg' if d.revenue - d.costs < 0 }}">{{ (d.revenue - d.costs)|money }}</td></tr>{% endfor %}</tbody></table>
+  <p class="small muted">Telemetry only sees the truck you drive; hired drivers' money reaches the company account through the save.</p>{% endif %}
+  {% if info.garages %}<h3 style="margin-top:12px">Garages</h3><p class="small">{% for g in info.garages %}<span class="pill" style="margin:2px">{{ g.city }} · {{ g.trucks }}/{{ g.slots }} trucks</span>{% endfor %}</p>{% endif %}
+  {% if info.trucks %}<h3 style="margin-top:12px">Your trucks in the save</h3><p class="small">{% for t in info.trucks %}<span class="pill" style="margin:2px">{{ t.model }}{% if t.plate %} · {{ t.plate }}{% endif %}{% if t.odo_km %} · {{ t.odo_km|dist }}{% endif %}</span>{% endfor %}</p>{% endif %}
+</div>
+{% elif info and info.error %}<div class="flash error">{{ info.error }}</div>{% endif %}
+
+<div class="card"><h2>Adjustments</h2>
+  <table><thead><tr><th>When</th><th>Account</th><th>What</th><th class="num">Amount</th></tr></thead><tbody>
+  {% for r in adj %}<tr><td>{{ r.created_at|dt('%b %d %H:%M') }}</td><td>{{ 'Company' if r.account == 'company' else r.display_name ~ "'s bank" }}</td>
+    <td class="small">{{ r.description }}</td><td class="num {{ 'neg' if r.amount < 0 else 'pos' }}">{{ r.amount|money(2) }}</td></tr>
+  {% else %}<tr><td colspan="4" class="empty">No adjustments yet.</td></tr>{% endfor %}</tbody></table>
+</div>
+{% endblock %}

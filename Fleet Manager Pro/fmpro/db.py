@@ -1,5 +1,6 @@
 """SQLite storage. One connection per thread, WAL mode, schema created on start."""
 import json
+import logging
 import re
 import sqlite3
 import threading
@@ -185,6 +186,14 @@ CREATE INDEX IF NOT EXISTS ix_fluid_user_t ON fluid_samples(user_id, t);
 CREATE TABLE IF NOT EXISTS audit_log (
     id INTEGER PRIMARY KEY, user_id INTEGER, action TEXT NOT NULL, detail TEXT DEFAULT '',
     created_at REAL NOT NULL);
+
+-- 1.6: the save game is the truth about money (savemoney.py)
+CREATE TABLE IF NOT EXISTS save_links (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id), game TEXT NOT NULL, profile_dir TEXT NOT NULL,
+    created_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS save_sync (
+    key TEXT PRIMARY KEY, path TEXT, slot TEXT, mtime REAL, bank REAL, had REAL, diff REAL, game_time INTEGER,
+    checked_at REAL);
 """
 
 STARTING_CAPITAL = 300000          # every new company starts with this; it can't be changed
@@ -462,5 +471,13 @@ def audit(user_id, action, detail=""):
            detail=detail if isinstance(detail, str) else json.dumps(detail), created_at=time.time())
 
 
+NOTIFY_HOOKS = []                  # f(user_id, text, link, kind): e.g. the tray icon's Windows notifications
+
+
 def notify(user_id, text, link="", kind="info"):
     insert("notifications", user_id=user_id, text=text, link=link, kind=kind, created_at=time.time())
+    for hook in list(NOTIFY_HOOKS):
+        try:
+            hook(user_id, text, link, kind)
+        except Exception:                 # a notification pop-up must never break what made it
+            logging.getLogger("fmpro.db").exception("notification hook failed")

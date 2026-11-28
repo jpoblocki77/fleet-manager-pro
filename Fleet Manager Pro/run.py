@@ -18,5 +18,7 @@ if __name__ == "__main__":
         os.chdir(os.path.dirname(os.path.abspath(sys.argv[0])))
     elif getattr(sys, "frozen", False) or os.path.basename(sys.executable).lower() == "fleet manager pro.exe":
         os.chdir(os.path.dirname(os.path.abspath(sys.executable)))
+    from fmpro import tray
+    tray.quiet_streams()                                # no console window: printing must not fail
     from fmpro.launcher import main
     main()

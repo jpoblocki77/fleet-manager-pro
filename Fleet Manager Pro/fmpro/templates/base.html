@@ -30,11 +30,14 @@
       <a href="/compliance" class="{{ 'active' if ep.startswith('comp.') }}">{{ icon('shield') }}ELD &amp; Compliance<span class="nav-ok" title="Complete and working (0.02 Alpha)">✓</span></a>
       {% if S.licence_enabled == '1' or can('admin') %}<a href="/cdl" class="{{ 'active' if ep.startswith('cdl.') }}">{{ icon('medal') }}CDL &amp; Points</a>{% endif %}
       <a href="/bank" class="{{ 'active' if ep == 'bank.page' }}">{{ icon('money') }}My Bank</a>
+      <a href="/sessions" class="{{ 'active' if ep.startswith('sessions.') }}">{{ icon('cal') }}Play Sessions</a>
       <div class="nav-sec">Company</div>
       <a href="/fleet" class="{{ 'active' if ep in ('pages.fleet', 'pages.truck_detail') }}">{{ icon('truck') }}Fleet &amp; Garages<span class="nav-ok" title="Complete and working">✓</span></a>
       <a href="/leasing" class="{{ 'active' if ep in ('lease.page', 'lease.detail') }}">{{ icon('truck') }}Truck Leasing<span class="nav-ok" title="Complete and working">✓</span></a>
       <a href="/trailer-leasing" class="{{ 'active' if ep in ('tlease.page', 'tlease.detail') }}">{{ icon('truck') }}Trailer Leasing<span class="nav-ok" title="Complete and working">✓</span></a>
       <a href="/finance" class="{{ 'active' if ep == 'pages.finance' }}">{{ icon('money') }}Finance<span class="nav-ok" title="Complete and working (0.02 Alpha)">✓</span></a>
+      <a href="/reports" class="{{ 'active' if ep.startswith('reports.') }}">{{ icon('chart') }}Reports</a>
+      {% if can('admin') %}<a href="/savegame" class="{{ 'active' if ep.startswith('saves.') }}">{{ icon('data') }}Save game</a>{% endif %}
       <a href="/expenses" class="{{ 'active' if ep.startswith('ops.expense') }}">{{ icon('download') }}Expenses<span class="nav-ok" title="Complete and working (0.02 Alpha)">✓</span></a>
       <a href="/drivers" class="{{ 'active' if ep in ('pages.drivers', 'pages.driver_profile', 'pages.drivers_connect') }}">{{ icon('users') }}Drivers<span class="nav-ok" title="Complete and working (0.02 Alpha)">✓</span></a>
       <a href="/performance" class="{{ 'active' if ep == 'ops.performance' }}">{{ icon('trophy') }}Driver Performance<span class="nav-ok" title="Complete and working (0.02 Alpha)">✓</span></a>

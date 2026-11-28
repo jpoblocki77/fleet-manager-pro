@@ -114,8 +114,11 @@ def page():
         f"WHERE j.status='delivered' AND COALESCE(j.finished_at, j.started_at) >= ?{game_sql('j.game')[0]} "
         f"GROUP BY u.id ORDER BY SUM(j.profit) DESC LIMIT 15", (since,) + game_sql("j.game")[1])]
     best_profit = max((d["profit"] or 0 for d in drivers), default=0)
+    from . import analysis
     return render_template("insights.html", period=period, periods=PERIODS, kpi=kpi, months=months, lanes=lanes,
-                           cargo=cargo, trucks=trucks, drivers=drivers, unit=unit, best_profit=best_profit)
+                           cargo=cargo, trucks=trucks, drivers=drivers, unit=unit, best_profit=best_profit,
+                           dmg=analysis.damage_and_fines(since), econ=analysis.fuel_economy(since),
+                           costs=analysis.truck_costs())
 
 
 # ------------------------------------------------------------------------------------------------ route planner
@@ -133,7 +136,8 @@ def planner():
     typed_km = max(0.0, min(typed, 20000)) * per_km
     agg = (f"COUNT(*) loads, AVG(j.revenue) revenue, AVG({COST}) cost, AVG(j.profit) profit, AVG({KM}) km, "
            f"SUM(j.revenue) total_rev, SUM({KM}) total_km, SUM(j.profit) total_profit, "
-           f"AVG(NULLIF(j.driving_s,0)) driving_s, AVG(j.cargo_damage) damage, {ON_TIME} on_time, {TIMED} timed")
+           f"AVG(NULLIF(j.driving_s,0)) driving_s, AVG(j.cargo_damage) damage, {ON_TIME} on_time, {TIMED} timed, "
+           f"AVG(j.tolls) tolls, AVG(j.fines) fines, SUM(j.tolls) total_tolls")
     frm, args = _delivered()
     cities = [r["c"] for r in db.q(f"SELECT DISTINCT c FROM (SELECT j.source_city c {frm} UNION SELECT j.destination_city {frm}) "  # nosec B608
                                    f"WHERE c!='' ORDER BY c", args + args)]
@@ -160,6 +164,8 @@ def planner():
             est = {"km": km, "revenue": company["rev_per_km"] * km, "cost": company["cost_per_km"] * km,
                    "profit": company["profit_per_km"] * km,
                    "hours": km / company["kmh"] if company.get("kmh") else None,
+                   # tolls: what this lane has cost in tolls, else the company's tolls per km
+                   "tolls": (same["tolls"] if same and same.get("tolls") is not None else (company.get("toll_per_km") or 0) * km),
                    "source": "this lane" if same else ("the return lane" if back else "the distance you entered")}
         jobs = db.q(f"SELECT j.id, j.cargo, j.revenue, j.profit, {KM} km, j.finished_at, u.display_name "  # nosec B608
                     f"FROM jobs j JOIN users u ON u.id=j.user_id WHERE j.status='delivered' "
@@ -191,6 +197,7 @@ def _per_load(r, per_km):
     r["profit_per"] = r["profit_per_km"] * per_km if tk else None
     r["kmh"] = (r["km"] / (r["driving_s"] / 3600)) if r.get("driving_s") and r.get("km") else None
     r["on_time_pct"] = (r["on_time"] or 0) / r["timed"] * 100 if r.get("timed") else None
+    r["toll_per_km"] = (r.get("total_tolls") or 0) / tk if tk else None
     return r
 
 

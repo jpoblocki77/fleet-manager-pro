@@ -15,6 +15,33 @@ def _free_port():
     return port
 
 
+def _fail(msg):
+    """Stop with a message: in the console window, or as a pop-up when there is none."""
+    from fmpro import tray
+    if tray.no_console():
+        tray.message(msg.strip(), warn=True)
+    sys.exit(msg)
+
+
+def stop_program():
+    """Stop Fleet Manager Pro (tray icon, or Settings > About): the icon and the overlay go first, then the process."""
+    from fmpro import ingame, tray, updater
+    tray.remove()
+    try:
+        ingame.stop()
+    except Exception:  # nosec B110  # stopping anyway
+        pass
+    updater._hard_exit()
+
+
+def _running(app, url):
+    """The tray icon (how a copy with no window is opened and stopped) and the Stop button's way out."""
+    from fmpro import db, tray
+    app.config["STOP"] = stop_program
+    if tray.start(app, url, stop_program) and tray.on_notify not in db.NOTIFY_HOOKS:
+        db.NOTIFY_HOOKS.append(tray.on_notify)       # notifications for this PC's driver also pop up by the clock
+
+
 def main():
     ap = argparse.ArgumentParser(description="Fleet Manager Pro")
     ap.add_argument("mode", nargs="?", default="serve", choices=["serve", "agent", "overlay"])
@@ -42,7 +69,7 @@ def main():
 
     if a.mode == "agent":
         if not a.server or not a.token:
-            sys.exit("agent mode needs --server and --token (find them on your profile page)")
+            _fail("agent mode needs --server and --token (find them on your profile page)")
         from fmpro.telemetry.service import run_agent
         run_agent(a.server, a.token, a.pin)
         return
@@ -82,6 +109,7 @@ def main():
         if tablet.door_open():
             print(f"  Tablets: on (https, port {tablet.tablet_port(app)}) - open Connect a Tablet for the QR code")
         print("  Press Ctrl+C to stop.\n")
+        _running(app, url)
         if not a.no_browser:
             threading.Timer(1.2, lambda: webbrowser.open(url)).start()
         serve(app, host="127.0.0.1", port=a.port, **kw)
@@ -100,6 +128,7 @@ def main():
         ingame.autostart(app)
         print(f"  Other PCs: http://{ip}:{a.port}   (NOT encrypted - passwords cross your network in the clear)")
         print("  Press Ctrl+C to stop.\n")
+        _running(app, url)
         if not a.no_browser:
             threading.Timer(1.2, lambda: webbrowser.open(url)).start()
         serve(app, host="0.0.0.0", port=a.port, **kw)  # nosec B104  # listens on the network on purpose so other PCs can connect; admin is LAN-only + token
@@ -109,7 +138,7 @@ def main():
     try:
         cert, key, pin = tlsfront.ensure_cert(app.config["DATA_DIR"])
     except ImportError:
-        sys.exit("\n  LAN mode encrypts with HTTPS and needs one more package:\n\n      python -m pip install cryptography\n\n"
+        _fail("\n  LAN mode encrypts with HTTPS and needs one more package:\n\n      python -m pip install cryptography\n\n"
                  "  (or add --insecure-http to share without encryption on a network you fully trust)")
     backend = _free_port()
     tlsfront.start("0.0.0.0", a.port, backend, cert, key)  # nosec B104  # listens on the network on purpose so other PCs can connect; admin is LAN-only + token
@@ -119,6 +148,7 @@ def main():
     print(f"  Other PCs: https://{ip}:{a.port}   (encrypted; browsers show a one-time warning for the self-made certificate)")
     print(f"  Certificate fingerprint (for agents, --pin): {pin}")
     print("  Press Ctrl+C to stop.\n")
+    _running(app, url)
     if not a.no_browser:
         threading.Timer(1.2, lambda: webbrowser.open(url)).start()
     serve(app, host="127.0.0.1", port=backend, **kw)

@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf %}
+{% block title %}Reports{% endblock %}
+{% macro delta(now, before, money=true, lower_better=false) %}{% set d = now - before %}{% set g = -d if lower_better else d %}{% if before or now %}<span class="small {{ 'pos' if g > 0 else ('neg' if g < 0 else 'muted') }}">{{ '▲' if d > 0 else ('▼' if d < 0 else '·') }} {{ d|abs|money if money else '{:,.0f}'.format(d|abs) }} vs {{ r.prev.label.split()[0][:3] }}</span>{% endif %}{% endmacro %}
+{% block content %}
+<div class="page-head"><div><h1>Reports</h1><p>The month at a glance, budgets and targets, the weekly digest and your year in review.</p></div>
+  <div class="actions">
+    <a class="btn" href="/reports?month={{ prev }}" aria-label="Previous month">‹</a>
+    <b style="align-self:center;min-width:130px;text-align:center">{{ r.label }}</b>
+    {% if nxt %}<a class="btn" href="/reports?month={{ nxt }}" aria-label="Next month">›</a>{% endif %}
+    <a class="btn" href="/reports/{{ r.key }}.csv">{{ icon('download') }}CSV</a>
+    <a class="btn primary" href="/reports/{{ r.key }}.xlsx">{{ icon('download') }}Excel</a>
+  </div></div>
+
+<div class="grid g4" style="margin-bottom:16px">
+  <div class="card"><div class="small muted">Profit</div><div style="font-size:24px;font-weight:750" class="{{ 'neg' if r.lt.profit < 0 }}">{{ r.lt.profit|money }}</div>{{ delta(r.lt.profit, r.prev.lt.profit) }}</div>
+  <div class="card"><div class="small muted">Income</div><div style="font-size:24px;font-weight:750">{{ r.lt.income_total|money }}</div>{{ delta(r.lt.income_total, r.prev.lt.income_total) }}</div>
+  <div class="card"><div class="small muted">Expenses</div><div style="font-size:24px;font-weight:750">{{ r.lt.expense_total|money }}</div>{{ delta(r.lt.expense_total, r.prev.lt.expense_total, lower_better=true) }}</div>
+  <div class="card"><div class="small muted">Loads · {{ r.unit }}</div><div style="font-size:24px;font-weight:750">{{ r.jt.loads }} · {{ '{:,.0f}'.format(r.dist) }}</div>{{ delta(r.jt.loads, r.prev.jt.loads, false) }}</div>
+</div>
+
+<div class="grid g2" style="margin-bottom:16px">
+<div class="card"><h2>Where the money came from</h2>
+  <table><tbody>{% for x in r.lt.income %}<tr><td style="text-transform:capitalize">{{ x.category }}</td><td class="num pos">{{ x.total|money(2) }}</td></tr>
+  {% else %}<tr><td class="empty">No income this month.</td></tr>{% endfor %}</tbody></table>
+  <h2 style="margin-top:14px">Where it went</h2>
+  <table><tbody>{% for x in r.lt.expense %}<tr><td style="text-transform:capitalize">{{ x.category }}</td><td class="num neg">{{ (-x.total)|money(2) }}</td></tr>
+  {% else %}<tr><td class="empty">No expenses this month.</td></tr>{% endfor %}</tbody></table>
+</div>
+<div class="card"><h2>On the road</h2>
+  <table><tbody>
+    <tr><td>Freight revenue</td><td class="num">{{ r.jt.revenue|money }}</td></tr>
+    <tr><td>Fuel</td><td class="num">{{ r.jt.fuel|money }}</td></tr>
+    <tr><td>Tolls</td><td class="num">{{ r.jt.tolls|money }}</td></tr>
+    <tr><td>Fines</td><td class="num">{{ r.jt.fines|money }}</td></tr>
+    <tr><td>Damage-free loads</td><td class="num">{{ r.jt.clean }} of {{ r.jt.loads }}</td></tr>
+    <tr><td>On time</td><td class="num">{% if r.jt.timed %}{{ r.jt.on_time }} of {{ r.jt.timed }}{% else %}–{% endif %}</td></tr>
+    <tr><td>Average driving score</td><td class="num">{{ '%.0f'|format(r.jt.score) if r.jt.score else '–' }}</td></tr>
+  </tbody></table>
+  {% for title, rows in [('Top drivers', r.drivers), ('Top trucks', r.trucks), ('Best lanes', r.lanes)] %}{% if rows %}
+  <h3 style="margin-top:12px">{{ title }}</h3><table><tbody>{% for x in rows %}<tr><td>{{ x.name }}</td><td class="num small muted">{{ x.loads }} loads</td><td class="num">{{ (x.profit or 0)|money }}</td></tr>{% endfor %}</tbody></table>
+  {% endif %}{% endfor %}
+</div>
+</div>
+
+<div class="card" id="goals" style="margin-bottom:16px;scroll-margin-top:72px"><div class="card-head"><h2>Budgets and targets</h2>{% if can('admin') %}<button class="btn sm right" data-open="dlg-goals">Set budgets and targets</button>{% endif %}</div>
+  {% if not r.budgets and not r.targets %}<p class="muted">No budgets or targets yet.{% if can('admin') %} Set a monthly limit per expense (fuel, repairs…), a profit goal, and targets for loads, distance, damage-free loads and fines.{% endif %}</p>{% endif %}
+  {% if r.targets %}<h3>Targets{% if r.current %} <span class="small muted">({{ '%.0f'|format(pace * 100) }}% of the month gone)</span>{% endif %}</h3>
+  {% for t in r.targets %}<div style="margin:8px 0">
+    <div class="between"><span>{{ t.label }} <span class="small muted">{{ t.kind }} {{ t.goal|money if t.money else '{:,.0f}'.format(t.goal) }}</span></span>
+      <b class="{{ 'pos' if t.met else ('neg' if t.kind == 'at most' or not r.current else '') }}">{{ t.have|money if t.money else '{:,.0f}'.format(t.have) }}{% if t.met %} ✓{% endif %}</b></div>
+    <div class="bar {{ 'navy' if t.met else '' }}"><i style="width:{{ t.pct }}%"></i></div>
+    {% if r.current and t.kind == 'at least' and not t.met %}<div class="small muted">{{ 'On pace' if t.pct / 100 >= pace else 'Behind pace' }}</div>{% endif %}
+  </div>{% endfor %}{% endif %}
+  {% if r.budgets %}<h3 style="margin-top:12px">Budgets</h3>
+  {% for b in r.budgets %}<div style="margin:8px 0">
+    <div class="between"><span style="text-transform:capitalize">{{ b.category }}</span><span><b class="{{ 'neg' if b.over }}">{{ b.spent|money }}</b> <span class="small muted">of {{ b.limit|money }}{% if b.over %} · over by {{ (-b.left)|money }}{% else %} · {{ b.left|money }} left{% endif %}</span></span></div>
+    <div class="bar {{ '' if b.over else 'navy' }}"><i style="width:{{ [b.pct, 100]|min }}%"></i></div>
+  </div>{% endfor %}{% endif %}
+</div>
+{% if can('admin') %}<dialog id="dlg-goals"><form method="post" action="/reports/goals">{{ csrf() }}
+  <div class="dhead"><h2>Budgets and targets</h2><button type="button" class="btn ghost sm" data-close aria-label="Close">✕</button></div>
+  <div class="dbody">
+    <h3>Monthly targets <span class="small muted">(0 = no target)</span></h3>
+    <div class="fields">
+      <div class="field"><label>Profit goal</label><input name="profit_goal" type="number" min="0" step="1" value="{{ '%.0f'|format(goals.profit_goal) }}"></div>
+      <div class="field"><label>Loads delivered</label><input name="target_loads" type="number" min="0" step="1" value="{{ '%.0f'|format(goals.target_loads) }}"></div>
+      <div class="field"><label>Distance ({{ r.unit }})</label><input name="target_dist" type="number" min="0" step="1" value="{{ '%.0f'|format(goals.target_dist) }}"></div>
+      <div class="field"><label>Damage-free loads</label><input name="target_clean" type="number" min="0" step="1" value="{{ '%.0f'|format(goals.target_clean) }}"></div>
+      <div class="field"><label>Fines at most</label><input name="target_fines" type="number" min="0" step="1" value="{{ '%.0f'|format(goals.target_fines) }}"></div>
+    </div>
+    <h3>Monthly budgets per expense</h3>
+    <datalist id="budget-cats">{% for c in cats %}<option value="{{ c }}">{% endfor %}{% for c in ['repairs', 'maintenance', 'fuel', 'tolls', 'fines', 'lease payment', 'loan repayment'] %}<option value="{{ c }}">{% endfor %}</datalist>
+    {% for cat, lim in (budgets|dictsort) + [('', ''), ('', ''), ('', '')] %}
+    <div class="row" style="gap:8px;flex-wrap:nowrap;margin:4px 0"><input name="budget_cat" list="budget-cats" placeholder="Category, e.g. repairs" value="{{ cat }}" maxlength="40" aria-label="Expense category">
+      <input name="budget_limit" type="number" min="0" step="1" placeholder="Limit" value="{{ '%.0f'|format(lim) if lim != '' else '' }}" aria-label="Monthly limit" style="max-width:140px"></div>
+    {% endfor %}
+    <p class="small muted">Leave a row empty to remove it.</p>
+  </div>
+  <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Save</button></div>
+</form></dialog>{% endif %}
+
+<div class="grid g2">
+<div class="card cmd-box" id="digest" style="scroll-margin-top:72px"><h2>Weekly digest</h2>
+  <p class="small muted">The last 7 days, ready to share.</p>
+  <textarea class="cmd-line mono" readonly rows="8" aria-label="Weekly digest">{{ digest }}</textarea>
+  <div class="row" style="gap:8px;margin-top:6px"><button type="button" class="btn sm copy-btn">Copy</button>
+    {% if can('admin') %}<form method="post" action="/reports/post">{{ csrf() }}<input type="hidden" name="what" value="digest"><button class="btn sm"{% if not discord %} disabled title="Set a Discord webhook in Settings first"{% endif %}>Post to Discord</button></form>{% endif %}</div>
+</div>
+<div class="card cmd-box" id="year" style="scroll-margin-top:72px"><div class="card-head"><h2>{{ review.year }} in review</h2>
+  <span class="right"><a class="btn ghost sm" href="/reports?month={{ r.key }}&year={{ review.year - 1 }}#year">‹ {{ review.year - 1 }}</a></span></div>
+  <div class="row" style="gap:3px;align-items:flex-end;height:60px;margin:6px 0">{% set mx = (review.months|map(attribute='profit')|map('abs')|max) or 1 %}
+    {% for m in review.months %}<div title="{{ m.label }}: {{ m.profit|money }}" style="flex:1;background:{{ 'var(--crimson)' if m.profit < 0 else 'var(--navy-600)' }};height:{{ [m.profit|abs / mx * 100, 2]|max }}%;border-radius:3px 3px 0 0"></div>{% endfor %}</div>
+  <textarea class="cmd-line mono" readonly rows="8" aria-label="Year in review">{{ review.text }}</textarea>
+  <div class="row" style="gap:8px;margin-top:6px"><button type="button" class="btn sm copy-btn">Copy</button>
+    {% if can('admin') %}<form method="post" action="/reports/post">{{ csrf() }}<input type="hidden" name="what" value="year"><input type="hidden" name="year" value="{{ review.year }}"><button class="btn sm"{% if not discord %} disabled title="Set a Discord webhook in Settings first"{% endif %}>Post to Discord</button></form>{% endif %}</div>
+</div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.querySelectorAll(".copy-btn").forEach((b) => b.addEventListener("click", () => {
+  const i = b.closest(".cmd-box").querySelector(".cmd-line"); i.select();
+  (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).catch(() => document.execCommand("copy"));
+  const was = b.textContent; b.textContent = "Copied"; setTimeout(() => { b.textContent = was; }, 1500);
+}));
+</script>
+{% endblock %}

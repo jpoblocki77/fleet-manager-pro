@@ -707,6 +707,8 @@ class LocalSampler(threading.Thread):
                 if time.time() - last_pay > 20:                 # payday: Friday noon
                     last_pay = time.time()
                     bank.process()
+                from .. import savemoney
+                savemoney.process()                             # a new save: match the linked accounts to it
                 if time.time() - last_upkeep > 300:
                     last_upkeep = time.time()
                     economy.process_loans()

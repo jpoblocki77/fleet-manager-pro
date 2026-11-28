@@ -1767,15 +1767,40 @@ def settings():
     tab = "about" if tab == "licence" else tab            # the old Licence tab (links in older guides)
     if tab == "data" and not can("owner"):
         abort(403)
-    from .ops import CLEAR_CONFIRM, DISSOLVE_CONFIRM, data_counts
+    from .ops import CLEAR_CONFIRM, DISSOLVE_CONFIRM, data_counts, dissolved
     from .auth import current_units
     return render_template("settings.html", tab=tab, drivers=users_list(), uf=unit_settings_view(current_units()),
                            data_counts=data_counts() if tab == "data" else None, clear_confirm=CLEAR_CONFIRM, dissolve_confirm=DISSOLVE_CONFIRM,
+                           dissolved=dissolved(), game_start=_game_start_view() if tab == "telemetry" else None,
                            about={"company_id": online_id.company_id(), "server": licensing.server_url()},
                            status=HUB.local_status, plugin=plugin_status(),
                            frames=HUB.sampler.frames if HUB.sampler else 0,
                            audit=db.q("""SELECT a.*, u.display_name FROM audit_log a LEFT JOIN users u ON u.id=a.user_id
                                          ORDER BY a.created_at DESC LIMIT 50"""))
+
+
+@bp.route("/settings/tray-notify", methods=["POST"])
+@login_required(role="admin")
+def tray_notify():
+    on = request.form.get("on") == "1"
+    db.set_setting("tray_notifications", "1" if on else "0")
+    db.audit(user()["id"], "settings", f"Windows notifications {'on' if on else 'off'}")
+    flash(f"Windows notifications are {'on' if on else 'off'}.", "success")
+    return redirect(url_for("pages.settings", tab="about"))
+
+
+@bp.route("/settings/stop", methods=["POST"])
+@login_required(role="owner")
+def stop_program():
+    """Stop Fleet Manager Pro (it runs without a window). The page answers first, then the program ends."""
+    stop = current_app.config.get("STOP")
+    if not stop:
+        flash("This copy wasn't started by the Fleet Manager Pro launcher, so it can't stop itself. Close its window.", "error")
+        return redirect(url_for("pages.settings", tab="about"))
+    db.audit(user()["id"], "stop", "Fleet Manager Pro stopped from Settings > About")
+    import threading
+    threading.Timer(1.5, stop).start()
+    return render_template("stopped.html")
 
 
 @bp.route("/settings/update", methods=["POST"])
@@ -1935,3 +1960,61 @@ def plugin_install():
     except OSError as e:
         flash(f"Could not install: {e}", "error")
     return redirect(url_for("pages.settings", tab="telemetry"))
+
+
+def _game_start_view():
+    """Settings > Telemetry: the start-with-the-game files already put on this PC's Desktop, per game."""
+    from . import gamestart
+    out = []
+    for g, (name, short, _sid) in gamestart.GAMES.items():
+        path = db.setting(f"game_start_{g}", "") or ""
+        if path and not os.path.isfile(path):
+            path = ""
+        out.append({"game": g, "name": name, "short": short, "path": path,
+                    "launch": gamestart.launch_option(path) if path else ""})
+    return out
+
+
+@bp.route("/settings/game-start/<game>.bat")
+@login_required(role="owner")
+def game_start_bat(game):
+    """The start-with-the-game batch file, to save anywhere on this PC."""
+    from . import gamestart
+    if not gamestart.safe(game):
+        abort(404)
+    resp = current_app.response_class(gamestart.batch(game, current_app.config.get("PORT")),
+                                      mimetype="application/octet-stream")
+    resp.headers["Content-Disposition"] = f'attachment; filename="{gamestart.filename(game)}"'
+    resp.headers["Cache-Control"] = "no-store"
+    db.audit(user()["id"], "game start file", f"{game} downloaded")
+    return resp
+
+
+@bp.route("/settings/game-start", methods=["POST"])
+@login_required(role="owner")
+def game_start_desktop():
+    """Put the start-with-the-game batch file on this PC's Desktop (only from a browser on this PC)."""
+    from . import gamestart
+    back = redirect(url_for("pages.settings", tab="telemetry") + "#game-start")
+    try:
+        local = __import__("ipaddress").ip_address(request.remote_addr or "").is_loopback
+    except ValueError:
+        local = False
+    if not local:
+        flash("Putting the file on the Desktop only works from a browser on the PC that runs Fleet Manager Pro. "
+              "Use Download instead.", "error")
+        return back
+    game = gamestart.safe(request.form.get("game", ""))
+    if not game:
+        abort(400)
+    folder = current_app.config.get("DESKTOP_DIR") or gamestart.desktop()
+    try:
+        path = gamestart.write(game, folder, current_app.config.get("PORT"))
+    except OSError as e:
+        flash(f"Couldn't write the file to the Desktop: {e.strerror or e}", "error")
+        return back
+    db.set_setting(f"game_start_{game}", path)
+    db.audit(user()["id"], "game start file", f"{game} on the Desktop: {path}")
+    flash(f"\"{os.path.basename(path)}\" is on your Desktop. Double-click it to start Fleet Manager Pro and the game "
+          "together, or paste the launch option below into Steam so Play starts both.", "success")
+    return back

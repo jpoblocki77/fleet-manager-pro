@@ -302,7 +302,7 @@ CLEAR_TABLES = [("job_points", "route points"), ("job_events", "job events"), ("
                 ("user_achievements", "achievements"), ("notifications", "notifications"),
                 ("applications", "applications"), ("road_points", "learned road points"),
                 ("map_places", "learned places"), ("login_failures", "failed sign-ins"), ("fluid_samples", "fuel & AdBlue readings"), ("fuel_fills", "fill-ups"),
-                ("audit_log", "audit log lines")]
+                ("audit_log", "audit log lines"), ("save_sync", "save game checks"), ("play_sessions", "play sessions")]
 
 
 def data_counts():
@@ -415,7 +415,8 @@ def dissolve_company(owner_id, erase=False):
             out["port"] = f"not closed ({e})"
     for key, value in (("upnp_port", ""), ("public_address", ""), ("public_address_auto", "0"), ("allowed_hosts", ""),
                        ("recruitment_open", "0"), ("global_board", "0"), ("global_board_drivers", "0"),
-                       ("vtc_listed", "0"), ("vtc_profile", ""), ("lan_access", "0")):
+                       ("vtc_listed", "0"), ("vtc_profile", ""), ("lan_access", "0"),
+                       ("company_dissolved", str(time.time()))):     # Settings > Data now offers Start a new VTC
         db.set_setting(key, value)
     try:
         from flask import current_app
@@ -472,8 +473,89 @@ def dissolve():
     from flask import current_app
     if current_app.config.get("LAN"):
         msg += " To stop other devices on your network connecting too, turn off tablet access, or start Fleet Manager Pro normally if you used the LAN file."
+    msg += " When you're ready, start a new VTC below."
     flash(msg, "success")
-    return redirect(url_for("pages.settings", tab="data"))
+    return redirect(url_for("pages.settings", tab="data") + "#new-company")
+
+
+# ------------------------------------------------------------------ start a new VTC (after dissolving one)
+def dissolved():
+    """True after the company was dissolved and before a new VTC was started."""
+    return bool(db.setting("company_dissolved", "") or "")
+
+
+def start_new_company(owner_id, name, tag="", motto="", game="ats", units=None, currency=None, fresh=True):
+    """A new VTC on this copy, run by the same Owner. fresh=True starts with clean books (backup first) and the starting
+    capital; fresh=False carries the old books, fleet and logbook over. Either way it's a new company to the world: a
+    new online ID (Apply page, global leaderboard, VTC Finder), the old Discord channels and recruiting text are
+    forgotten, and the two default divisions are there. Returns the backup path (fresh) or None."""
+    backup = None
+    if fresh:
+        backup, _removed = clear_all_data(owner_id, keep_members=False, restore_capital=False)
+        economy.post("capital", float(db.STARTING_CAPITAL), "Starting capital")
+    values = {"company_name": name, "company_tag": tag, "company_motto": motto, "default_game": game,
+              "discord_webhook": "", "webhook_applications": "", "vtc_listed": "0", "vtc_profile": "",
+              "recruitment_open": "1", "recruitment_text": db.DEFAULT_SETTINGS.get("recruitment_text", ""),
+              "global_board": db.DEFAULT_SETTINGS.get("global_board", "1"), "global_board_drivers": "0",
+              "online_company_id": "", "online_secret": "", "online_claimed": "1",   # a new ID; the old one stays the old VTC's
+              "company_dissolved": ""}
+    if units in ("imperial", "metric"):
+        values["units"] = units
+    if currency:
+        values["currency"] = currency
+    for key, value in values.items():
+        db.set_setting(key, value)
+    if not db.val("SELECT COUNT(*) FROM divisions", (), 0):
+        db.insert("divisions", name="Freight", description="General freight division", color="#c8102e")
+        db.insert("divisions", name="Heavy Haul", description="Oversize and special transport", color="#1f4e9c")
+    db.insert("announcements", title=f"Welcome to {name}!",
+              body="Your new company is set up. Invite drivers from Drivers, and start ATS or ETS2 to log your first load.",
+              pinned=1, author_id=owner_id, created_at=time.time())
+    from . import online_id
+    online_id.identity()                    # made now, so the next sync joins as the new company
+    return backup
+
+
+@bp.route("/settings/new-company", methods=["POST"])
+@login_required(role="owner")
+def new_company():
+    from werkzeug.security import check_password_hash
+    u = user()
+    back = redirect(url_for("pages.settings", tab="data") + "#new-company")
+    if not dissolved():
+        flash("Dissolve the current company first (below), then start a new VTC.", "error")
+        return back
+    f = request.form
+    name = f.get("company_name", "").strip()[:64]
+    if not name:
+        flash("Give the new company a name.", "error")
+        return back
+    recent = db.val("SELECT COUNT(*) FROM audit_log WHERE user_id=? AND action='new company refused' AND created_at > ?",
+                    (u["id"], time.time() - 900), 0)
+    if recent >= 5:
+        flash("Too many wrong passwords. Wait 15 minutes and try again.", "error")
+        return back
+    if not check_password_hash(u["password_hash"], f.get("password", "")):
+        db.audit(u["id"], "new company refused", "wrong password")
+        flash("That password isn't right. Nothing was changed.", "error")
+        return back
+    game = f.get("default_game") if f.get("default_game") in ("ats", "ets2") else "ats"
+    fresh = f.get("books", "fresh") != "keep"
+    old = db.setting("company_name", "") or "the old company"
+    backup = start_new_company(u["id"], name, tag=f.get("company_tag", "").strip()[:8],
+                               motto=f.get("company_motto", "").strip()[:120], game=game, units=f.get("units"),
+                               currency=(f.get("currency") or "").strip()[:4] or None, fresh=fresh)
+    db.audit(u["id"], "new company", f"{name} (after {old}); books {'fresh, backup ' + backup if fresh else 'carried over'}")
+    try:
+        from . import global_board
+        global_board.sync()
+    except Exception as e:                  # starting must never fail because of the leaderboard
+        logging.getLogger(__name__).warning("joining the global leaderboard failed: %s", e)
+    flash(f"Welcome to {name}! " + (f"It starts with fresh books and {db.setting('currency', '$')}"
+                                    f"{float(db.STARTING_CAPITAL):,.0f}; the old books were backed up to {backup}."
+                                    if fresh else "Your books, fleet and logbook carried over.")
+          + " Invite drivers from Drivers.", "success")
+    return redirect(url_for("pages.dashboard"))
 
 
 # ------------------------------------------------------------------ clear demo jobs

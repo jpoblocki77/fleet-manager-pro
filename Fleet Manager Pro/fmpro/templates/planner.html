@@ -15,6 +15,8 @@
   <div><span>Profit per {{ unit }}</span><b>{{ per(l.profit_per_km) }}</b></div>
   <div><span>On time</span><b>{{ pct(l.on_time_pct) }}</b></div>
   <div><span>Cargo damage</span><b>{{ '%.1f'|format((l.damage or 0) * 100) }}%</b></div>
+  <div><span>Tolls a load</span><b>{{ (l.tolls or 0)|money }}</b></div>
+  <div><span>Fines a load</span><b>{{ (l.fines or 0)|money }}</b></div>
 </div>{% else %}<p class="muted">Nobody in the company has run this yet.</p>{% endif %}</div>
 {% endmacro %}
 {% block content %}
@@ -46,6 +48,7 @@
       <div><span>Expected costs</span><b class="neg">{{ (-result.est.cost)|money }}</b></div>
       <div><span>Expected profit</span><b class="{{ 'pos' if result.est.profit > 0 else 'neg' }}">{{ result.est.profit|money }}</b></div>
       <div><span>Driving time</span><b>{{ hrs(result.est.hours) }}</b></div>
+      <div><span>Tolls</span><b class="{{ 'neg' if result.est.tolls }}">{{ result.est.tolls|money }}</b></div>
     </div>
     {% if result.same and result.same.revenue %}<p class="small muted" style="margin:8px 0 0">This lane has paid {{ result.same.revenue|money }} a load on average — {{ 'more' if result.same.revenue > result.est.revenue else 'less' }} than the company average for that distance.</p>{% endif %}
   </div>
@@ -71,10 +74,10 @@
 
 <div class="grid g3">
   <div class="card flush span2"><div class="card-head pad"><h2>Most profitable lanes</h2><span class="right small muted">profit per {{ unit }}, all time</span></div>
-    <div class="table-wrap"><table><thead><tr><th>Lane</th><th class="num">Loads</th><th class="num">Avg pay</th><th class="num">Avg profit</th><th class="num">Per {{ unit }}</th><th class="num">On time</th></tr></thead><tbody>
+    <div class="table-wrap"><table><thead><tr><th>Lane</th><th class="num">Loads</th><th class="num">Avg pay</th><th class="num">Avg profit</th><th class="num">Per {{ unit }}</th><th class="num">Tolls</th><th class="num">On time</th></tr></thead><tbody>
     {% for l in best %}<tr><td><a href="/planner?from={{ l.src|urlencode }}&to={{ l.dst|urlencode }}">{{ l.src }} → {{ l.dst }}</a></td><td class="num">{{ l.loads }}</td><td class="num">{{ l.revenue|money }}</td>
-      <td class="num {{ 'pos' if l.profit > 0 else 'neg' }}">{{ l.profit|money }}</td><td class="num"><b>{{ per(l.profit_per_km) }}</b></td><td class="num">{{ pct(l.on_time_pct) }}</td></tr>
-    {% else %}<tr><td colspan="6" class="empty">Deliver some loads and the best lanes appear here.</td></tr>{% endfor %}</tbody></table></div></div>
+      <td class="num {{ 'pos' if l.profit > 0 else 'neg' }}">{{ l.profit|money }}</td><td class="num"><b>{{ per(l.profit_per_km) }}</b></td><td class="num">{{ (l.tolls or 0)|money }}</td><td class="num">{{ pct(l.on_time_pct) }}</td></tr>
+    {% else %}<tr><td colspan="7" class="empty">Deliver some loads and the best lanes appear here.</td></tr>{% endfor %}</tbody></table></div></div>
   <div class="card"><div class="card-head"><h2>Company averages</h2></div>
     {% if company %}<div class="lane-figs one">
       <div><span>Pays per {{ unit }}</span><b>{{ per(company.rev_per_km) }}</b></div>

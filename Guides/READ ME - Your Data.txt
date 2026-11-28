@@ -49,14 +49,14 @@ The app closes, updates and opens again. Your data folder is not touched.
 
 3. UPDATING WITH A NEW SETUP FILE
 ---------------------------------
-1. Close Fleet Manager Pro (close the black window too).
+1. Stop Fleet Manager Pro: right-click its icon in the system tray (by the clock) and choose Stop Fleet Manager Pro.
 2. Run the new Fleet Manager Pro Setup.exe and keep the same folder.
 3. Start it. Your company is there: Setup never installs over the data folder.
 
 
 4. MOVING FROM AN UNZIPPED FOLDER TO THE INSTALLED VERSION (SAME PC)
 --------------------------------------------------------------------
-1. Close Fleet Manager Pro (close the black window too).
+1. Stop Fleet Manager Pro: right-click its icon in the system tray (by the clock) and choose Stop Fleet Manager Pro.
 2. Run Fleet Manager Pro Setup.exe. On the last page UNTICK "Start Fleet Manager Pro" and click Finish.
 3. In your old folder, right-click the "data" folder and choose Copy.
 4. Press Windows + R, paste   %LOCALAPPDATA%\Programs\Fleet Manager Pro   and press Enter.

@@ -130,8 +130,9 @@ def build():
              "Accept the licence agreement, choose whether you want a desktop shortcut, and click <b>Install</b>. "
              "Windows does not ask for an administrator password.",
              "Leave <b>Start Fleet Manager Pro</b> ticked and click <b>Finish</b>. Later, start it from the Start menu or the desktop shortcut.",
-             "A black window opens (leave it open while you use the app) and your browser opens "
-             "<b>http://127.0.0.1:8760</b>. If the browser does not open, type that address yourself."]))
+             "Fleet Manager Pro starts in the background: its icon appears in the system tray by the clock, and your "
+             "browser opens <b>http://127.0.0.1:8760</b>. If the browser does not open, type that address yourself. "
+             "Click the tray icon to open Fleet Manager Pro again; right-click it to stop it."]))
     A(Paragraph("<b>Windows protected your PC?</b> The first time, Windows may show a blue box because the program is new. "
                 "Click <b>More info</b>, then <b>Run anyway</b>.", NOTE))
     A(Paragraph("If Microsoft Defender blocks or removes Fleet Manager Pro", H2))
@@ -306,7 +307,8 @@ def build():
              ["Jobs are not logged", "Fleet Manager Pro must be running <i>before</i> you deliver. Check Live Cockpit shows \"On job\" while you drive."],
              ["A delivery says \"pending review\"", "The anti-cheat checks held its pay (for example the app was closed for most of the drive). "
                                                     "A manager opens the job and clicks Approve."],
-             ["The page will not open", "Is the black window still open? If you closed it, start Fleet Manager Pro again."],
+             ["The page will not open", "Is Fleet Manager Pro running? Its icon is in the system tray by the clock (click the ^ arrow if "
+                                     "it's hidden). If it isn't there, start Fleet Manager Pro again from the Start menu."],
              ["Fleet Manager Pro closes straight away", "Run <b>Fleet Manager Pro Setup.exe</b> again: it puts back any missing file and keeps your data."],
              ["Fleet Manager Pro is missing, or Defender says it's a threat", "A temporary false positive until the program is signed. "
                                                     "Restore and allow it - see <i>If Microsoft Defender blocks or removes Fleet Manager Pro</i> in section 1."],

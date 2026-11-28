@@ -71,7 +71,7 @@ footer{text-align:center;color:var(--muted);font-size:14px;padding:0 20px 34px}
 <ol>
 <li>Double-click <b>Fleet Manager Pro Setup.exe</b>. If Windows shows a blue "Windows protected your PC" box, click <b>More info</b>, then <b>Run anyway</b>.</li>
 <li>Accept the licence agreement, click <b>Install</b>, then <b>Finish</b>. No administrator password is needed.</li>
-<li>A black window opens: leave it open. Your browser opens <code>http://127.0.0.1:8760</code>. If it doesn't, type that address yourself.</li>
+<li>Fleet Manager Pro starts in the background: its icon appears in the system tray by the clock, and your browser opens <code>http://127.0.0.1:8760</code>. If it doesn't, type that address yourself.</li>
 <li>Read the licence agreement, tick <b>I have read and agree to the licence agreement</b> and click <b>Agree and continue</b>.</li>
 <li>Name your company, create the owner account (password of at least 8 characters) and click <b>Create company</b>.</li>
 <li>Close the game. Open <b>Settings &gt; Telemetry</b> and, under <b>Game plugin</b>, click <b>Install</b> next to each game.</li>
@@ -83,7 +83,7 @@ footer{text-align:center;color:var(--muted);font-size:14px;padding:0 20px 34px}
 <h2 id="first">First checks when something is wrong</h2>
 <p>These fix most problems. Try them in this order.</p>
 <ol>
-<li>Is the <b>black window</b> still open? If not, start Fleet Manager Pro again.</li>
+<li>Is Fleet Manager Pro running? Its <b>icon is in the system tray</b> by the clock (click the <b>^</b> arrow if it's hidden). If it isn't there, start Fleet Manager Pro from the Start menu.</li>
 <li>Reload the page in your browser, or type <code>http://127.0.0.1:8760</code>.</li>
 <li>Close Fleet Manager Pro <i>and</i> the game. Start Fleet Manager Pro first, then the game.</li>
 <li>Look at the <b>top bar</b>: it says whether the game is found.</li>
@@ -106,7 +106,9 @@ footer{text-align:center;color:var(--muted);font-size:14px;padding:0 20px 34px}
 <ol><li>Open Task Manager and check it isn't already running.</li>
 <li>Check antivirus hasn't removed a file (see above).</li>
 <li>Run <b>Fleet Manager Pro Setup.exe</b> again: it puts back missing files and keeps your data.</li></ol></div></details>
-<details><summary>The black window is open but no page appears</summary><div>
+<details><summary>There's no window: how do I open or stop it?</summary><div>
+<p>Fleet Manager Pro runs in the background, with its icon in the system tray by the clock (click the <b>^</b> arrow if it's hidden). <b>Click</b> the icon to open Fleet Manager Pro in your browser. <b>Right-click</b> it to let other PCs in or to <b>Stop Fleet Manager Pro</b>. The Owner can also stop it in <b>Settings &gt; About</b>. Start it again from the Start menu.</p></div></details>
+<details><summary>The tray icon is there but no page appears</summary><div>
 <p>Type <code>http://127.0.0.1:8760</code> in Edge, Chrome or Firefox. Start with <code>http://</code>, not <code>https://</code>, on the same PC.</p></div></details>
 <details><summary>"Port 8760 is already in use"</summary><div>
 <p>Another copy is running. Close it in Task Manager. Or start on another port: press <b>Windows + R</b>, paste <code>%LOCALAPPDATA%\Programs\Fleet Manager Pro</code>, press Enter, click the address bar, type <b>cmd</b>, press Enter and run:</p>

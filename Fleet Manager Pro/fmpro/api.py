@@ -10,7 +10,7 @@ from flask import Blueprint, Response, abort, jsonify, request
 from . import db
 from flask import g
 
-from .auth import current_units, game_scope, login_required, units_for, user
+from .auth import can, current_units, game_scope, login_required, units_for, user
 from .telemetry import reader
 from .telemetry.layout import FIELDS, GAMES, MMF_SIZE, TRAILER_FIELDS
 from .telemetry.service import HUB, local_user
@@ -87,6 +87,12 @@ def _frame_payload(uid, full=True):
         if full:
             out.update(trailers=f.get("trailers", []), substances=f.get("substances", []))
         out["job"] = _job_info(uid)
+        if f["values"].get("on_job") and (uid == user()["id"] or uid == local_user() or can("dispatcher")):
+            try:                                          # expected profit is the driver's and the dispatchers'
+                from . import advisor
+                out["advice"] = advisor.advise(uid, f["values"], out["job"])
+            except Exception:
+                logging.getLogger("fmpro.advisor").exception("job advice failed")
     return out
 
 
@@ -123,6 +129,21 @@ def live_all():
                     "truck": f"{v['truck_brand']} {v['truck_name']}".strip(), "game": v["game"],
                     "job": job, "trail": trail, "source": e["source"]})
     return jsonify({"drivers": out, "units": current_units()})
+
+
+@bp.route("/fuel-prices")
+@login_required
+def fuel_price_layer():
+    """Diesel per litre in each state / country, named as the Fleet Map's regions (the map's price layer)."""
+    from . import fuel_prices
+    game = request.args.get("game")
+    if game not in ("ats", "ets2"):
+        game = game_scope() or db.setting("default_game", "ats")
+    if db.setting("fuel_price_game", "1") != "1":
+        return jsonify({"prices": {}, "company": db.setting_f("fuel_price", 1.25)})
+    alias = {"Czech Republic": "Czechia", "Bosnia": "Bosnia and Herz."}
+    prices = {alias.get(k, k): v for k, v in fuel_prices._data()[0].get(game, {}).items()}
+    return jsonify({"prices": prices, "company": None})
 
 
 @bp.route("/map")

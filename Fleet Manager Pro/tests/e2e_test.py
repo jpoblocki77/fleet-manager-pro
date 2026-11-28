@@ -3718,6 +3718,363 @@ def main():
     db.set_setting("dvir_grace_min", "15")
     check('name="dvir_grace_min"' in c.get("/settings?tab=compliance").get_data(as_text=True), "the grace period is in Settings")
 
+    print("Running in the background: tray icon and Stop")
+    from fmpro import tray as _tray
+    check(os.path.isfile(_tray.icon_path()) and os.path.getsize(_tray.icon_path()) > 1000, "the tray icon file ships with the program")
+    page_ = c.get("/settings?tab=about").get_data(as_text=True)
+    check('action="/settings/stop"' in page_ and "system tray" in page_, "Settings > About explains the tray icon and has a Stop button")
+    app.config.pop("STOP", None)
+    check(b"so it can&#39;t stop itself" in post("/settings/stop", {}, follow_redirects=True).data,
+          "a copy the launcher didn't start doesn't try to stop itself")
+    stopped_ = __import__("threading").Event()
+    app.config["STOP"] = stopped_.set
+    r_ = post("/settings/stop", {})
+    check(r_.status_code == 200 and b"has stopped" in r_.data and stopped_.wait(5),
+          "Stop shows the 'stopped' page, then stops the program")
+    app.config.pop("STOP", None)
+
+    print("Start with the game (batch file)")
+    from fmpro import gamestart as _gs
+    page_ = c.get("/settings?tab=telemetry").get_data(as_text=True)
+    check('id="game-start"' in page_ and 'action="/settings/game-start"' in page_ and "/settings/game-start/ats.bat" in page_
+          and "/settings/game-start/ets2.bat" in page_, "Settings > Telemetry offers the start-with-the-game file for both games")
+    r_ = c.get("/settings/game-start/ets2.bat")
+    body_ = r_.get_data(as_text=True)
+    check(r_.status_code == 200 and "Start ETS2 with Fleet Manager Pro.bat" in r_.headers.get("Content-Disposition", "")
+          and "steam://rungameid/227300" in body_ and "--no-browser" in body_ and "\r\n%*\r\n" in body_
+          and f'--data "{os.path.dirname(os.path.abspath(db.DB_PATH))}"' in body_ and "\n" not in body_.replace("\r\n", ""),
+          "the download starts Fleet Manager Pro quietly, then the game via Steam or Steam's own command (Windows line ends)")
+    check(c.get("/settings/game-start/doom.bat").status_code == 404, "only ATS and ETS2")
+    desk_ = tempfile.mkdtemp(prefix="fmp-desk-")
+    app.config["DESKTOP_DIR"] = desk_
+    post("/settings/game-start", {"game": "ats"})
+    bat_ = os.path.join(desk_, "Start ATS with Fleet Manager Pro.bat")
+    page_ = c.get("/settings?tab=telemetry").get_data(as_text=True)
+    check(os.path.isfile(bat_) and "steam://rungameid/270880" in open(bat_, encoding="utf-8").read()
+          and db.setting("game_start_ats") == bat_ and _gs.launch_option(bat_).replace('"', "&#34;") in page_,
+          "Put it on my Desktop writes the file and shows the Steam launch option to copy")
+    other_ = app.test_client()
+    other_.get("/login")
+    with other_.session_transaction() as s_:
+        tok_ = s_.get("csrf")
+    other_.post("/login", data={"username": "boss", "password": "secret12", "csrf": tok_}, environ_base={"REMOTE_ADDR": "192.168.1.50"})
+    other_.get("/", environ_base={"REMOTE_ADDR": "192.168.1.50"})
+    with other_.session_transaction() as s_:
+        tok_ = s_.get("csrf")
+    os.remove(bat_)
+    other_.post("/settings/game-start", data={"game": "ats", "csrf": tok_}, environ_base={"REMOTE_ADDR": "192.168.1.50"})
+    check(not os.path.exists(bat_), "another PC can't write files on this PC's Desktop")
+    app.config.pop("DESKTOP_DIR", None)
+    db.set_setting("game_start_ats", "")
+
+    print("Save game: the save is the truth about money")
+    import time as _tm
+    from fmpro import savemoney as _sm
+    from fmpro.auth import create_user as _cu_sm
+
+    def sm_save(bank_, loans_=True):
+        lines_ = ["SiiNunit", "{", "economy : _nameless.e1 {", " bank: _nameless.b1", " player: _nameless.p1", " game_time: 43210", "}", "",
+                  "bank : _nameless.b1 {", f" money_account: {bank_}", " coinsurance_fixed: 1500",
+                  " loans: 1" if loans_ else " loans: 0"] + ([" loans[0]: _nameless.l1"] if loans_ else []) + ["}", "",
+                  "bank_loan : _nameless.l1 {", " amount: 90000", " original_amount: 100000", " interest_rate: &3dcccccd",
+                  " duration: 12", " time_left: 10", "}", "",
+                  "player : _nameless.p1 {", " drivers: 2", " drivers[0]: _nameless.dp", " drivers[1]: driver.ai1", " trucks: 0", "}", "",
+                  "driver_player : _nameless.dp {", " profit_log: _nameless.pl0", "}", "",
+                  "profit_log : _nameless.pl0 {", " stats_data: 0", "}", "",
+                  "driver_ai : driver.ai1 {", " hometown: tulsa", " current_city: dallas", " experience_points: 100",
+                  " profit_log: _nameless.pl1", "}", "",
+                  "profit_log : _nameless.pl1 {", " stats_data: 1", " stats_data[0]: _nameless.pe1", "}", "",
+                  "profit_log_entry : _nameless.pe1 {", " revenue: 5000", " wage: 1200", " maintenance: 300", " fuel: 700",
+                  " distance: 400", " cargo: cargo.logs", " source_city: tulsa", " destination_city: dallas", " timestamp_day: 3", "}", "",
+                  "garage : garage.tulsa {", " status: 2", " vehicles: 2", " vehicles[0]: null", " vehicles[1]: null",
+                  " drivers: 2", " drivers[0]: driver.ai1", " drivers[1]: null", "}", "", "}", ""]
+        return "\r\n".join(lines_)
+
+    def sm_write(profile_, slot_, bank_, age_, name_=None, encrypt_=False):
+        d_ = os.path.join(profile_, "save", slot_)
+        os.makedirs(d_, exist_ok=True)
+        txt_ = sm_save(bank_)
+        open(os.path.join(d_, "game.sii"), "wb").write(scsc(txt_) if encrypt_ else txt_.encode())
+        if name_:
+            open(os.path.join(d_, "info.sii"), "w", encoding="utf-8").write(
+                "SiiNunit\r\n{\r\nsave_container : _nameless.9 {\r\n name: \"" + name_ + "\"\r\n}\r\n}\r\n")
+        t_ = _tm.time() - age_
+        os.utime(os.path.join(d_, "game.sii"), (t_, t_))
+        return t_
+
+    smdocs = tempfile.mkdtemp(prefix="fmp-smdocs-")
+    app.config["SAVE_DIRS"] = [smdocs]
+    profA = os.path.join(smdocs, "American Truck Simulator", "profiles", "4f776e6572")       # "Owner"
+    profB = os.path.join(smdocs, "American Truck Simulator", "profiles", "447269766572")     # "Driver"
+    tA = sm_write(profA, "autosave", 250000, 3, encrypt_=True)
+    sm_write(profB, "quicksave", 4321, 3)
+    page_ = c.get("/savegame").get_data(as_text=True)
+    check("Owner (saved" in page_ and "Driver (saved" in page_ and 'action="/savegame/company"' in page_,
+          "the Save game page lists this PC's profiles for linking")
+    bk_dir_ = os.path.join(os.path.dirname(db.DB_PATH), "backups")
+    bk_before_ = set(os.listdir(bk_dir_)) if os.path.isdir(bk_dir_) else set()
+    post("/savegame/company", {"game": "ats", "profile": profA})
+    link_ = next(x for x in _sm.links() if x["key"] == "company")
+    adj1_ = db.one("SELECT * FROM ledger WHERE category='save game' AND account='company' ORDER BY id DESC LIMIT 1")
+    check(adj1_ and abs(_sm.account_balance(link_, tA + _sm.LATE) - 250000) < 0.005 and abs(adj1_["created_at"] - tA) < 0.01,
+          "linking matches the company account to the (encrypted) save, with the adjustment dated at the save")
+    check(any(b.startswith("fleet-before-save-sync") for b in set(os.listdir(bk_dir_)) - bk_before_),
+          "a backup is saved before the first adjustment")
+    check(_sm.sync(link_) is None and db.val("SELECT COUNT(*) FROM ledger WHERE category='save game'") == 1,
+          "the same save is not read twice")
+    page_ = c.get("/savegame").get_data(as_text=True)
+    check("What your save says" in page_ and "Tulsa" in page_ and "Dallas" in page_ and "Hired drivers" in page_
+          and "Game loans" in page_, "the page shows the save's bank, game loans, hired drivers and garages")
+    info_ = _sm.save_details(link_)
+    check(info_["loan_total"] == 90000 and info_["drivers"][0]["revenue"] == 5000 and info_["drivers"][0]["costs"] == 2200
+          and info_["garages"][0]["city"] == "Tulsa" and abs(info_["loans"][0]["rate"] - 0.1) < 1e-6,
+          "save details: loans (hex-float rate), hired drivers' revenue and costs, garages")
+    db.insert("ledger", account="company", category="freight", amount=1000, description="load delivered", created_at=_tm.time() - 1)
+    tA2 = sm_write(profA, "autosave", 252500, 3, encrypt_=True)
+    late_ = db.insert("ledger", account="company", category="freight", amount=777, description="booked after the save",
+                      created_at=tA2 + 60)
+    have_ = _sm.account_balance(link_, tA2 + _sm.LATE)
+    r_ = _sm.process(force=True)
+    check(r_ and abs(r_[0][1]["diff"] - (252500 - have_)) < 0.005 and abs(_sm.account_balance(link_, tA2 + _sm.LATE) - 252500) < 0.005,
+          "a newer save books only the difference; what was booked after the save doesn't count against it")
+    db.ex("DELETE FROM ledger WHERE id=?", (late_,))
+    tC = sm_write(profA, "fmp_contract_7", 999, 1)
+    sm_write(profA, "9", 888, 1, name_="Fleet Manager Pro - Contract #9")
+    check(_sm.newest_save(profA)["slot"] == "autosave", "this app's own contract slots are never taken as the newest save")
+    _ = tC
+    d_uid_ = _cu_sm("sm_driver", "Sam Saves", "smdriver12", role="driver")
+    post("/savegame/driver", {"user_id": str(d_uid_), "game": "ats", "profile": profB})
+    check(abs(_sm.account_balance(next(x for x in _sm.links() if x["key"] == f"driver:{d_uid_}")) - 4321) < 0.005,
+          "a driver's My Bank follows their own save")
+    r_ = post("/savegame/driver", {"user_id": str(d_uid_), "game": "ats", "profile": profA}, follow_redirects=True)
+    check(b"already sets the company balance" in r_.data, "a profile can't set both the company and a driver's bank")
+    _cu_sm("sm_manager", "Mo Manager", "smmanager12", role="admin")
+    mc_ = app.test_client()
+    mc_.get("/login")
+    with mc_.session_transaction() as s_:
+        tok_ = s_.get("csrf")
+    mc_.post("/login", data={"username": "sm_manager", "password": "smmanager12", "csrf": tok_})
+    mc_.get("/")
+    with mc_.session_transaction() as s_:
+        tok_ = s_.get("csrf")
+    check(mc_.get("/savegame").status_code == 200 and mc_.post("/savegame/company", data={"off": "1", "csrf": tok_}).status_code == 403,
+          "a Manager can see the Save game page but only the Owner links profiles")
+    dcl_ = app.test_client()
+    dcl_.get("/login")
+    with dcl_.session_transaction() as s_:
+        tok_ = s_.get("csrf")
+    dcl_.post("/login", data={"username": "sm_driver", "password": "smdriver12", "csrf": tok_})
+    check(dcl_.get("/savegame").status_code == 403, "drivers don't see the Save game page")
+    post("/savegame/company", {"off": "1"})
+    post("/savegame/driver", {"user_id": str(d_uid_), "profile": ""})
+    check(not _sm.links(), "links can be removed again")
+    app.config.pop("SAVE_DIRS", None)
+
+    print("Reports: monthly report, exports, budgets, targets, digest, year in review")
+    import datetime as _dtm
+    import xml.dom.minidom as _xd
+    from fmpro import reports as _rp
+    _y, _m = 2031, 3                                              # a month of its own, in the future: nothing else in it
+    t0_ = _dtm.datetime(_y, _m, 10, 12).timestamp()
+    owner_id_ = db.val("SELECT id FROM users WHERE role='owner'")
+    for i_, (rev_, dmg_, fine_) in enumerate(((5000, 0.0, 0), (3000, 0.04, 250), (4000, 0.0, 0))):
+        db.insert("jobs", user_id=owner_id_, status="delivered", revenue=rev_, profit=rev_ - 1000, driven_km=500 + i_,
+                  fuel_cost=300, tolls=20, fines=fine_, cargo_damage=dmg_, cargo="=cmd|' /c calc'!A1" if i_ == 0 else "Logs",
+                  source_city="Tulsa", destination_city="Dallas", started_at=t0_ + i_ * 3600, finished_at=t0_ + i_ * 3600 + 1800)
+    for cat_, amt_ in (("freight", 12000), ("repairs", -2500), ("fuel", -900), ("capital", 50000), ("loan", 20000)):
+        db.insert("ledger", account="company", category=cat_, amount=amt_, description=f"test {cat_}", created_at=t0_ + 60)
+    key_ = f"{_y}-{_m:02d}"
+    rep_ = _rp.month_report(key_)
+    check(rep_["lt"]["income_total"] == 12000 and rep_["lt"]["expense_total"] == 3400 and rep_["lt"]["profit"] == 8600,
+          "monthly profit = income - expenses, leaving out capital and loans")
+    check(rep_["jt"]["loads"] == 3 and rep_["jt"]["clean"] == 2 and rep_["jt"]["fines"] == 250, "loads, damage-free loads and fines of the month")
+    post("/reports/goals", {"profit_goal": "10000", "target_loads": "3", "target_dist": "0", "target_clean": "3", "target_fines": "100",
+                            "budget_cat": ["Repairs", "fuel", ""], "budget_limit": ["2000", "1000", ""]})
+    rep_ = _rp.month_report(key_)
+    bud_ = {b["category"]: b for b in rep_["budgets"]}
+    check(bud_["repairs"]["over"] and abs(bud_["repairs"]["left"] + 500) < 0.01 and not bud_["fuel"]["over"],
+          "budgets: repairs over by 500, fuel within its limit")
+    tg_ = {t["key"]: t for t in rep_["targets"]}
+    check(not tg_["profit_goal"]["met"] and tg_["target_loads"]["met"] and not tg_["target_clean"]["met"]
+          and not tg_["target_fines"]["met"] and "target_dist" not in tg_, "targets: met and missed, a 0 target is off")
+    page_ = c.get(f"/reports?month={key_}").get_data(as_text=True)
+    check(r'over by' in page_ and "Budgets and targets" in page_ and "Weekly digest" in page_ and "in review" in page_
+          and f"/reports/{key_}.xlsx" in page_, "the Reports page shows the month, budgets, targets, digest and year in review")
+    check(c.get("/reports?month=2031-13").status_code == 404 and c.get("/reports/nonsense.csv").status_code == 404, "bad months are refused")
+    csv_ = c.get(f"/reports/{key_}.csv").get_data(as_text=True)
+    check("## Summary" in csv_ and "## Jobs" in csv_ and "'=cmd|" in csv_ and "\n=cmd" not in csv_ and ",=cmd" not in csv_,
+          "CSV export, with formula-looking text made harmless")
+    xr_ = c.get(f"/reports/{key_}.xlsx")
+    ok_x_ = xr_.status_code == 200 and xr_.data[:2] == b"PK"
+    if ok_x_:
+        zx_ = zipfile.ZipFile(__import__("io").BytesIO(xr_.data))
+        for n_ in zx_.namelist():
+            if n_.endswith(".xml") or n_.endswith(".rels"):
+                _xd.parseString(zx_.read(n_))                    # every part is well-formed XML
+        s1_ = zx_.read("xl/worksheets/sheet3.xml").decode()
+        ok_x_ = ("xl/worksheets/sheet1.xml" in zx_.namelist() and "<f>" not in s1_ and "=cmd|" in s1_ and 't="inlineStr"' in s1_
+                 and 'name="Ledger"' in zx_.read("xl/workbook.xml").decode())
+    check(ok_x_, "Excel export: a valid .xlsx with Summary, Ledger and Jobs sheets; text is never a formula")
+    dg_ = _rp.digest(now=t0_ + 3 * DAY)
+    check("3 loads delivered" in dg_ and "2 of 3 damage-free" in dg_ and "Best lane: Tulsa → Dallas" in dg_, "the weekly digest")
+    yr_ = _rp.year_review(_y)
+    check("loads" in yr_["text"] and yr_["best_month"]["label"] == "Mar" and len(yr_["months"]) == 12, "the year in review")
+    sent_ = []
+    real_wh_ = economy.webhook
+    economy.webhook = lambda kind, text: sent_.append((kind, text))
+    db.set_setting("discord_webhook", "")
+    r_ = post("/reports/post", {"what": "digest"}, follow_redirects=True)
+    check(not sent_ and b"Discord webhook" in r_.data, "posting needs a Discord webhook")
+    db.set_setting("discord_webhook", "https://discord.example/api/webhooks/1/x")
+    post("/reports/post", {"what": "year", "year": str(_y)})
+    check(sent_ and sent_[0][0] == "report" and f"{_y} in review" in sent_[0][1], "the year in review is posted to Discord")
+    economy.webhook = real_wh_
+    db.set_setting("discord_webhook", "")
+    db.ex("DELETE FROM jobs WHERE started_at>=? AND started_at<?", (t0_ - DAY, t0_ + 30 * DAY))
+    db.ex("DELETE FROM ledger WHERE created_at>=? AND created_at<?", (t0_ - DAY, t0_ + 30 * DAY))
+    for k_ in ("budgets", "profit_goal", "target_loads", "target_dist", "target_clean", "target_fines"):
+        db.set_setting(k_, "")
+
+    print("Job advisor in the Live Cockpit")
+    import time as _tm2
+    from fmpro import advisor as _adv
+    from fmpro.telemetry.service import HUB as _HUB
+    _mp = json.load(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fmpro", "static", "map", "ats.json"), encoding="utf-8"))
+    _tulsa = next(cc_["p"] for cc_ in _mp["cities"] if cc_["n"].lower() == "tulsa")
+    av_ = {"on_job": True, "game": "ats", "job_income": 10000, "planned_distance_km": 1000, "navigation_km": 800, "fuel": 100,
+           "fuel_capacity": 600, "fuel_avg_consumption": 0.4, "fuel_range": 250, "x": _tulsa[0], "z": _tulsa[1],
+           "source_city": "Tulsa", "destination_city": "Dallas", "job_delivery_time_abs": 99999, "delivery_eta_min": 600,
+           "navigation_time": 36000 + 1800, "cargo_damage": 0.02}
+    a_ = _adv.advise(owner_id_, av_, {"id": None, "tolls": 12, "fines": 0, "driven_km": 200})
+    pp_ = a_["parts"]
+    check(abs(a_["profit"] - (pp_["offer"] - pp_["pay"] - pp_["fuel"] - pp_["tolls"] - pp_["fines"] - pp_["damage"])) < 0.02
+          and pp_["damage"] == 200 and pp_["fuel"] > 0 and pp_["pay"] > 0, "expected profit = offer - pay - fuel - tolls - fines - damage")
+    check(a_["on_time"]["state"] == "late" and a_["fuel"]["state"] == "short" and a_["fuel"]["short_l"] == 220,
+          "late at this pace, and not enough fuel (220 L short)")
+    check(a_["stops"] and a_["stops"][0]["place"] == "Oklahoma" and a_["full_tank_saving"] is None
+          and "Louisiana" not in [s_["place"] for s_ in a_["stops"]],
+          "cheapest diesel on the way: Oklahoma, where the truck already is (nothing to save); Louisiana is off the way")
+    _dal = next(cc_["p"] for cc_ in _mp["cities"] if cc_["n"].lower() == "dallas")
+    a2_ = _adv.advise(owner_id_, dict(av_, x=_dal[0], z=_dal[1], source_city="Dallas", destination_city="Tulsa"), {})
+    check(a2_["stops"][0]["place"] == "Oklahoma" and a2_["fuel_price"] > a2_["stops"][0]["price"] and a2_["full_tank_saving"] > 0,
+          "from Texas towards Tulsa: fill up in Oklahoma, and what a full tank there saves")
+    av_.update(fuel=500, fuel_range=1250, navigation_time=6000)
+    a_ = _adv.advise(owner_id_, av_, {})
+    check(a_["on_time"]["state"] == "ok" and a_["fuel"]["state"] == "ok", "in time and enough fuel")
+    check(_adv.advise(owner_id_, dict(av_, on_job=False)) is None, "no advice without a job")
+    _HUB.live[owner_id_] = {"frame": {"values": av_, "trailers": [], "substances": []}, "t": _tm2.time(), "source": "test"}
+    lv_ = c.get(f"/api/live?user={owner_id_}").get_json()
+    check(lv_.get("advice") and lv_["advice"]["fuel"]["state"] == "ok", "the Live Cockpit feed carries the advice")
+    _HUB.live.pop(owner_id_, None)
+
+    print("Tolls per route, damage & fines, fuel economy, truck costs, diesel price map")
+    from fmpro import analysis as _an
+    now2_ = _tm2.time()
+    tk_a_ = db.insert("trucks", brand="Peterbilt", model="579", plate="AN 1", status="active", created_at=now2_)
+    tk_b_ = db.insert("trucks", brand="Volvo", model="VNL", plate="AN 2", status="active", created_at=now2_)
+    for i_ in range(3):
+        db.insert("jobs", user_id=owner_id_, truck_id=tk_a_, status="delivered", source_city="Amarillo", destination_city="Odessa",
+                  cargo="Glass", revenue=4000, income=4000, profit=1500, driven_km=400, fuel_used=140, fuel_cost=210, tolls=30 + i_ * 15,
+                  fines=200 if i_ == 0 else 0, cargo_damage=0.06 if i_ == 0 else 0, deduction=240 if i_ == 0 else 0,
+                  deduction_reason="cargo damage" if i_ == 0 else "", started_at=now2_ - 3600 * (i_ + 2), finished_at=now2_ - 3600 * (i_ + 1))
+    db.insert("jobs", user_id=owner_id_, truck_id=tk_b_, status="delivered", source_city="Amarillo", destination_city="Lubbock",
+              cargo="Hay", revenue=900, income=900, profit=100, driven_km=200, fuel_used=50, fuel_cost=75,
+              started_at=now2_ - 7200, finished_at=now2_ - 3600)
+    db.insert("job_events", user_id=owner_id_, kind="fine", amount=200, detail="speeding", created_at=now2_ - 3000)
+    db.insert("maintenance", truck_id=tk_b_, kind="repair", cost=2500, created_at=now2_ - 5 * DAY)
+    db.insert("maintenance", truck_id=tk_b_, kind="repair", cost=100, created_at=now2_ - 70 * DAY)
+    page_ = c.get("/planner?from=Amarillo&to=Odessa").get_data(as_text=True)
+    check("Tolls a load" in page_ and "$45" in page_ and ">Tolls<" in page_, "the Route Planner shows the lane's average tolls (30, 45, 60 → 45)")
+    df_ = _an.damage_and_fines(now2_ - DAY)
+    gl_ = next((r_ for r_ in df_["cargo"] if r_["name"] == "Glass"), None)
+    sp_ = next((r_ for r_ in df_["offences"] if r_["name"] == "speeding"), None)
+    check(gl_ and gl_["lost"] == 240 and gl_["damaged"] == 1 and gl_["loads"] == 3 and sp_ and sp_["total"] >= 200
+          and df_["total"]["fines"] >= 200, "damage by cargo, money lost to it, fines by offence")
+    ec_ = _an.fuel_economy(now2_ - DAY)
+    ea_ = next(t_ for t_ in ec_["trucks"] if t_["id"] == tk_a_)
+    eb_ = next(t_ for t_ in ec_["trucks"] if t_["id"] == tk_b_)
+    check(abs(ea_["l100"] - 35.0) < 0.01 and abs(eb_["l100"] - 25.0) < 0.01 and ec_["trucks"].index(eb_) < ec_["trucks"].index(ea_),
+          "fuel economy per truck (35 and 25 L/100 km), the thriftiest first")
+    tc_ = {t_["id"]: t_ for t_ in _an.truck_costs()}
+    check("losing money" in tc_[tk_b_]["flags"] and "repairs rising" in tc_[tk_b_]["flags"] and not tc_[tk_a_]["flags"]
+          and len(tc_[tk_a_]["series"]) == 6, "truck costs over 6 months; the Volvo is losing money and its repairs are rising")
+    page_ = c.get("/insights?period=30d").get_data(as_text=True)
+    check("Truck costs over time" in page_ and "repairs rising" in page_ and "Fuel economy" in page_ and "Fines by offence" in page_,
+          "Insights shows truck costs, fuel economy and damage & fines")
+    fp_ = c.get("/api/fuel-prices?game=ets2").get_json()
+    check(fp_["prices"].get("Czechia") and fp_["prices"].get("Germany") and "Czech Republic" not in fp_["prices"],
+          "the diesel price layer names prices like the map's regions")
+    db.set_setting("fuel_price_game", "0")
+    check(c.get("/api/fuel-prices?game=ats").get_json()["prices"] == {}, "no price map when the company price is used everywhere")
+    db.set_setting("fuel_price_game", "1")
+    check('id="fuel-layer"' in c.get("/map").get_data(as_text=True), "the Fleet Map has a Diesel prices switch")
+    db.ex("DELETE FROM jobs WHERE truck_id IN (?,?)", (tk_a_, tk_b_))
+    db.ex("DELETE FROM maintenance WHERE truck_id IN (?,?)", (tk_a_, tk_b_))
+    db.ex("DELETE FROM trucks WHERE id IN (?,?)", (tk_a_, tk_b_))
+
+    print("Play sessions and the episode summary")
+    from fmpro import sessions as _ss
+    from fmpro.auth import create_user as _cu_ss
+    ss_uid_ = _cu_ss("ss_driver", "Sid Sessions", "ssdriver12", role="driver")
+    base_ = now2_ - 10 * 3600
+    for k_ in range(0, 1800, 15):                                     # 30 minutes of driving...
+        _ss.touch(ss_uid_, base_ + k_, "ats")
+    for k_ in range(0, 7200, 15):                                     # ...a 3-hour break, then 2 hours
+        _ss.touch(ss_uid_, base_ + 3 * 3600 + k_, "ats")
+    _ss.touch(ss_uid_, base_ + 3 * 3600 + 600, "ats")                # a late reading inside the second session
+    check(db.val("SELECT COUNT(*) FROM play_sessions WHERE user_id=?", (ss_uid_,)) == 2,
+          "a late reading inside a session already kept doesn't start a 0-minute session of its own")
+    _ss.touch(ss_uid_, base_ + 20000, "ats")                         # a lone reading: under 5 minutes, nothing delivered
+    db.insert("jobs", user_id=ss_uid_, status="delivered", source_city="Reno", destination_city="Elko", cargo="Lumber",
+              cargo_mass=18000, revenue=6200, profit=2100, driven_km=470, fines=0, xp=950,
+              started_at=base_ + 3 * 3600 + 60, finished_at=base_ + 3 * 3600 + 6000)
+    db.insert("jobs", user_id=ss_uid_, status="delivered", source_city="Elko", destination_city="Twin Falls", cargo="Hay",
+              cargo_mass=9000, revenue=3100, profit=900, driven_km=300, started_at=base_ + 3 * 3600 + 6100,
+              finished_at=base_ + 3 * 3600 + 7100)
+    ls_ = _ss.listing(ss_uid_)
+    check(len(ls_) == 2 and ls_[0]["day"] == 2 and ls_[1]["day"] == 1 and len(ls_[0]["jobs"]) == 2 and not ls_[1]["jobs"],
+          "a 3-hour break starts a new session; newest first, numbered Day 1, Day 2; a 0-minute blip is left out")
+    tx_ = ls_[0]["text"]
+    check(tx_.startswith("Day 2: Reno → Elko → Twin Falls") and "2 loads" in tx_ and "Lumber (39,683 lb): Reno → Elko, $6,200" in tx_
+          and "profit $3,000" in tx_ and "Sid Sessions" in tx_, "the episode summary: route, loads with weights, money")
+    page_ = c.get(f"/sessions?driver={ss_uid_}").get_data(as_text=True)
+    check("Day 2" in page_ and "Episode summary" in page_ and "Twin Falls" in page_, "the Play Sessions page (a manager can pick a driver)")
+    sc_ = app.test_client()
+    sc_.get("/login")
+    with sc_.session_transaction() as s_:
+        tok_ = s_.get("csrf")
+    sc_.post("/login", data={"username": "ss_driver", "password": "ssdriver12", "csrf": tok_})
+    check(sc_.get("/sessions").status_code == 200 and b"Day 2" in sc_.get("/sessions").data
+          and sc_.get(f"/sessions?driver={owner_id_}").status_code == 403, "drivers see their own sessions, not others'")
+    keep_ss_ = db.q("SELECT * FROM play_sessions")
+    db.ex("DELETE FROM play_sessions")
+    for k_ in (0, 15, 30, 4000, 4015):
+        db.insert("fluid_samples", user_id=ss_uid_, t=base_ + k_, game="ats", fuel=100, fuel_cap=600, adblue=50, adblue_cap=80)
+    _ss.backfill()
+    bf_ = db.q("SELECT * FROM play_sessions WHERE user_id=? ORDER BY start", (ss_uid_,))
+    check(len(bf_) == 2 and bf_[0]["end"] == base_ + 30 and bf_[1]["start"] == base_ + 4000,
+          "sessions are rebuilt from the fuel readings still kept (first start of this version)")
+    db.ex("DELETE FROM play_sessions")
+    for r_ in keep_ss_:
+        db.insert("play_sessions", **{k_: r_[k_] for k_ in ("user_id", "game", "start", "end")})
+
+    print("Windows notifications from the tray icon")
+    from fmpro import tray as _tr
+    db.NOTIFY_HOOKS.append(_tr.on_notify)
+    db.set_setting("telemetry_user_id", str(owner_id_))
+    del _tr.SHOWN[:]
+    db.notify(owner_id_, "Level up! You reached level 9.", "/profile", "success")
+    db.notify(ss_uid_, "Not for this PC", "", "info")
+    check(_tr.SHOWN == [("Fleet Manager Pro", "Level up! You reached level 9.")],
+          "the driver at this PC gets a pop-up; other drivers' notifications stay in the app")
+    post("/settings/tray-notify", {})
+    db.notify(owner_id_, "Quiet please", "", "info")
+    check(db.setting("tray_notifications") == "0" and len(_tr.SHOWN) == 1, "pop-ups can be turned off in Settings > About")
+    post("/settings/tray-notify", {"on": "1"})
+    check(db.setting("tray_notifications") == "1" and "Windows notifications" in c.get("/settings?tab=about").get_data(as_text=True),
+          "and on again")
+    db.NOTIFY_HOOKS.remove(_tr.on_notify)
+
     print("Clear all data")
     from fmpro.auth import create_user as _cu
     _cu("cleartest", "Clear Test", "manager12", role="admin")
@@ -3757,7 +4114,7 @@ def main():
           "members kept, XP back to 0")
     check(c.get("/").status_code == 200 and db.setting("initialized") == "1", "the Owner stays signed in, settings kept")
     bdir = os.path.join(tmp, "backups")
-    files = os.listdir(bdir) if os.path.isdir(bdir) else []
+    files = [f_ for f_ in (os.listdir(bdir) if os.path.isdir(bdir) else []) if f_.startswith("fleet-before-clear")]
     import sqlite3 as _sq
     check(len(files) == 1 and _sq.connect(os.path.join(bdir, files[0])).execute("SELECT COUNT(*) FROM jobs").fetchone()[0] == n_jobs,
           "a full backup with the old data was saved first")
@@ -3831,6 +4188,37 @@ def main():
               and db.val("SELECT COUNT(*) FROM users WHERE id=?", (owner_["id"],)) == 1, "erase also wipes the company data and keeps the owner")
         bks = os.listdir(os.path.join(os.path.dirname(db.DB_PATH), "backups"))
         check(any(b.startswith("fleet-before-clear") for b in bks), "a backup is saved before erasing")
+
+        print("Start a new VTC after dissolving")
+        keep_ = ("online_company_id", "online_secret", "online_claimed", "company_name", "company_tag", "company_motto",
+                 "currency", "units", "default_game", "recruitment_open", "global_board", "discord_webhook")
+        saved_ = {k_: db.setting(k_, "") or "" for k_ in keep_}
+        page = c.get("/settings?tab=data").get_data(as_text=True)
+        check('action="/settings/new-company"' in page and "Start a new VTC" in page and 'data-open="dlg-dissolve"' not in page,
+              "after dissolving, the Data tab offers Start a new VTC instead of Dissolve")
+        old_id_ = online_id.company_id()
+        db.insert("jobs", user_id=owner_["id"], status="delivered", revenue=900, driven_km=100, started_at=now_, finished_at=now_)
+        post("/settings/new-company", {"company_name": "Second Haul", "password": "wrong-password", "books": "fresh"})
+        check(db.setting("company_name") != "Second Haul" and _ops.dissolved(), "a wrong password starts nothing")
+        r = post("/settings/new-company", {"company_name": "Second Haul", "company_tag": "SH", "default_game": "ets2",
+                                           "currency": "€", "units": "metric", "password": "secret12", "books": "fresh"})
+        check(r.status_code == 302 and db.setting("company_name") == "Second Haul" and db.setting("company_tag") == "SH"
+              and db.setting("default_game") == "ets2" and db.setting("currency") == "€", "the new VTC gets its name, tag, game and currency")
+        check(db.val("SELECT COUNT(*) FROM jobs") == 0 and abs(economy.balance() - float(db.STARTING_CAPITAL)) < 0.005,
+              "fresh books: no jobs, and the starting capital")
+        check(online_id.company_id() and online_id.company_id() != old_id_ and not _ops.dissolved()
+              and db.val("SELECT COUNT(*) FROM divisions") == 2, "a new online ID, no longer dissolved, default divisions")
+        page = c.get("/settings?tab=data").get_data(as_text=True)
+        check('data-open="dlg-dissolve"' in page and 'action="/settings/new-company"' not in page, "the Data tab is back to normal")
+        post("/settings/new-company", {"company_name": "Third", "password": "secret12"})
+        check(db.setting("company_name") == "Second Haul", "a new VTC can only be started after dissolving")
+        post("/settings/dissolve", {"understand": "1", "confirm": "DISSOLVE", "password": "secret12", "erase": "0"})
+        kept_job_ = db.insert("jobs", user_id=owner_["id"], status="delivered", revenue=700, driven_km=80, started_at=now_, finished_at=now_)
+        post("/settings/new-company", {"company_name": "Third Haul", "password": "secret12", "books": "keep"})
+        check(db.setting("company_name") == "Third Haul" and db.val("SELECT COUNT(*) FROM jobs WHERE id=?", (kept_job_,)) == 1,
+              "carrying the books over keeps the jobs")
+        for k_, v_ in saved_.items():                 # the rest of the test goes on as the original company
+            db.set_setting(k_, v_)
 
     print("Settings > About (was Licence)")
     c.get("/login")

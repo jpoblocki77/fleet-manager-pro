@@ -65,6 +65,8 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     logs.setup(data_dir)
     tracelog.setup(data_dir)                # logs/debug.log: everything, for troubleshooting
     db.init(os.path.join(data_dir, "fleet.db"))
+    from . import sessions as _sessions
+    _sessions.init()
     emb = licensing.load_build()            # a built copy: pages compiled in, and its build tag (update channel)
     if check_licence:                       # the real program (the tests make many throwaway apps)
         tracelog.system_report(data_dir)
@@ -113,8 +115,11 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     app.register_blueprint(vtc_profile.bp)
     app.register_blueprint(leasing_views.bp)
     app.register_blueprint(trailer_leasing_views.bp)
-    from . import bank_views, cdl_views
+    from . import bank_views, cdl_views, reports, savemoney_views
     app.register_blueprint(bank_views.bp)
+    app.register_blueprint(savemoney_views.bp)
+    app.register_blueprint(reports.bp)
+    app.register_blueprint(_sessions.bp)
     app.register_blueprint(cdl_views.bp)
     auth.install(app)
     _filters(app)

@@ -53,6 +53,8 @@ def record(uid, frame):
         if save:
             db.insert("fluid_samples", user_id=uid, t=s["t"], game=str(v.get("game") or "")[:8], fuel=s["f"],
                       fuel_cap=cap, adblue=s["a"], adblue_cap=acap)
+            from .. import sessions
+            sessions.touch(uid, s["t"], str(v.get("game") or "")[:8])          # play sessions (Day 1, Day 2...)
             if _saved[0] % 500 == 0:
                 prune()
         _check_alerts(uid, v, s)

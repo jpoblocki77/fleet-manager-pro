@@ -230,6 +230,22 @@
         const [sx, sy] = toScreen(r.p[0], r.p[1]);
         if (sx > 0 && sy > 0 && sx < W && sy < H) ctx.fillText(r.n.toUpperCase(), sx, sy);
       });
+      if (b.fuel && Object.keys(b.fuel).length) {           // diesel price layer: a price tag per state / country
+        const vals = Object.values(b.fuel), lo = Math.min(...vals), hi = Math.max(...vals);
+        ctx.font = `700 ${10.5 * dpr}px Segoe UI, sans-serif`; ctx.textAlign = "center";
+        (b.regions || []).forEach((r) => {
+          const p = b.fuel[r.n];
+          if (p == null) return;
+          const [sx, sy0] = toScreen(r.p[0], r.p[1]), sy = sy0 + 16 * dpr;
+          if (sx < -40 || sy < -20 || sx > W + 40 || sy > H + 20) return;
+          const f = hi > lo ? (p - lo) / (hi - lo) : 0.5;
+          const txt = FMP.cur + (FMP.imp() ? p / 0.264172 : p).toFixed(2);
+          const w = ctx.measureText(txt).width + 10 * dpr, h = 16 * dpr;
+          ctx.fillStyle = `hsl(${Math.round(125 * (1 - f))},62%,36%)`;
+          ctx.beginPath(); ctx.roundRect ? ctx.roundRect(sx - w / 2, sy - h / 2, w, h, 8 * dpr) : ctx.rect(sx - w / 2, sy - h / 2, w, h); ctx.fill();
+          ctx.fillStyle = "#fff"; ctx.fillText(txt, sx, sy + 3.5 * dpr);
+        });
+      }
       ctx.strokeStyle = "#e0a23a"; ctx.lineWidth = Math.max(1.5, Math.min(6, st.scale * 500)) * dpr; ctx.globalAlpha = 0.9;
       ctx.beginPath(); (b.roads || []).forEach(path); ctx.stroke(); ctx.globalAlpha = 1;
       ctx.textAlign = "left";

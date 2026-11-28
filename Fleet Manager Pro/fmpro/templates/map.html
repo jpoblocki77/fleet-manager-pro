@@ -6,6 +6,7 @@
     <p>Real geography in the game's own map projection, the roads your company has driven, and every driver on the road right now. Scroll to zoom, drag to pan.</p></div>
   <div class="actions">
     {% if not scope %}<span class="seg"><a class="{{ 'on' if game == 'ats' }}" href="?game=ats">ATS</a><a class="{{ 'on' if game == 'ets2' }}" href="?game=ets2">ETS2</a></span>{% endif %}
+    <label class="check" style="margin:0 6px 0 0"><input type="checkbox" id="fuel-layer"> Diesel prices</label>
     <button class="btn" id="overview">Whole map</button><button class="btn" id="fit">Fit drivers</button></div>
 </div>
 <div class="grid split-side">
@@ -15,6 +16,7 @@
            <i style="display:inline-block;width:18px;height:3px;background:#e0a23a;vertical-align:middle"></i> Roads driven</div>
       <div style="margin-top:4px"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;border:1.5px solid #c8d6ec"></i> City (real-world position) &nbsp;
            <i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#e23552;border:1.5px solid #fff"></i> Visited (exact)</div>
+      <div class="small" id="fuel-legend" style="display:none;margin-top:4px"><span style="background:hsl(125,62%,36%);color:#fff;border-radius:8px;padding:0 6px">cheap</span> → <span style="background:hsl(0,62%,36%);color:#fff;border-radius:8px;padding:0 6px">dear</span> diesel per <span id="fuel-unit">litre</span>, the game's own prices</div>
       <div class="small" style="color:#93a7c6;margin-top:6px" id="map-note"></div>
     </div>
   </div>
@@ -59,6 +61,20 @@ function tick() {
       : '<p class="muted">Nobody is driving ' + GAME.toUpperCase() + ' right now.</p>';
   }).catch(() => {});
 }
+const fuelBox = document.getElementById("fuel-layer");
+try { fuelBox.checked = localStorage.getItem("fmp-fuel-layer") === "1"; } catch (e) {}
+function fuelLayer() {
+  try { localStorage.setItem("fmp-fuel-layer", fuelBox.checked ? "1" : "0"); } catch (e) {}
+  document.getElementById("fuel-legend").style.display = fuelBox.checked ? "" : "none";
+  const fu = document.getElementById("fuel-unit"); if (fu) fu.textContent = FMP.imp() ? "gallon" : "litre";
+  if (!fuelBox.checked) { bg.fuel = null; map.background(bg); return; }
+  FMP.get("/api/fuel-prices?game=" + GAME).then(d => {
+    bg.fuel = d.prices; map.background(bg);
+    if (d.company != null) document.getElementById("fuel-legend").textContent = "The company price is used everywhere (Settings > Economy), so there's no price map.";
+  }).catch(() => {});
+}
+fuelBox.onchange = fuelLayer;
+fuelLayer();
 learned(); setInterval(learned, 30000);
 tick(); setInterval(tick, 2000);
 </script>

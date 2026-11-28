@@ -63,15 +63,35 @@ AREAS = [
          "your pedals and steering, lights, warnings, navigation, Hours of Service, trailers and wheels.",
          ["Start the game and get into your truck. The page fills in by itself.", "Put it on a second screen, or on a tablet with <b>Connect a Tablet</b>.",
           "Press <b>Stream overlay</b> for OBS, or <b>All data points</b> for every value."], []),
+        ("advisor", "Job advisor", "Live Cockpit &gt; Current job", ALL,
+         "While you haul a load it works out what the load will really earn you: the pay minus driver pay, fuel, tolls, and the fines and cargo damage "
+         "your company usually has, whether you will make the deadline, whether the fuel in the tank gets you there, and the cheapest diesel on the way.",
+         ["Take a job in the game.", "Look at <b>Job advisor</b> in the <b>Current job</b> card.",
+          "Red means a loss, a late arrival or not enough fuel. Follow the hint, such as where to fill up."],
+         ["Fuel use comes from your truck's own trip computer, or from your past loads.",
+          "Tolls, fines and damage are averages from your company's own deliveries, so the more you drive the better it gets.",
+          "Managers and Dispatchers see it for the driver they pick."]),
         ("fluids", "Fuel &amp; AdBlue", "Operations &gt; Fuel &amp; AdBlue", ALL,
          "Live tank levels and a graph of them over time, the diesel price in the state you are in, what filling up would cost, and a list of every fill-up with its price and cost.",
          ["Drive: the bars and graph fill in by themselves.", "Pick 1 hour, 6 hours, 24 hours or 7 days.", "Scroll down for the fill-ups."],
          ["Diesel is charged at the game's own price in each state or country.", "The games have no AdBlue price: set yours in <b>Settings &gt; Economy</b>.", "Readings are kept for 30 days.", "Managers can pick another driver at the top.",
           "The driver, Managers and the Owner are told when fuel or AdBlue runs low. Turn that off in <b>Settings &gt; Compliance</b>."]),
+        ("sessions", "Play Sessions", "Operations &gt; Play Sessions", "Everyone sees their own; Managers and the Owner see everyone's",
+         "Every time you drive is a session, numbered Day 1, Day 2 and on: how long you drove, the loads, the route, what you earned and the profit, "
+         "with an episode summary ready to paste into a video description or Discord.",
+         ["Drive with Fleet Manager Pro running. Sessions are made by themselves.", "Open <b>Play Sessions</b> and click <b>Episode summary</b> on a day.",
+          "Press <b>Copy</b> and paste it where you want."],
+         ["A break of 30 minutes or more starts a new session.", "Short sessions with no loads are left out.",
+          "Managers pick a driver at the top."]),
         ("map", "Fleet Map", "Operations &gt; Fleet Map", ALL,
          "A real map of borders and cities. Roads your company drives are drawn in and remembered, places you visit are marked, and drivers on the road show live.",
          ["Scroll to zoom and drag to move.", "Choose ATS or ETS2.", "Press <b>Whole map</b> to see everything, or <b>Fit drivers</b> to zoom to the trucks driving now."],
          ["The map starts empty and fills in as your drivers haul.", "Cities become exact once you have been there; unvisited UK cities in ETS2 are approximate."]),
+        ("fuelmap", "Diesel prices on the map", "Fleet Map &gt; Diesel prices", ALL,
+         "Puts the game's diesel price on every state or country of the map, green where it is cheap and red where it is dear.",
+         ["Open the Fleet Map and tick <b>Diesel prices</b>.", "Press <b>Whole map</b> to see every price.", "Plan your fill-ups in the green."],
+         ["Prices are per gallon in miles and per litre in kilometres.", "Your browser remembers whether the layer is on.",
+          "It shows when diesel is charged at the game's own prices (<b>Settings &gt; Economy</b>)."]),
         ("telemetry", "Telemetry Data", "Operations &gt; Telemetry Data", ALL,
          "Every value the game sends, grouped and searchable: truck, engine, lights, damage, job, navigation, wheels and trailers. Values that change flash red.",
          ["Type part of a name to find a value, or pick a group.", "Press <b>Pause</b> to hold the list still.", "Press <b>Download snapshot</b> to save everything as a JSON file."],
@@ -138,7 +158,8 @@ AREAS = [
          "Tells you whether a lane pays before you take it, using your company's own deliveries: average pay, costs, profit, time on the road and where to go next.",
          ["Choose a From city and a To city. Cargo is optional.", "Press <b>Check this lane</b>.", "New lane? Type the distance to get an estimate from your averages.",
           "Look at <b>Best next legs</b> and <b>Most profitable lanes</b>."],
-         ["It needs some deliveries before it has anything to show."]),
+         ["It needs some deliveries before it has anything to show.",
+          "It shows what tolls and fines a load on the lane usually costs, with tolls in the estimate and in the best lanes."]),
     ]),
     ("eld", "ELD &amp; Compliance", [
         ("hos", "Electronic logbook (Hours of Service)", "Operations &gt; ELD &amp; Compliance", ALL,
@@ -228,6 +249,36 @@ AREAS = [
          "How the company really makes money: profit margin, pay, cost and profit per mile or kilometre, 12-month trends, and the best lanes, cargo, trucks and drivers.",
          ["Pick a period at the top.", "Compare profit with cost per distance.", "Use the best lanes and cargo to choose your next loads."],
          ["Only delivered loads count."]),
+        ("analysis", "Truck costs, fuel economy, damage and fines", "Company &gt; Insights, lower down", ALL,
+         "What each truck nets a month after its repairs and services, flagged when it is <b>losing money</b> or its <b>repairs are rising</b>; "
+         "each truck's fuel economy and fuel cost per distance; and what cargo damage and fines cost, by cargo, offence and driver.",
+         ["Open <b>Insights</b> and scroll to <b>Truck costs over time</b>.", "A flagged truck may be due for replacement.",
+          "Use <b>Cargo damage &amp; fines</b> to see which loads and habits cost the most."],
+         ["Truck costs cover the last 6 months.", "Fuel economy needs loads with fuel readings."]),
+        ("reports", "Reports, CSV and Excel", "Company &gt; Reports", "Everyone can look; Managers and the Owner set budgets and post to Discord",
+         "A report for each month: profit, income and expenses compared with the month before, where the money came from and went, "
+         "distance, damage-free loads, on-time rate and the top drivers, trucks, cargo and lanes.",
+         ["Open <b>Reports</b>. The arrow changes the month.", "Press <b>CSV</b> or <b>Excel</b> to download the month: a summary, every ledger line and every job."],
+         ["The Excel file opens in Excel, LibreOffice and Google Sheets. Nothing extra to install."]),
+        ("budgets", "Budgets and targets", "Reports &gt; Set budgets and targets", ADMIN,
+         "Monthly targets for profit, loads, distance, damage-free loads and fines, and a budget for any kind of expense, with bars that show "
+         "whether you are ahead of the month or behind it.",
+         ["Press <b>Set budgets and targets</b>.", "Type the targets and budgets you want. Leave a box empty for none.", "Press <b>Save</b> and watch the bars through the month."],
+         ["<b>Behind pace</b> means the month is further along than the target."]),
+        ("digest", "Weekly digest and year in review", "Company &gt; Reports", "Everyone can copy; Managers and the Owner post to Discord",
+         "A summary of the last 7 days and of the whole year, written ready to share: loads, distance, money, damage-free loads, driver of the week, "
+         "best month, top cargo and best lane.",
+         ["Scroll to <b>Weekly digest</b> or <b>Year in review</b>.", "Press <b>Copy</b>, or <b>Post to Discord</b>.", "Change the year with the arrow."],
+         ["<b>Post to Discord</b> uses the webhook in <b>Settings &gt; Discord</b>."]),
+        ("savegame", "Save game money sync", "Company &gt; Save game", "Managers and the Owner look; the Owner links profiles",
+         "Treats the game's own save as the truth about money. Each time the game saves (autosaves too), the bank balance in the save is compared with "
+         "the account, and any difference is booked as a <b>save game</b> entry. The company account can follow the Owner's profile, "
+         "and each driver who plays on this PC can have their My Bank follow their own profile.",
+         ["Open <b>Save game</b>.", "Owner: pick your game profile under <b>Company account</b> and press <b>Save and match now</b>.",
+          "For a driver on this PC, pick their profile and press <b>Save</b>.", "Read <b>What your save says</b>: loans, hired drivers, garages and trucks in the save."],
+         ["A backup of the database is saved before the first adjustment.",
+          "Anything the game doesn't know about (other drivers' loads, upkeep, wages, leases) is undone by the next save, because the save wins.",
+          "Encrypted saves are read too. The save is only read, never changed."]),
         ("performance", "Driver Performance", "Company &gt; Driver Performance", ALL,
          "Each driver's loads, distance, on-time rate, score, revenue, damage and fines.",
          ["Pick a period.", "Click a driver to see each load's deadline and arrival time."], []),
@@ -315,6 +366,12 @@ AREAS = [
          "Installs the plugin that reads the game, and chooses where the data comes from and which driver this PC's game is credited to.",
          ["Close the game and press <b>Install</b> next to it.", "Start the game and click <b>OK</b> on the \"advanced SDK features\" message.", "Choose the driver under <b>Credit this PC's telemetry to</b> and press <b>Save</b>."],
          ["The plugin only reads data.", "Not listed? Type the game's folder and press <b>Install here</b>.", "You can hold every remote driver's delivery for approval, and list allowed host names."]),
+        ("gamestart", "Start with the game", "Settings &gt; Telemetry &gt; Start with the game", "The Owner",
+         "A small batch file that starts Fleet Manager Pro in the background (if it isn't running yet) and then the game, so you never forget to start it.",
+         ["Press <b>Put it on my Desktop</b> next to ATS or ETS2, or <b>Download</b> it.",
+          "Double-click it instead of the game.",
+          "Or copy the Steam launch option, and in Steam: right-click the game &gt; <b>Properties</b> &gt; <b>Launch options</b>, paste it, and press <b>Play</b> as usual."],
+         ["Moved the file? Put it on the Desktop again, or change the path in Steam."]),
         ("demo", "Demo simulator", "Settings &gt; Telemetry &gt; Source", ADMIN,
          "Drives a truck between real ATS cities so you can try everything without the game.",
          ["Set <b>Source</b> to <b>Demo simulator</b> and press <b>Save</b>.", "Watch Live Cockpit and the Logbook.", "Set it back to <b>Game</b> when you are done."],
@@ -326,6 +383,9 @@ AREAS = [
          "Shows the version, when the licence agreement was accepted, and your company's online ID.",
          ["Moving to another PC? Close the app, copy the <b>data</b> folder into the same place on the new PC and start it there."],
          ["Fleet Manager Pro is free: no key, no activation, and it works without internet.", "Run the company on one PC at a time."]),
+        ("traynotify", "Windows notifications", "Settings &gt; About", ADMIN,
+         "Shows Fleet Manager Pro's notifications (level ups, new trucks, approvals, low fuel and more) as Windows notifications from the tray icon, for the driver on this PC.",
+         ["Tick <b>Windows notifications</b>. It saves at once."], ["They also stay in the bell at the top of every page."]),
         ("updates", "Updates", "Admin &gt; Updates", ADMIN,
          "Finds and installs new versions. Your data is never touched.",
          ["Press <b>Check for updates</b>.", "Read <b>What's new</b> and press <b>Update now</b>. The app closes and reopens.", "Or press <b>Install updates automatically</b>."],
@@ -349,6 +409,11 @@ AREAS = [
          "Ends the company: every other member is removed for good and recruiting closes.",
          ["Press <b>Dissolve the company</b>.", "Choose to keep your books or erase everything.", "Tick the box, type the word shown and your password."],
          ["This can't be undone in the app. Erasing saves a backup first.", "The company also leaves the Global Leaderboard and the VTC Finder."]),
+        ("newvtc", "Start a new VTC", "Settings &gt; Clear data, after dissolving", "The Owner",
+         "After the company is dissolved, starts a new one: a new name, tag, motto, game, units and currency, with fresh books or the old ones.",
+         ["Dissolve the company first.", "Under <b>Start a new VTC</b>, fill in the new company.", "Choose <b>Fresh books</b> (a new 300,000 start, the old books backed up first) or keep the old books.",
+          "Type your password and press <b>Start the new VTC</b>."],
+         ["You stay the Owner. The new company gets its own online ID and recruiting opens again."]),
     ]),
 ]
 
@@ -455,7 +520,7 @@ def build(out=OUT):
 <style>{CSS}</style>
 </head>
 <body>
-<header><h1>Features</h1><p>What every Fleet Manager Pro feature does, and how to use it</p>
+<header><h1>Features</h1><p><b>Not just a manager, a business simulator.</b> What every Fleet Manager Pro feature does, and how to use it.</p>
 <p>Installing? See the <a href="install.html">installation guide</a>. Something wrong? See the <a href="faq.html">FAQ &amp; troubleshooting</a>.</p></header>
 <div class="search" role="search"><div><label for="q">Search</label>
 <input id="q" type="search" placeholder="For example: overlay, lease, loan, backup" autocomplete="off"><p id="found" role="status"></p></div></div>

@@ -107,7 +107,8 @@ def main():
     tag = pages_for(os.path.join(stage, "fmpro"))
     cmd = [sys.executable, "-m", "nuitka", "--mode=standalone", "--python-flag=no_docstrings", "--msvc=latest", "--assume-yes-for-downloads",
            "--remove-output", "--output-dir=" + os.path.join(work, "dist"), f"--output-filename={NAME}.exe",
-           "--windows-console-mode=force", "--include-package=fmpro", "--include-package=waitress",
+           "--windows-console-mode=attach",          # no window; a command prompt that starts it still shows its output
+           "--windows-icon-from-ico=" + os.path.join(stage, "fmpro", "static", "img", "fmp.ico"), "--include-package=fmpro", "--include-package=waitress",
            "--enable-plugin=tk-inter", *tk_library_args(work),           # the in-game overlay window (fmpro/ingame.py)
            "--include-package=cryptography.hazmat.primitives.ciphers",
            "--include-data-dir=" + os.path.join(stage, "fmpro", "static") + "=fmpro/static",
