@@ -83,6 +83,80 @@
     {% if not dmg.cargo and not dmg.offences and not dmg.drivers %}<p class="muted">No damaged loads or fines in this period. Nice driving.</p>{% endif %}
   </div>
 </div>
+
+{% macro econ_v(b) %}{{ '%.1f'|format(b.mpg if unit == 'mi' else b.l100) }}{% endmacro %}
+<h2 class="section-title" id="fuel-weight">Fuel by load weight</h2>
+<div class="grid g2" style="margin-bottom:16px">
+  <div class="card flush"><div class="card-head pad"><h2>{{ 'mpg' if unit == 'mi' else 'L/100 km' }} by cargo weight</h2><span class="right small muted">{{ periods[period][0] }}</span></div>
+    <div class="table-wrap"><table><thead><tr><th>Load</th><th class="num">Loads</th><th class="num">Avg weight</th><th class="num">{{ 'mpg' if unit == 'mi' else 'L/100 km' }}</th><th class="num">Fuel per {{ unit }}</th><th class="num">Fuel vs {{ fuelw.base|lower }}</th></tr></thead><tbody>
+    {% for b in fuelw.bands %}<tr><td style="white-space:nowrap"><b>{{ b.name }}</b><br><span class="small faint">{% if b.empty %}no trailer or no cargo{% elif b.hi %}{{ b.lo|mass if b.lo else 'under' }}{{ '–' if b.lo else ' ' }}{{ b.hi|mass }}{% else %}{{ b.lo|mass }} and up{% endif %}</span></td>
+      <td class="num">{{ b.loads if not b.empty else (b.km|dist) }}</td><td class="num">{{ b.avg_mass|mass if b.loads else '—' }}</td>
+      <td class="num"><b>{{ econ_v(b) }}</b></td><td class="num">{{ rate((b.cost_per_km or 0) * per_km) if b.cost_per_km else rate(none) }}</td>
+      <td class="num {{ 'neg' if (b.vs_base or 0) > 0.5 }}">{% if loop.first %}<span class="faint">base</span>{% else %}{{ '%+.0f'|format(b.vs_base or 0) }}%{% endif %}</td></tr>
+    {% else %}<tr><td colspan="6" class="empty">No delivered loads with fuel figures in this period.</td></tr>{% endfor %}</tbody></table></div>
+    <p class="small muted pad" style="margin:0">{% if fuelw.has_empty %}Empty is measured by the tracker while you drive with no cargo (the Empty row shows distance instead of loads).{% else %}An Empty row appears once the tracker has seen you drive with no cargo: it records that from this version on.{% endif %}
+      Fuel per {{ unit }} uses what you paid for diesel{% if fuelw.price %} ({{ (fuelw.price * (3.78541 if unit == 'mi' else 1))|money(2) }} per {{ 'gallon' if unit == 'mi' else 'litre' }} on average){% endif %}.</p>
+  </div>
+  <div class="card"><div class="card-head"><h2>What weight costs in fuel</h2></div>
+    <div id="chart-fuelw" style="height:240px"></div>
+    {% if fuelw.bands|length > 1 %}{% set hv = fuelw.bands[-1] %}
+    <p class="small muted">A {{ hv.name|lower }} load burns <b>{{ '%.0f'|format(hv.vs_base or 0) }}% more fuel</b> than driving {{ fuelw.base|lower }}{% if hv.cost_per_km and fuelw.bands[0].cost_per_km %}: {{ ((hv.cost_per_km - fuelw.bands[0].cost_per_km) * per_km)|money(2) }} more per {{ unit }}{% endif %}.</p>{% endif %}
+  </div>
+</div>
+
+<h2 class="section-title" id="empty-miles">Empty miles</h2>
+<div class="grid g4 kpis" style="margin-bottom:16px">
+  {{ stat('Driven empty', empty.empty_km|dist, '%.0f'|format(empty.share) ~ '% of all driving') }}
+  {{ stat('Empty drives', '{:,}'.format(empty.legs), 'average ' ~ (empty.avg_leg|dist) ~ ' to the next load') }}
+  <div class="card stat"><div class="label">Fuel driving empty</div><div class="value neg">{{ (-empty.fuel)|money if empty.fuel else '—' }}</div><div class="sub">estimated</div></div>
+  <div class="card stat"><div class="label">Repairs driving empty</div><div class="value neg">{{ (-empty.repairs)|money if empty.repairs else '—' }}</div><div class="sub">each truck's repair spend per {{ unit }}</div></div>
+</div>
+<div class="grid g2" style="margin-bottom:16px">
+  <div class="card flush"><div class="card-head pad"><h2>Per truck</h2><span class="right small muted">{{ periods[period][0] }}</span></div>
+    <div class="table-wrap"><table><thead><tr><th>Truck</th><th class="num">Empty</th><th class="num">Share</th><th class="num">Fuel</th><th class="num">Repairs</th></tr></thead><tbody>
+    {% for t in empty.trucks %}<tr><td><a href="/fleet/truck/{{ t.id }}">{{ t.brand }} {{ t.model }}</a> <span class="small faint">{{ t.plate }}</span></td>
+      <td class="num">{{ t.empty_km|dist }}<br><span class="small faint">{{ t.legs }} drive{{ 's' if t.legs != 1 }}</span></td><td class="num">{{ '%.0f'|format(t.share) }}%</td>
+      <td class="num neg" title="{{ 'fuel from ' ~ t.how if t.how }}">{{ (-t.fuel)|money if t.fuel else '—' }}</td><td class="num neg">{{ (-t.repairs)|money if t.repairs else '—' }}</td></tr>
+    {% else %}<tr><td colspan="5" class="empty">No empty driving between loads in this period.</td></tr>{% endfor %}</tbody></table></div></div>
+  <div class="card flush"><div class="card-head pad"><h2>Drop-offs that strand you</h2><span class="right small muted">how far to the next load</span></div>
+    <div class="table-wrap"><table><thead><tr><th>Delivered to</th><th class="num">Times</th><th class="num">Average</th><th class="num">Longest</th></tr></thead><tbody>
+    {% for s in empty.stranded %}<tr><td>{{ s.city }}</td><td class="num">{{ s.n }}</td><td class="num"><b>{{ s.avg|dist }}</b></td><td class="num">{{ s.max|dist }}</td></tr>
+    {% else %}<tr><td colspan="4" class="empty">Nothing yet: this needs two loads in a row on the same truck.</td></tr>{% endfor %}</tbody></table></div></div>
+</div>
+<p class="small muted" style="margin:-6px 0 16px">Empty miles are each truck's odometer between a drop-off and its next pickup. Fuel uses the truck's measured empty fuel economy when the tracker has it (else the fleet's, else its loaded average) at what you paid for diesel; repairs are its repair and service spend per {{ unit }} driven.</p>
+
+<h2 class="section-title" id="pay">Pay trends</h2>
+<div class="grid g4 kpis" style="margin-bottom:16px">
+  <div class="card stat"><div class="label">Pay per {{ unit }}, last 90 days</div><div class="value">{{ rate((pay.rate_now or 0) * per_km) if pay.rate_now else rate(none) }}</div><div class="sub">revenue per {{ unit }} of delivered loads</div></div>
+  <div class="card stat"><div class="label">Versus the 90 days before</div><div class="value {{ 'pos' if (pay.change or 0) > 0 else 'neg' if pay.change }}">{{ ('%+.1f'|format(pay.change)) ~ '%' if pay.change is not none else '—' }}</div><div class="sub">{{ 'jobs are paying better' if (pay.change or 0) > 1 else 'jobs are paying worse' if (pay.change or 0) < -1 else 'about the same' if pay.change is not none else 'not enough loads to compare' }}</div></div>
+  <div class="card stat"><div class="label">Best market to work</div><div class="value" style="font-size:20px">{{ pay.best.name if pay.best else '—' }}</div><div class="sub">{% if pay.best %}{{ rate(pay.best.rate * per_km) }} per {{ unit }} · {{ pay.best.loads }} loads{% else %}no loads in 90 days{% endif %}</div></div>
+  <div class="card stat"><div class="label">Best paying cargo</div><div class="value" style="font-size:20px">{{ pay.cargo_best[0].cargo if pay.cargo_best else '—' }}</div><div class="sub">{% if pay.cargo_best %}{{ rate(pay.cargo_best[0].rate * per_km) }} per {{ unit }}{% else %}needs 2+ loads of a cargo{% endif %}</div></div>
+</div>
+<div class="card" style="margin-bottom:16px">
+  <div class="card-head"><h2>Pay per {{ unit }} by job market, 12 months</h2>
+    <div class="right legend">{% for s in pay.series %}<span><i style="background:{{ ['#2fb67c','#4d8fe0','#f0a92e','#b072e0','#e2607a','#7a8aa6'][loop.index0 % 6] }}"></i>{{ s.name }}</span>{% endfor %}</div></div>
+  <div id="chart-pay" style="height:240px"></div>
+  <div class="table-wrap" style="margin-top:10px"><table class="compact"><thead><tr><th>Market</th>{% for m in pay.months %}<th class="num">{{ m.label }}</th>{% endfor %}</tr></thead><tbody>
+    {% for s in pay.series %}<tr><td class="muted">{{ s.name }}</td>{% for p in s.points %}<td class="num" title="{{ p.loads }} loads">{{ ((p.rate * per_km)|money(2)) if p.rate is not none else '·' }}</td>{% endfor %}</tr>{% endfor %}
+    <tr><td><b>All</b></td>{% for m in pay.months %}<td class="num"><b>{{ ((m.rate * per_km)|money(2)) if m.rate is not none else '·' }}</b></td>{% endfor %}</tr>
+  </tbody></table></div>
+</div>
+<div class="grid g2">
+  <div class="card flush"><div class="card-head pad"><h2>Job markets</h2><span class="right small muted">last 90 days vs the 90 before</span></div>
+    <div class="table-wrap"><table><thead><tr><th>Market</th><th class="num">Loads</th><th class="num">Pays per {{ unit }}</th><th class="num">Change</th></tr></thead><tbody>
+    {% for m in pay.markets %}<tr><td>{{ m.name }}</td><td class="num">{{ m.loads }}</td><td class="num"><b>{{ rate((m.rate or 0) * per_km) }}</b></td>
+      <td class="num {{ 'pos' if (m.change or 0) > 0 else 'neg' if m.change }}">{{ ('%+.0f'|format(m.change)) ~ '%' if m.change is not none else '—' }}</td></tr>
+    {% else %}<tr><td colspan="4" class="empty">No deliveries in the last 90 days.</td></tr>{% endfor %}</tbody></table></div></div>
+  <div class="card flush"><div class="card-head pad"><h2>Cargo pay</h2><span class="right small muted">last 90 days, 2+ loads</span></div>
+    <div class="table-wrap"><table><thead><tr><th>Cargo</th><th class="num">Loads</th><th class="num">Pays per {{ unit }}</th><th class="num">Change</th></tr></thead><tbody>
+    {% for c in pay.cargo_best %}<tr><td>{{ c.cargo }}</td><td class="num">{{ c.loads }}</td><td class="num pos"><b>{{ rate((c.rate or 0) * per_km) }}</b></td>
+      <td class="num {{ 'pos' if (c.change or 0) > 0 else 'neg' if c.change }}">{{ ('%+.0f'|format(c.change)) ~ '%' if c.change is not none else '—' }}</td></tr>{% endfor %}
+    {% if pay.cargo_worst %}<tr><td colspan="4" class="small muted" style="padding-top:12px">Lowest paying</td></tr>
+    {% for c in pay.cargo_worst %}<tr><td>{{ c.cargo }}</td><td class="num">{{ c.loads }}</td><td class="num neg">{{ rate((c.rate or 0) * per_km) }}</td>
+      <td class="num {{ 'pos' if (c.change or 0) > 0 else 'neg' if c.change }}">{{ ('%+.0f'|format(c.change)) ~ '%' if c.change is not none else '—' }}</td></tr>{% endfor %}{% endif %}
+    {% if not pay.cargo_best %}<tr><td colspan="4" class="empty">No cargo delivered twice in the last 90 days.</td></tr>{% endif %}
+    </tbody></table></div></div>
+</div>
 {% endblock %}
 {% block scripts %}
 <script>
@@ -92,5 +166,13 @@ FMP.chart(document.getElementById("chart-months"), { labels: months.map(m => m.l
   { name: "Revenue", color: "#2fb67c", values: months.map(m => m.revenue) },
   { name: "Costs", color: ACCENT, values: months.map(m => m.cost) },
   { name: "Profit", color: "#4d8fe0", values: months.map(m => m.profit), type: "line" }] });
+const fuelw = {{ fuelw.bands|map(attribute='name')|list|tojson }}, fuelv = {{ fuelw.bands|map(attribute=('mpg' if unit == 'mi' else 'l100'))|list|tojson }};
+if (fuelw.length) FMP.chart(document.getElementById("chart-fuelw"), { labels: fuelw, dec: 1, series: [
+  { name: {{ ('mpg' if unit == 'mi' else 'L/100 km')|tojson }}, color: "#f0a92e", values: fuelv }] });
+else document.getElementById("chart-fuelw").innerHTML = '<p class="muted">No loads with fuel figures in this period.</p>';
+const PAY_COLORS = ["#2fb67c", "#4d8fe0", "#f0a92e", "#b072e0", "#e2607a", "#7a8aa6"], PER = {{ per_km|tojson }};
+const pay = {{ pay|tojson }};
+FMP.chart(document.getElementById("chart-pay"), { labels: pay.months.map(m => m.label), prefix: FMP.cur, dec: 2,
+  series: pay.series.map((s, i) => ({ name: s.name, color: PAY_COLORS[i % 6], values: s.points.map(p => p.rate === null ? 0 : p.rate * PER) })) });
 </script>
 {% endblock %}

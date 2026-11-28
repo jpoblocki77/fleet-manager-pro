@@ -140,6 +140,8 @@ GUIDES = {
         "How the company really makes money, from delivered loads only.",
         "Pick a period at the top, then compare trends, cost and pay per distance, best lanes, cargo, trucks and drivers.",
         "Use it to decide which routes, cargo and trucks to focus on.",
+        "Lower down: fuel by load weight (what heavy loads cost in fuel), empty miles (driving with no cargo between loads, "
+        "and which drop-offs leave you far from the next load) and pay trends (pay per distance by job market and cargo).",
     ],
     "performance": [
         "Shows each driver's loads, distance and whether loads arrived before the in-game deadline.",
@@ -214,6 +216,7 @@ GUIDES = {
         "Use the tabs across the top to move between Company, Economy, Telemetry, Compliance, Discord, Recruitment, Licence and the audit log.",
         "Change what you need and press Save at the bottom of that tab.",
         "The Telemetry tab installs the game plugin; the Licence tab moves this copy to another PC.",
+        ("owner", "The Auto start tab makes Fleet Manager Pro start by itself when you start ATS or ETS2."),
     ],
     "updates": [
         "New versions come from the Fleet Manager server. Press Check for updates to look now.",

@@ -150,9 +150,11 @@
   const nice = (v) => { if (v <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))); const f = v / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; };
   const short = (v) => Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(1) + "M" : Math.abs(v) >= 1e3 ? (v / 1e3).toFixed(v >= 1e4 ? 0 : 1) + "k" : String(Math.round(v));
 
-  /** FMP.chart(container, {labels, series:[{name, color, values, type:'bar'|'line'}], fmt}) */
+  /** FMP.chart(container, {labels, series:[{name, color, values, type:'bar'|'line'}], prefix, dec}) - dec: decimals
+   *  for small values such as pay per mile */
   FMP.chart = function (box, opt) {
     box.innerHTML = "";
+    const num = (v) => opt.dec ? Number(v).toFixed(opt.dec) : Math.round(v).toLocaleString();
     const W = box.clientWidth || 600, H = box.clientHeight || 220, L = 48, R = 10, T = 10, B = 26;
     const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", preserveAspectRatio: "none" }, box);
     const labels = opt.labels || [];
@@ -164,7 +166,7 @@
     for (let k = 0; k <= 4; k++) {
       const v = (max * k) / 4, yy = y(v);
       el("line", { x1: L, x2: W - R, y1: yy, y2: yy, class: "grid-line" }, svg);
-      const t = el("text", { x: L - 6, y: yy + 4, "text-anchor": "end" }, svg); t.textContent = (opt.prefix || "") + short(v);
+      const t = el("text", { x: L - 6, y: yy + 4, "text-anchor": "end" }, svg); t.textContent = (opt.prefix || "") + (opt.dec && max < 100 ? Number(v).toFixed(max < 10 ? opt.dec : 0) : short(v));
     }
     const step = Math.ceil(n / Math.max(1, Math.floor((W - L) / 70)));
     labels.forEach((lb, i) => { if (i % step) return; const t = el("text", { x: x(i), y: H - 8, "text-anchor": "middle" }, svg); t.textContent = lb; });
@@ -173,12 +175,12 @@
     bars.forEach((s, si) => s.values.forEach((v, i) => {
       const xx = x(i) - (bw * bars.length) / 2 + si * bw;
       const r = el("rect", { x: xx, y: y(v), width: bw - 1, height: Math.max(0, H - B - y(v)), rx: 2, fill: s.color }, svg);
-      el("title", {}, r).textContent = `${labels[i]} · ${s.name}: ${(opt.prefix || "") + Math.round(v).toLocaleString()}`;
+      el("title", {}, r).textContent = `${labels[i]} · ${s.name}: ${(opt.prefix || "") + num(v)}`;
     }));
     opt.series.filter((s) => s.type === "line").forEach((s) => {
       const d = s.values.map((v, i) => (i ? "L" : "M") + x(i) + " " + y(v)).join(" ");
       el("path", { d, fill: "none", stroke: s.color, "stroke-width": 2.5, "stroke-linejoin": "round" }, svg);
-      s.values.forEach((v, i) => { const c = el("circle", { cx: x(i), cy: y(v), r: 3, fill: s.color }, svg); el("title", {}, c).textContent = `${labels[i]} · ${s.name}: ${Math.round(v).toLocaleString()}`; });
+      s.values.forEach((v, i) => { const c = el("circle", { cx: x(i), cy: y(v), r: 3, fill: s.color }, svg); el("title", {}, c).textContent = `${labels[i]} · ${s.name}: ${(opt.prefix || "") + num(v)}`; });
     });
   };
 

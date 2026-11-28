@@ -122,6 +122,20 @@
           </form></span>{% endif %}
       </div>
       {% endif %}
+      {% if TRACKER and can('admin') %}
+      <div class="update-banner notice-banner" id="tracker-banner" role="alert">
+        <span class="ub-tag">{{ icon('live') }}Tracker {{ 'stuck' if TRACKER.kind == 'stuck' else 'stopped' }}</span>
+        <span class="ub-text"><b>The tracker isn't running{% if TRACKER.kind == 'failing' %} properly{% endif %}.</b>
+          Fleet Manager Pro can't read the game right now: deliveries, fuel and live data aren't being logged.
+          {% if TRACKER.detail %}<span class="small muted">({{ TRACKER.detail|truncate(120) }})</span>{% endif %}</span>
+        <span class="ub-actions">
+          <a class="btn sm ghost" href="/settings?tab=telemetry">Details</a>
+          <form method="post" action="/telemetry/restart" class="inline">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}">
+            <button class="btn sm primary">{{ icon('refresh') }}Restart the tracker</button></form></span>
+      </div>
+      {% endif %}
       {% if can('admin') %}
       <div class="update-banner app-banner" id="app-banner" role="status" data-upto="{{ NEW_APPS.upto if NEW_APPS }}"{% if not NEW_APPS or ep == 'pages.recruitment' %} hidden{% endif %}{% if ep == 'pages.recruitment' %} data-off="1"{% endif %}>
         <span class="ub-tag">{{ icon('apply') }}New application</span>

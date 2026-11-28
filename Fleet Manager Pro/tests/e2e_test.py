@@ -3767,6 +3767,117 @@ def main():
     app.config.pop("DESKTOP_DIR", None)
     db.set_setting("game_start_ats", "")
 
+    print("Auto start with ATS / ETS2")
+    import time as _tt
+    boss_id = db.val("SELECT id FROM users WHERE role='owner' ORDER BY id LIMIT 1")
+    from fmpro import autostart as _as
+    reg_ = {}                                            # a stand-in for the Windows start-up list: nothing on this PC changes
+    app.config["AUTOSTART_REG"] = reg_
+    data_ = app.config["DATA_DIR"]
+    page_ = c.get("/settings?tab=autostart").get_data(as_text=True)
+    check("<h2>Auto start</h2>" in page_ and "Turn auto start on" in page_ and 'name="games" value="ats"' in page_
+          and 'name="games" value="ets2"' in page_, "Settings > Auto start: off, with both games to tick")
+    post("/settings/autostart", {"action": "on", "games": ["ets2"]})
+    cmd_ = reg_.get(_as.VALUE, "")
+    check(" watch " in cmd_ and _as.data_dir_of(cmd_) == os.path.abspath(data_) and _as.load(data_)["games"] == ["ets2"],
+          "turning it on adds the watcher to the start-up list for this copy's data folder, with the chosen games")
+    page_ = c.get("/settings?tab=autostart").get_data(as_text=True)
+    check("Turn auto start off" in page_ and 'value="ets2" checked' in page_ and 'value="ats" checked' not in page_,
+          "the tab shows it on, with ETS2 ticked")
+    post("/settings/autostart", {"action": "on"})
+    check(_as.load(data_)["games"] == ["ets2"], "no game ticked: refused, the choice stays")
+    reg_[_as.VALUE] = cmd_.replace(os.path.abspath(data_), r"C:\Other Copy\data")
+    check(_as.owner_of_entry(data_, reg_) == "other" and "another copy" in c.get("/settings?tab=autostart").get_data(as_text=True),
+          "an entry for another copy of Fleet Manager Pro shows as that")
+    reg_[_as.VALUE] = cmd_
+    # the watcher's decisions: start on a game starting, not when it already runs, not again after it was closed mid-game
+    check(_as.should_start(None, {"ats"}, False) and not _as.should_start({"ats"}, {"ats"}, False)
+          and not _as.should_start(set(), {"ats"}, True) and _as.should_start({"ats"}, {"ats", "ets2"}, False),
+          "the watcher starts Fleet Manager Pro only when a watched game starts and it isn't running")
+    looks_ = iter([set(), {"eurotrucks2.exe"}, {"eurotrucks2.exe"}, set(), {"amtrucks.exe"}, {"eurotrucks2.exe"}])
+    started_ = []
+    _as.POLL, poll_was_ = 0, _as.POLL
+    n_ = _as.watch(data_, polls=6, look=lambda: next(looks_), entry=lambda: _as.owner_of_entry(data_, reg_),
+                   launch=started_.append, answers=lambda p: False)
+    _as.POLL = poll_was_
+    check(n_ == 2 and started_ == [8760, 8760], "the watcher reacts to ETS2 starting (twice), not to ATS it wasn't asked to watch")
+    post("/settings/autostart", {"action": "off"})
+    check(_as.VALUE not in reg_ and _as.watch(data_, polls=3, look=lambda: {"eurotrucks2.exe"}, entry=lambda: _as.owner_of_entry(data_, reg_),
+                                              launch=started_.append, answers=lambda p: False) == 0,
+          "turning it off removes the entry, and a running watcher stops without starting anything")
+    reg_[_as.VALUE] = "x"
+    other_.post("/settings/autostart", data={"action": "off", "csrf": tok_}, environ_base={"REMOTE_ADDR": "192.168.1.50"})
+    check(reg_.get(_as.VALUE) == "x", "another PC can't change this PC's start-up list")
+    app.config.pop("AUTOSTART_REG", None)
+
+    print("Tracker stopped: banner and restart")
+    from fmpro.telemetry.service import HUB as _HUB, LocalSampler as _LS
+    was_ = (_HUB.wanted, _HUB.sampler)
+    check(_HUB.tracker_problem() is None or not was_[0], "no banner while the tracker runs (or in the tests' apps)")
+    _HUB.wanted = True
+    dead_ = _LS(_HUB)                                     # never started: a tracker that has stopped
+    dead_.died = "RuntimeError: boom"
+    _HUB.sampler = dead_
+    page_ = c.get("/").get_data(as_text=True)
+    check('id="tracker-banner"' in page_ and "Restart the tracker" in page_ and "boom" in page_,
+          "a stopped tracker shows a banner with a Restart button")
+    starts_ = []
+    real_start_ = _LS.start
+    _LS.start = lambda self: starts_.append(self)        # don't really start a thread in the test
+    try:
+        r_ = post("/telemetry/restart", {"next": "/insights"})
+    finally:
+        _LS.start = real_start_
+    check(r_.status_code == 302 and r_.headers["Location"].endswith("/insights") and dead_.halt.is_set()
+          and len(starts_) == 1 and _HUB.sampler is starts_[0], "Restart stops the old tracker and starts a fresh one, back to the same page")
+    stuck_ = _HUB.sampler
+    stuck_.is_alive = lambda: True
+    stuck_.beat = _tt.time() - 120
+    check((_HUB.tracker_problem() or {}).get("kind") == "stuck", "a tracker that stopped going round shows as stuck")
+    stuck_.beat, stuck_.error_since = _tt.time(), _tt.time() - 60
+    check((_HUB.tracker_problem() or {}).get("kind") == "failing", "a tracker that only meets errors shows too")
+    stuck_.error_since = None
+    check(_HUB.tracker_problem() is None, "a healthy tracker: no banner")
+    _LS.start = lambda self: starts_.append(self)
+    try:
+        r_ = other_.post("/telemetry/restart", data={"next": "//evil.example/", "csrf": tok_}, environ_base={"REMOTE_ADDR": "192.168.1.50"})
+    finally:
+        _LS.start = real_start_
+    check(r_.status_code == 302 and "evil.example" not in r_.headers.get("Location", ""), "Restart never redirects off the site")
+    _HUB.wanted, _HUB.sampler = was_
+
+    print("Insights: fuel by load weight, empty miles, pay trends")
+    from fmpro import analysis as _an
+    tk_ = db.insert("trucks", brand="Kenworth", model="T680", plate="EMPTY 1", status="active", created_at=_tt.time())
+    t0_ = _tt.time() - 20 * 86400
+    for i_, (mass_, km_, l_, o1_, o2_, mk_) in enumerate([(6000, 400, 120, 1000, 1400, "cargo_market"), (30000, 400, 180, 1600, 2000, "freight_market"),
+                                                        (16000, 400, 150, 2300, 2700, "cargo_market"), (40000, 400, 200, 2700, 3100, "quick_job")]):
+        db.insert("jobs", user_id=boss_id, truck_id=tk_, status="delivered", source_city=f"Start{i_}", destination_city=f"End{i_}",
+                  cargo="Steel" if i_ % 2 else "Hay", cargo_mass=mass_, driven_km=km_, planned_km=km_, fuel_used=l_, fuel_cost=l_ * 1.5,
+                  revenue=km_ * (2 + i_) * (15 if mk_ == "quick_job" else 1), income=km_ * (2 + i_), odo_start=o1_, odo_end=o2_, market=mk_,
+                  started_at=t0_ + i_ * 3600, finished_at=t0_ + i_ * 3600 + 3000)
+    _an.record_empty(boss_id, tk_, 100, 25, t0_)
+    fw_ = _an.fuel_by_weight(t0_ - 1)
+    names_ = [b["name"] for b in fw_["bands"]]
+    check(names_[0] == "Empty" and names_.index("Light") < names_.index("Heavy haul")
+          and fw_["bands"][-1]["l100"] > fw_["bands"][0]["l100"] and fw_["bands"][-1]["vs_base"] > 0,
+          f"fuel by load weight goes from empty to heavy haul, heavier burns more ({names_})")
+    em_ = _an.empty_miles(t0_ - 1)
+    mine_ = next((t for t in em_["trucks"] if t["id"] == tk_), None)
+    check(mine_ and abs(mine_["empty_km"] - 500) < 0.01 and mine_["legs"] == 3 and mine_["how"] == "measured"
+          and abs(mine_["fuel"] - 500 * 0.25 * _an._fuel_price(t0_ - 1)) < 0.5,
+          "empty miles: the odometer gaps between drop-off and next pickup (200+300+0 km), fuel at the truck's measured empty economy")
+    check(any(s["city"] == "End1" and abs(s["avg"] - 300) < 0.01 for s in em_["stranded"]), "the drop-off that left the truck furthest from its next load")
+    pt_ = _an.pay_trends()
+    qj_ = next((m for m in pt_["markets"] if m["market"] == "quick_job"), {})
+    rates_ = [m["rate"] or 0 for m in pt_["markets"]]
+    check(abs((qj_.get("rate") or 0) - 75) < 0.01 and qj_.get("name") == "Quick jobs" and rates_ == sorted(rates_, reverse=True)
+          and any(s["market"] == "freight_market" for s in pt_["series"]) and len(pt_["months"]) == 12,
+          f"pay trends: per market, best paying first, 12 months ({[(m['market'], round(m['rate'] or 0, 2)) for m in pt_['markets']]})")
+    page_ = c.get("/insights?period=all").get_data(as_text=True)
+    check('id="fuel-weight"' in page_ and 'id="empty-miles"' in page_ and 'id="pay"' in page_ and "Drop-offs that strand you" in page_
+          and "Heavy haul" in page_ and "Quick jobs" in page_, "Insights shows the three new sections")
+
     print("Save game: the save is the truth about money")
     import time as _tm
     from fmpro import savemoney as _sm

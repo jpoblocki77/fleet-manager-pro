@@ -74,6 +74,7 @@ class JobTracker:
         with self.lock:
             if frame is None:
                 self.flush()
+                self._empty_flush()
                 self.prev, self.last_t = None, None
                 self._licence(self.cdl.reset)
                 self.adblue.reset()
@@ -104,6 +105,10 @@ class JobTracker:
                     self._start(v, trailers, resume=True)
                 if self.job_id and v["on_job"]:
                     self._track(v, now)
+                if not self.job_id and not v["on_job"]:
+                    self._empty(v, now)
+                else:
+                    self._empty_flush()
             # A swapped truck shows the old truck's level for a while, then leaps to its own: the size of the tank
             # is part of which truck it is, and its level only counts once it has driven.
             truck = self._fuel_id(v)
@@ -132,6 +137,40 @@ class JobTracker:
             self._finish(v, now)
             self.prev = v
             self.last_t = None if v["paused"] else now
+
+    def _empty(self, v, now):
+        """Driving with no load: kilometres and the fuel burned, per truck, kept by the day (Insights: fuel by load
+        weight, empty miles). Jumps (a teleport, a save loading) and refuels between two frames aren't counted."""
+        e = getattr(self, "_mt", None)
+        if not self.truck_id:
+            return
+        if e is None or e["truck"] != self.truck_id:
+            self._empty_flush()
+            self._mt = {"truck": self.truck_id, "odo": v["odometer"], "fuel": v["fuel"], "km": 0.0, "l": 0.0, "t": now}
+            return
+        d = v["odometer"] - e["odo"]
+        if 0 < d < 2:
+            e["km"] += d
+        f = e["fuel"] - v["fuel"]
+        if 0 < f < 2:
+            e["l"] += f
+        e["odo"], e["fuel"] = v["odometer"], v["fuel"]
+        if now - e["t"] >= 30:
+            self._empty_flush(keep=True)
+
+    def _empty_flush(self, keep=False):
+        e = getattr(self, "_mt", None)
+        if e is None:
+            return
+        if e["km"] > 0.01:
+            try:
+                from .. import analysis
+                analysis.record_empty(self.user_id, e["truck"], e["km"], e["l"])
+            except Exception:  # noqa: BLE001  # never stop the tracker over a statistic
+                jlog.exception("driver #%s: couldn't record empty driving", self.user_id)
+        e["km"], e["l"], e["t"] = 0.0, 0.0, time.time()
+        if not keep:
+            self._mt = None
 
     @staticmethod
     def _fuel_id(v):
@@ -623,6 +662,8 @@ class Hub:
         self.lock = threading.Lock()
         self._local_status = "starting"
         self.sampler = None
+        self.wanted = False                   # this copy reads the game on this PC (not the tests' throwaway apps)
+        self.restarts = 0
 
     @property
     def local_status(self):
@@ -675,10 +716,39 @@ class Hub:
         return out
 
     def start_local(self):
+        self.wanted = True
         if self.sampler:
             return
         self.sampler = LocalSampler(self)
         self.sampler.start()
+
+    STUCK = 60                                # seconds without a round of the sampler's loop: it's hung
+    FAILING = 30                              # seconds of nothing but errors
+
+    def tracker_problem(self, now=None):
+        """Why the tracker (the thread that reads the game and logs jobs) isn't working, or None when it is:
+        'stopped' (the thread ended), 'stuck' (it stopped going round) or 'failing' (every round ends in an error)."""
+        if not self.wanted:
+            return None
+        now = now or time.time()
+        s = self.sampler
+        if s is None or not s.is_alive():
+            return {"kind": "stopped", "detail": (s.died if s else "") or ""}
+        if now - s.beat > self.STUCK:
+            return {"kind": "stuck", "detail": f"no activity for {int(now - s.beat)} s"}
+        if s.error_since and now - s.error_since > self.FAILING:
+            return {"kind": "failing", "detail": self._local_status[7:] if self._local_status.startswith("error: ") else ""}
+        return None
+
+    def restart_local(self):
+        """Start a fresh tracker. The old one is told to stop (a hung one ends when it comes round again)."""
+        old = self.sampler
+        if old is not None:
+            old.halt.set()
+        self.restarts += 1
+        self.sampler = None
+        self.local_status = "restarting"
+        self.start_local()
 
 
 def local_user():
@@ -699,10 +769,21 @@ class LocalSampler(threading.Thread):
         self.halt = threading.Event()
         self.raw = None
         self.frames = 0
+        self.beat = time.time()               # every round of the loop: a hung tracker shows as stuck
+        self.error_since = None               # the first error of a run of errors
+        self.died = ""
 
     def run(self):
+        try:
+            self._loop()
+        except BaseException as e:            # the loop catches everything else; this is the last word
+            self.died = f"{type(e).__name__}: {e}"
+            raise
+
+    def _loop(self):
         last_sim, stale_since, last_upkeep, last_pay = None, None, 0, 0
         while not self.halt.is_set():
+            self.beat = time.time()
             try:
                 if time.time() - last_pay > 20:                 # payday: Friday noon
                     last_pay = time.time()
@@ -759,7 +840,9 @@ class LocalSampler(threading.Thread):
                 self.raw = buf
                 self.frames += 1
                 self.hub.ingest(uid, frame, "local")
+                self.error_since = None
             except Exception as e:  # never let the sampler die
+                self.error_since = self.error_since or time.time()
                 self.hub.local_status = f"error: {e}"
                 self.mem.close()
                 self.halt.wait(2)
@@ -767,6 +850,7 @@ class LocalSampler(threading.Thread):
             self.halt.wait(1.0 / self.hz)
 
     def _idle(self, uid, wait=3):
+        self.error_since = None                           # a round that ended normally (no game, or telemetry off)
         if uid:
             self.hub.ingest(uid, None, "local")
         self.halt.wait(wait)

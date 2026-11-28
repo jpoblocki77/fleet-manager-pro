@@ -44,6 +44,10 @@ Name: "{group}\Installation Guide"; Filename: "{app}\Installation Guide.pdf"
 Name: "{group}\Your Data (read me)"; Filename: "{app}\READ ME - Your Data.txt"
 Name: "{userdesktop}\Fleet Manager Pro"; Filename: "{app}\Fleet Manager Pro.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
+[Registry]
+; Settings > Auto start adds this start-up entry; uninstalling removes it (nothing is created at install)
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Fleet Manager Pro Auto Start"; Flags: uninsdeletevalue dontcreatekey
+
 [Run]
 Filename: "{app}\Fleet Manager Pro.exe"; WorkingDir: "{app}"; Description: "Start Fleet Manager Pro"; Flags: nowait postinstall skipifsilent
 ; uninstalling removes only what was installed: the data folder (company, licence) stays

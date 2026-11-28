@@ -302,7 +302,8 @@ CLEAR_TABLES = [("job_points", "route points"), ("job_events", "job events"), ("
                 ("user_achievements", "achievements"), ("notifications", "notifications"),
                 ("applications", "applications"), ("road_points", "learned road points"),
                 ("map_places", "learned places"), ("login_failures", "failed sign-ins"), ("fluid_samples", "fuel & AdBlue readings"), ("fuel_fills", "fill-ups"),
-                ("audit_log", "audit log lines"), ("save_sync", "save game checks"), ("play_sessions", "play sessions")]
+                ("audit_log", "audit log lines"), ("save_sync", "save game checks"), ("play_sessions", "play sessions"),
+                ("empty_driving", "empty driving days")]
 
 
 def data_counts():

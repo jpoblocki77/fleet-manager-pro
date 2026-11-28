@@ -1772,6 +1772,7 @@ def settings():
     return render_template("settings.html", tab=tab, drivers=users_list(), uf=unit_settings_view(current_units()),
                            data_counts=data_counts() if tab == "data" else None, clear_confirm=CLEAR_CONFIRM, dissolve_confirm=DISSOLVE_CONFIRM,
                            dissolved=dissolved(), game_start=_game_start_view() if tab == "telemetry" else None,
+                           autostart=_autostart_view() if tab == "autostart" and can("owner") else None,
                            about={"company_id": online_id.company_id(), "server": licensing.server_url()},
                            status=HUB.local_status, plugin=plugin_status(),
                            frames=HUB.sampler.frames if HUB.sampler else 0,
@@ -1973,6 +1974,75 @@ def _game_start_view():
         out.append({"game": g, "name": name, "short": short, "path": path,
                     "launch": gamestart.launch_option(path) if path else ""})
     return out
+
+
+@bp.route("/telemetry/restart", methods=["POST"])
+@login_required(role="admin")
+def tracker_restart():
+    """The banner's (and Settings > Telemetry's) Restart: a fresh tracker, without restarting Fleet Manager Pro."""
+    from .auth import safe_next
+    was = HUB.tracker_problem()
+    HUB.restart_local()
+    db.audit(user()["id"], "tracker restarted", (was or {}).get("kind", "by hand"))
+    flash("The tracker restarted. Live data and job logging carry on as soon as the game sends data.", "success")
+    return redirect(safe_next(request.form.get("next"), url_for("pages.settings", tab="telemetry")))
+
+
+def _from_this_pc():
+    try:
+        return __import__("ipaddress").ip_address(request.remote_addr or "").is_loopback
+    except ValueError:
+        return False
+
+
+def _autostart_view():
+    """Settings > Auto start: is it on for this copy, which games, is the watcher running."""
+    from . import autostart, gamestart
+    reg = current_app.config.get("AUTOSTART_REG")
+    data = current_app.config["DATA_DIR"]
+    state = autostart.owner_of_entry(data, reg)
+    chosen = autostart.load(data)["games"] if state == "this" else list(autostart.GAME_EXES)
+    return {"state": state, "local": _from_this_pc(),
+            "watching": state == "this" and (reg is not None or autostart.watcher_running()),
+            "other": autostart.data_dir_of(autostart.read_entry(reg)) if state == "other" else "",
+            "games": [{"game": g, "name": name, "on": g in chosen} for g, (name, _s, _id) in gamestart.GAMES.items()]}
+
+
+@bp.route("/settings/autostart", methods=["POST"])
+@login_required(role="owner")
+def autostart_save():
+    """Turn auto start on (or change its games) or off. Only from a browser on this PC: it changes this PC's
+    start-up list."""
+    from . import autostart
+    back = redirect(url_for("pages.settings", tab="autostart"))
+    if not _from_this_pc():
+        flash("Auto start can only be changed from a browser on the PC that runs Fleet Manager Pro.", "error")
+        return back
+    reg = current_app.config.get("AUTOSTART_REG")
+    data = current_app.config["DATA_DIR"]
+    action = request.form.get("action", "")
+    if action == "off":
+        if autostart.owner_of_entry(data, reg) == "this":
+            autostart.disable(reg)
+        db.audit(user()["id"], "auto start", "off")
+        flash("Auto start is off. Fleet Manager Pro no longer starts with the game.", "success")
+        return back
+    if action != "on":
+        abort(400)
+    games = [g for g in request.form.getlist("games") if g in autostart.GAME_EXES]
+    if not games:
+        flash("Tick at least one game, or turn auto start off.", "error")
+        return back
+    try:
+        autostart.enable(data, games, current_app.config.get("AUTOSTART_PORT") or current_app.config.get("PORT") or 8760,
+                         current_app.config.get("AUTOSTART_ARGS") or [], reg=reg, spawn=reg is None)
+    except OSError as e:
+        flash(f"Couldn't turn auto start on: {e.strerror or e}", "error")
+        return back
+    names = " and ".join({"ats": "ATS", "ets2": "ETS2"}[g] for g in games)
+    db.audit(user()["id"], "auto start", "on: " + ", ".join(games))
+    flash(f"Auto start is on. Fleet Manager Pro will start by itself when you start {names}.", "success")
+    return back
 
 
 @bp.route("/settings/game-start/<game>.bat")

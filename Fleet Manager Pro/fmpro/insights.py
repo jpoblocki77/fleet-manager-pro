@@ -1,6 +1,7 @@
 """Insights, Route Planner and System pages.
 
-  /insights   12-month profit trend, per-distance economics, best lanes, cargo, trucks and drivers
+  /insights   12-month profit trend, per-distance economics, best lanes, cargo, trucks and drivers, fuel by load
+              weight, empty miles and pay trends
   /planner    what a lane has really paid the company, best lanes to run, an estimate for a new lane
   /system     automatic + manual database backups, log viewer / download, health of this copy
 """
@@ -118,7 +119,8 @@ def page():
     return render_template("insights.html", period=period, periods=PERIODS, kpi=kpi, months=months, lanes=lanes,
                            cargo=cargo, trucks=trucks, drivers=drivers, unit=unit, best_profit=best_profit,
                            dmg=analysis.damage_and_fines(since), econ=analysis.fuel_economy(since),
-                           costs=analysis.truck_costs())
+                           costs=analysis.truck_costs(), fuelw=analysis.fuel_by_weight(since),
+                           empty=analysis.empty_miles(since), pay=analysis.pay_trends(), per_km=per_km)
 
 
 # ------------------------------------------------------------------------------------------------ route planner

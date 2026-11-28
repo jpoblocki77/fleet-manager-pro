@@ -44,7 +44,7 @@ def _running(app, url):
 
 def main():
     ap = argparse.ArgumentParser(description="Fleet Manager Pro")
-    ap.add_argument("mode", nargs="?", default="serve", choices=["serve", "agent", "overlay"])
+    ap.add_argument("mode", nargs="?", default="serve", choices=["serve", "agent", "overlay", "watch"])
     ap.add_argument("--lan", action="store_true")
     ap.add_argument("--insecure-http", action="store_true", help="with --lan: no HTTPS")
     ap.add_argument("--port", type=int, default=8760)
@@ -65,6 +65,11 @@ def main():
     if a.mode == "overlay":                     # the in-game overlay window (started by the app itself)
         from fmpro import ingame
         ingame.main(a.port)
+        return
+
+    if a.mode == "watch":                       # auto start: starts Fleet Manager Pro when ATS/ETS2 starts
+        from fmpro import ROOT, autostart
+        autostart.main(a.data or os.path.join(ROOT, "data"), a.port if a.port != 8760 else None)
         return
 
     if a.mode == "agent":
@@ -94,8 +99,11 @@ def main():
     url = f"http://127.0.0.1:{a.port}"
     print(f"\n  {APP_NAME} {VERSION}\n  Open {url}")
     kw = dict(threads=12, ident=f"{APP_NAME}/{VERSION}")
+    from fmpro import autostart
+    app.config["AUTOSTART_PORT"] = a.port                  # what the watcher checks and starts (LAN copies too)
+    app.config["AUTOSTART_ARGS"] = (["--lan"] + (["--insecure-http"] if a.insecure_http else [])) if a.lan else []
+    threading.Thread(target=autostart.ensure, args=(app,), daemon=True, name="autostart").start()
     if not a.lan:
-        app.config["PORT"] = a.port
         from fmpro import network, tablet
         err = network.autostart(app)
         tablet.autostart(app)

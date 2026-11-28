@@ -67,6 +67,8 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     db.init(os.path.join(data_dir, "fleet.db"))
     from . import sessions as _sessions
     _sessions.init()
+    from . import analysis as _analysis
+    _analysis.init()                        # empty driving per truck (fuel and distance with no load)
     emb = licensing.load_build()            # a built copy: pages compiled in, and its build tag (update channel)
     if check_licence:                       # the real program (the tests make many throwaway apps)
         tracelog.system_report(data_dir)
@@ -275,8 +277,9 @@ def _filters(app):
     @app.context_processor
     def globals_():
         from . import recruit, tlsfront, updater
+        from .telemetry.service import HUB
         return {"NEW_APPS": recruit.waiting(auth.user()), "APP_NAME": APP_NAME, "COPYRIGHT": COPYRIGHT, "STARTING_CAPITAL": db.STARTING_CAPITAL, "VERSION": VERSION, "progress": economy.progress,
                 "lan_pin": tlsfront.fingerprint(app.config["DATA_DIR"]),
                 "S": db.all_settings(), "now": time.time(), "AGENT_CMD": AGENT_CMD,
-                "UPDATE": updater.state(),
+                "UPDATE": updater.state(), "TRACKER": HUB.tracker_problem(),
                 "dvir_price": economy.dvir_repair_price, "THEME_CSS": _theme_css()}
