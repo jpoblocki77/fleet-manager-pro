@@ -51,6 +51,24 @@
     if (conf && !confirm(conf.dataset.confirm)) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
 
+  // A dialog's ✕ / Cancel must never be the form's default button: Enter in a field would "click" it and close the
+  // dialog without saving (seen on Expenses and Finance > Entry).
+  document.querySelectorAll("button[data-close]:not([type])").forEach((b) => { b.type = "button"; });
+  // Menu groups remember which ones you opened or folded; the group of the page you're on stays open.
+  (() => {
+    let st = {};
+    try { st = JSON.parse(localStorage.getItem("fmp-nav") || "{}") || {}; } catch (e) {}
+    document.querySelectorAll(".nav-grp").forEach((d) => {
+      const k = d.dataset.grp;
+      if (st[k] === true) d.open = true;
+      else if (st[k] === false && !d.dataset.here) d.open = false;
+      d.querySelector("summary").addEventListener("click", () => setTimeout(() => {
+        st[k] = d.open;
+        try { localStorage.setItem("fmp-nav", JSON.stringify(st)); } catch (e) {}
+      }, 0));
+    });
+  })();
+
   // ---------- one send per click ----------
   // A double click (or an impatient second click while the page loads) must not buy, pay or end something twice.
   // Forms handled by their own script (they cancel the normal send) are left alone.

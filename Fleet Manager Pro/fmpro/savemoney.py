@@ -7,6 +7,8 @@ Every time the game saves (autosaves too), the account's balance as it was when 
 the save's bank balance, and the difference is booked as one "adjustment" entry dated at the save, so the account
 equals the game. Anything Fleet Manager Pro booked that the game doesn't know about is undone that way, and anything
 the game did that telemetry couldn't see (truck and garage purchases, game loans, repairs at real prices) comes in.
+Entries made by hand (Finance > Entry, Expenses > Add expense) after the profile was linked are kept on top of the
+save's balance: the game can't know about them, and undoing them would make manual entries pointless.
 
 Reading saves is read-only: the game's files are never changed. The first adjustment ever made is preceded by a backup
 of the company database.
@@ -259,6 +261,7 @@ def link_company(game, profile_dir):
         db.ex("DELETE FROM save_links WHERE profile_dir=?", (profile_dir,))        # one profile, one account
         db.set_setting("save_company_game", game)
         db.set_setting("save_company_profile", profile_dir)
+        db.set_setting("save_company_linked_at", time.time())
         db.ex("DELETE FROM save_sync WHERE key='company'")
 
 
@@ -274,6 +277,32 @@ def link_driver(uid, game, profile_dir):
         db.ex("DELETE FROM save_links WHERE profile_dir=?", (profile_dir,))
         db.ex("INSERT INTO save_links(user_id, game, profile_dir, created_at) VALUES (?,?,?,?)",
               (uid, game, profile_dir, time.time()))
+
+
+def linked_at(link):
+    """When this account was linked to its profile (older links: the first adjustment ever booked for it)."""
+    if link["account"] == "company":
+        t = db.setting_f("save_company_linked_at", 0)
+    else:
+        t = db.val("SELECT created_at FROM save_links WHERE user_id=?", (link["user_id"],), 0) or 0
+    if t:
+        return t
+    t = db.val("SELECT MIN(created_at) FROM ledger WHERE category=? AND account=? AND COALESCE(user_id,0)=?",
+               (CATEGORY, link["account"], link["user_id"] or 0), 0) or time.time()
+    if link["account"] == "company":
+        db.set_setting("save_company_linked_at", t)     # linked before this was kept: from now on it's fixed
+    return t
+
+
+def manual_since(link, start, cutoff):
+    """What was entered by hand on the account after it was linked (up to cutoff): kept on top of the save."""
+    if link["account"] == "company":
+        v = db.val("SELECT SUM(amount) FROM ledger WHERE account='company' AND manual=1 AND created_at>? AND created_at<=?",
+                   (start, cutoff), 0.0)
+    else:
+        v = db.val("SELECT SUM(amount) FROM ledger WHERE account='driver' AND user_id=? AND manual=1 AND created_at>? "
+                   "AND created_at<=?", (link["user_id"], start, cutoff), 0.0)
+    return round(v or 0.0, 2)
 
 
 def account_balance(link, cutoff=None):
@@ -315,7 +344,8 @@ def sync(link, force=False):
         _errors.pop(key, None)
         cutoff = s["mtime"] + LATE
         have = account_balance(link, cutoff)
-        diff = round(money["balance"] - have, 2)
+        keep = manual_since(link, linked_at(link), cutoff)
+        diff = round(money["balance"] + keep - have, 2)
         cur = db.setting("currency", "$") or "$"
         if abs(diff) >= 0.005:
             if not db.val("SELECT 1 FROM ledger WHERE category=? LIMIT 1", (CATEGORY,)):
@@ -325,7 +355,8 @@ def sync(link, force=False):
                 except Exception as e:                        # a failed backup must not stop the sync
                     log.warning("backup before the first save adjustment failed: %s", e)
             desc = (f"Matched to the save game ({s['name']}): bank {cur}{money['balance']:,.0f}, "
-                    f"Fleet Manager Pro had {cur}{have:,.2f}")
+                    f"Fleet Manager Pro had {cur}{have:,.2f}"
+                    + (f", keeping {cur}{keep:,.2f} entered by hand" if abs(keep) >= 0.005 else ""))
             db.insert("ledger", account=link["account"], user_id=link["user_id"], category=CATEGORY, amount=diff,
                       description=desc, created_at=s["mtime"])
             log.info("save money: %s %s%s%s (save %s%s)", link["label"], "+" if diff > 0 else "-", cur, f"{abs(diff):,.2f}",
@@ -368,8 +399,9 @@ def preview(link):
     except Exception as e:
         return {"error": str(e)}
     have = account_balance(link)
-    return {"bank": money["balance"], "have": have, "diff": round(money["balance"] - have, 2), "slot": s["name"],
-            "mtime": s["mtime"]}
+    keep = manual_since(link, linked_at(link), time.time() + 1) if link in links() else 0.0
+    return {"bank": money["balance"], "have": have, "keep": keep, "diff": round(money["balance"] + keep - have, 2),
+            "slot": s["name"], "mtime": s["mtime"]}
 
 
 def save_details(link):

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, stat, status, who, lvl, avatar %}
+{% from "_macros.html" import icon, stat, status, who, lvl, avatar, csrf %}
 {% block title %}Dashboard{% endblock %}
 {% block content %}
 {% set u = current_user() %}
@@ -17,6 +17,20 @@
   </div>
 </div>
 
+{% if autostart_prompt %}
+<div class="update-banner app-banner" id="autostart-prompt" role="status">
+  <span class="ub-tag">{{ icon('live') }}Auto start</span>
+  <span class="ub-text"><b>Start Fleet Manager Pro by itself when you start ATS or ETS2?</b>
+    <span class="small muted">It runs in the background (icon by the clock), so every delivery is logged even when you forget to open it.</span></span>
+  <span class="ub-actions">
+    <form method="post" action="/settings/autostart" class="inline">{{ csrf() }}<input type="hidden" name="action" value="hide-prompt"><input type="hidden" name="next" value="/">
+      <button class="btn sm ghost">Not now</button></form>
+    <form method="post" action="/settings/autostart" class="inline">{{ csrf() }}<input type="hidden" name="action" value="on">
+      <input type="hidden" name="games" value="ats"><input type="hidden" name="games" value="ets2"><input type="hidden" name="next" value="/">
+      <button class="btn sm primary">Turn auto start on</button></form>
+    <a class="btn sm ghost" href="/settings?tab=autostart">Choose games</a></span>
+</div>
+{% endif %}
 <div class="grid g4" style="margin-bottom:16px">
   {{ stat('Company balance', balance|money, 'Cash on hand') }}
   {{ stat('Revenue · 30 days', stats.revenue|money, (stats.profit|money) ~ ' profit') }}

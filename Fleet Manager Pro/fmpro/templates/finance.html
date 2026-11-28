@@ -46,20 +46,20 @@
 </div>
 
 <dialog id="dlg-entry"><form method="post" action="/finance/entry">{{ csrf() }}
-  <div class="dhead"><h2>Manual ledger entry</h2><button class="btn ghost sm" data-close>✕</button></div>
+  <div class="dhead"><h2>Manual ledger entry</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
   <div class="dbody"><div class="fields">
-    <div class="field"><label>Type</label><select name="direction"><option value="income">Income</option><option value="expense">Expense</option></select></div>
-    <div class="field"><label>Amount</label><input name="amount" type="number" min="0" step="0.01" required></div>
+    <div class="field"><label>Type</label><select name="direction"><option value="expense">Expense (money out)</option><option value="income">Income (money in)</option></select></div>
+    <div class="field"><label>Amount</label><input name="amount" type="number" min="0.01" step="0.01" required placeholder="0.00"></div>
     <div class="field"><label>Category</label><input name="category" maxlength="40" placeholder="sponsorship, event prize…" list="cats"></div>
   </div><datalist id="cats">{% for c in cats %}<option value="{{ c.category }}">{% endfor %}</datalist>
   <div class="field"><label>Description</label><input name="description" maxlength="200"></div></div>
-  <div class="dfoot"><button class="btn ghost" data-close>Cancel</button><button class="btn primary">Record</button></div></form></dialog>
+  <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Record</button></div></form></dialog>
 <dialog id="dlg-loan"><form method="post" action="/finance/loan">{{ csrf() }}
-  <div class="dhead"><h2>Business loan</h2><button class="btn ghost sm" data-close>✕</button></div>
+  <div class="dhead"><h2>Business loan</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
   <div class="dbody"><div class="field"><label>Plan</label><select name="plan">{% for k, p in plans.items() %}<option value="{{ k }}">{{ p.label }}</option>{% endfor %}</select></div>
   <div class="field"><label>Amount (10,000 – 5,000,000)</label><input name="amount" type="number" min="10000" max="5000000" step="1000" value="100000"></div>
   <p class="hint">Fixed weekly instalments are taken automatically from the company account. Pay off early any time, no penalty. Max 3 active loans.</p></div>
-  <div class="dfoot"><button class="btn ghost" data-close>Cancel</button><button class="btn primary">Borrow</button></div></form></dialog>
+  <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Borrow</button></div></form></dialog>
 {% endblock %}
 {% block scripts %}
 <script>

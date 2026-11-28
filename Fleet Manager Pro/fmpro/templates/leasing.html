@@ -91,7 +91,7 @@
 
 {% if can('admin') %}
 <dialog id="dlg-plan"><form method="post" action="/leasing/plans/save" id="plan-form">{{ csrf() }}<input type="hidden" name="id">
-  <div class="dhead"><h2 id="plan-title">New lease plan</h2><button class="btn ghost sm" data-close>✕</button></div>
+  <div class="dhead"><h2 id="plan-title">New lease plan</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
   <div class="dbody"><div class="fields">
     <div class="field"><label>Name</label><input name="name" maxlength="40" required></div>
     <div class="field"><label>Length (weeks)</label><input name="weeks" type="number" min="1" max="520" required></div>
@@ -102,7 +102,7 @@
     <div class="field"><label>Extra {{ du }} charge ({{ S.currency or '$' }} per {{ du }})</label><input name="excess_rate" type="number" min="0" max="100" step="0.01" required></div>
     <div class="field"><label>Early end fee (% of payments left)</label><input name="early_fee_pct" type="number" min="0" max="100" step="1" value="30" required></div>
   </div><p class="hint">Changes apply to new leases; leases already signed keep their terms.</p></div>
-  <div class="dfoot"><button class="btn ghost" data-close>Cancel</button><button class="btn primary">Save plan</button></div>
+  <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Save plan</button></div>
 </form></dialog>
 {% endif %}
 {% endblock %}

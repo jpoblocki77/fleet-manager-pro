@@ -5,9 +5,9 @@ needed) that runs a small watcher: this same program started as  "Fleet Manager 
 Every few seconds the watcher looks whether amtrucks.exe or eurotrucks2.exe is running. When a chosen game starts and
 Fleet Manager Pro isn't answering on its port yet, it starts it in the background (no browser; the tray icon opens it).
 
-Turning it off removes the entry; the watcher sees that within seconds and ends. The entry is the single truth: a
-watcher whose entry is gone, or now points at another copy of Fleet Manager Pro, ends by itself.
-Which games to watch is kept in data\\autostart.json, read by the watcher on every round.
+Turning it off removes the entry and marks it off in data\\autostart.json. The watcher reads that file on every round
+(on or off, which games, which port) and ends within seconds of being turned off. A watcher whose start-up entry now
+points at another copy of Fleet Manager Pro ends too.
 """
 import json
 import os
@@ -127,7 +127,7 @@ def owner_of_entry(data_dir, reg=None):
 
 # ------------------------------------------------------------------------------------------------ choices
 def load(data_dir):
-    cfg = {"games": list(GAME_EXES), "port": 8760, "args": []}
+    cfg = {"enabled": False, "games": list(GAME_EXES), "port": 8760, "args": []}
     try:
         with open(os.path.join(data_dir, CONFIG), encoding="utf-8") as f:
             got = json.load(f)
@@ -136,18 +136,19 @@ def load(data_dir):
         if str(got.get("port", "")).isdigit():
             cfg["port"] = int(got["port"])
         cfg["args"] = [a for a in got.get("args", []) if a in MODE_ARGS]
+        cfg["enabled"] = got.get("enabled", True) is True              # files from 2.0.1 had no flag: they were on
     except (OSError, ValueError, AttributeError):
         pass
     return cfg
 
 
-def save(data_dir, games, port=8760, args=()):
+def save(data_dir, games, port=8760, args=(), enabled=True):
     games = [g for g in GAME_EXES if g in games]
     args = [a for a in args if a in MODE_ARGS]
     os.makedirs(data_dir, exist_ok=True)
     tmp = os.path.join(data_dir, CONFIG + ".tmp")
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"games": games, "port": int(port or 8760), "args": args}, f)
+        json.dump({"enabled": bool(enabled), "games": games, "port": int(port or 8760), "args": args}, f)
     os.replace(tmp, os.path.join(data_dir, CONFIG))
     return games
 
@@ -162,9 +163,17 @@ def enable(data_dir, games, port=8760, args=(), reg=None, spawn=True):
         start_watcher(data_dir, port)
 
 
-def disable(reg=None):
-    """Remove the start-up entry: the running watcher notices within seconds and ends."""
-    remove_entry(reg)
+def disable(data_dir, reg=None):
+    """Remove the start-up entry and mark it off: the running watcher notices within seconds and ends."""
+    cfg = load(data_dir)
+    save(data_dir, cfg["games"], cfg["port"], cfg["args"], enabled=False)
+    if owner_of_entry(data_dir, reg) == "this":
+        remove_entry(reg)
+
+
+def is_on(data_dir, reg=None):
+    """On for this copy: switched on here, and the start-up entry isn't another copy's."""
+    return load(data_dir)["enabled"] and owner_of_entry(data_dir, reg) != "other"
 
 
 def watcher_running():
@@ -198,12 +207,13 @@ def start_watcher(data_dir, port=8760):
 def ensure(app):
     """When Fleet Manager Pro starts: auto start is on for this copy but no watcher runs (after an update, say) -
     start one, and keep the entry pointing at where this copy is now."""
-    if os.name != "nt" or app.config.get("AUTOSTART_REG") is not None:
-        return
+    if os.name != "nt" or app.config.get("AUTOSTART_REG") is not None or os.environ.get("FMP_AUTOSTART_TEST"):
+        return                              # FMP_AUTOSTART_TEST: a test run must never touch the real start-up list
     try:
         data = app.config["DATA_DIR"]
-        if owner_of_entry(data) != "this":
-            return
+        owner = owner_of_entry(data)
+        if owner == "other" or not load(data)["enabled"]:
+            return                          # off here, or another copy of Fleet Manager Pro has auto start now
         port = app.config.get("AUTOSTART_PORT") or 8760
         cmd = watch_command(data, port)
         if read_entry() != cmd:
@@ -303,9 +313,9 @@ def watch(data_dir, port=None, polls=None, look=None, entry=None, launch=None, a
     before, n, started = None, 0, 0
     while polls is None or n < polls:
         n += 1
-        if entry() != "this":
-            break                                                  # turned off, or another copy took over
         cfg = load(data_dir)
+        if not cfg["enabled"] or entry() == "other":
+            break                                                  # turned off, or another copy took over
         p = int(port or cfg["port"])
         try:
             now = games_running(look(), cfg["games"])

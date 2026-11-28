@@ -14,7 +14,7 @@
 </div>
 {% if can('admin') %}
 <dialog id="dlg-reset"><form method="post" action="/compliance/reset">{{ csrf() }}
-  <div class="dhead"><h2>Reset ELD &amp; Compliance</h2><button class="btn ghost sm" data-close>✕</button></div>
+  <div class="dhead"><h2>Reset ELD &amp; Compliance</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
   <div class="dbody">
     <p class="muted">Clears records so the clocks start fresh — for example after testing, or at the start of a new season.</p>
     <div class="fields">
@@ -30,7 +30,7 @@
     <div class="field"><label>Type RESET to confirm</label><input name="confirm" autocomplete="off" required pattern="[Rr][Ee][Ss][Ee][Tt]" placeholder="RESET"></div>
     <p class="hint">This can't be undone. Fines already charged stay in Finance and Expenses. The live logbook starts a fresh line the next time the driver is in the game.</p>
   </div>
-  <div class="dfoot"><button class="btn ghost" data-close>Cancel</button><button class="btn danger">Reset</button></div>
+  <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn danger">Reset</button></div>
 </form></dialog>
 {% endif %}
 <div class="tabs">{% for t, l in [('logbook','ELD logbook'),('dvir','DVIR inspections'),('inspections','Roadside inspections'),('violations','Violations')] %}

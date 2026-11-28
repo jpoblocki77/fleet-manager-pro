@@ -6,7 +6,7 @@
 {%- endmacro %}
 {% block content %}
 <div class="page-head"><div><h1>Settings</h1><p>Company, economy, telemetry and integrations.</p></div></div>
-<div class="tabs">{% for t, l in [('company','Company'),('economy','Economy'),('telemetry','Telemetry'),('compliance','Compliance'),('integrations','Discord'),('recruitment','Recruitment'),('about','About'),('audit','Audit log')] + ([('autostart','Auto start'),('data','Clear data')] if can('owner') else []) %}
+<div class="tabs">{% for t, l in [('company','Company'),('economy','Economy'),('telemetry','Telemetry')] + ([('autostart','Auto start')] if can('owner') else []) + [('compliance','Compliance'),('integrations','Discord'),('recruitment','Recruitment'),('about','About'),('audit','Audit log')] + ([('data','Clear data')] if can('owner') else []) %}
   <a class="{{ 'on' if tab == t }}" href="?tab={{ t }}">{{ l }}</a>{% endfor %}</div>
 
 {% if tab == 'company' %}
@@ -295,7 +295,7 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
   {% else %}<button class="btn danger" data-open="dlg-dissolve">Dissolve the company…</button>{% endif %}
 </div>
 <dialog id="dlg-dissolve"><form method="post" action="/settings/dissolve" id="dissolve-form">{{ csrf() }}
-  <div class="dhead"><h2>Dissolve {{ S.company_name or 'the company' }}?</h2><button class="btn ghost sm" data-close>✕</button></div>
+  <div class="dhead"><h2>Dissolve {{ S.company_name or 'the company' }}?</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
   <div class="dbody">
     <div class="flash error">Every member is removed for good. This can't be undone in the app.</div>
     <label class="check"><input type="radio" name="erase" value="0" checked> Keep my books, fleet and logbook</label>
@@ -304,7 +304,7 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
     <div class="field"><label>Type <b>{{ dissolve_confirm }}</b> to confirm</label><input name="confirm" autocomplete="off" required placeholder="{{ dissolve_confirm }}"></div>
     <div class="field"><label>Your password</label><input name="password" type="password" autocomplete="current-password" required></div>
   </div>
-  <div class="dfoot"><button class="btn ghost" data-close>Cancel</button><button class="btn danger" id="dissolve-go" disabled>Dissolve</button></div>
+  <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn danger" id="dissolve-go" disabled>Dissolve</button></div>
 </form></dialog>
 <script>
 (function () {
@@ -315,7 +315,7 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
 })();
 </script>
 <dialog id="dlg-clear"><form method="post" action="/settings/clear-data" id="clear-form">{{ csrf() }}
-  <div class="dhead"><h2>Delete ALL company data?</h2><button class="btn ghost sm" data-close>✕</button></div>
+  <div class="dhead"><h2>Delete ALL company data?</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
   <div class="dbody">
     <div class="flash error">This removes everything listed on the page for every member. A backup is saved first, but the app
       itself can't undo it.</div>
@@ -325,7 +325,7 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
     <div class="field"><label>Type <b>{{ clear_confirm }}</b> to confirm</label><input name="confirm" autocomplete="off" required placeholder="{{ clear_confirm }}"></div>
     <div class="field"><label>Your password</label><input name="password" type="password" autocomplete="current-password" required></div>
   </div>
-  <div class="dfoot"><button class="btn ghost" data-close>Cancel</button><button class="btn danger" id="clear-go" disabled>Delete everything</button></div>
+  <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn danger" id="clear-go" disabled>Delete everything</button></div>
 </form></dialog>
 <script>
 (function () {

@@ -142,7 +142,7 @@
 </table></div></div>
 
 <dialog id="new-contract"><form method="post" action="/dispatch/new">{{ csrf() }}
-  <div class="dhead"><h2>New contract</h2><button class="btn ghost sm" data-close>✕</button></div>
+  <div class="dhead"><h2>New contract</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
   <div class="dbody"><div class="fields">
     <div class="field" style="grid-column:1/-1"><label>Title</label><input name="title" maxlength="100" placeholder="Weekly steel run"></div>
     <div class="field"><label>Game</label><select name="game" id="contract-game"><option value="ats" {{ 'selected' if form_game=='ats' }}>ATS</option><option value="ets2" {{ 'selected' if form_game=='ets2' }}>ETS2</option></select></div>
@@ -165,11 +165,11 @@
   <p class="hint">The city, cargo and company lists are the game's own, so a contract matches the in-game job exactly;
   anything from a mod appears once one of your drivers has hauled it or been there, or pick "Other" and type it.
   The company lists only show the companies that have a depot in the city you picked.</p></div>
-  <div class="dfoot"><button class="btn ghost" data-close>Cancel</button><button class="btn primary">Post contract</button></div>
+  <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Post contract</button></div>
 </form></dialog>
 
 <dialog id="dlg-togame"><form method="post" id="togame-form">{{ csrf() }}
-  <div class="dhead"><h2>Send contract <span id="togame-id"></span> to the game</h2><button class="btn ghost sm" data-close>✕</button></div>
+  <div class="dhead"><h2>Send contract <span id="togame-id"></span> to the game</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
   <div class="dbody">
     <p class="muted">Fleet Manager Pro copies the save you pick into a <b>new</b> save slot named
       "Fleet Manager Pro - Contract #…" with this job added to the pickup company's freight market.
@@ -183,6 +183,6 @@
     </ol>
     <p class="hint">Single-player only (TruckersMP doesn't use your saves). If the game is open, load the new save from its menu.</p>
   </div>
-  <div class="dfoot"><button class="btn ghost" data-close>Cancel</button><button class="btn primary">Send</button></div>
+  <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Send</button></div>
 </form></dialog>
 {% endblock %}

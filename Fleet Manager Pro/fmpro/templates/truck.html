@@ -36,7 +36,7 @@
 </div>
 
 <dialog id="dlg-edit"><form method="post" action="/fleet/truck/save">{{ csrf() }}<input type="hidden" name="units" value="{{ current_units() }}">{% set imp = current_units() == 'imperial' %}<input type="hidden" name="id" value="{{ t.id }}">
-  <div class="dhead"><h2>Edit truck</h2><button class="btn ghost sm" data-close>✕</button></div>
+  <div class="dhead"><h2>Edit truck</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
   <div class="dbody"><div class="fields">
     <div class="field"><label>Brand</label><input name="brand" required value="{{ t.brand }}"></div>
     <div class="field"><label>Model</label><input name="model" required value="{{ t.model }}"></div>
@@ -47,9 +47,9 @@
     <div class="field"><label>Service every ({{ 'mi' if imp else 'km' }})</label><input name="service_interval_km" type="number" min="{{ 650 if imp else 1000 }}" step="1" value="{{ ((t.service_interval_km / 1.609344) if imp else t.service_interval_km)|round|int }}"></div>
     <div class="field"><label>Fuel tank ({{ 'gal' if imp else 'L' }})</label><input name="fuel_capacity" type="number" min="0" step="1" value="{{ (((t.fuel_capacity or 0) / 3.785411784) if imp else (t.fuel_capacity or 0))|round|int or '' }}"></div>
   </div><div class="field"><label>Notes</label><textarea name="notes">{{ t.notes }}</textarea></div></div>
-  <div class="dfoot"><button class="btn ghost" data-close>Cancel</button><button class="btn primary">Save</button></div></form></dialog>
+  <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Save</button></div></form></dialog>
 <dialog id="dlg-sell"><form method="post" action="/fleet/truck/{{ t.id }}/sell">{{ csrf() }}
-  <div class="dhead"><h2>Sell truck</h2><button class="btn ghost sm" data-close>✕</button></div>
+  <div class="dhead"><h2>Sell truck</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
   {% set base = t.purchase_price or new_price or 0 %}
   <div class="dbody">
     <table class="small" style="margin:0 0 10px;max-width:440px"><tbody>
@@ -59,5 +59,5 @@
       <tr><td>Suggested resale (60% of {{ 'what you paid' if t.purchase_price else 'the dealer price' }})</td><td class="num"><b>{{ (base * 0.6)|money }}</b></td></tr>
     </tbody></table>
     <div class="field"><label>Sale price (paid into the company account)</label><input name="price" type="number" min="0" step="100" value="{{ (base * 0.6)|int }}"></div></div>
-  <div class="dfoot"><button class="btn ghost" data-close>Cancel</button><button class="btn danger">Sell</button></div></form></dialog>
+  <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn danger">Sell</button></div></form></dialog>
 {% endblock %}

@@ -2334,7 +2334,27 @@ def main():
     post("/account/game", {"game": "both"})
 
     page = c.get("/").get_data(as_text=True)
-    check(page.count('class="nav-ok"') >= 12 and VERSION in page, "Dispatch, Dashboard, Drivers, ELD, Fleet Map, Telemetry, Finance, Logbook, Expenses and Driver Performance marked complete")
+    check(VERSION in page and 'class="nav-ok"' not in page, "the menu shows the version and no tick marks")
+    groups_ = re.findall(r'<details class="nav-grp" data-grp="([a-z]+)"', page)
+    check(groups_ == ["driving", "fleet", "finance", "reports", "team", "setup"],
+          "the menu has six groups: Driving, Fleet & Leasing, Finance & Expenses, Reports, Team & Community, Setup")
+    check("Fleet &amp; Leasing</summary>" in page and "Finance &amp; Expenses</summary>" in page,
+          "the groups are named Fleet & Leasing and Finance & Expenses")
+    top_ = page[page.index('<nav class="nav">'):page.index('<details class="nav-grp"')]
+    check(all(h in top_ for h in ('href="/"', 'href="/live"')) and top_.count("<a ") == 2,
+          "Dashboard and Live Cockpit stay at the top of the menu")
+    check(page.count('<details class="nav-grp"') == 6 and page.count(" open data-here=\"1\"") == 0,
+          "on the Dashboard every group starts folded (the browser remembers the ones you open)")
+    fin_ = c.get("/finance").get_data(as_text=True)
+    m_ = re.search(r'<details class="nav-grp" data-grp="finance" open data-here="1">(.*?)</details>', fin_, re.S)
+    check(m_ and 'href="/finance" class="active"' in m_.group(1) and fin_.count("data-here") == 1,
+          "on Finance only the Finance & Expenses group is open, with Finance highlighted")
+    for href_ in ("/jobs", "/dispatch", "/planner", "/map", "/fuel", "/sessions", "/compliance", "/cdl", "/fleet",
+                  "/leasing", "/trailer-leasing", "/expenses", "/bank", "/savegame", "/reports", "/insights",
+                  "/performance", "/telemetry", "/drivers", "/recruitment", "/vtc-profile", "/find-vtc", "/events",
+                  "/leaderboard", "/achievements", "/announcements", "/overlay/setup", "/tablet", "/settings",
+                  "/updates", "/system", "/messages"):
+        check(f'href="{href_}"' in page, f"the menu still links {href_}")
 
     print("Driver permissions and manual jobs")
     post("/logout")
@@ -2995,9 +3015,8 @@ def main():
     rid_ = ra["id"]
     page = c.get("/recruitment").get_data(as_text=True)
     check(f"/recruitment/{rid_}" in page, "each application has review buttons")
-    check('Recruitment<span class="nav-ok"' in page, "Recruitment marked complete in the sidebar")
-    check('Events &amp; Convoys<span class="nav-ok"' in page, "Events & Convoys marked complete in the sidebar")
-    check('Leaderboard<span class="nav-ok"' in page, "Leaderboard marked complete in the sidebar")
+    check(re.search(r'data-grp="team" open data-here="1">.*?href="/recruitment" class="active">', page, re.S),
+          "Recruitment opens the Team group in the menu")
 
     print("Notifications: delete one, delete all")
     from fmpro.auth import create_user as _cun
@@ -3039,7 +3058,6 @@ def main():
     check(r_.status_code == 302 and d_["items"] == [] and d_["unread"] == 0, "Delete all empties your notifications and the bell count")
     check(db.val("SELECT COUNT(*) FROM notifications WHERE user_id=?", (n_b,)) == 1, "Delete all leaves other drivers' notifications alone")
     check("All notifications deleted." in nc.get("/").get_data(as_text=True), "Delete all confirms with a message")
-    check('<b>Notifications<span class="nav-ok"' in nc.get("/").get_data(as_text=True), "Notifications marked complete in the bell menu")
     page = nc.get("/").get_data(as_text=True)
     check("© 2026 Jeff Poblocki. All rights reserved." in page and 'href="/licence-agreement"' in page,
           "every page shows the copyright notice and a link to the licence agreement")
@@ -3122,8 +3140,7 @@ def main():
     check("Alpha Hauler" not in board("metric=km&period=all"), "removed members don't appear")
     db.update("users", la, status="active")
     check(c.get("/leaderboard?metric=bogus&period=nope&game=xyz").status_code == 200, "odd filter values fall back safely")
-    check(all(f'{n}<span class="nav-ok"' in page for n in ("Truck Leasing", "Achievements", "Announcements"))
-          and '0</span><span class="nav-ok"' in page, "Truck Leasing, Achievements, Announcements and Messages marked complete")
+    check('id="nav-msg-pill"' in page and 'id="nav-app-pill"' in page, "the menu keeps the Messages and Recruitment counters")
     post(f"/recruitment/{rid_}", {"action": "interview", "notes": "call Friday"})
     check(db.one("SELECT status, notes FROM applications WHERE id=?", (rid_,)) == {"status": "interview", "notes": "call Friday"},
           "an application can be moved to interview with notes")
@@ -3774,6 +3791,20 @@ def main():
     reg_ = {}                                            # a stand-in for the Windows start-up list: nothing on this PC changes
     app.config["AUTOSTART_REG"] = reg_
     data_ = app.config["DATA_DIR"]
+    if os.name == "nt":
+        dash_ = c.get("/").get_data(as_text=True)
+        check('id="autostart-prompt"' in dash_ and 'name="action" value="hide-prompt"' in dash_
+              and dash_.count('name="games" value=') == 2, "the Dashboard offers the Owner auto start, with Not now")
+        check('id="autostart-prompt"' not in other_.get("/", environ_base={"REMOTE_ADDR": "192.168.1.50"}).get_data(as_text=True),
+              "no auto start offer for someone on another PC")
+        r_ = post("/settings/autostart", {"action": "hide-prompt", "next": "/"})
+        check(r_.status_code == 302 and r_.headers["Location"].endswith("/") and _as.VALUE not in reg_
+              and 'id="autostart-prompt"' not in c.get("/").get_data(as_text=True),
+              "Not now hides the offer and changes nothing")
+        db.set_setting("autostart_prompt_hidden", "")
+    s_ = c.get("/settings").get_data(as_text=True)
+    check(s_.index("tab=telemetry") < s_.index("tab=autostart") < s_.index("tab=compliance"),
+          "the Auto start tab sits next to Telemetry")
     page_ = c.get("/settings?tab=autostart").get_data(as_text=True)
     check("<h2>Auto start</h2>" in page_ and "Turn auto start on" in page_ and 'name="games" value="ats"' in page_
           and 'name="games" value="ets2"' in page_, "Settings > Auto start: off, with both games to tick")
@@ -3784,6 +3815,8 @@ def main():
     page_ = c.get("/settings?tab=autostart").get_data(as_text=True)
     check("Turn auto start off" in page_ and 'value="ets2" checked' in page_ and 'value="ats" checked' not in page_,
           "the tab shows it on, with ETS2 ticked")
+    check('id="autostart-prompt"' not in c.get("/").get_data(as_text=True), "once it's on, the Dashboard stops offering it")
+    check(_as.load(data_)["enabled"] and _as.is_on(data_, reg_), "it's on in this copy's auto start settings")
     post("/settings/autostart", {"action": "on"})
     check(_as.load(data_)["games"] == ["ets2"], "no game ticked: refused, the choice stays")
     reg_[_as.VALUE] = cmd_.replace(os.path.abspath(data_), r"C:\Other Copy\data")
@@ -3805,6 +3838,12 @@ def main():
     check(_as.VALUE not in reg_ and _as.watch(data_, polls=3, look=lambda: {"eurotrucks2.exe"}, entry=lambda: _as.owner_of_entry(data_, reg_),
                                               launch=started_.append, answers=lambda p: False) == 0,
           "turning it off removes the entry, and a running watcher stops without starting anything")
+    reg_[_as.VALUE] = cmd_                               # e.g. a stale entry: off in the settings still wins
+    check(not _as.load(data_)["enabled"] and not _as.is_on(data_, reg_)
+          and _as.watch(data_, polls=3, look=lambda: {"eurotrucks2.exe"}, entry=lambda: _as.owner_of_entry(data_, reg_),
+                        launch=started_.append, answers=lambda p: False) == 0,
+          "off is kept in this copy's settings: a watcher started by an old entry stops at once")
+    reg_.pop(_as.VALUE, None)
     reg_[_as.VALUE] = "x"
     other_.post("/settings/autostart", data={"action": "off", "csrf": tok_}, environ_base={"REMOTE_ADDR": "192.168.1.50"})
     check(reg_.get(_as.VALUE) == "x", "another PC can't change this PC's start-up list")
@@ -3949,6 +3988,18 @@ def main():
     check(r_ and abs(r_[0][1]["diff"] - (252500 - have_)) < 0.005 and abs(_sm.account_balance(link_, tA2 + _sm.LATE) - 252500) < 0.005,
           "a newer save books only the difference; what was booked after the save doesn't count against it")
     db.ex("DELETE FROM ledger WHERE id=?", (late_,))
+    fin_ = c.get("/finance").get_data(as_text=True)
+    check(re.search(r"<button(?![^>]*type=)[^>]*data-close", fin_) is None,
+          "dialog close buttons aren't submit buttons, so Enter in the amount saves the entry instead of closing")
+    post("/finance/entry", {"direction": "expense", "amount": "500", "category": "tolls", "description": "toll by hand"})
+    _tm.sleep(0.01)
+    sm_write(profA, "autosave", 253000, 0, encrypt_=True)
+    r_ = _sm.process(force=True)
+    check(r_ and abs(_sm.account_balance(link_) - 252500) < 0.005 and "keeping" in (db.val(
+              "SELECT description FROM ledger WHERE category='save game' ORDER BY id DESC LIMIT 1") or ""),
+          "an expense entered by hand after linking is kept on top of the save's bank (253,000 - 500)")
+    check(_sm.process(force=True) is not None and abs(_sm.account_balance(link_) - 252500) < 0.005,
+          "matching the same save again doesn't count the hand entry twice")
     tC = sm_write(profA, "fmp_contract_7", 999, 1)
     sm_write(profA, "9", 888, 1, name_="Fleet Manager Pro - Contract #9")
     check(_sm.newest_save(profA)["slot"] == "autosave", "this app's own contract slots are never taken as the newest save")
@@ -4234,7 +4285,7 @@ def main():
     check(db.val("SELECT COUNT(*) FROM users", (), 0) == 1 and db.val("SELECT role FROM users") == "owner",
           "optionally members are removed too, the Owner stays")
     page = c.get("/").get_data(as_text=True)
-    check("Live Cockpit<span class=\"nav-ok\"" in page, "Live Cockpit marked complete")
+    check('href="/live"' in page, "Live Cockpit is in the menu")
 
     # Dissolving the company (after Clear all data: it removes every member)
     print("Dissolve")

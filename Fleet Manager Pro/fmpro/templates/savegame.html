@@ -30,7 +30,8 @@
     <div class="field"><label>The company's money follows this profile (your own, on this PC)</label>
       {{ picker('game', 'profile', company.game if company else '', company.profile if company else '') }}</div>
     <p class="small muted">Anything Fleet Manager Pro books that your game doesn't know about (other drivers' loads,
-      upkeep, wages, leases) is undone at your next save, because the save wins. A backup of the database is saved
+      upkeep, wages, leases) is undone at your next save, because the save wins. Entries you make by hand (Finance &gt;
+      Entry, Expenses &gt; Add expense) are kept on top of the save's balance. A backup of the database is saved
       before the first adjustment.</p>
     <button class="btn primary" data-confirm="Match the company account to this save now? The difference is booked as an adjustment.">Save and match now</button>
   </form>

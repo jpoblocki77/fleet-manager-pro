@@ -21,7 +21,7 @@
 {% else %}<div class="card empty span3">No events yet.</div>{% endfor %}
 </div>
 <dialog id="dlg-ev"><form method="post" action="/events/save">{{ csrf() }}
-  <div class="dhead"><h2>New event</h2><button class="btn ghost sm" data-close>✕</button></div>
+  <div class="dhead"><h2>New event</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
   <div class="dbody"><div class="fields">
     <div class="field" style="grid-column:1/-1"><label>Title *</label><input name="title" required maxlength="100"></div>
     <div class="field"><label>Type</label><select name="kind"><option>convoy</option><option>meeting</option><option>training</option><option>public</option><option>race</option></select></div>
@@ -36,5 +36,5 @@
     <div class="field"><label>Slots (0 = unlimited)</label><input name="max_slots" type="number" min="0" value="0"></div>
     <div class="field"><label>XP for attending</label><input name="xp_reward" type="number" min="0" value="500"></div>
   </div><div class="field"><label>Description / route notes</label><textarea name="description" maxlength="3000"></textarea></div></div>
-  <div class="dfoot"><button class="btn ghost" data-close>Cancel</button><button class="btn primary">Create</button></div></form></dialog>
+  <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Create</button></div></form></dialog>
 {% endblock %}

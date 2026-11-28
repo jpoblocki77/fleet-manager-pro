@@ -22,7 +22,7 @@
 </div>
 
 <dialog id="dlg-new"><form method="post" action="/drivers/new">{{ csrf() }}
-  <div class="dhead"><h2>Add member</h2><button class="btn ghost sm" data-close>✕</button></div>
+  <div class="dhead"><h2>Add member</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
   <div class="dbody"><div class="fields">
     <div class="field"><label>Username *</label><input name="username" required maxlength="32"></div>
     <div class="field"><label>Display name</label><input name="display_name" maxlength="48"></div>
@@ -31,8 +31,8 @@
     <div class="field"><label>Division</label><select name="division_id"><option value="">—</option>{% for d in divisions %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></div>
     <div class="field"><label>Colour</label><input name="color" type="color" value="#c8102e"></div>
   </div></div>
-  <div class="dfoot"><button class="btn ghost" data-close>Cancel</button><button class="btn primary">Add</button></div></form></dialog>
-<dialog id="dlg-div"><div class="dhead"><h2>Divisions</h2><button class="btn ghost sm" data-close>✕</button></div>
+  <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Add</button></div></form></dialog>
+<dialog id="dlg-div"><div class="dhead"><h2>Divisions</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
   <div class="dbody">
     {% for d in divisions %}<form method="post" action="/divisions" class="between" style="padding:6px 0;border-bottom:1px solid var(--line-soft)">{{ csrf() }}
       <span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:{{ d.color }}"></i> <b>{{ d.name }}</b> <span class="small muted">{{ d.description }}</span></span>

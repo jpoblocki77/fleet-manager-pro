@@ -188,7 +188,18 @@ def dashboard():
     return render_template("dashboard.html", stats=stats, mine=mine, daily=daily, recent=recent, top=top,
                            news=news, upcoming=upcoming, contracts=contracts, counts=counts,
                            balance=economy.balance(), my_balance=economy.balance("driver", u["id"]), my_pending=economy.balance("wages", u["id"]),
-                           prog=economy.progress(u["xp"]))
+                           prog=economy.progress(u["xp"]), autostart_prompt=_autostart_prompt())
+
+
+def _autostart_prompt():
+    """Dashboard: offer auto start to the Owner, on the PC that runs Fleet Manager Pro, until it's on or hidden."""
+    if os.name != "nt" or not can("owner") or db.setting("autostart_prompt_hidden", "") == "1" or not _from_this_pc():
+        return False
+    from . import autostart
+    try:
+        return not autostart.is_on(current_app.config["DATA_DIR"], current_app.config.get("AUTOSTART_REG"))
+    except OSError:
+        return False
 
 
 # ------------------------------------------------------------------ live telemetry
@@ -820,14 +831,17 @@ def finance():
 @login_required(role="admin")
 def finance_entry():
     amount = num("amount", 0, 1e9)
-    if request.form.get("direction") == "expense":
+    if not amount:
+        flash("Enter an amount greater than zero.", "error")
+        return redirect(url_for("pages.finance"))
+    if request.form.get("direction") != "income":
         amount = -amount
     cat = txt("category", 40).lower() or "other"
-    if amount:
-        db.insert("ledger", account="company", category=cat, amount=round(amount, 2), manual=1, entered_by=user()["id"],
-                  description=txt("description", 200) or "Manual entry", created_at=time.time())
+    db.insert("ledger", account="company", category=cat, amount=round(amount, 2), manual=1, entered_by=user()["id"],
+              description=txt("description", 200) or "Manual entry", created_at=time.time())
     db.audit(user()["id"], "ledger entry", f"{cat} {amount}")
-    flash("Entry recorded.", "success")
+    cur = db.setting("currency", "$") or "$"
+    flash(f"{'Income' if amount > 0 else 'Expense'} recorded: {cat} {cur}{abs(amount):,.2f}.", "success")
     return redirect(url_for("pages.finance"))
 
 
@@ -2000,7 +2014,8 @@ def _autostart_view():
     from . import autostart, gamestart
     reg = current_app.config.get("AUTOSTART_REG")
     data = current_app.config["DATA_DIR"]
-    state = autostart.owner_of_entry(data, reg)
+    owner = autostart.owner_of_entry(data, reg)
+    state = "this" if autostart.is_on(data, reg) else ("other" if owner == "other" else "")
     chosen = autostart.load(data)["games"] if state == "this" else list(autostart.GAME_EXES)
     return {"state": state, "local": _from_this_pc(),
             "watching": state == "this" and (reg is not None or autostart.watcher_running()),
@@ -2014,16 +2029,19 @@ def autostart_save():
     """Turn auto start on (or change its games) or off. Only from a browser on this PC: it changes this PC's
     start-up list."""
     from . import autostart
-    back = redirect(url_for("pages.settings", tab="autostart"))
     if not _from_this_pc():
         flash("Auto start can only be changed from a browser on the PC that runs Fleet Manager Pro.", "error")
-        return back
+        return redirect(url_for("pages.settings", tab="autostart"))
     reg = current_app.config.get("AUTOSTART_REG")
     data = current_app.config["DATA_DIR"]
     action = request.form.get("action", "")
+    from .auth import safe_next
+    back = redirect(safe_next(request.form.get("next"), url_for("pages.settings", tab="autostart")))
+    if action == "hide-prompt":
+        db.set_setting("autostart_prompt_hidden", "1")
+        return back
     if action == "off":
-        if autostart.owner_of_entry(data, reg) == "this":
-            autostart.disable(reg)
+        autostart.disable(data, reg)
         db.audit(user()["id"], "auto start", "off")
         flash("Auto start is off. Fleet Manager Pro no longer starts with the game.", "success")
         return back

@@ -57,7 +57,7 @@
 {% else %}<tr><td colspan="6" class="empty">No maintenance recorded. In-game repairs are detected automatically.</td></tr>{% endfor %}</tbody></table></div></div>
 
 <dialog id="dlg-truck"><form method="post" action="/fleet/truck/save">{{ csrf() }}<input type="hidden" name="units" value="{{ current_units() }}">{% set imp = current_units() == 'imperial' %}
-  <div class="dhead"><h2>Add truck</h2><button class="btn ghost sm" data-close>✕</button></div>
+  <div class="dhead"><h2>Add truck</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
   <div class="dbody"><div class="fields">
     <div class="field"><label>Game</label><select class="veh-game" data-kind="trucks"><option value="ats" {{ 'selected' if form_game == 'ats' }}>ATS</option><option value="ets2" {{ 'selected' if form_game == 'ets2' }}>ETS2</option></select></div>
     <div class="field" style="grid-column:span 2"><label>Truck from the dealer</label><select class="veh-pick" data-kind="trucks"></select></div>
@@ -75,10 +75,10 @@
   <details style="margin:6px 0"><summary class="small"><b>Truck price list</b> (game dealer, standard build)</summary>
     <table class="small veh-list" data-kind="trucks" style="margin-top:6px"><thead><tr><th>Truck</th><th class="num">Standard</th><th class="num">From</th></tr></thead><tbody></tbody></table></details>
   <p class="hint">Picking a truck fills in the brand, model and the dealer's standard price (paint and accessories cost extra in the game) — change the price if yours cost more. Company account: <b>{{ balance|money }}</b>. The purchase price is taken from the company account. Distances in {{ 'miles' if imp else 'kilometres' }}, fuel in {{ 'US gallons' if imp else 'litres' }} — change units with the Game selector at the top.</p></div>
-  <div class="dfoot"><button class="btn ghost" data-close>Cancel</button><button class="btn primary">Add truck</button></div></form></dialog>
+  <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Add truck</button></div></form></dialog>
 
 <dialog id="dlg-trailer"><form method="post" action="/fleet/trailer/save">{{ csrf() }}
-  <div class="dhead"><h2>Add trailer</h2><button class="btn ghost sm" data-close>✕</button></div>
+  <div class="dhead"><h2>Add trailer</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
   <div class="dbody"><div class="fields">
     <div class="field"><label>Game</label><select class="veh-game" data-kind="trailers"><option value="ats" {{ 'selected' if form_game == 'ats' }}>ATS</option><option value="ets2" {{ 'selected' if form_game == 'ets2' }}>ETS2</option></select></div>
     <div class="field" style="grid-column:span 2"><label>Trailer from the dealer</label><select class="veh-pick" data-kind="trailers"></select></div>
@@ -93,20 +93,20 @@
   <details style="margin:6px 0"><summary class="small"><b>Trailer price list</b> (game dealer, cheapest build)</summary>
     <table class="small veh-list" data-kind="trailers" style="margin-top:6px"><thead><tr><th>Trailer</th><th class="num">From</th></tr></thead><tbody></tbody></table></details>
   <p class="hint">Picking a trailer fills in its name, brand and the dealer's starting price (bigger bodies, axles and paint cost more). Company account: <b>{{ balance|money }}</b>.</p></div>
-  <div class="dfoot"><button class="btn ghost" data-close>Cancel</button><button class="btn primary">Add trailer</button></div></form></dialog>
+  <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Add trailer</button></div></form></dialog>
 
 <dialog id="dlg-trailer-sell"><form method="post" id="trailer-sell-form">{{ csrf() }}
-  <div class="dhead"><h2>Sell trailer <span id="trailer-sell-name"></span></h2><button class="btn ghost sm" data-close>✕</button></div>
+  <div class="dhead"><h2>Sell trailer <span id="trailer-sell-name"></span></h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
   <div class="dbody">
     <table class="small" style="margin:0 0 10px;max-width:420px"><tbody>
       <tr><td>Bought for</td><td class="num"><b id="trailer-sell-paid"></b></td></tr>
       <tr><td>Suggested resale (60% of what you paid)</td><td class="num" id="trailer-sell-sugg"></td></tr></tbody></table>
     <div class="field"><label>Sell for</label><input name="price" id="trailer-sell-price" type="number" min="0" step="100"></div>
     <p class="hint">The amount is paid into the company account. Enter 0 to just scrap it.</p></div>
-  <div class="dfoot"><button class="btn ghost" data-close>Cancel</button><button class="btn danger">Sell trailer</button></div></form></dialog>
+  <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn danger">Sell trailer</button></div></form></dialog>
 
 <dialog id="dlg-garage"><form method="post" action="/fleet/garage/save" id="garage-form">{{ csrf() }}<input type="hidden" name="id" value="">
-  <div class="dhead"><h2 id="garage-title">Buy a garage</h2><button class="btn ghost sm" data-close>✕</button></div>
+  <div class="dhead"><h2 id="garage-title">Buy a garage</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
   <div class="dbody"><div class="fields">
     <div class="field"><label>Game</label><select name="game" id="garage-game"><option value="ats" {{ 'selected' if form_game == 'ats' }}>ATS</option><option value="ets2" {{ 'selected' if form_game == 'ets2' }}>ETS2</option></select></div>
     <div class="field" style="grid-column:span 2"><label>Garage location *</label><select name="city_pick" id="garage-city" required></select>
@@ -118,10 +118,10 @@
   <table class="small" id="garage-prices" style="margin:6px 0 4px;max-width:520px"><thead><tr><th>Size</th><th class="num">Trucks</th><th class="num">Price</th><th class="num">Upkeep / week</th></tr></thead><tbody>
     {% for k, v in garage_sizes.items() %}<tr data-size="{{ k }}"><td>{{ k|title }}</td><td class="num">{{ v[0] }}</td><td class="num">{{ v[1]|money }}</td><td class="num">{{ v[2]|money }}</td></tr>{% endfor %}</tbody></table>
   <p class="hint" id="garage-hint">Every garage location in the game is listed; ones you already own are marked. Company account: <b>{{ balance|money }}</b> — a garage that costs more can't be bought.</p></div>
-  <div class="dfoot"><button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="garage-submit">Buy garage</button></div></form></dialog>
+  <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary" id="garage-submit">Buy garage</button></div></form></dialog>
 
 <dialog id="dlg-garage-del"><form method="post" id="garage-del-form">{{ csrf() }}
-  <div class="dhead"><h2>Delete garage in <span id="garage-del-city"></span></h2><button class="btn ghost sm" data-close>✕</button></div>
+  <div class="dhead"><h2>Delete garage in <span id="garage-del-city"></span></h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
   <div class="dbody">
     <p class="muted" id="garage-del-used"></p>
     <table class="small" style="margin:6px 0 10px;max-width:420px"><tbody>
@@ -130,10 +130,10 @@
     <div class="field"><label>Sell for</label><input name="sale_price" id="garage-del-price" type="number" min="0" step="1000" value="0"></div>
     <p class="hint">Filled in with what the garage cost (a full refund). Change it, or enter 0 to just remove it. The amount is paid into the company account; weekly upkeep stops.</p>
   </div>
-  <div class="dfoot"><button class="btn ghost" data-close>Cancel</button><button class="btn danger">Delete garage</button></div></form></dialog>
+  <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn danger">Delete garage</button></div></form></dialog>
 
 {% if can('admin') %}<dialog id="dlg-maint"><form method="post" action="/fleet/maintenance" id="maint-form">{{ csrf() }}
-  <div class="dhead"><h2>Record maintenance</h2><button class="btn ghost sm" data-close>✕</button></div>
+  <div class="dhead"><h2>Record maintenance</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
   <div class="dbody"><div class="fields">
     <div class="field"><label>Truck</label><select name="truck_id" class="m-truck">{% for t in trucks if t.status not in ('sold','returned') %}<option value="{{ t.id }}" data-repair="{{ '%.2f'|format(t.repair_est) }}" data-repairf="{{ t.repair_est|money }}" data-wear="{{ '%.1f'|format(t.wear_total) }}" data-since="{{ t.since_service|dist }}" data-due="{{ 1 if t.service_due else 0 }}" data-spent="{{ t.maint_spent|money }}">{{ t.brand }} {{ t.model }} {{ t.plate }}</option>{% endfor %}</select></div>
     <div class="field"><label>Type</label><select name="kind" class="m-kind">{% for k in ['service','repair','tyres','inspection','upgrade','wash'] %}<option value="{{ k }}" data-price="{{ '%.2f'|format(maint_prices[k]) if k in maint_prices else '' }}">{{ k }}</option>{% endfor %}</select></div>
@@ -149,7 +149,7 @@
   </tbody></table>
   <p class="hint m-info"></p>
   <p class="hint">Every type always costs the price above (a repair: this truck's wear &times; the repair rate). Prices can only be changed in Settings &gt; Economy (<a href="/settings?tab=economy">open</a>). The cost is taken from the company account: <b>{{ balance|money }}</b>.</p></div>
-  <div class="dfoot"><button class="btn ghost" data-close>Cancel</button><button class="btn primary">Save</button></div></form></dialog>{% endif %}
+  <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Save</button></div></form></dialog>{% endif %}
 {% endblock %}
 {% block scripts %}
 <script>

@@ -17,48 +17,70 @@
 <div class="shell">
   <aside class="side">
     <a class="brand" href="/">{{ logo() }}<span class="brand-name">{{ S.company_name or APP_NAME }}<small>{% if S.company_tag %}[{{ S.company_tag }}] · {% endif %}Fleet Manager Pro</small></span></a>
+    {% set admin = can('admin') %}
+    {% set NAV = [
+      ('', [
+        ('/', ep == 'pages.dashboard', 'dash', 'Dashboard', true, ''),
+        ('/live', ep == 'pages.live', 'live', 'Live Cockpit', true, ''),
+      ]),
+      ('Driving', [
+        ('/jobs', ep.startswith('pages.job'), 'jobs', 'Logbook', true, ''),
+        ('/dispatch', ep.startswith('pages.dispatch'), 'dispatch', 'Dispatch', true, ''),
+        ('/planner', ep == 'insights.planner', 'route', 'Route Planner', true, ''),
+        ('/map', ep == 'pages.live_map', 'map', 'Fleet Map', true, ''),
+        ('/fuel', ep == 'fluids.page', 'fuel', 'Fuel &amp; AdBlue', true, ''),
+        ('/sessions', ep.startswith('sessions.'), 'cal', 'Play Sessions', true, ''),
+        ('/compliance', ep.startswith('comp.'), 'shield', 'ELD &amp; Compliance', true, ''),
+        ('/cdl', ep.startswith('cdl.'), 'medal', 'CDL &amp; Points', S.licence_enabled == '1' or admin, ''),
+      ]),
+      ('Fleet & Leasing', [
+        ('/fleet', ep in ('pages.fleet', 'pages.truck_detail'), 'truck', 'Fleet &amp; Garages', true, ''),
+        ('/leasing', ep in ('lease.page', 'lease.detail'), 'truck', 'Truck Leasing', true, ''),
+        ('/trailer-leasing', ep in ('tlease.page', 'tlease.detail'), 'truck', 'Trailer Leasing', true, ''),
+      ]),
+      ('Finance & Expenses', [
+        ('/finance', ep == 'pages.finance', 'money', 'Finance', true, ''),
+        ('/expenses', ep.startswith('ops.expense'), 'download', 'Expenses', true, ''),
+        ('/bank', ep == 'bank.page', 'money', 'My Bank', true, ''),
+        ('/savegame', ep.startswith('saves.'), 'data', 'Save game', admin, ''),
+      ]),
+      ('Reports', [
+        ('/reports', ep.startswith('reports.'), 'chart', 'Reports', true, ''),
+        ('/insights', ep == 'insights.page', 'chart', 'Insights', true, ''),
+        ('/performance', ep == 'ops.performance', 'trophy', 'Driver Performance', true, ''),
+        ('/telemetry', ep == 'pages.telemetry', 'data', 'Telemetry Data', true, ''),
+      ]),
+      ('Team & Community', [
+        ('/drivers', ep in ('pages.drivers', 'pages.driver_profile', 'pages.drivers_connect'), 'users', 'Drivers', true, ''),
+        ('/recruitment', ep == 'pages.recruitment', 'apply', 'Recruitment', admin,
+          '<span class="pill" id="nav-app-pill"' ~ ('' if NEW_APPS else ' style="display:none"') ~ '>' ~ (NEW_APPS.n if NEW_APPS else 0) ~ '</span>'),
+        ('/vtc-profile', ep == 'vtc.page', 'shield', 'VTC Profile', admin, ''),
+        ('/messages', ep == 'pages.messages', 'chat', 'Messages', true, '<span class="pill" id="nav-msg-pill" style="display:none">0</span>'),
+        ('/find-vtc', ep == 'vtc.find', 'users', 'Find a VTC', true, ''),
+        ('/events', ep.startswith('pages.event'), 'cal', 'Events &amp; Convoys', true, ''),
+        ('/leaderboard', ep == 'pages.leaderboard', 'trophy', 'Leaderboard', true, ''),
+        ('/achievements', ep == 'pages.achievements', 'medal', 'Achievements', true, ''),
+        ('/announcements', ep == 'pages.announcements', 'megaphone', 'Announcements', true, ''),
+      ]),
+      ('Setup', [
+        ('/overlay/setup', ep == 'pages.overlay_setup', 'live', 'Overlays', true, ''),
+        ('/tablet', ep == 'tablet.page', 'tablet', 'Connect a Tablet', true, ''),
+        ('/settings', ep == 'pages.settings', 'cog', 'Settings', admin, ''),
+        ('/updates', ep == 'pages.updates', 'download', 'Updates', admin, '<span class="pill">new</span>' if UPDATE and UPDATE.available else ''),
+        ('/system', ep == 'insights.system', 'server', 'System &amp; Backups', admin, ''),
+      ]),
+    ] %}
     <nav class="nav">
-      <div class="nav-sec">Operations</div>
-      <a href="/" class="{{ 'active' if ep == 'pages.dashboard' }}">{{ icon('dash') }}Dashboard<span class="nav-ok" title="Complete and working (0.02 Alpha)">✓</span></a>
-      <a href="/live" class="{{ 'active' if ep == 'pages.live' }}">{{ icon('live') }}Live Cockpit<span class="nav-ok" title="Complete and working (0.02 Alpha)">✓</span></a>
-      <a href="/fuel" class="{{ 'active' if ep == 'fluids.page' }}">{{ icon('fuel') }}Fuel &amp; AdBlue<span class="nav-ok" title="Complete and working">✓</span></a>
-      <a href="/map" class="{{ 'active' if ep == 'pages.live_map' }}">{{ icon('map') }}Fleet Map<span class="nav-ok" title="Complete and working (0.02 Alpha)">✓</span></a>
-      <a href="/telemetry" class="{{ 'active' if ep == 'pages.telemetry' }}">{{ icon('data') }}Telemetry Data<span class="nav-ok" title="Complete and working (0.02 Alpha)">✓</span></a>
-      <a href="/overlay/setup" class="{{ 'active' if ep == 'pages.overlay_setup' }}">{{ icon('live') }}Overlays<span class="nav-ok" title="Complete and working">✓</span></a>
-      <a href="/jobs" class="{{ 'active' if ep.startswith('pages.job') }}">{{ icon('jobs') }}Logbook<span class="nav-ok" title="Complete and working (0.02 Alpha)">✓</span></a>
-      <a href="/dispatch" class="{{ 'active' if ep.startswith('pages.dispatch') }}">{{ icon('dispatch') }}Dispatch<span class="nav-ok" title="Complete and working (0.02 Alpha)">✓</span></a>
-      <a href="/compliance" class="{{ 'active' if ep.startswith('comp.') }}">{{ icon('shield') }}ELD &amp; Compliance<span class="nav-ok" title="Complete and working (0.02 Alpha)">✓</span></a>
-      {% if S.licence_enabled == '1' or can('admin') %}<a href="/cdl" class="{{ 'active' if ep.startswith('cdl.') }}">{{ icon('medal') }}CDL &amp; Points</a>{% endif %}
-      <a href="/bank" class="{{ 'active' if ep == 'bank.page' }}">{{ icon('money') }}My Bank</a>
-      <a href="/sessions" class="{{ 'active' if ep.startswith('sessions.') }}">{{ icon('cal') }}Play Sessions</a>
-      <div class="nav-sec">Company</div>
-      <a href="/fleet" class="{{ 'active' if ep in ('pages.fleet', 'pages.truck_detail') }}">{{ icon('truck') }}Fleet &amp; Garages<span class="nav-ok" title="Complete and working">✓</span></a>
-      <a href="/leasing" class="{{ 'active' if ep in ('lease.page', 'lease.detail') }}">{{ icon('truck') }}Truck Leasing<span class="nav-ok" title="Complete and working">✓</span></a>
-      <a href="/trailer-leasing" class="{{ 'active' if ep in ('tlease.page', 'tlease.detail') }}">{{ icon('truck') }}Trailer Leasing<span class="nav-ok" title="Complete and working">✓</span></a>
-      <a href="/finance" class="{{ 'active' if ep == 'pages.finance' }}">{{ icon('money') }}Finance<span class="nav-ok" title="Complete and working (0.02 Alpha)">✓</span></a>
-      <a href="/reports" class="{{ 'active' if ep.startswith('reports.') }}">{{ icon('chart') }}Reports</a>
-      {% if can('admin') %}<a href="/savegame" class="{{ 'active' if ep.startswith('saves.') }}">{{ icon('data') }}Save game</a>{% endif %}
-      <a href="/expenses" class="{{ 'active' if ep.startswith('ops.expense') }}">{{ icon('download') }}Expenses<span class="nav-ok" title="Complete and working (0.02 Alpha)">✓</span></a>
-      <a href="/drivers" class="{{ 'active' if ep in ('pages.drivers', 'pages.driver_profile', 'pages.drivers_connect') }}">{{ icon('users') }}Drivers<span class="nav-ok" title="Complete and working (0.02 Alpha)">✓</span></a>
-      <a href="/performance" class="{{ 'active' if ep == 'ops.performance' }}">{{ icon('trophy') }}Driver Performance<span class="nav-ok" title="Complete and working (0.02 Alpha)">✓</span></a>
-      <a href="/insights" class="{{ 'active' if ep == 'insights.page' }}">{{ icon('chart') }}Insights<span class="nav-ok" title="Complete and working">✓</span></a>
-      <a href="/planner" class="{{ 'active' if ep == 'insights.planner' }}">{{ icon('route') }}Route Planner<span class="nav-ok" title="Complete and working">✓</span></a>
-      {% if can('admin') %}<a href="/recruitment" class="{{ 'active' if ep == 'pages.recruitment' }}">{{ icon('apply') }}Recruitment<span class="nav-ok" title="Complete and working">✓</span> <span class="pill" id="nav-app-pill"{% if not NEW_APPS %} style="display:none"{% endif %}>{{ NEW_APPS.n if NEW_APPS else 0 }}</span></a>{% endif %}
-      {% if can('admin') %}<a href="/vtc-profile" class="{{ 'active' if ep == 'vtc.page' }}">{{ icon('shield') }}VTC Profile<span class="nav-ok" title="Complete and working">✓</span></a>{% endif %}
-      <div class="nav-sec">Community</div>
-      <a href="/find-vtc" class="{{ 'active' if ep == 'vtc.find' }}">{{ icon('users') }}Find a VTC<span class="nav-ok" title="Complete and working">✓</span></a>
-      <a href="/events" class="{{ 'active' if ep.startswith('pages.event') }}">{{ icon('cal') }}Events &amp; Convoys<span class="nav-ok" title="Complete and working">✓</span></a>
-      <a href="/leaderboard" class="{{ 'active' if ep == 'pages.leaderboard' }}">{{ icon('trophy') }}Leaderboard<span class="nav-ok" title="Complete and working">✓</span></a>
-      <a href="/achievements" class="{{ 'active' if ep == 'pages.achievements' }}">{{ icon('medal') }}Achievements<span class="nav-ok" title="Complete and working">✓</span></a>
-      <a href="/announcements" class="{{ 'active' if ep == 'pages.announcements' }}">{{ icon('megaphone') }}Announcements<span class="nav-ok" title="Complete and working">✓</span></a>
-      <a href="/messages" class="{{ 'active' if ep == 'pages.messages' }}">{{ icon('chat') }}Messages <span class="pill" id="nav-msg-pill" style="display:none">0</span><span class="nav-ok" title="Complete and working">✓</span></a>
-      <a href="/tablet" class="{{ 'active' if ep == 'tablet.page' }}">{{ icon('tablet') }}Connect a Tablet</a>
-      {% if can('admin') %}<div class="nav-sec">Admin</div>
-      <a href="/settings" class="{{ 'active' if ep == 'pages.settings' }}">{{ icon('cog') }}Settings</a>
-      <a href="/updates" class="{{ 'active' if ep == 'pages.updates' }}">{{ icon('download') }}Updates{% if UPDATE and UPDATE.available %} <span class="pill">new</span>{% endif %}</a>
-      <a href="/system" class="{{ 'active' if ep == 'insights.system' }}">{{ icon('server') }}System &amp; Backups</a>{% endif %}
+      {% for title, items in NAV %}{% set ns = namespace(n=0, on=false) %}
+      {% for it in items if it[4] %}{% set ns.n = ns.n + 1 %}{% if it[1] %}{% set ns.on = true %}{% endif %}{% endfor %}
+      {% if ns.n %}
+      {% if title %}<details class="nav-grp" data-grp="{{ title.split(' ')[0]|lower }}"{% if ns.on %} open data-here="1"{% endif %}><summary class="nav-sec">{{ title }}</summary>{% endif %}
+      {% for href, on, ic, label, show, extra in items if show %}<a href="{{ href }}" class="{{ 'active' if on }}">{{ icon(ic) }}{{ label|safe }}{{ extra|safe }}</a>
+      {% endfor %}
+      {% if title %}</details>{% endif %}
+      {% endif %}{% endfor %}
     </nav>
-    <div class="side-foot">{{ APP_NAME }} {{ VERSION }}<br>{{ 'Release candidate · alpha' if (VERSION.endswith('a') or 'alpha' in VERSION) else 'Release candidate' }} · <span class="nav-ok">✓</span> = complete<br><span class="copyright">{{ COPYRIGHT }}</span> · <a href="/licence-agreement">Licence agreement</a></div>
+    <div class="side-foot">{{ APP_NAME }} {{ VERSION }}<br><span class="copyright">{{ COPYRIGHT }}</span> · <a href="/licence-agreement">Licence agreement</a></div>
   </aside>
   <div class="side-scrim" aria-hidden="true"></div>
   <div class="main">
@@ -81,7 +103,7 @@
       <span class="rel">
         <button class="btn ghost sm bell" id="bell" title="Notifications">{{ icon('bell') }}<span class="pill" style="display:none">0</span></button>
         <div class="dropdown" id="notif-dd">
-          <div class="between" style="padding:10px 14px;border-bottom:1px solid var(--line)"><b>Notifications<span class="nav-ok" title="Complete and working" style="margin-left:6px">✓</span></b>
+          <div class="between" style="padding:10px 14px;border-bottom:1px solid var(--line)"><b>Notifications</b>
             <span class="notif-actions"><form method="post" action="/notifications/read" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn ghost sm">Mark all read</button></form>
             <form method="post" action="/notifications/clear" class="inline" id="notif-clear"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn ghost sm" data-confirm="Delete all your notifications? This can't be undone.">Delete all</button></form></span></div>
           <div id="notif-list" style="max-height:360px;overflow:auto"></div>
