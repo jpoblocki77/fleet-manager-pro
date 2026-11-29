@@ -78,6 +78,7 @@ GUIDES = {
         "Pick a start city and a destination, then press Check this lane.",
         "You'll see what that lane has really paid your company, what it costs and how long it takes, from your own loads.",
         "Best next legs suggests where to head after you arrive; Most profitable lanes shows your best routes overall.",
+        "A new lane gets its distance from the game's road distances in your save; a distance you type is used first.",
     ],
     "bank": [
         "Your own bank account, separate from the company account. Your pay is deposited every Friday at noon.",
@@ -151,6 +152,7 @@ GUIDES = {
         "Lower down: fuel by load weight (what heavy loads cost in fuel), empty miles (driving with no cargo between loads, "
         "and which drop-offs leave you far from the next load) and pay trends (pay per distance by job market and cargo).",
         "Profit and loss per truck lists every truck's revenue, all its costs and its profit per distance for the period.",
+        "Hired drivers lists each AI driver in the company's linked save: loads, distance, revenue, wages, fuel, repairs and profit.",
     ],
     "next_load": [
         "Save the game (or let it autosave), then open this page on the PC where the game is installed.",
@@ -162,6 +164,8 @@ GUIDES = {
         "Text and binary saves both work. Cities that aren't on the bundled map are placed from the road distances in "
         "your save; their empty distances are marked ~ because they are rougher.",
         "Take the job you like in the game's freight market at the pickup company.",
+        "Map shows the job on the Fleet Map: dashed for the empty drive to the pickup, solid for the loaded leg. "
+        "The Dashboard shows the best 3 too.",
     ],
     "performance": [
         "Shows each driver's loads, distance and whether loads arrived before the in-game deadline.",

@@ -161,7 +161,7 @@ AREAS = [
           "Single-player only: TruckersMP doesn't use your saves.", "The job stays in the market for about a game day."]),
         ("planner", "Route Planner", "Driving &gt; Route Planner", ALL,
          "Tells you whether a lane pays before you take it, using your company's own deliveries: average pay, costs, profit, time on the road and where to go next.",
-         ["Choose a From city and a To city. Cargo is optional.", "Press <b>Check this lane</b>.", "New lane? Type the distance to get an estimate from your averages.",
+         ["Choose a From city and a To city. Cargo is optional.", "Press <b>Check this lane</b>.", "New lane? The distance comes from the game's road distances in your save, or type it yourself.",
           "Look at <b>Best next legs</b> and <b>Most profitable lanes</b>."],
          ["It needs some deliveries before it has anything to show.",
           "It shows what tolls and fines a load on the lane usually costs, with tolls in the estimate and in the best lanes."]),
@@ -169,7 +169,8 @@ AREAS = [
          "Reads the jobs on offer in your newest save and ranks them by what they should earn per mile or kilometre, counting the empty drive to the pickup.",
          ["Save the game, or let it autosave.", "Open <b>Best Next Load</b> on the PC where the game is installed.",
           "It starts from where your truck is now, or where your last load was delivered. Type a city under <b>Starting from</b> to start somewhere else.",
-          "Take the job at the top in the game's freight market at the pickup company."],
+          "Take the job at the top in the game's freight market at the pickup company.",
+          "Press <b>Map</b> to see the job on the Fleet Map: dashed for the empty drive, solid for the loaded leg."],
          ["The game doesn't put the pay in the save, so pay is estimated from what your own loads of that cargo paid, "
           "and what your hired drivers earned (the save keeps a log of their loads). Hiring a few drivers in the game "
           "makes the estimates better without you driving more.",
@@ -177,6 +178,8 @@ AREAS = [
           "Cities that aren't on the bundled map are placed from the road distances in your save, so nearly every job "
           "can be ranked. Their empty distances are marked <b>~</b>: they can be some 50 miles out.",
           "Text and binary saves both work: no need to change <code>g_save_format</code>.",
+          "The Dashboard shows the best 3 jobs, read again when the save changes.",
+          "The map draws straight lines between the cities, not the roads.",
           "It only works in a browser on the PC with the game, because it reads the save from that PC."]),
     ]),
     ("eld", "ELD &amp; Compliance", [
@@ -280,8 +283,10 @@ AREAS = [
          ["The page shows the newest 500. Press <b>CSV</b> for all of them."]),
         ("insights", "Insights", "Reports &gt; Insights", ALL,
          "How the company really makes money: profit margin, pay, cost and profit per mile or kilometre, 12-month trends, and the best lanes, cargo, trucks and drivers.",
-         ["Pick a period at the top.", "Compare profit with cost per distance.", "Use the best lanes and cargo to choose your next loads."],
-         ["Only delivered loads count."]),
+         ["Pick a period at the top.", "Compare profit with cost per distance.", "Use the best lanes and cargo to choose your next loads.",
+          "Scroll to <b>Hired drivers</b> to see what each AI driver in the game earns and costs."],
+         ["Only delivered loads count.",
+          "Hired drivers come from the company's linked save (link it on <b>Save game</b>), from the game's own log of their recent loads."]),
         ("analysis", "Truck costs, fuel economy, damage and fines", "Reports &gt; Insights, lower down", ALL,
          "What each truck nets a month after its repairs and services, flagged when it is <b>losing money</b> or its <b>repairs are rising</b>; "
          "each truck's fuel economy and fuel cost per distance; and what cargo damage and fines cost, by cargo, offence and driver.",

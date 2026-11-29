@@ -53,7 +53,7 @@
     {% if result.same and result.same.revenue %}<p class="small muted" style="margin:8px 0 0">This lane has paid {{ result.same.revenue|money }} a load on average — {{ 'more' if result.same.revenue > result.est.revenue else 'less' }} than the company average for that distance.</p>{% endif %}
   </div>
   {% elif not result.same %}
-  <div class="card" style="margin-bottom:16px"><p class="muted" style="margin:0">No history for this lane yet. Enter the distance from the job offer to get an estimate from the company's averages.</p></div>
+  <div class="card" style="margin-bottom:16px"><p class="muted" style="margin:0">No history for this lane yet, and the distance isn't known. Enter the distance from the job offer to get an estimate from the company's averages.</p></div>
   {% endif %}
   <div class="grid g{{ 3 if cargo else 2 }}" style="margin-bottom:16px">
     {% if cargo %}{{ lanebox('This lane, ' ~ cargo, result.exact, 'same cargo') }}{% endif %}

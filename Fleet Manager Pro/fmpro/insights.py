@@ -116,12 +116,33 @@ def page():
         f"GROUP BY u.id ORDER BY SUM(j.profit) DESC LIMIT 15", (since,) + game_sql("j.game")[1])]
     best_profit = max((d["profit"] or 0 for d in drivers), default=0)
     from . import analysis, fleetplus
+    hired = _hired(per_km)
     return render_template("insights.html", period=period, periods=PERIODS, kpi=kpi, months=months, lanes=lanes,
                            cargo=cargo, trucks=trucks, drivers=drivers, unit=unit, best_profit=best_profit,
                            dmg=analysis.damage_and_fines(since), econ=analysis.fuel_economy(since),
                            costs=analysis.truck_costs(), fuelw=analysis.fuel_by_weight(since),
                            empty=analysis.empty_miles(since), pay=analysis.pay_trends(), per_km=per_km,
-                           pnl=fleetplus.fleet_pnl(since))
+                           pnl=fleetplus.fleet_pnl(since), hired=hired)
+
+
+def _hired(per_km):
+    """The company's hired (AI) drivers from its linked save: {"drivers", "slot", "game"}, {"error"}, or None when
+    no company profile is linked (for this game)."""
+    from . import savemoney
+    from .auth import game_scope
+    link = next((l for l in savemoney.links() if l["account"] == "company"), None)
+    if not link or (game_scope() and link["game"] != game_scope()):
+        return None
+    d = savemoney.save_details(link)
+    if d.get("error"):
+        return {"error": d["error"], "game": link["game"]}
+    rows = []
+    for x in d.get("drivers", []):
+        profit = x["revenue"] - x["costs"]
+        rows.append(x | {"profit": profit, "per": profit / x["km"] * per_km if x["km"] else None})
+    rows.sort(key=lambda r: -r["profit"])
+    tot = {k: sum(r[k] for r in rows) for k in ("jobs", "revenue", "wage", "fuel", "maintenance", "profit", "km")}
+    return {"drivers": rows, "total": tot, "slot": d.get("slot"), "game": link["game"]}
 
 
 # ------------------------------------------------------------------------------------------------ route planner
@@ -162,6 +183,16 @@ def planner():
         same = lane(src, dst)
         back = lane(dst, src)
         km = (same or exact or {}).get("km") or (back or {}).get("km") or typed_km
+        how = "this lane" if same else ("the return lane" if back else "the distance you entered")
+        if not km:                                    # a new lane: the game's own road distance, else the map's
+            from . import nextload, savegame
+            from .auth import game_scope
+            games = [game_scope()] if game_scope() else ["ats", "ets2"]
+            km = next((d for d in (nextload.road_km(g, src, dst) for g in games) if d), 0)
+            how = "the game's road distance in your save"
+            if not km:
+                km = next((d for d in (savegame._game_km(g, src, dst, nextload._names(g)[3]) for g in games) if d), 0)
+                how = "the map (straight line, plus a typical detour)"
         est = None
         if km and company and company.get("rev_per_km") is not None:
             est = {"km": km, "revenue": company["rev_per_km"] * km, "cost": company["cost_per_km"] * km,
@@ -169,7 +200,7 @@ def planner():
                    "hours": km / company["kmh"] if company.get("kmh") else None,
                    # tolls: what this lane has cost in tolls, else the company's tolls per km
                    "tolls": (same["tolls"] if same and same.get("tolls") is not None else (company.get("toll_per_km") or 0) * km),
-                   "source": "this lane" if same else ("the return lane" if back else "the distance you entered")}
+                   "source": how}
         jobs = db.q(f"SELECT j.id, j.cargo, j.revenue, j.profit, {KM} km, j.finished_at, u.display_name "  # nosec B608
                     f"FROM jobs j JOIN users u ON u.id=j.user_id WHERE j.status='delivered' "
                     f"AND j.source_city=? COLLATE NOCASE AND j.destination_city=? COLLATE NOCASE{game_sql('j.game')[0]} "

@@ -519,6 +519,7 @@ ol.steps ul { margin: 6px 0 0; padding-left: 18px; } ol.steps ul li { margin: 4p
 
 /* ---------- 1.4.10: Fuel & AdBlue ---------- */
 .fl-tank-card .card-head h2 { display: flex; align-items: center; gap: 8px; }
+.card-head h2 svg { width: 18px; height: 18px; vertical-align: -3px; flex: none; }
 .fl-tank-card .card-head h2 svg { width: 20px; height: 20px; }
 .fl-tank-row { display: flex; gap: 22px; align-items: stretch; }
 .fl-tank { position: relative; width: 96px; height: 220px; flex: none; border-radius: 14px; overflow: hidden;

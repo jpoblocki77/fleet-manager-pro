@@ -318,55 +318,160 @@ def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, place
     return out[:limit]
 
 
-@bp.route("/next-load")
-@login_required
-def page():
-    from .auth import game_scope
-    from .pages import _is_local
+def _route(xy, names):
+    """A Fleet Map link drawing the route through these cities (lower-case names), or "" when one isn't placed."""
+    pts = [(n, xy.get(n)) for n in names if n]
+    if len(pts) < 2 or any(p is None for _n, p in pts):
+        return ""
+    return "route=" + ";".join(f"{round(p[0])},{round(p[1])}" for _n, p in pts) + "&names=" + "|".join(
+        n.title().replace("|", " ").replace("&", " ") for n, _p in pts)
+
+
+def compute(u, game, pdir="", pick="", limit=15):
+    """Everything the page and the Dashboard card show: {rows, err, save, here, how, skipped, rt, profiles, pdir}."""
     from . import savemoney
-    u = user()
-    games = [game_scope()] if game_scope() else ["ats", "ets2"]
-    game = request.args.get("game") if request.args.get("game") in games else games[0]
-    local = _is_local()
-    profiles = savegame.list_profiles(game, current_app.config.get("SAVE_DIRS")) if local else []
+    profiles = savegame.list_profiles(game, current_app.config.get("SAVE_DIRS"))
     linked = next((l for l in savemoney.links() if l["game"] == game and
                    (l["user_id"] == u["id"] or (l["account"] == "company" and u["role"] == "owner"))), None)
-    pdir = request.args.get("profile", "")
     if pdir not in {p["dir"] for p in profiles}:
         pdir = linked["profile"] if linked and any(p["dir"] == linked["profile"] for p in profiles) else (
             profiles[0]["dir"] if profiles else "")
-    cities = sorted({c["name"] for c in _lists()[0].get("cities", {}).get(game, [])})
     here, how = where_am_i(game, u["id"])
-    pick = (request.args.get("from") or "").strip()
-    if pick and pick.lower() in {c.lower() for c in cities}:
+    if pick:
         here, how = pick.lower(), "chosen"
-    rows, err, save, skipped, rt = [], None, None, {"unknown": 0, "too far": 0}, None
-    if not local:
-        err = "Best next load reads the save game, so it only works in a browser on the PC where the game is installed."
-    elif not pdir:
-        err = f"No {game.upper()} profiles with a save were found on this PC."
+    out = {"rows": [], "err": None, "save": None, "here": here, "how": how, "skipped": {"unknown": 0, "too far": 0},
+           "rt": None, "profiles": profiles, "pdir": pdir}
+    if not pdir:
+        out["err"] = f"No {game.upper()} profiles with a save were found on this PC."
+        return out
+    save = out["save"] = savemoney.newest_save(pdir)
+    if not save:
+        out["err"] = "That profile has no saves yet."
+        return out
+    try:
+        text = savegame.read_sii(save["path"], binary=True, units=SAVE_UNITS)
+        rt = out["rt"] = rates(game, hired=savemoney.hired_loads(text))
+        offers = offers_from_text(text)
+        xy, placed = place_cities(game, offers)
+        rows = out["rows"] = rank(game, offers, here, rt, limit=limit, skipped=out["skipped"], xy=xy, placed=placed)
+        for r in rows:
+            r["route"] = _route(xy, [here if here and here != r["from_city"].lower() else None,
+                                     r["from_city"].lower(), r["to_city"].lower()])
+        if not rt["avg"]:
+            out["err"] = ("Deliver a few loads first, or hire drivers in the game: the pay estimate comes from what "
+                          "your loads and your hired drivers' loads have paid.")
+        elif not rows:
+            out["err"] = "No open job offers were found in that save. Save the game near some companies and look again."
+    except (savegame.SaveError, OSError, ValueError) as e:
+        out["err"] = f"Couldn't read the save: {e}"
+    except Exception as e:  # noqa: BLE001  # e.g. 'cryptography' missing in a source copy
+        log.exception("next load: reading %s failed", save["path"])
+        out["err"] = f"Couldn't read the save ({e})."
+    return out
+
+
+def _games():
+    from .auth import game_scope
+    return [game_scope()] if game_scope() else ["ats", "ets2"]
+
+
+LOCAL_ONLY = "Best next load reads the save game, so it only works in a browser on the PC where the game is installed."
+
+
+@bp.route("/next-load")
+@login_required
+def page():
+    from .pages import _is_local
+    u = user()
+    games = _games()
+    game = request.args.get("game") if request.args.get("game") in games else games[0]
+    cities = sorted({c["name"] for c in _lists()[0].get("cities", {}).get(game, [])})
+    pick = (request.args.get("from") or "").strip()
+    pick = pick if pick and pick.lower() in {c.lower() for c in cities} else ""
+    if _is_local():
+        d = compute(u, game, request.args.get("profile", ""), pick)
     else:
-        save = savemoney.newest_save(pdir)
-        if not save:
-            err = "That profile has no saves yet."
-        else:
-            try:
-                text = savegame.read_sii(save["path"], binary=True, units=SAVE_UNITS)
-                rt = rates(game, hired=savemoney.hired_loads(text))
-                offers = offers_from_text(text)
-                xy, placed = place_cities(game, offers)
-                rows = rank(game, offers, here, rt, skipped=skipped, xy=xy, placed=placed)
-                if not rt["avg"]:
-                    err = ("Deliver a few loads first, or hire drivers in the game: the pay estimate comes from what "
-                           "your loads and your hired drivers' loads have paid.")
-                elif not rows:
-                    err = "No open job offers were found in that save. Save the game near some companies and look again."
-            except (savegame.SaveError, OSError, ValueError) as e:
-                err = f"Couldn't read the save: {e}"
-            except Exception as e:  # noqa: BLE001  # e.g. 'cryptography' missing in a source copy
-                log.exception("next load: reading %s failed", save["path"])
-                err = f"Couldn't read the save ({e})."
+        here, how = where_am_i(game, u["id"])
+        d = {"rows": [], "err": LOCAL_ONLY, "save": None, "here": pick.lower() or here, "how": "chosen" if pick else how,
+             "skipped": {"unknown": 0, "too far": 0}, "rt": None, "profiles": [], "pdir": ""}
     from .reports import _units
     unit, per = _units()
-    return render_template("next_load.html", rows=rows, err=err, game=game, games=games, profiles=profiles, pdir=pdir,
-                           save=save, here=here, how=how, cities=cities, unit=unit, per=per, skipped=skipped, rt=rt)
+    return render_template("next_load.html", game=game, games=games, cities=cities, unit=unit, per=per, **d)
+
+
+_top = {}            # (user, game) -> (profile, save path, save time, starting city, when, answer)
+TOP_FOR = 120        # seconds a Dashboard answer is reused while the save doesn't change
+
+
+@bp.route("/next-load/top")
+@login_required
+def top():
+    """The Dashboard card: the best 3, as JSON. Kept while the save and the starting point don't change."""
+    from .pages import _is_local
+    from . import savemoney
+    from .reports import _units
+    u = user()
+    if not _is_local():
+        return {"show": False}
+    games = _games()
+    game = request.args.get("game") if request.args.get("game") in games else (
+        db.setting("default_game", "ats") if db.setting("default_game", "ats") in games else games[0])
+    here, _how = where_am_i(game, u["id"])
+    key = (u["id"], game)
+    hit = _top.get(key)
+    profiles = savegame.list_profiles(game, current_app.config.get("SAVE_DIRS"))
+    if not profiles:
+        return {"show": False}
+    d = None
+    if hit and time.time() - hit[4] < TOP_FOR and hit[3] == here:
+        newest = savemoney.newest_save(hit[0])
+        if newest and newest["path"] == hit[1] and newest["mtime"] == hit[2]:
+            d = hit[5]
+    if d is None:
+        c = compute(u, game, limit=3)
+        unit, per = _units()
+        d = {"show": True, "game": game, "err": c["err"] if not c["rows"] else None,
+             "from": (c["here"] or "").title(), "how": c["how"], "unit": unit,
+             "save": c["save"]["name"] if c["save"] else None,
+             "rows": [{"from": r["from_city"], "to": r["to_city"], "cargo": r["cargo"], "pay": round(r["pay"]),
+                       "profit": round(r["profit"]), "per": round(r["per_km"] * per, 2), "empty": round(r["empty_km"] / per),
+                       "loaded": round(r["loaded_km"] / per), "rough": r["rough"], "urgency": r["urgency"],
+                       "route": r.get("route", "")} for r in c["rows"]]}
+        if c["save"]:
+            _top[key] = (c["pdir"], c["save"]["path"], c["save"]["mtime"], here, time.time(), d)
+    return d
+
+
+# ------------------------------------------------------------------------------------------- road distances
+_pair_cache = {}     # game -> (save path, save time, {(a, b): km})
+
+
+def save_pairs(game):
+    """The game's road km between city pairs (lower-case names, a < b), from the offers in the company's linked
+    save, else the newest save on this PC. {} when there's none."""
+    from . import savemoney
+    link = next((l for l in savemoney.links() if l["game"] == game and l["account"] == "company"), None)
+    s = savemoney.newest_save(link["profile"]) if link else None
+    if not s:
+        profs = savegame.list_profiles(game, current_app.config.get("SAVE_DIRS"))
+        s = savemoney.newest_save(profs[0]["dir"]) if profs else None
+    if not s:
+        return {}
+    hit = _pair_cache.get(game)
+    if hit and hit[0] == s["path"] and hit[1] == s["mtime"]:
+        return hit[2]
+    try:
+        pairs = _pairs(game, offers_from_save(s["path"]))
+    except Exception:  # noqa: BLE001  # a save we can't read just means no road distances
+        log.info("road distances: couldn't read %s", s["path"], exc_info=True)
+        pairs = {}
+    _pair_cache[game] = (s["path"], s["mtime"], pairs)
+    return pairs
+
+
+def road_km(game, a, b):
+    """The game's road distance in km between two cities (from the save's job offers), or None."""
+    a, b = (a or "").strip().lower(), (b or "").strip().lower()
+    if not a or not b or a == b:
+        return None
+    return save_pairs(game).get((a, b) if a < b else (b, a))

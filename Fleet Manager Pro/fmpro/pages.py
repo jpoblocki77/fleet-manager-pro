@@ -1,5 +1,6 @@
 """HTML pages."""
 import hashlib
+import math
 import os
 import re
 import secrets
@@ -189,7 +190,8 @@ def dashboard():
                            news=news, upcoming=upcoming, contracts=contracts, counts=counts,
                            balance=economy.balance(), my_balance=economy.balance("driver", u["id"]), my_pending=economy.balance("wages", u["id"]),
                            prog=economy.progress(u["xp"]), autostart_prompt=_autostart_prompt(),
-                           service=[t for t in fleetplus.service_outlook() if t["status"] != "ok"][:5] if can("admin") else [])
+                           service=[t for t in fleetplus.service_outlook() if t["status"] != "ok"][:5] if can("admin") else [],
+                           nl_card=_is_local())
 
 
 def _autostart_prompt():
@@ -226,7 +228,22 @@ def telemetry():
 def live_map():
     scope = game_scope()
     game = scope or (request.args.get("game") if request.args.get("game") in ("ats", "ets2") else db.setting("default_game", "ats"))
-    return render_template("map.html", drivers=users_list(), game=game, scope=scope)
+    return render_template("map.html", drivers=users_list(), game=game, scope=scope, plan=_map_plan())
+
+
+def _map_plan():
+    """A route to draw on the Fleet Map (from Best next load): ?route=x,z;x,z[;x,z]&names=A|B[|C]."""
+    names = (request.args.get("names") or "").split("|")
+    plan = []
+    for i, part in enumerate((request.args.get("route") or "").split(";")[:4]):
+        try:
+            x, z = (float(v) for v in part.split(","))
+        except ValueError:
+            return []
+        if not (math.isfinite(x) and math.isfinite(z) and abs(x) < 1e7 and abs(z) < 1e7):
+            return []
+        plan.append({"x": x, "z": z, "name": (names[i] if i < len(names) else "").strip()[:60]})
+    return plan if len(plan) >= 2 else []
 
 
 @bp.route("/overlay")

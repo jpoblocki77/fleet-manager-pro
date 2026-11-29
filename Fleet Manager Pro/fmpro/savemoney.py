@@ -160,6 +160,8 @@ def details(text):
                                                                    "mechanical")},
                             "jobs": sum(1 for e in es if e["revenue"] > 0), "revenue": sum(e["revenue"] for e in es),
                             "costs": sum(e["wage"] + e["maintenance"] + e["fuel"] for e in es),
+                            "wage": sum(e["wage"] for e in es), "fuel": sum(e["fuel"] for e in es),
+                            "maintenance": sum(e["maintenance"] for e in es),
                             "km": sum(e["distance"] for e in es)})
     garages = []
     for uid, (t, f) in units.items():

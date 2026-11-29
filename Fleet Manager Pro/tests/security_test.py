@@ -180,6 +180,8 @@ def main():
           "log filter text is escaped")
     check(b"<script>alert(1)</script>" not in boss.get("/planner", query_string={"from": "<script>alert(1)</script>", "to": "x"}).data,
           "route planner escapes city names")
+    mp_ = boss.get("/map", query_string={"route": "1,2;3,4", "names": "</script><script>alert(1)</script>|x"}).data
+    check(b"<script>alert(1)</script>" not in mp_, "Fleet Map route names are escaped")
 
     print("Privilege escalation")
     drv.post(f"/drivers/{drv_id}/edit", {"display_name": "Driver", "role": "owner", "status": "active", "pay_per_km": "99"})

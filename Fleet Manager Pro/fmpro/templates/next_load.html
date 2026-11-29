@@ -23,7 +23,7 @@
 {% if rows %}
 <div class="card flush"><div class="table-wrap"><table id="next-load">
   <thead><tr><th>#</th><th>Pickup</th><th>Delivery</th><th>Cargo</th><th class="num">Empty</th><th class="num">Loaded</th>
-    <th class="num">Est. pay</th><th class="num">Est. profit</th><th class="num">Profit / {{ unit }}</th><th class="num">Expires</th></tr></thead>
+    <th class="num">Est. pay</th><th class="num">Est. profit</th><th class="num">Profit / {{ unit }}</th><th class="num">Expires</th><th></th></tr></thead>
   <tbody>{% for r in rows %}
     <tr><td>{{ loop.index }}</td>
       <td><b>{{ r.from_city }}</b><div class="small muted">{{ r.from_company }}</div></td>
@@ -33,7 +33,8 @@
       <td class="num">{% if r.rough %}<span title="Estimated: the pickup or your starting city isn't on the bundled map, so it was placed from the save's road distances">~</span>{% endif %}{{ r.empty_km|dist }}</td><td class="num">{{ r.loaded_km|dist }}</td>
       <td class="num">{{ r.pay|money }}</td><td class="num {{ 'neg' if r.profit < 0 else 'pos' }}">{{ r.profit|money }}</td>
       <td class="num"><b>{{ (r.per_km * per)|money(2) }}</b></td>
-      <td class="num small">{% if r.hours is none %}—{% elif r.hours < 1 %}&lt; 1 h{% else %}{{ '%d'|format(r.hours) }} h{% endif %}</td></tr>
+      <td class="num small">{% if r.hours is none %}—{% elif r.hours < 1 %}&lt; 1 h{% else %}{{ '%d'|format(r.hours) }} h{% endif %}</td>
+      <td>{% if r.route %}<a class="btn sm ghost" href="/map?game={{ game }}&amp;{{ r.route }}" title="Show the route on the Fleet Map">{{ icon('route') }}Map</a>{% endif %}</td></tr>
   {% endfor %}</tbody></table></div></div>
 <p class="small muted" style="margin-top:10px" id="nl-basis">{% if rt %}Pay estimates use {{ rt.loads }} of your loads{% if rt.hired_loads %} and
   {{ rt.hired_loads }} paid loads from your {{ rt.hired_drivers }} hired driver{{ 's' if rt.hired_drivers != 1 }} in the save{% endif %}.

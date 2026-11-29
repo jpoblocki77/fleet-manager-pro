@@ -60,6 +60,19 @@
     {% else %}<tr><td colspan="6" class="empty">No deliveries in this period.</td></tr>{% endfor %}</tbody></table></div></div>
 </div>
 
+<h2 class="section-title" id="hired-drivers">Hired drivers</h2>
+<div class="card flush" style="margin-bottom:16px"><div class="card-head pad"><h2>Your AI drivers in the game</h2><span class="right small muted">{% if hired and hired.slot %}from the company save · {{ hired.slot }} · the game's own log of their recent loads{% else %}from the company's linked save{% endif %}</span></div>
+  {% if hired is none %}<p class="muted pad" style="margin:0 0 14px">Link the company's game profile on the <a href="/savegame">Save game</a> page to see what each hired driver earns and costs.</p>
+  {% elif hired.error %}<p class="muted pad" style="margin:0 0 14px">Couldn't read the company save: {{ hired.error }}</p>
+  {% elif not hired.drivers %}<p class="muted pad" style="margin:0 0 14px">No hired drivers in the company save yet. Hire drivers at a recruitment agency in the game and their loads show here.</p>
+  {% else %}<div class="table-wrap"><table><thead><tr><th>Driver</th><th class="num">Loads</th><th class="num">Distance</th><th class="num">Revenue</th><th class="num">Wages</th><th class="num">Fuel</th><th class="num">Repairs</th><th class="num">Profit</th><th class="num">Profit / {{ unit }}</th></tr></thead><tbody>
+  {% for d in hired.drivers %}<tr><td><b>Driver {{ d.id }}</b> <span class="small faint">{{ d.home }}{% if d.city and d.city != d.home %} · now in {{ d.city }}{% endif %}</span></td>
+    <td class="num">{{ d.jobs }}</td><td class="num">{{ d.km|dist }}</td><td class="num">{{ d.revenue|money }}</td><td class="num">{{ d.wage|money }}</td>
+    <td class="num">{{ d.fuel|money }}</td><td class="num">{{ d.maintenance|money }}</td><td class="num {{ 'neg' if d.profit < 0 else 'pos' }}"><b>{{ d.profit|money }}</b></td><td class="num">{{ rate(d.per) }}</td></tr>{% endfor %}
+  {% set t = hired.total %}<tr><td><b>All hired drivers</b></td><td class="num">{{ t.jobs }}</td><td class="num">{{ t.km|dist }}</td><td class="num">{{ t.revenue|money }}</td><td class="num">{{ t.wage|money }}</td>
+    <td class="num">{{ t.fuel|money }}</td><td class="num">{{ t.maintenance|money }}</td><td class="num {{ 'neg' if t.profit < 0 else 'pos' }}"><b>{{ t.profit|money }}</b></td><td class="num">{{ rate(t.profit / t.km * per_km if t.km else none) }}</td></tr>
+  </tbody></table></div>{% endif %}</div>
+
 <h2 class="section-title" id="truck-pnl">Profit and loss per truck</h2>
 <div class="card flush" style="margin-bottom:16px"><div class="card-head pad"><h2>Every cost, per truck</h2><span class="right small muted">{{ periods[period][0] }} · fuel (loaded and empty), tolls, fines, driver pay, repairs, lease</span></div>
   <div class="table-wrap"><table><thead><tr><th>Truck</th><th class="num">Loads</th><th class="num">Distance</th><th class="num">Revenue</th><th class="num">Costs</th><th class="num">Profit</th>

@@ -21,6 +21,9 @@
     </div>
   </div>
   <div class="stack">
+    {% if plan %}<div class="card" id="map-plan"><div class="card-head"><h2>Planned load</h2><a class="right small" href="/map?game={{ game }}">Clear</a></div>
+      <p style="margin:0">{% for p in plan %}<b>{{ p.name or 'Stop' }}</b>{{ ' → ' if not loop.last }}{% endfor %}</p>
+      <p class="small muted" style="margin:6px 0 0">{% if plan|length > 2 %}Dashed: the empty drive to the pickup. {% endif %}Solid: the loaded leg. Straight lines between the cities, not the roads.</p></div>{% endif %}
     <div class="card"><div class="card-head"><h2>On the road</h2><span class="right badge" id="count">0</span></div><div id="list" class="stack"></div></div>
     <div class="card"><h2>Map knowledge</h2><dl class="kv small"><dt>Road driven</dt><dd id="k-roads">—</dd><dt>Places visited</dt><dd id="k-places">—</dd></dl>
       <p class="small muted">Roads and exact city positions are learned as your drivers drive: the map fills in the more you haul.</p></div>
@@ -30,6 +33,10 @@
 {% block scripts %}
 <script>
 const GAME = {{ game|tojson }};
+const PLAN = {{ plan|tojson }};
+const PLAN_TRAILS = !PLAN.length ? [] : (PLAN.length > 2
+  ? [{ color: "#8fa8cc", dash: true, points: PLAN.slice(0, 2) }, { color: "#e0a23a", points: PLAN.slice(1), labels: PLAN.map((p) => ({ x: p.x, z: p.z, text: p.name })) }]
+  : [{ color: "#e0a23a", points: PLAN, labels: PLAN.map((p) => ({ x: p.x, z: p.z, text: p.name })) }]);
 const map = FMP.WorldMap(document.getElementById("map"));
 const bg = { lines: [], regions: [], cities: [], roads: [], places: [] };
 document.getElementById("fit").onclick = () => map.refit();
@@ -51,7 +58,7 @@ function tick() {
   FMP.get("/api/live/all?game=" + GAME).then(d => {
     const trails = d.drivers.map(x => ({ color: x.user.color, points: x.trail.concat([{ x: x.x, z: x.z }]) }));
     const markers = d.drivers.map(x => ({ id: x.user.id, x: x.x, z: x.z, heading: x.heading, color: x.user.color, label: x.user.display_name }));
-    map.set(trails, markers);
+    map.set(trails.concat(PLAN_TRAILS), markers);
     document.getElementById("count").textContent = d.drivers.length;
     document.getElementById("list").innerHTML = d.drivers.length ? d.drivers.map(x => `
       <div style="cursor:pointer" onclick="map.focus(${x.user.id})"><div class="who"><span class="avatar sm" style="background:${FMP.esc(x.user.color)}">${FMP.esc(x.user.display_name[0])}</span><b>${FMP.esc(x.user.display_name)}</b>

@@ -3965,6 +3965,10 @@ def main():
     page_ = c.get("/savegame").get_data(as_text=True)
     check("Owner (saved" in page_ and "Driver (saved" in page_ and 'action="/savegame/company"' in page_,
           "the Save game page lists this PC's profiles for linking")
+    if not any(x["account"] == "company" for x in _sm.links()):
+        ins0_ = c.get("/insights").get_data(as_text=True)
+        check('id="hired-drivers"' in ins0_ and "Link the company's game profile" in ins0_,
+              "Insights asks for the company save before it can list hired drivers")
     bk_dir_ = os.path.join(os.path.dirname(db.DB_PATH), "backups")
     bk_before_ = set(os.listdir(bk_dir_)) if os.path.isdir(bk_dir_) else set()
     post("/savegame/company", {"game": "ats", "profile": profA})
@@ -3983,6 +3987,12 @@ def main():
     check(info_["loan_total"] == 90000 and info_["drivers"][0]["revenue"] == 5000 and info_["drivers"][0]["costs"] == 2200
           and info_["garages"][0]["city"] == "Tulsa" and abs(info_["loans"][0]["rate"] - 0.1) < 1e-6,
           "save details: loans (hex-float rate), hired drivers' revenue and costs, garages")
+    ins_ = c.get("/insights").get_data(as_text=True)
+    hd_ = ins_[ins_.index('id="hired-drivers"'):ins_.index('id="truck-pnl"')]
+    check("Driver ai1" in hd_ and "Tulsa" in hd_ and "now in Dallas" in hd_ and "1,200" in hd_ and "2,800" in hd_
+          and "All hired drivers" in hd_ and info_["drivers"][0]["wage"] == 1200 and info_["drivers"][0]["fuel"] == 700
+          and info_["drivers"][0]["maintenance"] == 300,
+          "Insights lists each hired driver from the company save: loads, wages, fuel, repairs and profit")
     db.insert("ledger", account="company", category="freight", amount=1000, description="load delivered", created_at=_tm.time() - 1)
     tA2 = sm_write(profA, "autosave", 252500, 3, encrypt_=True)
     late_ = db.insert("ledger", account="company", category="freight", amount=777, description="booked after the save",
@@ -4338,6 +4348,51 @@ def main():
     far_ = other_.get("/next-load", environ_base={"REMOTE_ADDR": "192.168.1.50"}).get_data(as_text=True)
     check("only works in a browser on the PC where the game is installed" in far_, "another PC can't read this PC's saves")
     check('href="/next-load"' in nlp_, "Best Next Load is in the Driving menu")
+    check(_nl._route({"a": (1.4, 2.6), "b town": (3, 4)}, [None, "a", "b town"]) == "route=1,3;3,4&names=A|B Town"
+          and _nl._route({"a": (1, 2)}, ["a", "nowhere"]) == "", "a job's map link lists the placed cities, or nothing")
+    check("/map?game=ats&amp;route=" in nlp_ and "names=Amarillo|Dodge City|Amarillo" in nlp_,
+          "each ranked job links to its route on the Fleet Map (empty drive, then the load)")
+    _nl._top.clear()
+    wai_was_ = _nl.where_am_i
+    _nl.where_am_i = lambda g_, u_: ("amarillo", "last")
+    tj_ = c.get("/next-load/top?game=ats").get_json()
+    check(tj_["show"] and tj_["game"] == "ats" and tj_["from"] == "Amarillo" and 1 <= len(tj_["rows"]) <= 3
+          and tj_["rows"][0]["from"] == "Dodge City" and "route=" in tj_["rows"][0]["route"] and all(
+          {"from", "to", "cargo", "profit", "per", "empty", "loaded", "route"} <= set(r_) for r_ in tj_["rows"]),
+          f"the Dashboard's best next load answer: at most 3 jobs ({[(r_['from'], r_['to']) for r_ in tj_['rows']]})")
+    check(c.get("/next-load/top?game=ats").get_json() == tj_ and _nl._top, "the Dashboard answer is kept while the save doesn't change")
+    _nl.where_am_i = wai_was_
+    check(other_.get("/next-load/top", environ_base={"REMOTE_ADDR": "192.168.1.50"}).get_json() == {"show": False},
+          "another PC gets no Dashboard card")
+    check('id="next-load-card"' in c.get("/").get_data(as_text=True)
+          and 'id="next-load-card"' not in other_.get("/", environ_base={"REMOTE_ADDR": "192.168.1.50"}).get_data(as_text=True),
+          "the Dashboard has the best next load card on the PC with the game")
+    mp_ = c.get("/map", query_string={"game": "ats", "route": "100,200;300,400;500,-600", "names": "Austin|Waco|<script>x"}).get_data(as_text=True)
+    check('id="map-plan"' in mp_ and "Dashed" in mp_ and "<b>Waco</b>" in mp_ and "<script>x" not in mp_ and '"x": 500.0' in mp_,
+          "the Fleet Map draws a planned route: dashed empty drive, solid loaded leg")
+    mp2_ = c.get("/map", query_string={"route": "100,200;300,400", "names": "A|B"}).get_data(as_text=True)
+    check('id="map-plan"' in mp2_ and "Dashed" not in mp2_, "a route with no empty drive draws only the load")
+    bad_ = [c.get("/map", query_string={"route": r_}).get_data(as_text=True) for r_ in
+            ("nan,1;2,3", "1e9,1;2,3", "1,2", "a,b;c,d", "1,2,3;4,5", "inf,0;0,0")]
+    check(all('id="map-plan"' not in b_ for b_ in bad_), "a bad route on the map link is ignored")
+    _nl._pair_cache.clear()
+    with app.test_request_context():
+        rkm_ = _nl.road_km("ats", "Amarillo", "dodge city"), _nl.road_km("ats", "amarillo", "amarillo"), _nl.road_km("ats", "x", "")
+    check(rkm_ == (500, None, None), f"the game's road distance between two cities comes from the save ({rkm_})")
+    lane_hist_ = db.val("SELECT COUNT(*) FROM jobs WHERE status='delivered' AND ((source_city='Dodge City' AND destination_city='Amarillo') "
+                        "OR (source_city='Amarillo' AND destination_city='Dodge City'))")
+    pl_ = c.get("/planner", query_string={"from": "Dodge City", "to": "Amarillo"}).get_data(as_text=True)
+    check(lane_hist_ or ("Estimate for one load" in pl_ and "the game&#39;s road distance in your save" in pl_),
+          "a new lane's distance comes from the game's road distances in the save")
+    pl2_ = c.get("/planner", query_string={"from": "Dodge City", "to": "Amarillo", "distance": "123"}).get_data(as_text=True)
+    check(lane_hist_ or "the distance you entered" in pl2_, "a distance you type still wins over the save's")
+    _kn3_ = _nl._names("ats")[3]
+    hist3_ = {(r_["s"] or "").lower() for r_ in db.q("SELECT source_city s FROM jobs UNION SELECT destination_city FROM jobs")}
+    pair3_ = [n_ for n_ in sorted(_kn3_) if n_ not in hist3_ and n_ not in ("amarillo", "dodge city", "los angeles")][:2]
+    if len(pair3_) == 2:
+        pl3_ = c.get("/planner", query_string={"from": pair3_[0].title(), "to": pair3_[1].title()}).get_data(as_text=True)
+        check("Estimate for one load" in pl3_ and "the map (straight line" in pl3_,
+              f"a lane the save doesn't know is estimated from the map ({pair3_})")
     # selling an owned truck from the fleet list
     from fmpro.ops import dealer_price as _dp
     own_t_ = db.insert("trucks", brand="Peterbilt", model="389", plate="OWN 1", status="active", odometer=1000,

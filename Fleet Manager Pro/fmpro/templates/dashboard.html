@@ -31,6 +31,12 @@
     <a class="btn sm ghost" href="/settings?tab=autostart">Choose games</a></span>
 </div>
 {% endif %}
+{% if nl_card %}
+<div class="card" id="next-load-card" style="margin-bottom:16px;display:none">
+  <div class="card-head"><h2>{{ icon('route') }} Best next load</h2><span class="small muted" id="nl-from" style="margin-left:8px"></span><a class="right small" href="/next-load">All jobs →</a></div>
+  <div id="nl-body" class="small muted">Reading your save…</div>
+</div>
+{% endif %}
 {% if service %}
 <div class="card" id="service-due" style="margin-bottom:16px">
   <div class="card-head"><h2>{{ icon('cog') }} Service reminders</h2><a class="right small" href="/fleet">Fleet →</a></div>
@@ -127,6 +133,25 @@
 {% endblock %}
 {% block scripts %}
 <script>
+(function () {
+  const card = document.getElementById("next-load-card");
+  if (!card) return;
+  FMP.get("/next-load/top").then((d) => {
+    if (!d.show) return;
+    card.style.display = "";
+    const body = document.getElementById("nl-body");
+    if (d.from) document.getElementById("nl-from").textContent = "from " + d.from + (d.save ? " · " + d.save : "");
+    if (d.err) { body.textContent = d.err; return; }
+    if (!d.rows.length) { body.textContent = "No open jobs in your newest save."; return; }
+    const u = d.unit;
+    body.className = "table-wrap";
+    body.innerHTML = "<table><tbody>" + d.rows.map((r, i) => `<tr>
+      <td><b>${i + 1}. ${FMP.esc(r.from)} → ${FMP.esc(r.to)}</b><div class="small muted">${FMP.esc(r.cargo)}${r.urgency ? ' <span class="badge warn">' + (r.urgency === 2 ? "urgent" : "important") + "</span>" : ""}</div></td>
+      <td class="num small">${r.rough ? "~" : ""}${r.empty.toLocaleString()} ${u} empty<div class="faint">${r.loaded.toLocaleString()} ${u} loaded</div></td>
+      <td class="num"><b class="${r.profit < 0 ? "neg" : "pos"}">${FMP.money(r.profit)}</b><div class="small faint">${FMP.cur}${r.per.toFixed(2)} / ${u}</div></td>
+      <td class="num">${r.route ? `<a class="btn sm ghost" href="/map?game=${d.game}&${r.route}">Map</a>` : ""}</td></tr>`).join("") + "</tbody></table>";
+  }).catch(() => {});
+})();
 const ACCENT = getComputedStyle(document.documentElement).getPropertyValue("--crimson").trim() || "#c8102e";
 const daily = {{ daily|tojson }};
 FMP.chart(document.getElementById("chart-daily"), {
