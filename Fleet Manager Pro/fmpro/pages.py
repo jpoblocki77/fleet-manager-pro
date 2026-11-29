@@ -191,7 +191,23 @@ def dashboard():
                            balance=economy.balance(), my_balance=economy.balance("driver", u["id"]), my_pending=economy.balance("wages", u["id"]),
                            prog=economy.progress(u["xp"]), autostart_prompt=_autostart_prompt(),
                            service=[t for t in fleetplus.service_outlook() if t["status"] != "ok"][:5] if can("admin") else [],
-                           nl_card=_is_local())
+                           nl_card=_is_local(), recovery_prompt=_recovery_prompt(u))
+
+
+def _recovery_prompt(u):
+    """Dashboard: ask the Owner and Managers to make recovery codes until they have some (or said "Later", for 30
+    days). Nobody outranks the Owner, so without codes their only way back in is a code file on the host PC."""
+    if not can("admin"):
+        return None
+    from .recovery import recovery_left
+    if recovery_left(u["id"]):
+        return None
+    try:
+        if float(db.setting(f"recovery_prompt_until_{u['id']}", "0") or 0) > time.time():
+            return None
+    except ValueError:
+        pass
+    return u["role"]
 
 
 def _autostart_prompt():
@@ -234,28 +250,90 @@ def live_map():
                            plan_fuel=_plan_fuel(game, plan), unit=_units()[0])
 
 
-def _plan_fuel(game, plan, step=4000):
-    """Diesel along a planned route: [{state, price, near, x, z}] in the order driven (price per litre), plus the cheapest
-    one, or None where the game's prices aren't used."""
-    from . import fuel_prices, nextload
+def _plan_fuel(game, plan, step=4000, live=None):
+    """Diesel along a planned route: [{state, price, near, x, z, km}] in the order driven (price per litre, km from the
+    start of the route), the cheapest one, and where to fill up on the fuel in your tank ("tank", when you're driving
+    this game now; `live` is the telemetry values, else yours). None where the game's prices aren't used."""
+    from . import fuel_prices, nextload, savegame
     if len(plan) < 2 or game not in ("ats", "ets2") or db.setting("fuel_price_game", "1") != "1":
         return None
     prices = fuel_prices._data()[0].get(game, {})
-    seen = {}
+    per_unit = savegame.MAP_SCALE[game] / 1000 * savegame.ROAD_FACTOR      # game metres -> road km (a typical detour)
+    seen, km = {}, 0.0
     for a, b in zip(plan, plan[1:]):
-        n = max(1, min(200, int(math.hypot(b["x"] - a["x"], b["z"] - a["z"]) / step)))
+        seg = math.hypot(b["x"] - a["x"], b["z"] - a["z"])
+        n = max(1, min(200, int(seg / step)))
         for i in range(n + 1):
             x, z = a["x"] + (b["x"] - a["x"]) * i / n, a["z"] + (b["z"] - a["z"]) * i / n
             st = fuel_prices.state_at(game, x, z)
             if st and prices.get(st):
-                seen.setdefault(st, []).append((x, z))
+                seen.setdefault(st, []).append((x, z, km + seg * per_unit * i / n))
+        km += seg * per_unit
     if not seen:
         return None
     states = []
     for st, pts in seen.items():                        # dicts keep the order the states were first reached
-        x, z = pts[len(pts) // 2]
-        states.append({"state": st, "price": prices[st], "near": (nextload._city_at(game, x, z) or "").title(), "x": x, "z": z})
-    return {"states": states, "cheapest": min(states, key=lambda s: s["price"])}
+        x, z, _k = pts[len(pts) // 2]
+        states.append({"state": st, "price": prices[st], "near": (nextload._city_at(game, x, z) or "").title(), "x": x, "z": z,
+                       "km": round(pts[0][2])})
+    cheapest = min(states, key=lambda s: s["price"])
+    return {"states": states, "cheapest": cheapest, "total_km": round(km),
+            "tank": _tank_plan(game, plan, seen, prices, km, per_unit, cheapest, live)}
+
+
+def _tank_plan(game, plan, seen, prices, total, per_unit, cheapest, live=None):
+    """Where to fill up on the route with the fuel in the tank now, keeping 15% in hand (as the Live Cockpit does):
+    {range_km, reach_km, total_km, state: covers|stop|now, fill: {state, price, near, km, x, z}, low: {km, near},
+    cheapest_reachable}, or None when you aren't driving this game."""
+    from . import advisor, nextload, savegame
+    u = user()
+    if live is None:
+        e = HUB.get(u["id"]) if u else None
+        live = (e["frame"].get("values") or {}) if e else {}
+    v = live or {}
+    x0, z0 = v.get("x"), v.get("z")
+    if v.get("game") != game or not isinstance(x0, (int, float)) or not isinstance(z0, (int, float)) or not (x0 or z0):
+        return None
+    lpk, _src = advisor._l_per_km(v, u["id"] if u else None, None)
+    rng = v.get("fuel_range") or ((v.get("fuel") or 0) / lpk if lpk else 0)
+    if not (isinstance(rng, (int, float)) and math.isfinite(rng) and 0 < rng < 1e5):
+        return None
+    # where the truck is on the route: the nearest point on it (it may be part way along, or not at the start yet)
+    at, off, run = 0.0, None, 0.0
+    for a, b in zip(plan, plan[1:]):
+        dx, dz = b["x"] - a["x"], b["z"] - a["z"]
+        seg2 = dx * dx + dz * dz
+        t = max(0.0, min(1.0, ((x0 - a["x"]) * dx + (z0 - a["z"]) * dz) / seg2)) if seg2 else 0.0
+        d = math.hypot(a["x"] + dx * t - x0, a["z"] + dz * t - z0)
+        if off is None or d < off:
+            off, at = d, run + math.sqrt(seg2) * t * per_unit
+        run += math.sqrt(seg2) * per_unit
+    reach = at + rng / advisor.MARGIN - off * per_unit        # how far along the route you get with 15% in hand
+    out = {"range_km": round(rng), "reach_km": round(max(0.0, reach - at)), "total_km": round(total - at),
+           "state": "covers", "fill": None, "low": None, "cheapest_reachable": True}
+    if reach >= total:
+        return out
+    best, near = None, 60 / per_unit * savegame.ROAD_FACTOR   # name a town only within ~60 km (straight line)
+    for st, pts in seen.items():
+        ok = [p for p in pts if at - 1 <= p[2] <= reach]
+        if ok and (best is None or prices[st] < best["price"]):
+            x, z, k = ok[-1]                                  # the furthest you can go in that state before filling up
+            best = {"state": st, "price": prices[st], "near": (nextload._city_at(game, x, z, near) or "").title(),
+                    "km": round(max(0.0, k - at)), "x": x, "z": z}
+    lx, lz, run = plan[-1]["x"], plan[-1]["z"], 0.0           # the point where the tank gets down to 15%
+    for a, b in zip(plan, plan[1:]):
+        seg = math.hypot(b["x"] - a["x"], b["z"] - a["z"]) * per_unit
+        if seg and run + seg >= reach:
+            t = max(0.0, (reach - run) / seg)
+            lx, lz = a["x"] + (b["x"] - a["x"]) * t, a["z"] + (b["z"] - a["z"]) * t
+            break
+        run += seg
+    out["low"] = {"km": round(max(0.0, reach - at)), "near": (nextload._city_at(game, lx, lz, near) or "").title()}
+    if reach - at < 1 or not best:
+        out["state"] = "now"
+        return out
+    out.update(state="stop", fill=best, cheapest_reachable=best["state"] == cheapest["state"])
+    return out
 
 
 def _map_plan():

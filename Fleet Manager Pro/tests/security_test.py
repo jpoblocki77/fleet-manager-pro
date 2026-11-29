@@ -515,12 +515,18 @@ def main():
     check(b"Too many wrong codes" in g_.post("/forgot", {"username": "boss", "code": "AAAAA-AAAAA", "password": "guessedpw77",
                                                          "password2": "guessedpw77"}).data, "5 wrong codes block that PC for that account")
     db.ex("DELETE FROM login_failures")
+    check(b'id="recovery-prompt"' in boss.get("/").data and b"Nobody outranks the Owner" in boss.get("/").data
+          and b'id="recovery-prompt"' not in f.get("/").data, "the Dashboard asks the Owner (not a driver) to make recovery codes")
+    check(boss.post("/account/recovery-codes/later").status_code == 302 and b'id="recovery-prompt"' not in boss.get("/").data,
+          "Later hides the recovery-code reminder")
+    db.ex("DELETE FROM settings WHERE key=?", (f"recovery_prompt_until_{boss_id}",))
     r = boss.post("/account/recovery-codes", {"current": "wrong"})
     check(r.status_code == 302 and not recovery_left(boss_id), "recovery codes need the current password")
     r = boss.post("/account/recovery-codes", {"current": "ownerpw1"})
     codes = CODE.findall(r.get_data(as_text=True))
     check(len(set(codes)) == 8 and r.headers.get("Cache-Control") == "no-store" and recovery_left(boss_id) == 8,
           "8 recovery codes, shown once and never cached")
+    check(b'id="recovery-prompt"' not in boss.get("/").data, "the reminder goes once the codes are made")
     codes2 = CODE.findall(boss.post("/account/recovery-codes", {"current": "ownerpw1"}).get_data(as_text=True))
     f3 = Browser(app)
     f3.get("/forgot")

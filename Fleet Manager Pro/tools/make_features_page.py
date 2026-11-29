@@ -171,7 +171,8 @@ AREAS = [
           "It starts from where your truck is now, or where your last load was delivered. Type a city under <b>Starting from</b> to start somewhere else.",
           "Take the job at the top in the game's freight market at the pickup company.",
           "Press <b>Map</b> to see the job on the Fleet Map: dashed for the empty drive, solid for the loaded leg, "
-          "with the diesel price in each state on the way and where it's cheapest.",
+          "with the diesel price in each state on the way and where it's cheapest. While you're driving, it also says "
+          "where to fill up on the fuel in your tank: the cheapest state you reach with 15% to spare.",
           "Leave the <b>Great-load alert</b> on: when you save and the best job earns 25% more per distance than your "
           "average load, you get a notification, on Windows too."],
          ["The game doesn't put the pay in the save, so pay is estimated from what your own loads of that cargo paid, "
@@ -363,7 +364,7 @@ AREAS = [
           "Forgot your password? There's no email, so press <b>Forgot your password?</b> on the sign-in page and use a "
           "one-time code: a <b>recovery code</b> you made on your profile, a <b>reset code</b> from a Manager (it lasts 24 "
           "hours), or, on the PC that runs Fleet Manager Pro, a code written to a file in the data folder. The Owner "
-          "should make recovery codes, since nobody outranks them.",
+          "should make recovery codes, since nobody outranks them: the Dashboard reminds the Owner and Managers until they have.",
           "Forgot your username? Leave it empty on that page and use your code: you're told your username. It's also on "
           "every profile as @username, and the PC that runs Fleet Manager Pro can list everyone's.", "<b>Fire</b> (Managers) deletes a member for good. Deliveries and pay stay in the books as \"Former driver\"."]),
         ("connect", "Connect a driver (their own PC)", "Drivers &gt; Connect a driver", ADMIN,

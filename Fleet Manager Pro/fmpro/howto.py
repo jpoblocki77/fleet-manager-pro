@@ -166,7 +166,8 @@ GUIDES = {
         "your save; their empty distances are marked ~ because they are rougher.",
         "Take the job you like in the game's freight market at the pickup company.",
         "Map shows the job on the Fleet Map: dashed for the empty drive to the pickup, solid for the loaded leg, and "
-        "the diesel price in each state on the way. The Dashboard shows the best 3 too.",
+        "the diesel price in each state on the way. While you're driving, it also says where to fill up: the cheapest "
+        "state your tank reaches with 15% to spare. The Dashboard shows the best 3 too.",
         "Great-load alert (at the bottom): when you save and the best job pays well above your average, you get a notification.",
     ],
     "performance": [
@@ -189,7 +190,8 @@ GUIDES = {
         "This member's profile: recent jobs, favourite cargo, top destinations, achievements and records.",
         "Remote telemetry gives a token so this driver can send live data from their own PC (New token makes a fresh one).",
         "Edit profile, change password, and (for Managers) change role or fire the member at the bottom of the page.",
-        "Recovery codes (your own profile): one-time codes that let you set a new password from the sign-in page if you forget it.",
+        "Recovery codes (your own profile): one-time codes that let you set a new password from the sign-in page if you forget it. "
+        "The Dashboard reminds the Owner and Managers until they've made some.",
         "Your username is shown at the top of your profile (@username). Forgot it? A recovery or reset code finds your account.",
         ("admin", "Forgotten password? Make a reset code and send it to them: they choose the new password themselves."),
     ],

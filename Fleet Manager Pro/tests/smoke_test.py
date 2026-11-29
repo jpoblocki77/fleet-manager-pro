@@ -98,6 +98,16 @@ def run(label, extra):
         out.seek(0)
         banner = out.read()
         check("Fleet Manager Pro" in banner and "Open http://127.0.0.1" in banner, "the start-up banner shows")
+        if "lan_access" in label:
+            check("Other PCs: https://" in banner and "can't connect" not in banner,
+                  "a normal start with the switch on lets other PCs in (no LAN file)")
+            try:
+                ip_ = next(a_ for a_ in socket.gethostbyname_ex(socket.gethostname())[2] if not a_.startswith("127."))
+            except (OSError, StopIteration):
+                ip_ = None
+            if ip_:
+                st_, _h, _b = get(opener(f"https://{ip_}:{port}"), f"https://{ip_}:{port}/login")
+                check(st_ < 500, f"another PC's address gets the sign-in page over HTTPS ({ip_}: {st_})")
 
         st, hdr, body = get(op, base + "/")
         check(st in (200, 302, 303), f"home page answers ({st})")

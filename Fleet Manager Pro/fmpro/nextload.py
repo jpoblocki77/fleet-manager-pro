@@ -116,15 +116,15 @@ def _split(target):
     return a, b
 
 
-def _city_at(game, x, z):
-    """The nearest bundled city to a game position."""
+def _city_at(game, x, z, within=None):
+    """The nearest bundled city to a game position (None if it's further than `within` game metres)."""
     _c, _co, _ca, xy = _names(game)
     best, bd = None, None
     for name, p in xy.items():
         d = math.hypot(p[0] - x, p[1] - z)
         if bd is None or d < bd:
             best, bd = name, d
-    return best
+    return best if within is None or (bd is not None and bd <= within) else None
 
 
 def where_am_i(game, uid):

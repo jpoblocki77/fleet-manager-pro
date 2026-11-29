@@ -33,6 +33,7 @@ RECOVERY_CODES = 8
 MANAGER_FOR = 24 * 3600
 LOCAL_FOR = 15 * 60
 LOCAL_FILE = "Password reset code.txt"
+PROMPT_LATER = 30 * 24 * 3600                      # the Dashboard asks again after "Later"
 KIND_TEXT = {"recovery": "a recovery code", "manager": "a reset code from a manager", "local": "a code from this PC"}
 
 
@@ -225,6 +226,14 @@ def make_recovery_codes():
     resp = make_response(render_template("recovery_codes.html", codes=codes, username=u["username"]))
     resp.headers["Cache-Control"] = "no-store"
     return resp
+
+
+@bp.route("/account/recovery-codes/later", methods=["POST"])
+@login_required
+def recovery_later():
+    """Hide the Dashboard's "make your recovery codes" card for 30 days."""
+    db.set_setting(f"recovery_prompt_until_{user()['id']}", str(time.time() + PROMPT_LATER))
+    return redirect(url_for("pages.dashboard"))
 
 
 @bp.route("/drivers/<int:uid>/reset-code", methods=["POST"])

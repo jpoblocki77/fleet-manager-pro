@@ -26,7 +26,13 @@
       <p class="small muted" style="margin:6px 0 0">{% if plan|length > 2 %}Dashed: the empty drive to the pickup. {% endif %}Solid: the loaded leg. Straight lines between the cities, not the roads.</p>
       {% if plan_fuel %}{% set gal = unit == 'mi' %}<div id="plan-fuel" style="margin-top:10px"><div class="small"><b>Diesel on the way</b> (per {{ 'gallon' if gal else 'litre' }})</div>
         <p style="margin:4px 0 0">{% for s in plan_fuel.states %}<span class="{{ 'pos' if s.state == plan_fuel.cheapest.state }}">{{ s.state }} {{ (s.price / 0.264172 if gal else s.price)|money(2) }}</span>{{ ' · ' if not loop.last }}{% endfor %}</p>
-        {% if plan_fuel.states|length > 1 %}{% set dear = plan_fuel.states|max(attribute='price') %}<p class="small" style="margin:4px 0 0">Cheapest: fill up in <b>{{ plan_fuel.cheapest.state }}</b>{% if plan_fuel.cheapest.near %}, around {{ plan_fuel.cheapest.near }}{% endif %}{% if dear.price > plan_fuel.cheapest.price %}: {{ ((dear.price - plan_fuel.cheapest.price) / (0.264172 if gal else 1))|money(2) }} a {{ 'gallon' if gal else 'litre' }} less than in {{ dear.state }}{% endif %}.</p>{% endif %}</div>{% endif %}</div>{% endif %}
+        {% if plan_fuel.states|length > 1 %}{% set dear = plan_fuel.states|max(attribute='price') %}<p class="small" style="margin:4px 0 0">Cheapest: fill up in <b>{{ plan_fuel.cheapest.state }}</b>{% if plan_fuel.cheapest.near %}, around {{ plan_fuel.cheapest.near }}{% endif %}{% if dear.price > plan_fuel.cheapest.price %}: {{ ((dear.price - plan_fuel.cheapest.price) / (0.264172 if gal else 1))|money(2) }} a {{ 'gallon' if gal else 'litre' }} less than in {{ dear.state }}{% endif %}.</p>{% endif %}
+        {% set tk = plan_fuel.tank %}{% if tk %}<div id="plan-tank" style="margin-top:8px"><div class="small"><b>On your tank</b> (about {{ tk.range_km|dist }} of range now)</div>
+          {% if tk.state == 'covers' %}<p class="small" style="margin:4px 0 0"><span class="pos">Enough for the rest of the route</span> ({{ tk.total_km|dist }}) with 15% to spare: no need to stop{% if plan_fuel.states|length > 1 %}, but it's cheapest in {{ plan_fuel.cheapest.state }} if you want to top up{% endif %}.</p>
+          {% elif tk.state == 'now' %}<p class="small" style="margin:4px 0 0"><span class="neg">Fill up before you set off</span>: the tank is down to its last 15%{% if tk.low.near %} around {{ tk.low.near }}{% endif %}.</p>
+          {% else %}<p class="small" style="margin:4px 0 0">You'll be down to 15% after about {{ tk.low.km|dist }}{% if tk.low.near %}, around {{ tk.low.near }}{% endif %}.
+            Fill up in <b class="pos">{{ tk.fill.state }}</b>{% if tk.fill.near %}, by {{ tk.fill.near }}{% endif %} ({{ (tk.fill.price / 0.264172 if gal else tk.fill.price)|money(2) }} a {{ 'gallon' if gal else 'litre' }}){% if not tk.cheapest_reachable %}: {{ plan_fuel.cheapest.state }} is cheaper, but it's further than your tank gets you{% else %}: the cheapest on the way{% endif %}.</p>{% endif %}
+          <p class="small faint" style="margin:2px 0 0">From the truck's range when you opened this page, and the straight line plus a typical detour.</p></div>{% endif %}</div>{% endif %}</div>{% endif %}
     <div class="card"><div class="card-head"><h2>On the road</h2><span class="right badge" id="count">0</span></div><div id="list" class="stack"></div></div>
     <div class="card"><h2>Map knowledge</h2><dl class="kv small"><dt>Road driven</dt><dd id="k-roads">—</dd><dt>Places visited</dt><dd id="k-places">—</dd></dl>
       <p class="small muted">Roads and exact city positions are learned as your drivers drive: the map fills in the more you haul.</p></div>
@@ -37,11 +43,14 @@
 <script>
 const GAME = {{ game|tojson }};
 const PLAN = {{ plan|tojson }};
-const PLAN_FUEL = {{ (plan_fuel.cheapest if plan_fuel and plan_fuel.states|length > 1 else none)|tojson }};
+const PLAN_FILL = {{ (plan_fuel.tank.fill if plan_fuel and plan_fuel.tank and plan_fuel.tank.fill else none)|tojson }};
+const PLAN_FUEL = PLAN_FILL && PLAN_FILL.state === {{ (plan_fuel.cheapest.state if plan_fuel else '')|tojson }} ? null
+  : {{ (plan_fuel.cheapest if plan_fuel and plan_fuel.states|length > 1 else none)|tojson }};
 const PLAN_TRAILS = !PLAN.length ? [] : (PLAN.length > 2
   ? [{ color: "#8fa8cc", dash: true, points: PLAN.slice(0, 2) }, { color: "#e0a23a", points: PLAN.slice(1), labels: PLAN.map((p) => ({ x: p.x, z: p.z, text: p.name })) }]
   : [{ color: "#e0a23a", points: PLAN, labels: PLAN.map((p) => ({ x: p.x, z: p.z, text: p.name })) }]).concat(
-  PLAN_FUEL ? [{ points: [PLAN_FUEL], labels: [{ x: PLAN_FUEL.x, z: PLAN_FUEL.z, text: "Cheapest diesel: " + PLAN_FUEL.state, color: "#2fb67c" }] }] : []);
+  PLAN_FUEL ? [{ points: [PLAN_FUEL], labels: [{ x: PLAN_FUEL.x, z: PLAN_FUEL.z, text: "Cheapest diesel: " + PLAN_FUEL.state, color: "#2fb67c" }] }] : []).concat(
+  PLAN_FILL ? [{ points: [PLAN_FILL], labels: [{ x: PLAN_FILL.x, z: PLAN_FILL.z, text: "Fill up: " + PLAN_FILL.state, color: "#2fb67c" }] }] : []);
 const map = FMP.WorldMap(document.getElementById("map"));
 const bg = { lines: [], regions: [], cities: [], roads: [], places: [] };
 document.getElementById("fit").onclick = () => map.refit();

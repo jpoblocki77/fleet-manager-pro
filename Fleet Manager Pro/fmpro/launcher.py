@@ -104,6 +104,7 @@ def main():
     app.config["AUTOSTART_ARGS"] = (["--lan"] + (["--insecure-http"] if a.insecure_http else [])) if a.lan else []
     threading.Thread(target=autostart.ensure, args=(app,), daemon=True, name="autostart").start()
     if not a.lan:
+        app.config["PORT"] = a.port            # Let other PCs in and tablet access open their doors on this port
         from fmpro import network, tablet
         err = network.autostart(app)
         tablet.autostart(app)

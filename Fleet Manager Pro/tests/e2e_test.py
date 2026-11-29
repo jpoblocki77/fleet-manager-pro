@@ -4443,8 +4443,39 @@ def main():
         sts_ = [s_["state"] for s_ in (pf_ or {}).get("states", [])]
         check(pf_ and sts_[:1] == ["Texas"] and "Oklahoma" in sts_ and pf_["cheapest"]["price"] == min(s_["price"] for s_ in pf_["states"]),
               f"diesel along a route: each state in the order driven, and the cheapest ({sts_})")
+        route_ = [{"x": ama_[0], "z": ama_[1]}, {"x": okc_[0], "z": okc_[1]}]
+        with app.test_request_context():
+            far_ = _plan_fuel("ats", route_, live={"game": "ats", "x": ama_[0], "z": ama_[1], "fuel_range": 3000})
+            mid_ = _plan_fuel("ats", route_, live={"game": "ats", "x": ama_[0], "z": ama_[1], "fuel_range": 200})
+            dry_ = _plan_fuel("ats", route_, live={"game": "ats", "x": ama_[0], "z": ama_[1], "fuel_range": 0.5})
+            ets_ = _plan_fuel("ats", route_, live={"game": "ets2", "x": ama_[0], "z": ama_[1], "fuel_range": 200})
+            r7_ = far_["total_km"] * 0.7               # not enough from the start, plenty from half way
+            start_ = _plan_fuel("ats", route_, live={"game": "ats", "x": ama_[0], "z": ama_[1], "fuel_range": r7_})
+            part_ = _plan_fuel("ats", route_, live={"game": "ats", "x": (ama_[0] + okc_[0]) / 2, "z": (ama_[1] + okc_[1]) / 2,
+                                                    "fuel_range": r7_})
+        check(far_["tank"]["state"] == "covers" and 300 < far_["total_km"] < 700 and far_["tank"]["range_km"] == 3000,
+              f"a full tank covers the planned route ({far_['total_km']} km)")
+        tk_ = mid_["tank"]
+        check(tk_["state"] == "stop" and tk_["fill"]["state"] == "Texas" and tk_["fill"]["km"] <= 200 / 1.15 + 1
+              and tk_["low"]["km"] == round(200 / 1.15) and tk_["cheapest_reachable"] == (mid_["cheapest"]["state"] == "Texas"),
+              f"on a low tank: fill up in the cheapest state reached with 15% to spare ({tk_})")
+        check(dry_["tank"]["state"] == "now" and ets_["tank"] is None, "an empty tank says fill up now; another game's truck says nothing")
+        check(start_["tank"]["state"] == "stop" and part_["tank"]["total_km"] < far_["total_km"] * 0.6
+              and part_["tank"]["state"] == "covers",
+              "a truck part way along the route counts only what's left")
+        from fmpro.telemetry.service import HUB as _THUB
+        live_was_ = _THUB.get
+        _THUB.get = lambda uid_: {"frame": {"values": {"game": "ats", "x": ama_[0], "z": ama_[1], "fuel_range": 200}}}
+        try:
+            mpt_ = c.get("/map", query_string={"game": "ats", "route": f"{ama_[0]},{ama_[1]};{okc_[0]},{okc_[1]}",
+                                               "names": "Amarillo|Oklahoma City"}).get_data(as_text=True)
+        finally:
+            _THUB.get = live_was_
+        check('id="plan-tank"' in mpt_ and "Fill up in" in mpt_ and "const PLAN_FILL = {" in mpt_,
+              "the Fleet Map says where to fill up on the fuel in the tank")
         mpf_ = c.get("/map", query_string={"game": "ats", "route": f"{ama_[0]},{ama_[1]};{okc_[0]},{okc_[1]}", "names": "Amarillo|Oklahoma City"}).get_data(as_text=True)
-        check('id="plan-fuel"' in mpf_ and "Diesel on the way" in mpf_ and "Cheapest: fill up in" in mpf_,
+        check('id="plan-fuel"' in mpf_ and "Diesel on the way" in mpf_ and "Cheapest: fill up in" in mpf_
+              and 'id="plan-tank"' not in mpf_ and "const PLAN_FILL = null" in mpf_,
               "the planned route on the Fleet Map says where diesel is cheapest")
         db.set_setting("fuel_price_game", "0")
         with app.test_request_context():

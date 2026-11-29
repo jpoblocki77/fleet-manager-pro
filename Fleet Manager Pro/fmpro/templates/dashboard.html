@@ -31,6 +31,16 @@
     <a class="btn sm ghost" href="/settings?tab=autostart">Choose games</a></span>
 </div>
 {% endif %}
+{% if recovery_prompt %}
+<div class="update-banner app-banner" id="recovery-prompt" role="status">
+  <span class="ub-tag">{{ icon('shield') }}Recovery codes</span>
+  <span class="ub-text"><b>Make your recovery codes</b>
+    <span class="small muted">{% if recovery_prompt == 'owner' %}Nobody outranks the Owner, so nobody can make you a reset code. If you forget your password, a recovery code gets you back in from any PC.{% else %}If you forget your password, a recovery code gets you back in without waiting for the Owner.{% endif %} There's no email here.</span></span>
+  <span class="ub-actions">
+    <form method="post" action="/account/recovery-codes/later" class="inline">{{ csrf() }}<button class="btn sm ghost">Later</button></form>
+    <a class="btn sm primary" href="/profile#recovery">Make them</a></span>
+</div>
+{% endif %}
 {% if nl_card %}
 <div class="card" id="next-load-card" style="margin-bottom:16px;display:none">
   <div class="card-head"><h2>{{ icon('route') }} Best next load</h2><span class="small muted" id="nl-from" style="margin-left:8px"></span><a class="right small" href="/next-load">All jobs →</a></div>
