@@ -8,6 +8,7 @@
     <a class="btn" href="/reports?month={{ prev }}" aria-label="Previous month">‹</a>
     <b style="align-self:center;min-width:130px;text-align:center">{{ r.label }}</b>
     {% if nxt %}<a class="btn" href="/reports?month={{ nxt }}" aria-label="Next month">›</a>{% endif %}
+    {% if can('admin') %}<a class="btn" href="/reports/{{ r.key }}/statement" target="_blank" rel="noopener">{{ icon('chart') }}Statement (PDF)</a>{% endif %}
     <a class="btn" href="/reports/{{ r.key }}.csv">{{ icon('download') }}CSV</a>
     <a class="btn primary" href="/reports/{{ r.key }}.xlsx">{{ icon('download') }}Excel</a>
   </div></div>

@@ -916,6 +916,9 @@ def main():
     check("badge leased" in c.get("/fleet").get_data(as_text=True), "fleet page shows the leased badge")
     tp = c.get(f"/fleet/truck/{ltid}").get_data(as_text=True)
     check(f"/fleet/lease/{lid}" in tp and "dlg-sell\">Sell" not in tp, "truck page links its lease and hides Sell")
+    fl_ = c.get("/fleet").get_data(as_text=True)
+    check(f'data-truck-sell="{ltid}"' not in fl_ and f'href="/fleet/lease/{lid}"' in fl_ and 'id="dlg-truck-sell"' in fl_,
+          "in the fleet list a leased truck shows Lease instead of Sell")
     post(f"/fleet/truck/{ltid}/sell", {"price": "1"})
     check(db.val("SELECT status FROM trucks WHERE id=?", (ltid,)) == "active", "leased truck can't be sold")
     dp = c.get(f"/fleet/lease/{lid}").get_data(as_text=True)
@@ -4173,6 +4176,189 @@ def main():
     db.ex("DELETE FROM jobs WHERE truck_id IN (?,?)", (tk_a_, tk_b_))
     db.ex("DELETE FROM maintenance WHERE truck_id IN (?,?)", (tk_a_, tk_b_))
     db.ex("DELETE FROM trucks WHERE id IN (?,?)", (tk_a_, tk_b_))
+
+    print("Truck profit and loss, service reminders, weekly recap, statement, trip replay, best next load")
+    from fmpro import fleetplus as _fp, nextload as _nl, economy as _eco, reports as _rep
+    import datetime as _dt2
+    now3_ = _tm2.time()
+    tk_p_ = db.insert("trucks", brand="Freightliner", model="Cascadia", plate="PNL 1", status="active", odometer=49000,
+                      last_service_odo=0, service_interval_km=50000, purchase_price=100000, assigned_user_id=owner_id_,
+                      created_at=now3_)
+    jp_ = db.insert("jobs", user_id=owner_id_, truck_id=tk_p_, status="delivered", game="ats", source_city="Amarillo",
+                    destination_city="Dallas", cargo="Glass", revenue=5000, income=5000, driven_km=500, planned_km=500,
+                    fuel_used=100, fuel_cost=300, tolls=50, fines=100, ferry=20, train=0, driver_pay=400, profit=4130,
+                    started_at=now3_ - 7200, finished_at=now3_ - 3600)
+    db.insert("maintenance", truck_id=tk_p_, kind="repair", cost=250, created_at=now3_ - 3000)
+    _an.record_empty(owner_id_, tk_p_, 100, 30, now3_)
+    ls_ = db.insert("leases", truck_id=tk_p_, plan_name="Test", price=100000, down=0, residual=0, apr=5, weeks=52, payment=700,
+                    km_allowed=100000, excess_per_km=0.1, early_fee_pct=30, next_due=now3_ + DAY, started_at=now3_ - DAY)
+    db.insert("ledger", account="company", category="lease payment", amount=-700, description=f"Lease #{ls_} payment 1/52 - Cascadia",
+              created_at=now3_ - 2000)
+    pnl_ = _fp.truck_pnl(tk_p_)
+    cost_ = dict(pnl_["costs"])
+    empty_fuel_ = round(30 * (_an._fuel_price() or 0), 2)
+    want_cost_ = 300 + empty_fuel_ + 50 + 100 + 20 + 400 + 250 + 700
+    check(pnl_["revenue"] == 5000 and cost_["Lease"] == 700 and cost_["Repairs and services"] == 250 and cost_["Driver pay"] == 400
+          and abs(pnl_["cost"] - want_cost_) < 0.02 and abs(pnl_["profit"] - (5000 - want_cost_)) < 0.02 and pnl_["km"] == 600
+          and abs(pnl_["per_km"]["profit"] - (5000 - want_cost_) / 600) < 1e-6 and abs(pnl_["payback"] - (5000 - want_cost_) / 100000) < 1e-9,
+          f"truck profit and loss: revenue, fuel loaded and empty, tolls, fines, ferries, driver pay, repairs, lease ({pnl_['cost']})")
+    page_ = c.get(f"/fleet/truck/{tk_p_}").get_data(as_text=True)
+    check('id="truck-pnl"' in page_ and "Fuel driving empty" in page_ and ">Lease<" in page_ and "paid back" in page_,
+          "the truck page shows its profit and loss")
+    check(f"/fleet/truck/{tk_p_}#truck-pnl" in c.get("/insights?period=all").get_data(as_text=True),
+          "Insights lists every truck's profit and loss")
+    # service reminders
+    sv_ = _fp.service_outlook(truck_id=tk_p_)[0]
+    check(sv_["status"] == "soon" and abs(sv_["left"] - 1000) < 0.01 and sv_["days"] is not None and abs(sv_["per_day"] - 20) < 0.01,
+          "service soon: 1,000 km left, about 50 days at 20 km a day")
+    def _svc_n(kind_):   # this truck's notices to the Owner (other trucks get their own from earlier deliveries)
+        return db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE ?",
+                      (owner_id_, f"Service {kind_}: Freightliner Cascadia (PNL 1)%"), 0)
+    _fp.check_service(tk_p_)
+    _fp.check_service(tk_p_)
+    check(_svc_n("soon") == 1 and _svc_n("due") == 0, "the Owner is told once that the service is due soon")
+    db.ex("UPDATE trucks SET odometer=51000 WHERE id=?", (tk_p_,))
+    _fp.check_service(tk_p_)
+    _fp.check_service(tk_p_)
+    check(_svc_n("soon") == 1 and _svc_n("due") == 1, "and once more when it is due")
+    # a new truck that gets a deleted truck's id isn't taken as already told
+    db.set_setting(f"svc_note_{tk_p_}", f"0:0:due")
+    _fp.check_service(tk_p_)
+    check(_svc_n("due") == 2, "a reused truck id still gets its own reminder")
+    dash_ = c.get("/").get_data(as_text=True)
+    check('id="service-due"' in dash_ and "Freightliner Cascadia" in dash_ and "service due" in dash_ and "Log service" in dash_,
+          "the Dashboard lists the truck with Log service")
+    c.post("/fleet/maintenance", data={"truck_id": str(tk_p_), "kind": "service", "csrf": token()}, headers={"Referer": "http://localhost/"})
+    check(_fp.service_outlook(truck_id=tk_p_)[0]["status"] == "ok" and "Freightliner Cascadia" not in
+          (re.search(r'id="service-due".*?</table>', c.get("/").get_data(as_text=True), re.S) or [""])[0],
+          "Log service resets the reminder")
+    # weekly Discord recap
+    sent_ = []
+    wh_was_ = _eco.webhook
+    _eco.webhook = lambda kind, text: sent_.append((kind, text))
+    hook_was_ = db.setting("discord_webhook", "")
+    db.set_setting("discord_webhook", "https://discord.example/api/webhooks/1")
+    check(not _fp.recap_due(), "no weekly recap while it is switched off")
+    post("/settings", {"section": "integrations", "has_weekly_recap": "1", "weekly_recap": "1", "weekly_recap_day": "2",
+                       "discord_webhook": "https://discord.example/api/webhooks/1"})
+    check(db.setting("weekly_recap") == "1" and db.setting("weekly_recap_day") == "2" and not _fp.recap_due(),
+          "switching it on waits for the next posting day instead of posting at once")
+    wed_ = _dt2.datetime(2026, 11, 25, 12, 0).timestamp()
+    check(_dt2.datetime.fromtimestamp(_fp.recap_slot(wed_, 0)) == _dt2.datetime(2026, 11, 23, 9, 0)
+          and _dt2.datetime.fromtimestamp(_fp.recap_slot(wed_ - 4 * 3600, 2)) == _dt2.datetime(2026, 11, 18, 9, 0),
+          "the posting time is the chosen weekday at 9:00 (Monday the 23rd; before 9 on Wednesday it's the week before)")
+    later_ = now3_ + 8 * DAY
+    check(_fp.recap_due(later_), "a week later the recap is due")
+    txt_ = _fp.post_recap(later_ - 7 * DAY + 3600)
+    check(sent_ and sent_[-1][0] == "report" and "week in review" in sent_[-1][1] and not _fp.recap_due(later_ - 7 * DAY + 3600),
+          "the recap is posted to Discord once")
+    dg_ = _rep.digest(now=now3_)
+    check("📏 Longest load:" in dg_, "the digest names the week's longest load")
+    _eco.webhook = wh_was_
+    db.set_setting("discord_webhook", hook_was_)
+    db.set_setting("weekly_recap", "0")
+    _ = txt_
+    # monthly statement
+    mk_ = _tm2.strftime("%Y-%m")
+    st_ = c.get(f"/reports/{mk_}/statement")
+    stt_ = st_.get_data(as_text=True)
+    check(st_.status_code == 200 and "Monthly statement" in stt_ and "Company account at the start" in stt_
+          and "Print or save as PDF" in stt_ and "lease payment" in stt_,
+          "the monthly statement: income, expenses, cash, loans, ready to print or save as PDF")
+    check(c.get("/reports/2026-13/statement").status_code == 404, "a month that doesn't exist is refused")
+    check(f'href="/reports/{mk_}/statement"' in c.get(f"/reports?month={mk_}").get_data(as_text=True), "Reports links the statement")
+    # trip replay
+    for k_, (x_, z_, sp_) in enumerate([(0, 0, 0), (1000, 0, 80), (2000, 500, 90)]):
+        db.ex("INSERT INTO job_points(job_id, t, x, z, speed) VALUES (?,?,?,?,?)", (jp_, now3_ - 7000 + k_ * 600, x_, z_, sp_))
+    db.insert("job_events", job_id=jp_, user_id=owner_id_, kind="fine", amount=100, detail="speeding", x=1500, z=200,
+              created_at=now3_ - 6000)
+    jd_ = c.get(f"/jobs/{jp_}").get_data(as_text=True)
+    check('id="rp-play"' in jd_ and 'id="rp-pos"' in jd_ and '"t": ' in jd_ and '"kind": "fine"' in jd_,
+          "the job page can replay the trip, with the fine on the way")
+    # best next load
+    nldocs_ = tempfile.mkdtemp(prefix="fmp-nl-")
+    nlprof_ = os.path.join(nldocs_, "American Truck Simulator", "profiles", "4e4c")
+    os.makedirs(os.path.join(nlprof_, "save", "autosave"))
+    def offer_(n, target, exp, km, cargo="glass", urg=0):
+        return (f"job_offer_data : _nameless.{n} {{\n target: \"{target}\"\n expiration_time: {exp}\n urgency: {urg}\n"
+                f" shortest_distance_km: {km}\n cargo: cargo.{cargo}\n}}\n")
+    sii_ = ("SiiNunit\n{\neconomy : _nameless.e1 {\n game_time: 1000\n player: _nameless.p1\n}\n"
+            "company : company.volatile.wal_food.dodge_city {\n job_offer: 2\n job_offer[0]: _nameless.o1\n job_offer[1]: _nameless.o3\n}\n"
+            "company : company.volatile.wal_food.los_angeles {\n job_offer: 1\n job_offer[0]: _nameless.o2\n}\n"
+            "company : company.volatile.wal_food.nowhere_town {\n job_offer: 1\n job_offer[0]: _nameless.o4\n}\n"
+            + offer_("o1", "wal_food.amarillo", 3000, 500) + offer_("o2", "wal_food.amarillo", 9000, 500)
+            + offer_("o3", "wal_food.amarillo", 900, 500) + offer_("o4", "wal_food.amarillo", 9000, 500)
+            # one hired driver: 2 paid glass loads (12 per km) and a fuel line; the pool driver isn't hired
+            + "player : _nameless.p1 {\n drivers: 2\n drivers[0]: driver.me\n drivers[1]: driver.h1\n}\n"
+            + "driver_ai : driver.h1 {\n profit_log: _nameless.l1\n}\n"
+            + "driver_ai : driver.pool {\n profit_log: _nameless.l2\n}\n"
+            + "profit_log : _nameless.l1 {\n stats_data: 3\n stats_data[0]: _nameless.x1\n stats_data[1]: _nameless.x2\n stats_data[2]: _nameless.x3\n}\n"
+            + "profit_log : _nameless.l2 {\n stats_data: 1\n stats_data[0]: _nameless.x4\n}\n"
+            + "profit_log_entry : _nameless.x1 {\n revenue: 6000\n distance: 500\n distance_on_job: true\n cargo: cargo.glass\n}\n"
+            + "profit_log_entry : _nameless.x2 {\n revenue: 3600\n distance: 300\n distance_on_job: true\n cargo: cargo.glass\n}\n"
+            + "profit_log_entry : _nameless.x3 {\n revenue: 0\n fuel: 400\n distance: 0\n distance_on_job: false\n}\n"
+            + "profit_log_entry : _nameless.x4 {\n revenue: 99999\n distance: 1\n distance_on_job: true\n}\n"
+            + "}\n")
+    open(os.path.join(nlprof_, "save", "autosave", "game.sii"), "w", encoding="utf-8").write(sii_)
+    dirs_was_ = app.config.get("SAVE_DIRS")
+    app.config["SAVE_DIRS"] = [nldocs_]
+    offs_ = _nl.offers_from_save(os.path.join(nlprof_, "save", "autosave", "game.sii"))
+    with app.test_request_context():
+        sk_ = {"unknown": 0, "too far": 0}
+        rk_ = _nl.rank("ats", offs_, "amarillo", {"cargo": {"glass": (10.0, 5)}, "avg": 8.0, "fuel": 0.5, "wear": 0.1, "pay": 0.4, "loads": 5},
+                       skipped=sk_)
+    check(len(offs_) == 4 and [r_["from_city"] for r_ in rk_] == ["Dodge City", "Los Angeles"] and rk_[0]["empty_km"] > 0
+          and rk_[1]["empty_km"] > rk_[0]["empty_km"] and abs(rk_[0]["pay"] - 5000) < 0.01 and rk_[0]["basis"] == "cargo"
+          and sk_["unknown"] == 1,
+          f"best next load: the nearer pickup first, expired jobs and pickups not on the map left out ({[(r_['from_city'], r_['empty_km']) for r_ in rk_]})")
+    from fmpro import savemoney as _sm
+    hl_ = _sm.hired_loads(open(os.path.join(nlprof_, "save", "autosave", "game.sii"), encoding="utf-8").read())
+    check(hl_["drivers"] == 1 and hl_["loads"] == 2 and hl_["revenue"] == 9600 and hl_["km"] == 800
+          and hl_["cargo"] == {"glass": [9600.0, 800.0, 2]}, f"the save's hired driver: 2 paid loads, 800 km, glass ({hl_})")
+    with app.test_request_context():
+        own_ = _nl.rates("ats")
+        both_ = _nl.rates("ats", hired=hl_)
+    g_own_, g_both_ = own_["cargo"].get("glass"), both_["cargo"].get("glass")
+    check(g_both_ and g_both_[2] == 2 and g_both_[1] == (g_own_[1] if g_own_ else 0) and both_["hired_loads"] == 2
+          and both_["hired_drivers"] == 1 and both_["avg"] and (not g_own_ or g_both_[0] != g_own_[0]),
+          "hired drivers' loads are added to the pay estimate, cargo by cargo")
+    with app.test_request_context():
+        rk2_ = _nl.rank("ats", offs_, "amarillo", {"cargo": {"glass": (12.0, 0, 2)}, "avg": 8.0, "fuel": 0.5, "wear": 0.1, "pay": 0.4,
+                                                   "loads": 0})
+    check(rk2_ and rk2_[0]["basis"] == "hired" and abs(rk2_[0]["pay"] - 6000) < 0.01,
+          "a cargo only your hired drivers have hauled is priced from their rate")
+    nlp_ = c.get("/next-load", query_string={"game": "ats", "profile": nlprof_, "from": "Amarillo"}).get_data(as_text=True)
+    check('id="nl-basis"' in nlp_ and "2 paid loads from your 1 hired driver in the save" in nlp_,
+          "the page says how many hired drivers' loads the estimate uses")
+    check('id="next-load"' in nlp_ and nlp_.index("Dodge City") < nlp_.index("Los Angeles") and "aren't on the map" in nlp_
+          and "From <b>Amarillo</b>" in nlp_, "the Best next load page ranks the save's jobs from the chosen city")
+    far_ = other_.get("/next-load", environ_base={"REMOTE_ADDR": "192.168.1.50"}).get_data(as_text=True)
+    check("only works in a browser on the PC where the game is installed" in far_, "another PC can't read this PC's saves")
+    check('href="/next-load"' in nlp_, "Best Next Load is in the Driving menu")
+    # selling an owned truck from the fleet list
+    from fmpro.ops import dealer_price as _dp
+    own_t_ = db.insert("trucks", brand="Peterbilt", model="389", plate="OWN 1", status="active", odometer=1000,
+                       purchase_price=0, assigned_user_id=owner_id_, created_at=now3_)
+    fl2_ = c.get("/fleet").get_data(as_text=True)
+    m_ = re.search(r'data-truck-sell="%d"[^>]*data-dealer="(\d+)"' % own_t_, fl2_)
+    check(m_ and int(m_.group(1)) == int(_dp("Peterbilt", "389") or 0) and int(m_.group(1)) > 0,
+          f"an owned truck added by telemetry has Sell in the fleet list, priced from the dealer ({m_ and m_.group(1)})")
+    bal_s_ = db.val("SELECT SUM(amount) FROM ledger WHERE account='company'") or 0
+    rs_ = post(f"/fleet/truck/{own_t_}/sell", {"price": "90000"})
+    check(rs_.status_code == 302 and db.val("SELECT status FROM trucks WHERE id=?", (own_t_,)) == "sold"
+          and db.val("SELECT assigned_user_id FROM trucks WHERE id=?", (own_t_,)) is None
+          and abs((db.val("SELECT SUM(amount) FROM ledger WHERE account='company'") or 0) - bal_s_ - 90000) < 0.01,
+          "selling it banks the price and takes it out of the fleet")
+    check(f'data-truck-sell="{own_t_}"' not in c.get("/fleet").get_data(as_text=True), "a sold truck has no Sell button")
+    app.config["SAVE_DIRS"] = dirs_was_
+    shutil.rmtree(nldocs_, ignore_errors=True)
+    db.ex("DELETE FROM job_points WHERE job_id=?", (jp_,))
+    db.ex("DELETE FROM job_events WHERE job_id=?", (jp_,))
+    db.ex("DELETE FROM jobs WHERE id=?", (jp_,))
+    db.ex("DELETE FROM maintenance WHERE truck_id=?", (tk_p_,))
+    db.ex("DELETE FROM leases WHERE id=?", (ls_,))
+    db.ex("DELETE FROM empty_driving WHERE truck_id=?", (tk_p_,))
+    db.ex("DELETE FROM trucks WHERE id=?", (tk_p_,))
 
     print("Play sessions and the episode summary")
     from fmpro import sessions as _ss

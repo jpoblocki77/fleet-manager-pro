@@ -193,6 +193,46 @@ def details(text):
 
 
 # --------------------------------------------------------------------------------------------- finding the newest save
+def hired_loads(text):
+    """What your hired (AI) drivers earned, from their job logs in the save: {"drivers": n, "loads": n,
+    "revenue": total, "km": loaded km, "cargo": {cargo id: [revenue, km, loads]}}.
+
+    The game's log isn't one line per job: pay, distance, fuel and repairs are separate entries, and a long job's
+    distance can be split over days. So the overall rate is total pay over total loaded distance; a cargo gets its
+    own rate only from entries that name the cargo and carry both pay and distance."""
+    units = parse_units(text, {"economy", "player", "driver_ai", "profit_log", "profit_log_entry"})
+    econ = next((f for t, f in units.values() if t == "economy"), None)
+    out = {"drivers": 0, "loads": 0, "revenue": 0.0, "km": 0.0, "cargo": {}}
+    if econ is None:
+        return out
+    player = units.get(econ.get("player"), ("", {}))[1]
+    for did in arr(player, "drivers"):
+        typ, df = units.get(did, ("", {})) if did and did != "null" else ("", {})
+        if typ != "driver_ai":
+            continue
+        out["drivers"] += 1
+        log_ = units.get(df.get("profit_log"), ("", {}))[1]
+        for eid in arr(log_, "stats_data"):
+            e = units.get(eid, ("", {}))[1]
+            if not e:
+                continue
+            rev, km = num(e.get("revenue")), num(e.get("distance"))
+            on_job = (e.get("distance_on_job") or "").strip() == "true"
+            out["revenue"] += max(0, rev)
+            if on_job:
+                out["km"] += max(0, km)
+            if rev > 0:
+                out["loads"] += 1
+            cargo = (e.get("cargo") or "").strip().strip('"')
+            cargo = cargo[6:] if cargo.startswith("cargo.") else cargo
+            if cargo and rev > 0 and km > 0:
+                c = out["cargo"].setdefault(cargo, [0.0, 0.0, 0])
+                c[0] += rev
+                c[1] += km
+                c[2] += 1
+    return out
+
+
 def _slot_name(folder):
     info = os.path.join(folder, "info.sii")
     try:

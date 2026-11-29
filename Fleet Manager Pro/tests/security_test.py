@@ -100,7 +100,7 @@ def main():
         if not ok:
             leaks.append(f"{url}->{r.status_code}")
     check(not leaks, f"all {len(gets)} pages/APIs need a login ({leaks or 'none leak'})")
-    for url in ("/jobs/1", "/drivers/1", "/fleet/truck/1", "/events/1", "/fleet/lease/1"):
+    for url in ("/jobs/1", "/drivers/1", "/fleet/truck/1", "/events/1", "/fleet/lease/1", "/reports/2026-01/statement"):
         check(anon.get(url).status_code == 302, f"anonymous {url} redirected to login")
     posts = sorted({str(r) for r in app.url_map.iter_rules() if "POST" in r.methods and "<" not in str(r)})
     open_posts = []
@@ -139,7 +139,8 @@ def main():
     drv.post(f"/bank/loan/{bl}/payoff")
     check(db.val("SELECT balance FROM personal_loans WHERE id=?", (bl,)) == 500, "a driver can't touch someone else's loan")
     db.ex("DELETE FROM personal_loans WHERE id=?", (bl,))
-    for u in (f"/bank?driver={boss_id}", "/settings", "/recruitment", "/api/export/ledger.csv", "/api/telemetry/raw"):
+    for u in (f"/bank?driver={boss_id}", "/settings", "/recruitment", "/api/export/ledger.csv", "/api/telemetry/raw",
+              "/reports/2026-01/statement"):
         check(drv.get(u).status_code == 403, f"driver can't open {u}")
     check((db.val("SELECT COUNT(*) FROM ledger"), db.val("SELECT COUNT(*) FROM users")) == before, "nothing changed by refused requests")
 

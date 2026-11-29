@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Best next load{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Best next load</h1>
+  <p>The jobs on offer in your newest save, ranked by what they should earn per {{ unit }} once the empty drive to the
+    pickup is counted. Pay is estimated from what your own loads, and your hired drivers' loads, of that cargo have paid.</p></div></div>
+
+<form method="get" class="card row" style="gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:16px">
+  {% if games|length > 1 %}<div class="field" style="margin:0"><label>Game</label><select name="game" onchange="this.form.submit()">
+    {% for g in games %}<option value="{{ g }}" {{ 'selected' if g == game }}>{{ 'ATS' if g == 'ats' else 'ETS2' }}</option>{% endfor %}</select></div>{% endif %}
+  {% if profiles %}<div class="field" style="margin:0"><label>Profile</label><select name="profile" onchange="this.form.submit()">
+    {% for p in profiles %}<option value="{{ p.dir }}" {{ 'selected' if p.dir == pdir }}>{{ p.name }} (saved {{ p.latest|ago }})</option>{% endfor %}</select></div>{% endif %}
+  <div class="field" style="margin:0"><label>Starting from</label>
+    <input name="from" list="nl-cities" value="{{ here|title if here else '' }}" placeholder="Pick a city" autocomplete="off">
+    <datalist id="nl-cities">{% for c in cities %}<option value="{{ c }}">{% endfor %}</datalist></div>
+  <button class="btn primary">{{ icon('refresh') }}Rank the jobs</button>
+  <span class="small muted" style="margin-left:auto">{% if here %}From <b>{{ here|title }}</b> ({{ {'live': 'where your truck is now', 'last delivery': 'where your last load was delivered', 'chosen': 'chosen'}[how] }}){% else %}No starting point: empty miles are left out{% endif %}
+    {% if save %}<br>Save: {{ save.name }}, {{ save.mtime|ago }}{% endif %}</span>
+</form>
+
+{% if err %}<div class="flash {{ 'error' if not rows else 'info' }}">{{ err }}</div>{% endif %}
+{% if rows %}
+<div class="card flush"><div class="table-wrap"><table id="next-load">
+  <thead><tr><th>#</th><th>Pickup</th><th>Delivery</th><th>Cargo</th><th class="num">Empty</th><th class="num">Loaded</th>
+    <th class="num">Est. pay</th><th class="num">Est. profit</th><th class="num">Profit / {{ unit }}</th><th class="num">Expires</th></tr></thead>
+  <tbody>{% for r in rows %}
+    <tr><td>{{ loop.index }}</td>
+      <td><b>{{ r.from_city }}</b><div class="small muted">{{ r.from_company }}</div></td>
+      <td><b>{{ r.to_city }}</b><div class="small muted">{{ r.to_company }}</div></td>
+      <td>{{ r.cargo }}{% if r.urgency %} <span class="badge warn">{{ 'urgent' if r.urgency == 2 else 'important' }}</span>{% endif %}
+        <div class="small faint">{% if r.basis == 'average' %}your average rate{% elif r.loads and r.hired %}your and your drivers' rate for this cargo{% elif r.hired %}your drivers' rate for this cargo{% else %}your rate for this cargo{% endif %}</div></td>
+      <td class="num">{{ r.empty_km|dist }}</td><td class="num">{{ r.loaded_km|dist }}</td>
+      <td class="num">{{ r.pay|money }}</td><td class="num {{ 'neg' if r.profit < 0 else 'pos' }}">{{ r.profit|money }}</td>
+      <td class="num"><b>{{ (r.per_km * per)|money(2) }}</b></td>
+      <td class="num small">{% if r.hours is none %}—{% elif r.hours < 1 %}&lt; 1 h{% else %}{{ '%d'|format(r.hours) }} h{% endif %}</td></tr>
+  {% endfor %}</tbody></table></div></div>
+<p class="small muted" style="margin-top:10px" id="nl-basis">{% if rt %}Pay estimates use {{ rt.loads }} of your loads{% if rt.hired_loads %} and
+  {{ rt.hired_loads }} paid loads from your {{ rt.hired_drivers }} hired driver{{ 's' if rt.hired_drivers != 1 }} in the save{% endif %}.
+  {% if not rt.hired_drivers %}Hire drivers in the game and their loads count too.{% endif %}{% endif %}
+  Estimates: the game doesn't store the pay in the save. Costs per {{ unit }} are your own fuel,
+  repairs and driver pay; the empty drive is measured on the map. Expiry is in game hours at the time of the save.
+  Take a job in the game's freight market at the pickup company.
+  {% if skipped.unknown or skipped['too far'] %}Left out: {% if skipped.unknown %}{{ skipped.unknown }} at pickups that aren't on the map yet (drive there once and they will be){% endif %}{% if skipped.unknown and skipped['too far'] %}, {% endif %}{% if skipped['too far'] %}{{ skipped['too far'] }} that would expire before you could reach them{% endif %}.{% endif %}</p>
+{% endif %}
+{% endblock %}

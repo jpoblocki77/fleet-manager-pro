@@ -81,6 +81,8 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
         global_board.start()
         from . import updater
         updater.start()
+        from . import fleetplus
+        fleetplus.start_weekly_recap()          # Settings > Discord: post the week in review every week
 
     app = Flask(__name__)
     app.url_map.converters["int"] = _RecordId
@@ -123,6 +125,8 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     app.register_blueprint(reports.bp)
     app.register_blueprint(_sessions.bp)
     app.register_blueprint(cdl_views.bp)
+    from . import nextload
+    app.register_blueprint(nextload.bp)
     auth.install(app)
     _filters(app)
     _logging_hooks(app)

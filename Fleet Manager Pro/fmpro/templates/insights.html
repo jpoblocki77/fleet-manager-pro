@@ -60,6 +60,16 @@
     {% else %}<tr><td colspan="6" class="empty">No deliveries in this period.</td></tr>{% endfor %}</tbody></table></div></div>
 </div>
 
+<h2 class="section-title" id="truck-pnl">Profit and loss per truck</h2>
+<div class="card flush" style="margin-bottom:16px"><div class="card-head pad"><h2>Every cost, per truck</h2><span class="right small muted">{{ periods[period][0] }} · fuel (loaded and empty), tolls, fines, driver pay, repairs, lease</span></div>
+  <div class="table-wrap"><table><thead><tr><th>Truck</th><th class="num">Loads</th><th class="num">Distance</th><th class="num">Revenue</th><th class="num">Costs</th><th class="num">Profit</th>
+    <th class="num">Cost / {{ unit }}</th><th class="num">Profit / {{ unit }}</th></tr></thead><tbody>
+  {% for t in pnl if t.loads or t.cost %}<tr><td><a href="/fleet/truck/{{ t.id }}#truck-pnl">{{ t.brand }} {{ t.model }}</a> <span class="small faint">{{ t.plate }}</span>{% if t.status in ('sold', 'returned') %} <span class="badge">{{ t.status }}</span>{% endif %}</td>
+    <td class="num">{{ t.loads }}</td><td class="num">{{ t.km|dist }}</td><td class="num">{{ t.revenue|money }}</td><td class="num">{{ t.cost|money }}</td>
+    <td class="num {{ 'neg' if t.profit < 0 else 'pos' }}"><b>{{ t.profit|money }}</b></td>
+    <td class="num">{{ (t.per_km.cost * per_km)|money(2) if t.km else '—' }}</td><td class="num {{ 'neg' if t.km and t.per_km.profit < 0 }}">{{ (t.per_km.profit * per_km)|money(2) if t.km else '—' }}</td></tr>
+  {% else %}<tr><td colspan="8" class="empty">No truck has loads or costs in this period.</td></tr>{% endfor %}</tbody></table></div></div>
+
 <h2 class="section-title" id="costs">Truck costs over time</h2>
 <div class="card flush" style="margin-bottom:16px"><div class="card-head pad"><h2>Net per month</h2><span class="right small muted">profit from loads minus repairs &amp; services, last 6 months</span></div>
   <div class="table-wrap"><table><thead><tr><th>Truck</th>{% for s in (costs[0].series if costs else []) %}<th class="num">{{ s.label }}</th>{% endfor %}<th class="num">Last 90 days</th></tr></thead><tbody>

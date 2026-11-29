@@ -15,6 +15,7 @@ GUIDES = {
         "Click a driver, a job or a truck anywhere on the page to open its full details.",
         "Announcements, upcoming events and open contracts appear here too, so check this page when you start a session.",
         "Use the game picker at the top of the window to show ATS, ETS2 or both.",
+        ("admin", "Service reminders appear here when a truck is due or nearly due; Log service records it in one click."),
     ],
     "live": [
         "Start American Truck Simulator or Euro Truck Simulator 2 and this page fills in by itself (it updates 4 times a second).",
@@ -55,6 +56,8 @@ GUIDES = {
     ],
     "job_detail": [
         "This page shows one delivery: the route driven, a timeline of the trip, the costs and the driving score.",
+        "Press Replay trip to watch the truck drive the route again, with its speed and the fines, tolls and refuels "
+        "appearing where they happened. Drag the slider to jump to any point.",
         ("admin", "Approve & pay or Reject a manual job, clear warning flags, or delete the job."),
         "Use your browser's Back button to return to the Logbook.",
     ],
@@ -100,10 +103,15 @@ GUIDES = {
         "Trucks, garages and trailers your company owns. Trucks driven with telemetry are added by themselves.",
         "Use the Truck, Trailer and Garage buttons to add or buy one by hand.",
         "Click a truck to see its condition, jobs and maintenance history; Record maintenance logs a repair or service.",
-        "Sell or delete trucks and trailers you no longer use; sold ones can be cleared from the list.",
+        ("admin", "Sell in a truck's or trailer's row sells it: the suggested price is 60% of what you paid, or of the "
+                  "dealer price for a truck added by telemetry. A leased one shows Lease instead: buy it out first."),
+        "Sold trucks and trailers can be cleared from the list with Delete sold.",
     ],
     "truck": [
         "This page shows one truck: its condition, the jobs driven in it and its maintenance history.",
+        ("dispatcher", "Profit and loss shows what the truck earned against every cost (fuel loaded and empty, tolls, "
+                       "fines, driver pay, repairs, lease), per mile too. Pick 30 days, 90 days, a year or all time."),
+        "Next service in counts down to the next service; at its recent pace you also see about how many days are left.",
         "Edit changes the name, plate or details; Sell takes it out of the fleet and credits the company.",
         "Delete from list only removes the record, without any money changing hands.",
     ],
@@ -142,6 +150,16 @@ GUIDES = {
         "Use it to decide which routes, cargo and trucks to focus on.",
         "Lower down: fuel by load weight (what heavy loads cost in fuel), empty miles (driving with no cargo between loads, "
         "and which drop-offs leave you far from the next load) and pay trends (pay per distance by job market and cargo).",
+        "Profit and loss per truck lists every truck's revenue, all its costs and its profit per distance for the period.",
+    ],
+    "next_load": [
+        "Save the game (or let it autosave), then open this page on the PC where the game is installed.",
+        "The jobs on offer in your newest save are ranked by estimated profit per distance, counting the empty drive to the pickup.",
+        "The starting point is where your truck is now, or where your last load was delivered; type a city to start somewhere else.",
+        "Pay is an estimate from what your own loads of that cargo paid, plus your hired drivers' loads from the save; "
+        "the more loads, the better the estimates.",
+        "Hiring drivers in the game helps: a few drivers working for a few in-game weeks add dozens of loads.",
+        "Take the job you like in the game's freight market at the pickup company.",
     ],
     "performance": [
         "Shows each driver's loads, distance and whether loads arrived before the in-game deadline.",

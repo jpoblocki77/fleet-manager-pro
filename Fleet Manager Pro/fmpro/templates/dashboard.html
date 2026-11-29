@@ -31,6 +31,19 @@
     <a class="btn sm ghost" href="/settings?tab=autostart">Choose games</a></span>
 </div>
 {% endif %}
+{% if service %}
+<div class="card" id="service-due" style="margin-bottom:16px">
+  <div class="card-head"><h2>{{ icon('cog') }} Service reminders</h2><a class="right small" href="/fleet">Fleet →</a></div>
+  <div class="table-wrap"><table><tbody>
+  {% for t in service %}<tr>
+    <td><a href="/fleet/truck/{{ t.id }}"><b>{{ t.brand }} {{ t.model }}</b></a>{% if t.plate %} <span class="small muted">{{ t.plate }}</span>{% endif %}</td>
+    <td>{% if t.status == 'due' %}<span class="badge bad">service due</span> <span class="small muted">{{ (-t.left)|dist }} over</span>
+      {% else %}<span class="badge warn">due soon</span> <span class="small muted">in {{ t.left|dist }}{% if t.days is not none %}, about {{ [1, t.days|round|int]|max }} day{{ '' if (t.days|round|int) == 1 else 's' }} at its recent pace{% endif %}</span>{% endif %}</td>
+    <td class="num"><form method="post" action="/fleet/maintenance" class="inline">{{ csrf() }}<input type="hidden" name="truck_id" value="{{ t.id }}"><input type="hidden" name="kind" value="service">
+      <button class="btn sm" data-confirm="Log a service for {{ t.brand }} {{ t.model }} now? It's charged at the service price in Settings > Economy and resets the reminder.">Log service</button></form></td></tr>
+  {% endfor %}</tbody></table></div>
+</div>
+{% endif %}
 <div class="grid g4" style="margin-bottom:16px">
   {{ stat('Company balance', balance|money, 'Cash on hand') }}
   {{ stat('Revenue · 30 days', stats.revenue|money, (stats.profit|money) ~ ' profit') }}

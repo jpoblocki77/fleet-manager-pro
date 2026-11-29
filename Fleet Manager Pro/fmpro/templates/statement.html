@@ -1,0 +1,97 @@
+{% from "_macros.html" import logo %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ r.company }} statement {{ r.label }}</title>
+<style>
+  :root { --ink: #10213d; --muted: #5b6b85; --line: #d9e0ea; --crimson: #c8102e; --ok: #1d8a5b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #eef2f7; color: var(--ink); font: 13px/1.45 "Segoe UI", Arial, sans-serif; }
+  .bar { max-width: 820px; margin: 16px auto 0; display: flex; gap: 8px; justify-content: flex-end; padding: 0 16px; }
+  .bar button, .bar a { font: inherit; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); background: #fff;
+    color: var(--ink); cursor: pointer; text-decoration: none; }
+  .bar button { background: var(--crimson); color: #fff; border-color: var(--crimson); font-weight: 600; }
+  .page { max-width: 820px; margin: 12px auto 24px; background: #fff; padding: 36px 44px; border-radius: 6px;
+    box-shadow: 0 2px 14px rgba(16,33,61,.12); }
+  header { display: flex; align-items: center; gap: 14px; border-bottom: 3px solid var(--crimson); padding-bottom: 14px; }
+  header h1 { margin: 0; font-size: 22px; } header .sub { color: var(--muted); }
+  header .right { margin-left: auto; text-align: right; }
+  h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 22px 0 8px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 18px; }
+  .kpi { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .kpi small { color: var(--muted); display: block; } .kpi b { font-size: 18px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { padding: 5px 0; border-bottom: 1px solid var(--line); text-align: left; }
+  th { font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr.total td { font-weight: 700; border-top: 2px solid var(--ink); border-bottom: none; }
+  .neg { color: var(--crimson); } .pos { color: var(--ok); }
+  .muted { color: var(--muted); }
+  footer { margin-top: 26px; color: var(--muted); font-size: 11px; border-top: 1px solid var(--line); padding-top: 8px; }
+  @media (max-width: 640px) { .page { padding: 20px 16px; } .kpis { grid-template-columns: 1fr 1fr; } .cols { grid-template-columns: 1fr; } }
+  @media print {
+    body { background: #fff; } .bar { display: none; }
+    .page { box-shadow: none; margin: 0; max-width: none; padding: 0; border-radius: 0; }
+    @page { size: A4; margin: 14mm; }
+  }
+</style>
+</head>
+<body>
+<div class="bar"><a href="/reports?month={{ r.key }}">Back to Reports</a><button type="button" onclick="window.print()">Print or save as PDF</button></div>
+<div class="page" id="statement">
+  <header>{{ logo(44) }}<div><h1>{{ r.company }}{% if r.tag %} [{{ r.tag }}]{% endif %}</h1><div class="sub">Monthly statement</div></div>
+    <div class="right"><b style="font-size:16px">{{ r.label }}</b><div class="sub">{% if r.current %}month to date{% else %}full month{% endif %}</div></div></header>
+
+  <div class="kpis">
+    <div class="kpi"><small>Income</small><b>{{ r.lt.income_total|money }}</b></div>
+    <div class="kpi"><small>Expenses</small><b>{{ r.lt.expense_total|money }}</b></div>
+    <div class="kpi"><small>Profit</small><b class="{{ 'neg' if r.lt.profit < 0 else 'pos' }}">{{ r.lt.profit|money }}</b></div>
+    <div class="kpi"><small>Loads · distance</small><b>{{ r.jt.loads }}</b> <span class="muted">· {{ '{:,.0f}'.format(r.dist) }} {{ r.unit }}</span></div>
+  </div>
+
+  <div class="cols">
+    <div><h2>Income</h2><table>
+      {% for x in r.lt.income %}<tr><td style="text-transform:capitalize">{{ x.category }}</td><td class="num">{{ x.total|money(2) }}</td></tr>
+      {% else %}<tr><td class="muted">No income this month.</td><td></td></tr>{% endfor %}
+      <tr class="total"><td>Total income</td><td class="num">{{ r.lt.income_total|money(2) }}</td></tr></table></div>
+    <div><h2>Expenses</h2><table>
+      {% for x in r.lt.expense %}<tr><td style="text-transform:capitalize">{{ x.category }}</td><td class="num">{{ (-x.total)|money(2) }}</td></tr>
+      {% else %}<tr><td class="muted">No expenses this month.</td><td></td></tr>{% endfor %}
+      <tr class="total"><td>Total expenses</td><td class="num">{{ r.lt.expense_total|money(2) }}</td></tr></table></div>
+  </div>
+
+  <div class="cols">
+    <div><h2>Cash</h2><table>
+      <tr><td>Company account at the start</td><td class="num">{{ r.opening|money(2) }}</td></tr>
+      <tr><td>Change during the month</td><td class="num {{ 'neg' if r.closing - r.opening < 0 else '' }}">{{ (r.closing - r.opening)|money(2) }}</td></tr>
+      <tr class="total"><td>Company account {{ 'now' if r.current else 'at the end' }}</td><td class="num">{{ r.closing|money(2) }}</td></tr></table>
+      <p class="muted" style="margin:6px 0 0;font-size:11px">The change includes money that isn't profit, such as loans taken and starting capital.</p></div>
+    <div><h2>Loans</h2><table>
+      <tr><th>Lender</th><th class="num">Borrowed</th><th class="num">Still owed</th></tr>
+      {% for l in r.loans %}<tr><td>{{ l.lender }}{% if l.status != 'active' %} <span class="muted">({{ l.status }})</span>{% endif %}</td>
+        <td class="num">{{ l.principal|money }}</td><td class="num">{{ (l.balance if l.status == 'active' else 0)|money }}</td></tr>
+      {% else %}<tr><td class="muted" colspan="3">No loans.</td></tr>{% endfor %}
+      {% if r.loans %}<tr class="total"><td>Owed</td><td></td><td class="num">{{ r.owed|money }}</td></tr>{% endif %}</table></div>
+  </div>
+
+  <div class="cols">
+    <div><h2>Drivers</h2><table><tr><th>Driver</th><th class="num">Loads</th><th class="num">Profit</th></tr>
+      {% for d in r.drivers %}<tr><td>{{ d.name }}</td><td class="num">{{ d.loads }}</td><td class="num">{{ (d.profit or 0)|money }}</td></tr>
+      {% else %}<tr><td class="muted" colspan="3">No loads this month.</td></tr>{% endfor %}</table></div>
+    <div><h2>Trucks</h2><table><tr><th>Truck</th><th class="num">Loads</th><th class="num">Profit</th></tr>
+      {% for t in r.trucks %}<tr><td>{{ t.name }}</td><td class="num">{{ t.loads }}</td><td class="num">{{ (t.profit or 0)|money }}</td></tr>
+      {% else %}<tr><td class="muted" colspan="3">No loads this month.</td></tr>{% endfor %}</table></div>
+  </div>
+
+  <h2>Operations</h2><table>
+    <tr><td>Freight revenue</td><td class="num">{{ r.jt.revenue|money(2) }}</td><td style="padding-left:24px">Damage-free loads</td><td class="num">{{ r.jt.clean }} of {{ r.jt.loads }}</td></tr>
+    <tr><td>Fuel on loads</td><td class="num">{{ r.jt.fuel|money(2) }}</td><td style="padding-left:24px">On time</td><td class="num">{% if r.jt.timed %}{{ r.jt.on_time }} of {{ r.jt.timed }}{% else %}—{% endif %}</td></tr>
+    <tr><td>Tolls</td><td class="num">{{ r.jt.tolls|money(2) }}</td><td style="padding-left:24px">Fines</td><td class="num">{{ r.jt.fines|money(2) }}</td></tr>
+  </table>
+
+  <footer>Made by Fleet Manager Pro on {{ r.made|dt('%b %d, %Y %H:%M') }}. Profit is income minus expenses, leaving out starting capital and loans taken.</footer>
+</div>
+</body>
+</html>

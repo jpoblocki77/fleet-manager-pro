@@ -26,6 +26,7 @@
       ('Driving', [
         ('/jobs', ep.startswith('pages.job'), 'jobs', 'Logbook', true, ''),
         ('/dispatch', ep.startswith('pages.dispatch'), 'dispatch', 'Dispatch', true, ''),
+        ('/next-load', ep == 'nextload.page', 'route', 'Best Next Load', true, ''),
         ('/planner', ep == 'insights.planner', 'route', 'Route Planner', true, ''),
         ('/map', ep == 'pages.live_map', 'map', 'Fleet Map', true, ''),
         ('/fuel', ep == 'fluids.page', 'fuel', 'Fuel &amp; AdBlue', true, ''),

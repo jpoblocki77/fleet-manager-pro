@@ -13,6 +13,23 @@
   {{ stat('Revenue earned', agg.revenue|money) }}
   {{ stat('Maintenance spent', agg.maint|money, 'tolls ' ~ (agg.tolls|money)) }}
 </div>
+{% if pnl and can('dispatcher') %}{% set imp = current_units() == 'imperial' %}{% set per = 1.609344 if imp else 1 %}{% set u = 'mi' if imp else 'km' %}
+<div class="card" id="truck-pnl" style="margin-bottom:16px">
+  <div class="card-head"><h2>Profit and loss</h2>
+    <span class="right seg">{% for k, l in [('30','30 days'),('90','90 days'),('365','Year'),('all','All time')] %}<a class="{{ 'on' if pnl_period == k }}" href="?pnl={{ k }}#truck-pnl">{{ l }}</a>{% endfor %}</span></div>
+  <div class="grid g4" style="margin:6px 0 12px">
+    <div><div class="small muted">Revenue</div><b style="font-size:20px">{{ pnl.revenue|money }}</b><div class="small faint">{{ pnl.loads }} load{{ '' if pnl.loads == 1 else 's' }}</div></div>
+    <div><div class="small muted">Costs</div><b style="font-size:20px">{{ pnl.cost|money }}</b></div>
+    <div><div class="small muted">Profit</div><b style="font-size:20px" class="{{ 'neg' if pnl.profit < 0 else 'pos' }}">{{ pnl.profit|money }}</b>
+      {% if pnl.payback is not none and pnl_period == 'all' %}<div class="small faint">{{ pnl.payback|pct(0) }} of its price paid back</div>{% endif %}</div>
+    <div><div class="small muted">Per {{ u }}</div>{% if pnl.km %}<b style="font-size:20px">{{ (pnl.per_km.profit * per)|money(2) }}</b>
+      <div class="small faint">earns {{ (pnl.per_km.revenue * per)|money(2) }}, costs {{ (pnl.per_km.cost * per)|money(2) }}</div>{% else %}<b>—</b>{% endif %}</div>
+  </div>
+  <div class="table-wrap"><table><tbody>
+    {% for k, v in pnl.costs if v %}<tr><td>{{ k }}</td><td class="num">{{ v|money(2) }}</td><td class="num small muted">{% if pnl.km %}{{ (v / pnl.km * per)|money(3) }} / {{ u }}{% endif %}</td></tr>
+    {% else %}<tr><td class="empty" colspan="3">No costs in this period.</td></tr>{% endfor %}</tbody></table></div>
+  <p class="small muted" style="margin:8px 0 0">{{ pnl.loaded_km|dist }} with a load, {{ pnl.empty_km|dist }} empty. Fuel while empty is priced at what diesel has cost the company.</p>
+</div>{% endif %}
 <div class="grid g3">
   <div class="card"><h2>Condition</h2>
     {% for k, v in [('Engine', t.wear_engine), ('Transmission', t.wear_transmission), ('Cabin', t.wear_cabin), ('Chassis', t.wear_chassis), ('Wheels', t.wear_wheels)] %}
@@ -20,7 +37,7 @@
     {% endfor %}
     <dl class="kv" style="margin-top:12px"><dt>Driver</dt><dd>{{ t.driver or '—' }}</dd><dt>Garage</dt><dd>{{ t.garage or '—' }}</dd>
     <dt>Last service at</dt><dd>{{ t.last_service_odo|dist }}</dd><dt>Service interval</dt><dd>{{ t.service_interval_km|dist }}</dd>
-    <dt>Next service in</dt><dd>{{ (t.service_interval_km - (t.odometer - t.last_service_odo))|dist }}</dd><dt>Purchase price</dt><dd>{{ t.purchase_price|money }}</dd>
+    <dt>Next service in</dt><dd>{% if svc and svc.status == 'due' %}<span class="badge bad">due now</span> {{ (-svc.left)|dist }} over{% else %}{{ (t.service_interval_km - (t.odometer - t.last_service_odo))|dist }}{% if svc and svc.days is not none %} <span class="small muted">(about {{ [1, svc.days|round|int]|max }} days)</span>{% endif %}{% if svc and svc.status == 'soon' %} <span class="badge warn">soon</span>{% endif %}{% endif %}</dd><dt>Purchase price</dt><dd>{{ t.purchase_price|money }}</dd>
     <dt>Fuel tank</dt><dd>{{ t.fuel_capacity|liquid }}</dd></dl>
     {% if t.notes %}<p class="small muted">{{ t.notes }}</p>{% endif %}
   </div>

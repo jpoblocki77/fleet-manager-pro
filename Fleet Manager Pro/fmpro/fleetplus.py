@@ -1,0 +1,211 @@
+"""Profit and loss per truck, service reminders and the weekly Discord recap.
+
+Profit and loss per truck: what each truck earned (freight revenue on its loads) against everything it cost - fuel
+on its loads and while driving empty, tolls, fines, ferries and trains, driver pay, repairs and services, and its
+lease payments - with the cost and profit per mile, and how much of its price it has paid back.
+
+Service reminders: each truck has a service interval (Fleet > Edit truck). From the kilometres it has done in the last
+30 days we work out when the next service is due. The Dashboard lists trucks due now or soon, with a one-click
+"Log service", and the Owner, Managers and the truck's driver get one notification when a truck becomes due soon and
+another when it is due (checked after every delivery).
+
+Weekly Discord recap: when switched on (Settings > Discord), the week in review (Reports) is posted to Discord once a
+week on the chosen day, from 9:00 local time, with any records the week broke.
+"""
+import datetime as dt
+import logging
+import re
+import threading
+import time
+
+from . import db
+
+log = logging.getLogger(__name__)
+DAY = 86400
+KM = "COALESCE(NULLIF(j.driven_km, 0), j.planned_km, 0)"
+WHEN = "COALESCE(j.finished_at, j.started_at)"
+LEASE_RX = re.compile(r"^Lease #(\d+)\b")
+SOON_SHARE = 0.10                 # within the last 10% of the interval ...
+SOON_DAYS = 7                     # ... or, at the recent pace, within a week
+RECAP_HOUR = 9
+
+
+# ------------------------------------------------------------------------------------------- profit and loss
+def _fuel_price():
+    from .analysis import _fuel_price as fp
+    return fp() or 0.0
+
+
+def _lease_costs(since=0):
+    """Lease payments (down payment, weekly, buyout, fees) per truck id."""
+    owner = {r["id"]: r["truck_id"] for r in db.q("SELECT id, truck_id FROM leases")}
+    out = {}
+    for r in db.q("""SELECT description, amount FROM ledger WHERE account='company' AND category LIKE 'lease%'
+                     AND created_at >= ?""", (since,)):
+        m = LEASE_RX.match(r["description"] or "")
+        tid = owner.get(int(m.group(1))) if m else None
+        if tid:
+            out[tid] = out.get(tid, 0.0) + -(r["amount"] or 0)
+    return out
+
+
+def fleet_pnl(since=0, truck_id=None):
+    """Profit and loss per truck since a time: [{id, brand, model, plate, status, purchase_price, loads, km, revenue,
+    costs: [(label, amount)], cost, profit, per_km: {revenue, cost, profit}, payback}], most profitable first."""
+    where, args = ("AND t.id=?", (truck_id,)) if truck_id else ("", ())
+    trucks = db.q(f"SELECT t.id, t.brand, t.model, t.plate, t.status, t.purchase_price FROM trucks t WHERE 1=1 {where}",  # nosec B608
+                  args)
+    jobs = {r["t"]: r for r in db.q(f"""
+        SELECT j.truck_id t, COUNT(*) n, SUM({KM}) km, SUM(COALESCE(NULLIF(j.revenue, 0), j.income, 0)) revenue,
+               SUM(j.fuel_cost) fuel, SUM(j.tolls) tolls, SUM(j.fines - COALESCE(j.driver_fines, 0)) fines,
+               SUM(j.ferry + j.train) ferry, SUM(j.driver_pay) pay
+        FROM jobs j WHERE j.status='delivered' AND j.truck_id IS NOT NULL AND {WHEN} >= ? GROUP BY j.truck_id""",  # nosec B608
+        (since,))}
+    upkeep = {r["t"]: r["c"] or 0 for r in db.q(
+        "SELECT truck_id t, SUM(cost) c FROM maintenance WHERE truck_id IS NOT NULL AND created_at >= ? GROUP BY truck_id",
+        (since,))}
+    day0 = time.strftime("%Y-%m-%d", time.localtime(since)) if since else "0000-00-00"
+    empty = {r["t"]: r for r in db.q("""SELECT truck_id t, SUM(km) km, SUM(litres) l FROM empty_driving WHERE day >= ?
+                                         GROUP BY truck_id""", (day0,))}
+    lease = _lease_costs(since)
+    price = _fuel_price()
+    out = []
+    for t in trucks:
+        j = jobs.get(t["id"]) or {}
+        e = empty.get(t["id"]) or {}
+        costs = [("Fuel on loads", j.get("fuel") or 0), ("Fuel driving empty", (e.get("l") or 0) * price),
+                 ("Tolls", j.get("tolls") or 0), ("Fines", j.get("fines") or 0), ("Ferries and trains", j.get("ferry") or 0),
+                 ("Driver pay", j.get("pay") or 0), ("Repairs and services", upkeep.get(t["id"], 0)),
+                 ("Lease", lease.get(t["id"], 0))]
+        costs = [(k, round(v, 2)) for k, v in costs]
+        revenue = round(j.get("revenue") or 0, 2)
+        if not truck_id and not revenue and not any(v for _k, v in costs) and t["status"] in ("sold", "returned"):
+            continue
+        cost = round(sum(v for _k, v in costs), 2)
+        km = (j.get("km") or 0) + (e.get("km") or 0)
+        per = (lambda v: v / km) if km > 0 else (lambda v: None)
+        out.append(dict(t, loads=j.get("n") or 0, km=round(km, 1), loaded_km=round(j.get("km") or 0, 1),
+                        empty_km=round(e.get("km") or 0, 1), revenue=revenue, costs=costs, cost=cost,
+                        profit=round(revenue - cost, 2),
+                        per_km={"revenue": per(revenue), "cost": per(cost), "profit": per(revenue - cost)},
+                        payback=((revenue - cost) / t["purchase_price"]) if t["purchase_price"] else None))
+    out.sort(key=lambda r: -r["profit"])
+    return out
+
+
+def truck_pnl(truck_id, since=0):
+    rows = fleet_pnl(since, truck_id)
+    return rows[0] if rows else None
+
+
+# ------------------------------------------------------------------------------------------- service reminders
+def _km_per_day(now):
+    """Kilometres per day per truck over the last 30 days (loads plus driving empty)."""
+    out = {}
+    for r in db.q(f"""SELECT j.truck_id t, SUM({KM}) km FROM jobs j WHERE j.status='delivered' AND j.truck_id IS NOT NULL
+                      AND {WHEN} >= ? GROUP BY j.truck_id""", (now - 30 * DAY,)):  # nosec B608
+        out[r["t"]] = (r["km"] or 0) / 30
+    day0 = time.strftime("%Y-%m-%d", time.localtime(now - 30 * DAY))
+    for r in db.q("SELECT truck_id t, SUM(km) km FROM empty_driving WHERE day >= ? GROUP BY truck_id", (day0,)):
+        out[r["t"]] = out.get(r["t"], 0) + (r["km"] or 0) / 30
+    return out
+
+
+def _status(left, interval, days):
+    if left <= 0:
+        return "due"
+    if left <= interval * SOON_SHARE or (days is not None and days <= SOON_DAYS):
+        return "soon"
+    return "ok"
+
+
+def service_outlook(now=None, truck_id=None):
+    """Every truck in the fleet with its service state: [{id, brand, model, plate, odometer, interval, since, left,
+    per_day, days, status ('due' / 'soon' / 'ok')}], the most urgent first."""
+    now = now or time.time()
+    where, args = ("AND id=?", (truck_id,)) if truck_id else ("", ())
+    pace = _km_per_day(now)
+    out = []
+    for t in db.q(f"""SELECT id, brand, model, plate, odometer, last_service_odo, service_interval_km, assigned_user_id
+                      FROM trucks WHERE status NOT IN ('sold','returned') {where}""", args):  # nosec B608
+        interval = t["service_interval_km"] or 50000
+        since = max(0.0, (t["odometer"] or 0) - (t["last_service_odo"] or 0))
+        left = interval - since
+        per_day = pace.get(t["id"], 0)
+        days = (max(0.0, left) / per_day) if per_day > 1 else None
+        out.append(dict(t, interval=interval, since=since, left=left, per_day=per_day, days=days,
+                        status=_status(left, interval, days)))
+    order = {"due": 0, "soon": 1, "ok": 2}
+    out.sort(key=lambda r: (order[r["status"]], r["left"]))
+    return out
+
+
+def check_service(truck_id, now=None):
+    """After a delivery: tell the Owner, Managers and the truck's driver once when the truck's service becomes due
+    soon, and once more when it is due."""
+    if not truck_id:
+        return
+    rows = service_outlook(now, truck_id)
+    if not rows or rows[0]["status"] == "ok":
+        return
+    t = rows[0]
+    key = f"svc_note_{truck_id}"
+    # created_at too: a deleted truck's id is reused by the next one, which mustn't inherit its "already told" stamp
+    row = db.one("SELECT last_service_odo, created_at FROM trucks WHERE id=?", (truck_id,))
+    stamp = f"{round((row and row['created_at']) or 0)}:{round((row and row['last_service_odo']) or 0)}:{t['status']}"
+    if db.setting(key, "") == stamp:
+        return
+    db.set_setting(key, stamp)
+    name = f"{t['brand']} {t['model']}" + (f" ({t['plate']})" if t["plate"] else "")
+    if t["status"] == "due":
+        text = f"Service due: {name} has gone past its service interval. Log the service in Fleet when it's done."
+    else:
+        text = f"Service soon: {name} is near its next service" + (
+            f" (about {max(1, round(t['days']))} days at its recent pace)." if t["days"] is not None else ".")
+    who = {r["id"] for r in db.q("SELECT id FROM users WHERE role IN ('admin','owner') AND status='active'")}
+    if t["assigned_user_id"]:
+        who.add(t["assigned_user_id"])
+    for uid in who:
+        db.notify(uid, text, f"/fleet/truck/{truck_id}", kind="warn")
+
+
+# ------------------------------------------------------------------------------------------- weekly Discord recap
+def recap_slot(now=None, day=None):
+    """The most recent posting time (the chosen weekday at 9:00 local) at or before now."""
+    now = now or time.time()
+    day = int(db.setting("weekly_recap_day", "0") or 0) if day is None else day
+    d = dt.datetime.fromtimestamp(now)
+    slot = d.replace(hour=RECAP_HOUR, minute=0, second=0, microsecond=0) - dt.timedelta(days=(d.weekday() - day) % 7)
+    if slot > d:
+        slot -= dt.timedelta(days=7)
+    return slot.timestamp()
+
+
+def recap_due(now=None):
+    if db.setting("weekly_recap", "0") != "1" or not (db.setting("discord_webhook", "") or "").startswith("https://"):
+        return False
+    return db.setting_f("weekly_recap_last", 0) < recap_slot(now)
+
+
+def post_recap(now=None):
+    """Post the week in review to Discord now (returns the text)."""
+    from . import economy, reports
+    now = now or time.time()
+    text = reports.digest(now=now)
+    db.set_setting("weekly_recap_last", now)
+    economy.webhook("report", text)
+    db.audit(None, "weekly recap posted", "")
+    return text
+
+
+def start_weekly_recap(check_every=900):
+    def run():
+        time.sleep(90)
+        while True:
+            try:
+                if recap_due():
+                    post_recap()
+            except Exception:
+                log.exception("weekly recap failed")
+            time.sleep(check_every)
+    threading.Thread(target=run, name="weekly-recap", daemon=True).start()

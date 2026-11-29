@@ -115,12 +115,13 @@ def page():
         f"WHERE j.status='delivered' AND COALESCE(j.finished_at, j.started_at) >= ?{game_sql('j.game')[0]} "
         f"GROUP BY u.id ORDER BY SUM(j.profit) DESC LIMIT 15", (since,) + game_sql("j.game")[1])]
     best_profit = max((d["profit"] or 0 for d in drivers), default=0)
-    from . import analysis
+    from . import analysis, fleetplus
     return render_template("insights.html", period=period, periods=PERIODS, kpi=kpi, months=months, lanes=lanes,
                            cargo=cargo, trucks=trucks, drivers=drivers, unit=unit, best_profit=best_profit,
                            dmg=analysis.damage_and_fines(since), econ=analysis.fuel_economy(since),
                            costs=analysis.truck_costs(), fuelw=analysis.fuel_by_weight(since),
-                           empty=analysis.empty_miles(since), pay=analysis.pay_trends(), per_km=per_km)
+                           empty=analysis.empty_miles(since), pay=analysis.pay_trends(), per_km=per_km,
+                           pnl=fleetplus.fleet_pnl(since))
 
 
 # ------------------------------------------------------------------------------------------------ route planner

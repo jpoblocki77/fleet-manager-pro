@@ -1,5 +1,7 @@
-"""Reports: the monthly report (CSV and Excel), the weekly digest and the year in review (copy them, or post them to
-Discord), budgets per expense category, a monthly profit goal and monthly targets.
+"""Reports: the monthly report (CSV and Excel), the printable monthly statement (print it or save it as a PDF), the
+weekly digest with the records the week broke and the year in review (copy them, or post them to Discord; the digest
+can also post itself every week, see fleetplus), budgets per expense category, a monthly profit goal and monthly
+targets.
 
 Months are calendar months on this PC's clock. "Profit" is the company account's income minus its expenses, leaving
 out money that isn't earned or spent: starting capital and loans taken.
@@ -346,7 +348,36 @@ def digest(days=7, now=None):
         lines.append(f"🛣️ Best lane: {lane[0]['name']} ({money_txt(lane[0]['profit'])})")
     if jt["fines"]:
         lines.append(f"🚔 Fines: {money_txt(jt['fines'])}")
+    lines += records(start, end)
     return "\n".join(lines)
+
+
+def records(start, end, weeks=52):
+    """Lines for what the week [start, end) did better than every one of the weeks before it (up to a year back,
+    counting only weeks with loads), and its longest load."""
+    unit, per = _units()
+    this = job_totals(start, end)
+    this_profit = ledger_totals(start, end)["profit"]
+    past = []
+    for k in range(1, weeks + 1):
+        s_, e_ = start - k * 7 * DAY, end - k * 7 * DAY
+        jt = job_totals(s_, e_)
+        if jt["loads"]:
+            past.append((jt, ledger_totals(s_, e_)["profit"]))
+    out = []
+    if past and this["loads"]:
+        if this_profit > 0 and this_profit > max(p for _j, p in past):
+            out.append(f"🎉 Record week for profit ({money_txt(this_profit)})")
+        if this["loads"] > max(j["loads"] for j, _p in past):
+            out.append(f"🎉 Record week for loads ({this['loads']})")
+        if this["km"] > max(j["km"] for j, _p in past):
+            out.append(f"🎉 Record week for distance ({this['km'] / per:,.0f} {unit})")
+    far = db.one(f"""SELECT source_city a, destination_city b, cargo, {KM} km FROM jobs WHERE status='delivered'
+                     AND COALESCE(finished_at, started_at)>=? AND COALESCE(finished_at, started_at)<? ORDER BY km DESC LIMIT 1""",  # nosec B608
+                 (start, end))
+    if far and far["km"]:
+        out.append(f"📏 Longest load: {far['a']} → {far['b']}, {far['km'] / per:,.0f} {unit} ({far['cargo']})")
+    return out
 
 
 def year_review(year):
@@ -404,6 +435,32 @@ def page():
                            digest=digest(), review=year_review(year), budgets=budgets(), goals=goals(), cats=cats,
                            pace=month_progress(key) if r["current"] else 1.0,
                            discord=bool((db.setting("discord_webhook", "") or "").startswith("https://")))
+
+
+def statement(key):
+    """The month on one printable page: income and expenses by category, the cash position, loans, loads."""
+    r = month_report(key)
+    start, end = r["start"], r["end"]
+    bal = lambda t: round(db.val("SELECT COALESCE(SUM(amount),0) FROM ledger WHERE account='company' AND created_at<?",  # noqa: E731
+                                 (t,), 0) or 0, 2)
+    r["opening"], r["closing"] = bal(start), bal(min(end, time.time() + 1))
+    r["loans"] = db.q("""SELECT lender, principal, balance, installment, payments_made, weeks, status FROM loans
+                         WHERE created_at < ? AND (status='active' OR created_at >= ?) ORDER BY created_at""", (end, start))
+    r["owed"] = round(sum(x["balance"] or 0 for x in r["loans"] if x["status"] == "active"), 2)
+    r["company"] = db.setting("company_name", "") or "Fleet Manager Pro"
+    r["tag"] = db.setting("company_tag", "") or ""
+    r["made"] = time.time()
+    return r
+
+
+@bp.route("/reports/<key>/statement")
+@login_required(role="admin")
+def statement_page(key):
+    try:
+        month_bounds(key)
+    except (ValueError, TypeError):
+        abort(404)
+    return render_template("statement.html", r=statement(key))
 
 
 @bp.route("/reports/<key>.csv")

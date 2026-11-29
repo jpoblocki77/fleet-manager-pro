@@ -201,6 +201,10 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
     <div class="hint">Discord → Server Settings → Integrations → Webhooks → New Webhook → Copy URL.</div></div>
   {{ check('webhook_on_delivery', 'Post every delivery') }}
   {{ check('webhook_on_event', 'Post announcements, events and contracts') }}
+  {{ check('weekly_recap', 'Post the week in review every week (loads, distance, profit, top driver, records broken)') }}
+  <div class="field" style="max-width:260px"><label>Post it on</label><select name="weekly_recap_day">
+    {% for d in ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'] %}<option value="{{ loop.index0 }}" {{ 'selected' if (S.weekly_recap_day or '0') == loop.index0|string }}>{{ d }}</option>{% endfor %}</select>
+    <div class="hint">From 9:00 on that day, while Fleet Manager Pro is running. Reports shows the same text, with a button to post it now.</div></div>
   <h3 style="margin:18px 0 6px">New driver applications</h3>
   {{ check('webhook_on_application', 'Post each new driver application') }}
   <div class="field"><label>Applications webhook URL (optional)</label><input name="webhook_applications" value="{{ S.webhook_applications }}" placeholder="Blank = the webhook above" maxlength="300">

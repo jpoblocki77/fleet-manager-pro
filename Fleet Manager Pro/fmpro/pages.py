@@ -8,7 +8,7 @@ import time
 
 from flask import Blueprint, current_app, abort, flash, make_response, redirect, render_template, request, url_for
 
-from . import RES, bank, db, economy, licensing, online_id, updater
+from . import RES, bank, db, economy, fleetplus, licensing, online_id, updater
 from .auth import PASSWORD_RULE, ROLES, game_scope, game_sql, can, create_user, login_required, role_level, user, valid_password
 from .telemetry import layout
 from .telemetry.reader import field_count
@@ -188,7 +188,8 @@ def dashboard():
     return render_template("dashboard.html", stats=stats, mine=mine, daily=daily, recent=recent, top=top,
                            news=news, upcoming=upcoming, contracts=contracts, counts=counts,
                            balance=economy.balance(), my_balance=economy.balance("driver", u["id"]), my_pending=economy.balance("wages", u["id"]),
-                           prog=economy.progress(u["xp"]), autostart_prompt=_autostart_prompt())
+                           prog=economy.progress(u["xp"]), autostart_prompt=_autostart_prompt(),
+                           service=[t for t in fleetplus.service_outlook() if t["status"] != "ok"][:5] if can("admin") else [])
 
 
 def _autostart_prompt():
@@ -346,7 +347,7 @@ def job_detail(jid):
     if not j:
         abort(404)
     events = db.q("SELECT * FROM job_events WHERE job_id=? ORDER BY created_at", (jid,))
-    points = db.q("SELECT x, z, speed FROM job_points WHERE job_id=? ORDER BY t", (jid,))
+    points = db.q("SELECT t, x, z, speed FROM job_points WHERE job_id=? ORDER BY t", (jid,))
     return render_template("job_detail.html", j=j, events=events, points=points)
 
 
@@ -628,7 +629,11 @@ def fleet():
                     ORDER BY m.created_at DESC LIMIT 15""")
     rate = db.setting_f("repair_cost_per_pct", 40)
     spent = {r["truck_id"]: r["s"] for r in db.q("SELECT truck_id, SUM(cost) s FROM maintenance GROUP BY truck_id")}
+    leases = {r["truck_id"]: r["id"] for r in db.q("SELECT id, truck_id FROM leases WHERE status IN ('active','matured')")}
+    from .ops import dealer_price
     for t in trucks:
+        t["lease_id"] = leases.get(t["id"])
+        t["new_price"] = dealer_price(t["brand"], t["model"]) or 0     # resale suggestion for trucks added by telemetry
         wear = [t["wear_engine"] or 0, t["wear_transmission"] or 0, t["wear_cabin"] or 0, t["wear_chassis"] or 0, t["wear_wheels"] or 0]
         t["since_service"] = max(0, (t["odometer"] or 0) - (t["last_service_odo"] or 0))
         t["service_due"] = t["since_service"] >= (t["service_interval_km"] or 50000)
@@ -660,7 +665,11 @@ def truck_detail(tid):
     agg["maint"] = db.val("SELECT SUM(cost) FROM maintenance WHERE truck_id=?", (tid,), 0)
     from .ops import dealer_price
     lease = db.one("SELECT * FROM leases WHERE truck_id=? ORDER BY status NOT IN ('active','matured'), id DESC LIMIT 1", (tid,))
+    period = request.args.get("pnl") if request.args.get("pnl") in ("30", "90", "365") else "all"
+    pnl = fleetplus.truck_pnl(tid, time.time() - int(period) * DAY if period != "all" else 0)
+    svc = (fleetplus.service_outlook(truck_id=tid) or [None])[0]
     return render_template("truck.html", new_price=dealer_price(t["brand"], t["model"]), t=t, lease=lease, jobs=jobs_, maint=maint, agg=agg, drivers=users_list(),
+                           pnl=pnl, pnl_period=period, svc=svc,
                            garages=db.q("SELECT * FROM garages ORDER BY city"))
 
 
@@ -1676,6 +1685,7 @@ SETTING_FIELDS = {
     "personal_loans": ("bool", None), "bank_opening": ("num", (0, 1e6)), "drivers_pay_fines": ("bool", None), "require_manual_approval": ("bool", None), "agent_jobs_need_approval": ("bool", None), "telemetry_mode": ("choice", ("auto", "demo", "off")),
     "discord_webhook": ("url", 300), "webhook_on_delivery": ("bool", None), "webhook_on_event": ("bool", None),
     "webhook_applications": ("url", 300), "webhook_on_application": ("bool", None),
+    "weekly_recap": ("bool", None), "weekly_recap_day": ("choice", ("0", "1", "2", "3", "4", "5", "6")),
     "recruitment_open": ("bool", None), "recruitment_text": ("str", 1000),
     "hos_enabled": ("bool", None), "hos_rules_ats": ("choice", ("us70", "us60")), "hos_rules_ets2": ("choice", ("eu",)),
     "hos_fine": ("num", (0, 1e6)), "dvir_required": ("bool", None), "dvir_fine": ("num", (0, 1e6)), "dvir_grace_min": ("num", (0, 1440)),
@@ -1735,6 +1745,7 @@ def theme_preview():
 def settings():
     if request.method == "POST":
         section = request.form.get("section", "")
+        recap_was = db.setting("weekly_recap", "0")
         for key, (kind, arg) in SETTING_FIELDS.items():
             if f"has_{key}" not in request.form and key not in request.form:
                 continue
@@ -1767,6 +1778,8 @@ def settings():
                     flash("Left out (not a host name): " + ", ".join(bad[:5]), "error")
             else:
                 db.set_setting(key, txt(key, arg))
+        if recap_was != "1" and db.setting("weekly_recap", "0") == "1":
+            db.set_setting("weekly_recap_last", time.time())   # the first recap goes out on the next posting day
         if "telemetry_user_id" in request.form:
             tu = opt_id("telemetry_user_id", "users")
             if tu:

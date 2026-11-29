@@ -141,6 +141,12 @@ def settle_job(job_id):
     check_achievements(job["user_id"])
     if job["truck_id"]:
         db.ex("UPDATE trucks SET odometer = MAX(odometer, ?) WHERE id=?", (job["odo_end"] or 0, job["truck_id"]))
+        try:
+            from . import fleetplus
+            fleetplus.check_service(job["truck_id"])       # service due soon / due: tell the Owner, Managers, driver
+        except Exception:  # noqa: BLE001  # a reminder must never stop a delivery being paid
+            import logging
+            logging.getLogger(__name__).exception("service reminder check failed")
     webhook("delivery", f"**{user_name(job['user_id'])}** delivered **{job['cargo']}** "
                         f"{route} — {km:.0f} km, {cur}{revenue:,.0f}, score {score}")
 
