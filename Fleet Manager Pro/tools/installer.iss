@@ -37,9 +37,13 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"
 ; never ship or touch a data folder: an existing company is left exactly as it is
 Source: "{#FmpSrc}\*"; DestDir: "{app}"; Excludes: "\data,\data\*"; Flags: recursesubdirs ignoreversion
 
+[InstallDelete]
+; retired in 2.0.9: Let other PCs in (Drivers > Connect a driver) does this from the normal start
+Type: files; Name: "{group}\Fleet Manager Pro (LAN).lnk"
+Type: files; Name: "{app}\Start Fleet Manager Pro (LAN).bat"
+
 [Icons]
 Name: "{group}\Fleet Manager Pro"; Filename: "{app}\Fleet Manager Pro.exe"; WorkingDir: "{app}"
-Name: "{group}\Fleet Manager Pro (LAN)"; Filename: "{app}\Fleet Manager Pro.exe"; Parameters: "--lan"; WorkingDir: "{app}"
 Name: "{group}\Installation Guide"; Filename: "{app}\Installation Guide.pdf"
 Name: "{group}\Your Data (read me)"; Filename: "{app}\READ ME - Your Data.txt"
 Name: "{userdesktop}\Fleet Manager Pro"; Filename: "{app}\Fleet Manager Pro.exe"; WorkingDir: "{app}"; Tasks: desktopicon

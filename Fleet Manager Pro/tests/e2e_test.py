@@ -1562,8 +1562,8 @@ def main():
     check('href="/tablet"' in c.get("/").get_data(as_text=True), "Connect a Tablet is in the sidebar")
     app.config.pop("LAN", None)
     page = c.get("/tablet").get_data(as_text=True)
-    check("Turn on network mode first" in page and "Start Fleet Manager Pro (LAN).bat" in page and "<svg" not in page.split("Connect a Tablet</h1>")[1],
-          "without network mode the tablet page explains how to turn it on (no QR)")
+    check("Start Fleet Manager Pro the usual way first" in page and "LAN).bat" not in page and "<svg" not in page.split("Connect a Tablet</h1>")[1],
+          "a copy that can't open tablet access says to start it the usual way (no QR, no LAN file)")
     app.config["LAN"] = {"scheme": "https", "port": 8760}
     _addrs = tablet.lan_addresses
     tablet.lan_addresses = lambda: ["192.168.1.50", "10.0.0.9"]
@@ -1630,7 +1630,8 @@ def main():
     check('name="allowed_hosts"' in c.get("/settings?tab=telemetry").get_data(as_text=True), "the box is on the Telemetry tab")
     check(uc.get("/drivers/connect").status_code in (302, 403), "a driver can't open Connect a driver")
     page = c.get("/drivers/connect").get_data(as_text=True)
-    check("Start Fleet Manager Pro (LAN).bat" in page and "--token" not in page, "without LAN mode the page explains step 1 and shows no command")
+    check("wasn't started the usual way" in page and "LAN).bat" not in page and "(LAN)" not in page and "--token" not in page,
+          "a copy that can't let other PCs in says to start it the usual way, never the old LAN file, and shows no command")
     app.config["LAN"] = {"scheme": "https", "port": 8760}
     drv = db.one("SELECT id, agent_token FROM users WHERE username='up_driver'")
     r = post("/drivers/connect", {"public_address": "https://MyCo.DDNS.net:8760/"})
@@ -1884,7 +1885,27 @@ def main():
         _busy.bind((_ips[0], nport))
         _busy.listen(1)
         check("already answers" in (network.start(app) or "") and not network.is_open(), "a port another program uses is reported, not taken over")
+        fail_ = network.failure(app)
+        dpage_, cpage_ = c.get("/").get_data(as_text=True), c.get("/drivers/connect").get_data(as_text=True)
+        check(fail_ and "already answers" in fail_ and 'id="lan-failure"' in dpage_ and "already answers" in dpage_
+              and 'id="lan-failure"' in cpage_ and "Try again</button>" in cpage_,
+              "when the switch is on but the door can't open, the Dashboard and Connect a driver say why, with Try again")
+        check('id="lan-failure"' not in uc.get("/").get_data(as_text=True), "drivers don't see it")
         _busy.close()
+        r_ = post("/network/access", {"action": "on", "next": "/"})
+        check(r_.status_code == 302 and r_.headers["Location"].endswith("/") and network.is_open() and network.failure(app) is None
+              and 'id="lan-failure"' not in c.get("/").get_data(as_text=True),
+              "Try again opens the door once the port is free, and the notice goes")
+        network.stop(app)
+    db.set_setting("lan_access", "1")
+    app.config.pop("LAN_ERROR", None)
+    port_was_ = app.config.pop("PORT")
+    check("wasn't started by the Fleet Manager Pro launcher" in (network.failure(app) or ""),
+          "a copy that wasn't started by the launcher is reported too (the 2.0.0 to 2.0.6 fault)")
+    app.config["PORT"] = port_was_
+    from fmpro import updater as _upd
+    check("Start Fleet Manager Pro (LAN).bat" in _upd.RETIRED, "an update removes the old LAN file")
+    db.set_setting("lan_access", "0")
     app.config.pop("PORT")
     app.config["LAN"] = {"scheme": "https", "port": 8760}
     db.set_setting("lan_access", "0")
@@ -4477,11 +4498,22 @@ def main():
                                                "names": "Amarillo|Oklahoma City"}).get_data(as_text=True)
         finally:
             _THUB.get = live_was_
-        check('id="plan-tank"' in mpt_ and "Fill up in" in mpt_ and "const PLAN_FILL = {" in mpt_,
+        _THUB.get = lambda uid_: {"frame": {"values": {"game": "ats", "x": ama_[0], "z": ama_[1], "fuel_range": 3000}}}
+        try:
+            jt_ = c.get("/map/tank", query_string={"game": "ats", "route": f"{ama_[0]},{ama_[1]};{okc_[0]},{okc_[1]}",
+                                                    "names": "Amarillo|Oklahoma City"}).get_json()
+        finally:
+            _THUB.get = live_was_
+        check(jt_ and "Enough for the rest of the route" in jt_["html"] and jt_["fill"] is None,
+              "On your tank is fetched again as the range changes (now a full tank: no stop needed)")
+        jn_ = c.get("/map/tank", query_string={"game": "ats", "route": "1,2"}).get_json()
+        check(jn_ == {"html": "", "fill": None} or (jn_ and not jn_["html"].strip() and jn_["fill"] is None), "no route, nothing to say")
+        check('id="plan-tank"' in mpt_ and "Fill up in" in mpt_ and "let planFill = {" in mpt_ and 'id="plan-tank-box"' in mpt_
+              and "tankTick" in mpt_,
               "the Fleet Map says where to fill up on the fuel in the tank")
         mpf_ = c.get("/map", query_string={"game": "ats", "route": f"{ama_[0]},{ama_[1]};{okc_[0]},{okc_[1]}", "names": "Amarillo|Oklahoma City"}).get_data(as_text=True)
         check('id="plan-fuel"' in mpf_ and "Diesel on the way" in mpf_ and "Cheapest: fill up in" in mpf_
-              and 'id="plan-tank"' not in mpf_ and "const PLAN_FILL = null" in mpf_,
+              and 'id="plan-tank"' not in mpf_ and "let planFill = null" in mpf_ and 'id="plan-tank-box"' in mpf_,
               "the planned route on the Fleet Map says where diesel is cheapest")
         db.set_setting("fuel_price_game", "0")
         with app.test_request_context():

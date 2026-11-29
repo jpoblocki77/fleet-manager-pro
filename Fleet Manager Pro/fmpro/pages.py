@@ -191,7 +191,16 @@ def dashboard():
                            balance=economy.balance(), my_balance=economy.balance("driver", u["id"]), my_pending=economy.balance("wages", u["id"]),
                            prog=economy.progress(u["xp"]), autostart_prompt=_autostart_prompt(),
                            service=[t for t in fleetplus.service_outlook() if t["status"] != "ok"][:5] if can("admin") else [],
-                           nl_card=_is_local(), recovery_prompt=_recovery_prompt(u))
+                           nl_card=_is_local(), recovery_prompt=_recovery_prompt(u),
+                           lan_failure=_lan_failure())
+
+
+def _lan_failure():
+    """Dashboard (Owner and Managers): Let other PCs in is on but the door didn't open, and why."""
+    if not can("admin"):
+        return None
+    from . import network
+    return network.failure(current_app)
 
 
 def _recovery_prompt(u):
@@ -248,6 +257,18 @@ def live_map():
     from .reports import _units
     return render_template("map.html", drivers=users_list(), game=game, scope=scope, plan=plan,
                            plan_fuel=_plan_fuel(game, plan), unit=_units()[0])
+
+
+@bp.route("/map/tank")
+@login_required
+def map_tank():
+    """The Fleet Map's On your tank, again (every 30 seconds while the page is open): {html, fill}."""
+    scope = game_scope()
+    game = scope or (request.args.get("game") if request.args.get("game") in ("ats", "ets2") else db.setting("default_game", "ats"))
+    pf = _plan_fuel(game, _map_plan())
+    from .reports import _units
+    return {"html": render_template("_plan_tank.html", plan_fuel=pf, unit=_units()[0]),
+            "fill": pf["tank"]["fill"] if pf and pf.get("tank") else None}
 
 
 def _plan_fuel(game, plan, step=4000, live=None):
@@ -1205,6 +1226,7 @@ def _connect_info():
     pin = tlsfront.fingerprint(current_app.config["DATA_DIR"]) if lan and lan.get("scheme") == "https" else None
     from . import network
     return {"switch": network.can_switch(current_app), "open": network.is_open(), "always": db.setting("lan_access", "0") == "1",
+            "failure": network.failure(current_app),
             "lan": lan, "pin": pin, "local": lan_addresses(), "public": db.setting("public_address", "") or "",
             "auto": db.setting("public_address_auto", "0") == "1", "upnp_port": db.setting("upnp_port", "") or "",
             "agent_cmd": AGENT_CMD}

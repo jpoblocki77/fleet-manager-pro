@@ -473,7 +473,7 @@ def dissolve():
         msg += f" The router port is {r['port']}: remove the forward in your router's settings."
     from flask import current_app
     if current_app.config.get("LAN"):
-        msg += " To stop other devices on your network connecting too, turn off tablet access, or start Fleet Manager Pro normally if you used the LAN file."
+        msg += " To stop other devices on your network connecting too, turn off tablet access and Let other PCs in."
     msg += " When you're ready, start a new VTC below."
     flash(msg, "success")
     return redirect(url_for("pages.settings", tab="data") + "#new-company")

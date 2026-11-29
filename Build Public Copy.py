@@ -140,8 +140,6 @@ def main():
     shutil.copy2(os.path.join(stage, "fmpro", "EULA.txt"), os.path.join(OUT, "Licence Agreement.txt"))
     if not os.path.isfile(os.path.join(OUT, "fmpro", "EULA.txt")):
         sys.exit("The licence agreement didn't make it into the build")
-    with open(os.path.join(OUT, "Start Fleet Manager Pro (LAN).bat"), "w", newline="\r\n") as f:
-        f.write('@echo off\ntitle Fleet Manager Pro - LAN\ncd /d "%~dp0"\n"Fleet Manager Pro.exe" --lan %*\npause\n')
 
     readme = open(os.path.join(stage, "README.md"), encoding="utf-8").read()
     readme = re.sub(r"\n## Tests\n.*?(?=\n## )", "\n", readme, flags=re.S)
@@ -160,7 +158,7 @@ def main():
    `<game>\\\\bin\\\\win_x64\\\\plugins\\\\`). Start the game and click OK on the "advanced SDK features" message.
 
 To let drivers connect, open **Drivers > Connect a driver** and press **Let other PCs in** (once); they open the
-`https://` address it shows. (Starting with **Fleet Manager Pro (LAN)** works too.)
+`https://` address it shows. It stays on at every start; no special shortcut is needed.
 
 Your data lives in the `data` folder next to the program. **READ ME - Your Data.txt** explains where that is, how to
 move it to a new version or PC, and how to back it up.

@@ -172,7 +172,7 @@ AREAS = [
           "Take the job at the top in the game's freight market at the pickup company.",
           "Press <b>Map</b> to see the job on the Fleet Map: dashed for the empty drive, solid for the loaded leg, "
           "with the diesel price in each state on the way and where it's cheapest. While you're driving, it also says "
-          "where to fill up on the fuel in your tank: the cheapest state you reach with 15% to spare.",
+          "where to fill up on the fuel in your tank: the cheapest state you reach with 15% to spare, updated every 30 seconds as you drive.",
           "Leave the <b>Great-load alert</b> on: when you save and the best job earns 25% more per distance than your "
           "average load, you get a notification, on Windows too."],
          ["The game doesn't put the pay in the save, so pay is estimated from what your own loads of that cargo paid, "
@@ -378,7 +378,7 @@ AREAS = [
          "Lets other PCs on your network open your company in a browser, encrypted.",
          ["Press <b>Let other PCs in</b>. It works at once and at every start.", "Allow it if Windows Firewall asks.",
           "On the other PC, open the <code>https://</code> address the page shows.", "Accept the certificate warning the first time, then sign in."],
-         ["While it is off (and tablet access is too), only your own PC can open it.", "<b>Stop letting other PCs in</b> disconnects everyone.", "Starting with <b>Fleet Manager Pro (LAN)</b> still works, but you don't need it."]),
+         ["While it is off (and tablet access is too), only your own PC can open it.", "<b>Stop letting other PCs in</b> disconnects everyone.", "If it's on but other PCs can't connect (the port is in use, say), the page and the Dashboard say why, with <b>Try again</b>."]),
         ("recruitment", "Recruitment", "Team &gt; Recruitment", ADMIN,
          "An online Apply page for your company. It works even when your PC is off, and applications arrive here.",
          ["Copy your Apply link and share it on Discord, TruckersMP or your website.", "Press <b>Check now</b>, or wait about 10 minutes.", "Choose <b>Accept</b>, <b>Interview</b> or <b>Reject</b>.",

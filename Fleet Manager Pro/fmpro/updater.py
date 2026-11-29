@@ -33,6 +33,7 @@ log = logging.getLogger("fmpro.update")
 
 EXE_NAME = "Fleet Manager Pro.exe"
 LAUNCHER_BAT = "Start Fleet Manager Pro.bat"     # how the no-exe copy is started
+RETIRED = ("Start Fleet Manager Pro (LAN).bat",)  # files older versions shipped that an update removes (robocopy only adds)
 CHECK_EVERY = 24 * 3600          # seconds between background checks
 FIRST_CHECK_DELAY = 25           # let the app finish starting and the licence settle first
 BUSY_RETRY = 600                 # auto-install: while someone is driving, look again every 10 minutes
@@ -383,7 +384,9 @@ def _launch_swapper(app_root, ver_dir, flavor):
         "  goto waitloop\r\n"
         ")\r\n"
         f'robocopy "{app_root}" "{install}" /E /IS /IT /XD "{data}" /R:3 /W:2 /NFL /NDL /NJH /NJS /NP >nul\r\n'
-        f'start "" "{relaunch}"\r\n'
+        + "".join(f'del /q "{os.path.join(install, f)}" >nul 2>&1\r\n' for f in RETIRED)
+        + 'del /q "%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Fleet Manager Pro\\Fleet Manager Pro (LAN).lnk" >nul 2>&1\r\n'
+        + f'start "" "{relaunch}"\r\n'
         f'rmdir /s /q "{ver_dir}" >nul 2>&1\r\n'
         'del "%~f0" >nul 2>&1\r\n'
     )

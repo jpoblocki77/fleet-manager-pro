@@ -10,7 +10,7 @@ Tablets need the app to answer on the network. Two ways:
   * Tablet access (Owner/Manager switch on this page, remembered in the tablet_access setting): the normal
     exe / Start Fleet Manager Pro.bat keeps the PC itself on http://127.0.0.1:PORT and opens an encrypted
     (HTTPS) door for tablets on PORT+1, at once, no restart. The launcher calls autostart() on start-up.
-  * Other PCs are let in (Connect a Driver switch, network.py) or network mode (Start Fleet Manager Pro (LAN).bat):
+  * Other PCs are let in (Connect a Driver switch, network.py) or the copy was started with --lan:
     the whole app is on the network already.
 Either way app.config["LAN"] holds the scheme and port the QR link uses.
 """

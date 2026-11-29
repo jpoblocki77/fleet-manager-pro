@@ -118,7 +118,7 @@ tolls, fines, refuels and deliveries — everything it does goes through the sam
 
 ```
 python run.py                    # this PC only, port 8760
-python run.py --lan              # let drivers on your network connect over HTTPS  (or Start Fleet Manager Pro (LAN).bat)
+python run.py --lan              # let drivers on your network connect over HTTPS (or: Let other PCs in on Connect a driver)
 python run.py --port 9000 --no-browser --data D:\FMP-data
 python run.py agent --server https://HOST-PC:8760 --token TOKEN --pin FINGERPRINT    # stream a remote driver's game
 ```

@@ -23,15 +23,14 @@
 </div>
 {% elif not lan %}
 <div class="card" style="max-width:760px">
-  <div class="card-head"><h2>Turn on network mode first</h2><span class="right badge warn">this PC only</span></div>
-  <p>Right now Fleet Manager Pro only accepts this PC, so a tablet can't reach it.</p>
+  <div class="card-head"><h2>Start Fleet Manager Pro the usual way first</h2><span class="right badge warn">this PC only</span></div>
+  <p>Right now Fleet Manager Pro only accepts this PC, and this copy wasn't started the usual way, so it can't open tablet access by itself.</p>
   <ol class="steps">
     <li>Close Fleet Manager Pro.</li>
-    <li>Start <b>Fleet Manager Pro (LAN)</b> from the Start menu (or, in a zip copy, double-click <b>Start Fleet Manager Pro (LAN).bat</b> in its folder).</li>
-    <li>If Windows asks whether to allow it on networks, choose <b>Private networks</b> and click <b>Allow</b>.</li>
-    <li>Come back to this page: the QR code will be here.</li>
+    <li>Start <b>Fleet Manager Pro</b> from the Start menu or its desktop icon (in a zip copy, double-click <b>Fleet Manager Pro.exe</b>).</li>
+    <li>Come back to this page and turn on tablet access. If Windows asks, choose <b>Private networks</b> and click <b>Allow</b>.</li>
   </ol>
-  <p class="hint">Network mode is encrypted (HTTPS). Only devices on your own Wi-Fi can reach it.</p>
+  <p class="hint">Tablet access is encrypted (HTTPS). Only devices on your own Wi-Fi can reach it.</p>
 </div>
 {% elif not ip %}
 <div class="card" style="max-width:760px"><h2>No network connection found</h2>

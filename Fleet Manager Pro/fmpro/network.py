@@ -1,4 +1,5 @@
-"""Let other PCs in: the switch that replaces starting with the (LAN) file.
+"""Let other PCs in: the switch that replaced starting with the (LAN) file (that file and shortcut are gone; --lan
+still works).
 
 A normal start serves this PC on http://127.0.0.1:PORT. When an Owner or Manager turns the switch on (Connect a
 Driver), an encrypted (HTTPS) door opens for the network on the same PORT, at once and without a restart, and it opens
@@ -6,7 +7,9 @@ again by itself at every start (setting lan_access). Windows sends this PC's own
 everything else to the door. It is the same port, certificate and address the (LAN) file uses, so connection files
 drivers already have keep working.
 
-Starting with --lan (the LAN file) still works and needs no switch: the launcher sets app.config["LAN"] itself.
+Starting with --lan still works and needs no switch: the launcher sets app.config["LAN"] itself.
+When the switch is on but the door didn't open, failure() says why (Connect a Driver and the Dashboard show it, with
+Try again), so it can never fail silently.
 app.config["LAN"] = {"scheme", "port"} is what the connect and tablet pages hand out; publish() keeps it right."""
 import logging
 import socket
@@ -24,6 +27,17 @@ _door = {"srvs": []}                # the listening sockets while other PCs are 
 
 def is_open():
     return bool(_door["srvs"])
+
+
+def failure(app):
+    """Why other PCs can't connect although Let other PCs in is on, or None (it's off, or they can)."""
+    if db.setting("lan_access", "0") != "1" or is_open():
+        return None
+    if not can_switch(app):
+        if app.config.get("LAN"):                            # started with --lan: on the network already
+            return None
+        return "This copy wasn't started by the Fleet Manager Pro launcher, so it can't open the door itself."
+    return app.config.get("LAN_ERROR") or "The door for other PCs didn't open when Fleet Manager Pro started."
 
 
 def can_switch(app):
@@ -57,9 +71,19 @@ def _answers(ip, port):
 
 
 def start(app):
-    """Open the door. Returns None, or a message saying why not."""
+    """Open the door. Returns None, or a message saying why not (also kept for failure())."""
     if is_open():
+        app.config.pop("LAN_ERROR", None)
         return None
+    err = _open(app)
+    if err:
+        app.config["LAN_ERROR"] = err
+    else:
+        app.config.pop("LAN_ERROR", None)
+    return err
+
+
+def _open(app):
     port = app.config.get("PORT")
     if not port:
         return "This copy wasn't started by the Fleet Manager Pro launcher."
@@ -92,6 +116,7 @@ def start(app):
 
 def stop(app, linger=0.0):
     """Close the door and cut what is connected through it (after `linger` seconds, so the page that asked can answer)."""
+    app.config.pop("LAN_ERROR", None)
     srvs, _door["srvs"] = _door["srvs"], []
     for s in srvs:
         tlsfront.stop(s, linger)
@@ -118,7 +143,8 @@ def autostart(app):
 @login_required(role="admin")
 def access():
     app = current_app._get_current_object()
-    back = redirect(url_for("pages.drivers_connect"))
+    from .auth import safe_next
+    back = redirect(safe_next(request.form.get("next"), url_for("pages.drivers_connect")))
     on = request.form.get("action") == "on"
     if not on and request.form.get("action") != "off":
         return back
@@ -126,7 +152,7 @@ def access():
         db.set_setting("lan_access", "1" if on else "0")
         db.audit(user()["id"], "let other PCs in", "on (from the next start)" if on else "off (from the next start)")
         flash("From now on other PCs can connect however you start Fleet Manager Pro." if on else
-              "From the next normal start only this PC can connect. The LAN file still lets other PCs in.", "success")
+              "From the next normal start only this PC can connect.", "success")
         return back
     if on:
         err = start(app)

@@ -31,6 +31,17 @@
     <a class="btn sm ghost" href="/settings?tab=autostart">Choose games</a></span>
 </div>
 {% endif %}
+{% if lan_failure %}
+<div class="update-banner app-banner" id="lan-failure" role="alert">
+  <span class="ub-tag">{{ icon('server') }}Other PCs</span>
+  <span class="ub-text"><b>Other PCs can't connect right now</b>
+    <span class="small muted">Let other PCs in is on, but the door didn't open: {{ lan_failure }}</span></span>
+  <span class="ub-actions">
+    <a class="btn sm ghost" href="/drivers/connect">Connect a driver</a>
+    <form method="post" action="/network/access" class="inline">{{ csrf() }}<input type="hidden" name="action" value="on"><input type="hidden" name="next" value="/">
+      <button class="btn sm primary">Try again</button></form></span>
+</div>
+{% endif %}
 {% if recovery_prompt %}
 <div class="update-banner app-banner" id="recovery-prompt" role="status">
   <span class="ub-tag">{{ icon('shield') }}Recovery codes</span>

@@ -12,11 +12,12 @@
     <div class="card">
       <div class="card-head"><h2><span class="step-no">1</span>Let other PCs in</h2>
         <span class="right">{% if info.lan %}<span class="badge active">on, port {{ info.lan.port }}</span>{% else %}<span class="badge warn">this PC only</span>{% endif %}</span></div>
+      {% if info.failure %}<div class="flash error" id="lan-failure">Let other PCs in is on, but other PCs can't connect right now: {{ info.failure }}</div>{% endif %}
       {% if info.switch and not info.open %}
-      <p style="margin-top:0">{% if info.lan %}Only tablet access is on (port {{ info.lan.port }}).{% else %}Right now only this PC can use Fleet Manager Pro.{% endif %}
-        Turn this on once and members can connect every time you start Fleet Manager Pro. No restart and no LAN file needed.</p>
+      {% if not info.failure %}<p style="margin-top:0">{% if info.lan %}Only tablet access is on (port {{ info.lan.port }}).{% else %}Right now only this PC can use Fleet Manager Pro.{% endif %}
+        Turn this on once and members can connect every time you start Fleet Manager Pro. No restart needed.</p>{% endif %}
       <form method="post" action="/network/access">{{ csrf() }}<input type="hidden" name="action" value="on">
-        <button class="btn primary">{{ icon('server') }}Let other PCs in</button></form>
+        <button class="btn primary">{{ icon('server') }}{{ 'Try again' if info.failure else 'Let other PCs in' }}</button></form>
       <p class="hint">The link is encrypted (HTTPS) and everyone still has to sign in. If Windows asks, choose <b>Private networks</b> and click <b>Allow</b>.</p>
       {% elif info.lan %}
       <p class="small muted" style="margin-top:0">Fleet Manager Pro is accepting other PCs{% if info.lan.scheme == 'https' %} over an encrypted (HTTPS) link{% else %} <b>without encryption</b>{% endif %}.</p>
@@ -27,15 +28,14 @@
       {% if info.open %}<form method="post" action="/network/access" style="margin-top:8px">{{ csrf() }}<input type="hidden" name="action" value="off">
         <button class="btn sm" data-confirm="Stop letting other PCs in? Members and drivers are disconnected until you turn it back on.">Stop letting other PCs in</button></form>
       {% elif not info.switch %}<form method="post" action="/network/access" style="margin-top:8px">{{ csrf() }}<input type="hidden" name="action" value="{{ 'off' if info.always else 'on' }}">
-        {% if info.always %}<p class="small muted">You started with the LAN file, but you don't need it: other PCs are let in at every start.</p><button class="btn sm">Only let other PCs in with the LAN file</button>
-        {% else %}<p class="small muted">You started with the LAN file. Turn this on and a normal start lets other PCs in too.</p><button class="btn sm primary">Always let other PCs in</button>{% endif %}</form>{% endif %}
+        {% if info.always %}<p class="small muted">You started with --lan, but you don't need it: other PCs are let in at every start.</p><button class="btn sm">Only let other PCs in when started with --lan</button>
+        {% else %}<p class="small muted">You started with --lan. Turn this on and a normal start lets other PCs in too.</p><button class="btn sm primary">Always let other PCs in</button>{% endif %}</form>{% endif %}
       {% else %}
-      <p style="margin-top:0">Right now only this PC can use Fleet Manager Pro.</p>
+      <p style="margin-top:0">Right now only this PC can use Fleet Manager Pro, and this copy wasn't started the usual way, so it can't let other PCs in by itself.</p>
       <ol class="steps">
         <li>Close Fleet Manager Pro.</li>
-        <li>Start <b>Fleet Manager Pro (LAN)</b> from the Start menu (or, in a zip copy, double-click <b>Start Fleet Manager Pro (LAN).bat</b> in its folder).</li>
-        <li>If Windows asks whether to allow it on networks, click <b>Allow</b>.</li>
-        <li>Come back to this page.</li>
+        <li>Start <b>Fleet Manager Pro</b> from the Start menu or its desktop icon (in a zip copy, double-click <b>Fleet Manager Pro.exe</b>).</li>
+        <li>Come back to this page and press <b>Let other PCs in</b>. If Windows asks, choose <b>Private networks</b> and click <b>Allow</b>.</li>
       </ol>
       {% endif %}
     </div>

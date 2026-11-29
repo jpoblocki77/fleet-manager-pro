@@ -167,7 +167,7 @@ GUIDES = {
         "Take the job you like in the game's freight market at the pickup company.",
         "Map shows the job on the Fleet Map: dashed for the empty drive to the pickup, solid for the loaded leg, and "
         "the diesel price in each state on the way. While you're driving, it also says where to fill up: the cheapest "
-        "state your tank reaches with 15% to spare. The Dashboard shows the best 3 too.",
+        "state your tank reaches with 15% to spare, kept up to date as you drive. The Dashboard shows the best 3 too.",
         "Great-load alert (at the bottom): when you save and the best job pays well above your average, you get a notification.",
     ],
     "performance": [
@@ -182,6 +182,7 @@ GUIDES = {
     ],
     "drivers_connect": [
         "Work down the steps: press Let other PCs in (once), save your internet address, open the port on your router once.",
+        "If it's on but other PCs can't connect, this page and the Dashboard say why: fix that and press Try again.",
         "Pick the driver, then Download file (or Copy the line) and send it to them. Only that driver should get it: it holds their private token.",
         "The driver puts the file in their own Fleet Manager Pro folder, double-clicks it and leaves it open while they drive.",
         "Keep this PC on with Fleet Manager Pro open while drivers are on the road.",
