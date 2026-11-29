@@ -1,0 +1,1 @@
+Best next load and Save game read binary saves (no need to change g_save_format), nearly every job is ranked (cities not on the map are placed from your save), and Food and Shower expense categories.
