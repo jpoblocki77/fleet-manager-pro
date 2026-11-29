@@ -78,7 +78,15 @@
     {% if is_self %}<form class="card" method="post" action="/account/password">{{ csrf() }}<h2>Change password</h2>
       <div class="field"><label>Current password</label><input name="current" type="password" required autocomplete="current-password"></div>
       <div class="field"><label>New password</label><input name="new" type="password" minlength="8" required autocomplete="new-password"></div>
-      <button class="btn">Change password</button></form>{% endif %}
+      <button class="btn">Change password</button></form>
+    <form class="card" id="recovery" method="post" action="/account/recovery-codes">{{ csrf() }}<h2>Recovery codes</h2>
+      <p class="small muted">If you forget your password, a recovery code lets you set a new one from the sign-in page: there's no email here.
+        {% if recovery_left %}You have <b>{{ recovery_left }}</b> unused code{{ 's' if recovery_left != 1 }}. Making new ones replaces them.{% else %}You have none yet{% if p.role == 'owner' %}: as the Owner, nobody can make a reset code for you, so make a set now{% endif %}.{% endif %}</p>
+      <div class="field"><label>Current password</label><input name="current" type="password" required autocomplete="current-password"></div>
+      <button class="btn">{{ 'Make new codes' if recovery_left else 'Make recovery codes' }}</button></form>{% endif %}
+    {% if can_token and not is_self %}<form class="card" id="reset-code" method="post" action="/drivers/{{ p.id }}/reset-code">{{ csrf() }}<h2>Forgotten password?</h2>
+      <p class="small muted">Make a one-time reset code for {{ p.display_name }} and send it to them. They press <b>Forgot your password?</b> on the sign-in page and choose a new password themselves. It works once, for 24 hours.</p>
+      <button class="btn">Make a reset code</button></form>{% endif %}
     {% if is_self and p.role != 'owner' %}<form class="card" id="leave" method="post" action="/account/leave">{{ csrf() }}<h2>Leave the company</h2>
       <p class="small muted">Leaving is for good. Your account is deleted, with your messages, notifications, achievements, hours-of-service logs, inspections and event sign-ups. Your deliveries and pay stay in the company's books as "Former driver". If you send your game from your own PC, that connection stops and its window closes by itself. The owner is told you left.</p>
       <div class="field"><label>Your password, to confirm</label><input name="password" type="password" required autocomplete="current-password"></div>

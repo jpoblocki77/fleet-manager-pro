@@ -176,6 +176,11 @@ CREATE TABLE IF NOT EXISTS map_places (
     visits INTEGER NOT NULL DEFAULT 1, updated_at REAL NOT NULL, UNIQUE (game, name));
 
 CREATE TABLE IF NOT EXISTS login_failures (ip TEXT NOT NULL, username TEXT NOT NULL, t REAL NOT NULL);
+
+CREATE TABLE IF NOT EXISTS reset_codes (
+    id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, kind TEXT NOT NULL, code_hash TEXT NOT NULL,
+    created_by INTEGER, created_at REAL NOT NULL, expires_at REAL, used_at REAL);
+CREATE INDEX IF NOT EXISTS ix_reset_codes ON reset_codes(user_id);
 CREATE INDEX IF NOT EXISTS ix_login_fail ON login_failures(ip, t);
 
 CREATE TABLE IF NOT EXISTS fluid_samples (

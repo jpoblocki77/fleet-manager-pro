@@ -24,7 +24,7 @@ import logging
 import math
 import time
 
-from flask import Blueprint, current_app, render_template, request
+from flask import Blueprint, current_app, flash, g, redirect, render_template, request
 
 from . import RES, db, savegame
 from .auth import login_required, user
@@ -331,11 +331,7 @@ def compute(u, game, pdir="", pick="", limit=15):
     """Everything the page and the Dashboard card show: {rows, err, save, here, how, skipped, rt, profiles, pdir}."""
     from . import savemoney
     profiles = savegame.list_profiles(game, current_app.config.get("SAVE_DIRS"))
-    linked = next((l for l in savemoney.links() if l["game"] == game and
-                   (l["user_id"] == u["id"] or (l["account"] == "company" and u["role"] == "owner"))), None)
-    if pdir not in {p["dir"] for p in profiles}:
-        pdir = linked["profile"] if linked and any(p["dir"] == linked["profile"] for p in profiles) else (
-            profiles[0]["dir"] if profiles else "")
+    pdir = _pick_profile(u, game, profiles, pdir)
     here, how = where_am_i(game, u["id"])
     if pick:
         here, how = pick.lower(), "chosen"
@@ -370,6 +366,18 @@ def compute(u, game, pdir="", pick="", limit=15):
     return out
 
 
+def _pick_profile(u, game, profiles, pdir=""):
+    """The profile to read: the one asked for, else the one linked to this user (or the company, for the owner), else
+    the newest."""
+    from . import savemoney
+    if pdir in {p["dir"] for p in profiles}:
+        return pdir
+    linked = next((l for l in savemoney.links() if l["game"] == game and
+                   (l["user_id"] == u["id"] or (l["account"] == "company" and u["role"] == "owner"))), None)
+    return linked["profile"] if linked and any(p["dir"] == linked["profile"] for p in profiles) else (
+        profiles[0]["dir"] if profiles else "")
+
+
 def _games():
     from .auth import game_scope
     return [game_scope()] if game_scope() else ["ats", "ets2"]
@@ -396,7 +404,20 @@ def page():
              "skipped": {"unknown": 0, "too far": 0}, "rt": None, "profiles": [], "pdir": ""}
     from .reports import _units
     unit, per = _units()
-    return render_template("next_load.html", game=game, games=games, cities=cities, unit=unit, per=per, **d)
+    return render_template("next_load.html", game=game, games=games, cities=cities, unit=unit, per=per,
+                           local=_is_local(), alert_on=db.setting("nl_alert", "1") == "1", great=round((GREAT - 1) * 100), **d)
+
+
+@bp.route("/next-load/alert", methods=["POST"])
+@login_required
+def alert_switch():
+    """The great-load alert on this PC: on or off."""
+    from .pages import _is_local
+    if _is_local():
+        on = request.form.get("on") == "1"
+        db.set_setting("nl_alert", "1" if on else "0")
+        flash("You'll be told when a great load shows up in your save." if on else "Great-load alerts are off.", "success")
+    return redirect("/next-load")
 
 
 _top = {}            # (user, game) -> (profile, save path, save time, starting city, when, answer)
@@ -475,3 +496,80 @@ def road_km(game, a, b):
     if not a or not b or a == b:
         return None
     return save_pairs(game).get((a, b) if a < b else (b, a))
+
+
+# ------------------------------------------------------------------------------------------- great-load alert
+_APP = []            # the app, for the telemetry loop (which runs outside any request)
+
+
+@bp.record_once
+def _keep_app(state):
+    _APP.append(state.app)
+
+
+ALERT_EVERY = 60     # seconds between looks at the save
+GREAT = 1.25         # a great load earns this much more per distance than the company's average load
+FRESH = 6 * 3600     # a save older than this isn't news
+_alert = {"t": 0.0}
+
+
+def avg_profit_per_km(game):
+    """What the company's delivered loads in this game made per km (the last 180 days), or None."""
+    r = db.one(f"SELECT SUM(profit) p, SUM({KM}) k FROM jobs WHERE status='delivered' AND game=? "  # nosec B608
+               "AND COALESCE(finished_at, started_at) >= ?", (game, time.time() - HISTORY_DAYS * DAY))
+    return r["p"] / r["k"] if r and r["k"] and r["k"] > 0 and r["p"] else None
+
+
+def watch(force=False):
+    """The telemetry loop calls this every few seconds: when the save on this PC changes and its best job earns at
+    least GREAT times the company's average per distance, the driver at this PC gets a notification (the bell, and
+    Windows' if the tray is on). Once per save. Returns the text, or None. Never raises."""
+    if not force and time.time() - _alert["t"] < ALERT_EVERY:
+        return None
+    _alert["t"] = time.time()
+    if not _APP or db.setting("nl_alert", "1") != "1":
+        return None
+    from . import savemoney
+    from .reports import _units, money_txt
+    from .telemetry.service import HUB, local_user
+    try:
+        uid = local_user()
+        u = db.one("SELECT * FROM users WHERE id=? AND status!='removed'", (uid,)) if uid else None
+        if not u:
+            return None
+        live = (((HUB.get(uid) or {}).get("frame") or {}).get("values") or {})
+        game = live.get("game") if live.get("game") in ("ats", "ets2") else (db.setting("default_game", "ats") or "ats")
+        if game not in ("ats", "ets2"):
+            game = "ats"
+        app = _APP[-1]
+        with app.test_request_context("/next-load"):
+            g.user = u
+            profiles = savegame.list_profiles(game, app.config.get("SAVE_DIRS"))
+            pdir = _pick_profile(u, game, profiles)
+            save = savemoney.newest_save(pdir) if pdir else None
+            if not save:
+                return None
+            key = f"{game}|{save['path']}|{save['mtime']}"
+            if db.setting("nl_alert_seen", "") == key:
+                return None
+            db.set_setting("nl_alert_seen", key)
+            if time.time() - save["mtime"] > FRESH:
+                return None
+            avg = avg_profit_per_km(game)
+            if not avg or avg <= 0:
+                return None
+            d = compute(u, game, pdir, limit=3)
+            best = d["rows"][0] if d["rows"] else None
+            if not best or best["profit"] <= 0 or best["per_km"] < avg * GREAT:
+                return None
+            unit, per = _units()
+            text = (f"Great load in your save: {best['from_city']} → {best['to_city']}, {best['cargo']}. About "
+                    f"{money_txt(best['profit'])} ({money_txt(best['per_km'] * per, 2)}/{unit}, "
+                    f"{round((best['per_km'] / avg - 1) * 100)}% above your average), "
+                    f"{'~' if best.get('rough') else ''}{round(best['empty_km'] / per):,} {unit} empty.")
+            db.notify(uid, text, "/next-load", "success")
+            log.info("great load: %s", text)
+            return text
+    except Exception:  # noqa: BLE001  # the telemetry loop must keep going
+        log.exception("great-load alert failed")
+        return None

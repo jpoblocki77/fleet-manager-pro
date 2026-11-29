@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon %}
+{% from "_macros.html" import icon, csrf %}
 {% block title %}Best next load{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Best next load</h1>
@@ -45,4 +45,8 @@
   Take a job in the game's freight market at the pickup company.
   {% if skipped.unknown or skipped['too far'] %}Left out: {% if skipped.unknown %}{{ skipped.unknown }} at pickups that couldn't be placed on the map yet (drive there once and they will be){% endif %}{% if skipped.unknown and skipped['too far'] %}, {% endif %}{% if skipped['too far'] %}{{ skipped['too far'] }} that would expire before you could reach them{% endif %}.{% endif %}</p>
 {% endif %}
+{% if local %}<form method="post" action="/next-load/alert" class="card row" id="nl-alert" style="gap:12px;align-items:center;margin-top:14px">{{ csrf() }}
+  <div style="flex:1"><b>Great-load alert</b> <span class="badge {{ 'ok' if alert_on else '' }}">{{ 'on' if alert_on else 'off' }}</span>
+    <div class="small muted">When you save the game and the best job earns {{ great }}% more per {{ unit }} than your average load, you get a notification (and a Windows one if the clock icon's notifications are on).</div></div>
+  <input type="hidden" name="on" value="{{ '0' if alert_on else '1' }}"><button class="btn sm">{{ 'Turn off' if alert_on else 'Turn on' }}</button></form>{% endif %}
 {% endblock %}

@@ -88,7 +88,7 @@ def main():
     anon = Browser(app)
 
     print("Unauthenticated access")
-    public = {"/login", "/apply", "/agree", "/activate", "/setup", "/overlay", "/licence-agreement"}
+    public = {"/login", "/apply", "/agree", "/activate", "/setup", "/overlay", "/licence-agreement", "/forgot", "/forgot/usernames"}
     gets = sorted({str(r) for r in app.url_map.iter_rules() if "GET" in r.methods and "<" not in str(r)
                    and not str(r).startswith("/static")})
     leaks = []
@@ -105,7 +105,7 @@ def main():
     posts = sorted({str(r) for r in app.url_map.iter_rules() if "POST" in r.methods and "<" not in str(r)})
     open_posts = []
     for url in posts:
-        if url in ("/login", "/apply", "/setup", "/agree", "/activate", "/api/agent/frame", "/logout"):
+        if url in ("/login", "/apply", "/setup", "/agree", "/activate", "/api/agent/frame", "/logout", "/forgot", "/forgot/this-pc"):
             continue
         anon.get("/login")
         r = anon.post(url, {})
@@ -464,8 +464,114 @@ def main():
         spray.post("/login", {"username": f"user{i}", "password": "guess"}, environ_base={"REMOTE_ADDR": "10.9.9.9"})
     check(b"Too many" in spray.post("/login", {"username": "boss", "password": "ownerpw1"}, environ_base={"REMOTE_ADDR": "10.9.9.9"}).data,
           "20 wrong guesses across names block that PC entirely")
+    print("Password reset without email")
+    import re as _re
+    from fmpro.recovery import recovery_left
+    CODE = _re.compile(r"\b([A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5})\b")
+    db.ex("DELETE FROM login_failures")
+    check(b'href="/forgot"' in Browser(app).get("/login").data, "the sign-in page links to the password reset")
+    check(drv.post(f"/drivers/{mgr_id}/reset-code").status_code == 403, "a driver can't make a reset code")
+    check(mgr.post(f"/drivers/{boss_id}/reset-code").status_code == 403 and mgr.post(f"/drivers/{mgr_id}/reset-code").status_code == 403,
+          "a manager can't make one for the owner, or for themself")
+    mcode = CODE.search(mgr.post(f"/drivers/{drv_id}/reset-code", follow_redirects=True).get_data(as_text=True))
+    mcode = mcode and mcode.group(1)
+    stored = db.val("SELECT code_hash FROM reset_codes WHERE user_id=? AND kind='manager'", (drv_id,))
+    check(mcode and stored and mcode not in stored and mcode.replace("-", "") not in stored and len(stored) == 64,
+          "a manager makes a one-time code for their driver; only its hash is stored")
+    f = Browser(app)
+    f.get("/forgot")
+    r = f.post("/forgot", {"username": "mgr", "code": mcode, "password": "brandnewpw9", "password2": "brandnewpw9"})
+    check(b"doesn&#39;t work" in r.data and Browser(app).login("mgr", "brandnewpw9").status_code != 302,
+          "a code only works for the account it was made for")
+    r = f.post("/forgot", {"username": "nobody", "code": mcode, "password": "brandnewpw9", "password2": "brandnewpw9"})
+    check(b"doesn&#39;t work" in r.data, "an unknown username gets the same answer (names aren't revealed)")
+    r = f.post("/forgot", {"username": "drv", "code": mcode, "password": "password123", "password2": "password123"})
+    check(b"at least" in r.data and db.val("SELECT used_at FROM reset_codes WHERE user_id=? AND kind='manager'", (drv_id,)) is None,
+          "a weak new password is refused and the code isn't used up")
+    other_drv = Browser(app)
+    other_drv.login("drv", "newdriverpw2")
+    check(other_drv.get("/jobs").status_code == 200, "the driver is signed in on another browser")
+    r = f.post("/forgot", {"username": "drv", "code": " " + mcode.lower().replace("-", " ") + " ", "password": "freshdriverpw3",
+                           "password2": "freshdriverpw3"})
+    check(r.status_code == 302 and f.get("/jobs").status_code == 200 and Browser(app).login("drv", "freshdriverpw3").status_code == 302,
+          "the driver sets a new password with the code (typed loosely) and is signed in")
+    check(other_drv.get("/jobs").status_code == 302 and drv.get("/jobs").status_code == 302, "every other browser is signed out by the reset")
+    check(db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '%used the reset code%'", (mgr_id,)) == 1
+          and db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE 'Your password was reset%'", (drv_id,)) == 1,
+          "the driver and the manager who made the code are told")
+    f2 = Browser(app)
+    f2.get("/forgot")
+    r = f2.post("/forgot", {"username": "drv", "code": mcode, "password": "anotherpw44", "password2": "anotherpw44"})
+    check(b"doesn&#39;t work" in r.data, "a code works once")
+    c2 = CODE.search(mgr.post(f"/drivers/{drv_id}/reset-code", follow_redirects=True).get_data(as_text=True)).group(1)
+    db.ex("UPDATE reset_codes SET expires_at=? WHERE user_id=? AND kind='manager' AND used_at IS NULL", (time.time() - 1, drv_id))
+    r = f2.post("/forgot", {"username": "drv", "code": c2, "password": "anotherpw44", "password2": "anotherpw44"})
+    check(b"doesn&#39;t work" in r.data, "an expired manager code doesn't work")
+    db.ex("DELETE FROM login_failures")
+    g_ = Browser(app)
+    g_.get("/forgot")
+    for _ in range(5):
+        g_.post("/forgot", {"username": "boss", "code": "AAAAA-AAAAA", "password": "guessedpw77", "password2": "guessedpw77"})
+    check(b"Too many wrong codes" in g_.post("/forgot", {"username": "boss", "code": "AAAAA-AAAAA", "password": "guessedpw77",
+                                                         "password2": "guessedpw77"}).data, "5 wrong codes block that PC for that account")
+    db.ex("DELETE FROM login_failures")
+    r = boss.post("/account/recovery-codes", {"current": "wrong"})
+    check(r.status_code == 302 and not recovery_left(boss_id), "recovery codes need the current password")
+    r = boss.post("/account/recovery-codes", {"current": "ownerpw1"})
+    codes = CODE.findall(r.get_data(as_text=True))
+    check(len(set(codes)) == 8 and r.headers.get("Cache-Control") == "no-store" and recovery_left(boss_id) == 8,
+          "8 recovery codes, shown once and never cached")
+    codes2 = CODE.findall(boss.post("/account/recovery-codes", {"current": "ownerpw1"}).get_data(as_text=True))
+    f3 = Browser(app)
+    f3.get("/forgot")
+    r = f3.post("/forgot", {"username": "boss", "code": codes[0], "password": "ownerpw2x", "password2": "ownerpw2x"})
+    check(b"doesn&#39;t work" in r.data, "making new recovery codes retires the old ones")
+    r = f3.post("/forgot", {"username": "boss", "code": codes2[3], "password": "ownerpw2x", "password2": "ownerpw2x"})
+    check(r.status_code == 302 and Browser(app).login("boss", "ownerpw2x").status_code == 302 and recovery_left(boss_id) == 7,
+          "the owner gets back in with a recovery code (7 left)")
+    rem = Browser(app)
+    rem.c.get("/forgot", environ_base={"REMOTE_ADDR": "192.168.1.60"})
+    check(rem.post("/forgot/this-pc", {"username": "boss"}, environ_base={"REMOTE_ADDR": "192.168.1.60"}).status_code == 403
+          and b"/forgot/this-pc" not in rem.c.get("/forgot", environ_base={"REMOTE_ADDR": "192.168.1.60"}).data,
+          "only the PC that runs Fleet Manager Pro can write a reset code to its data folder")
+    loc = Browser(app)
+    loc.get("/forgot")
+    code_file = os.path.join(os.path.dirname(db.DB_PATH), "Password reset code.txt")
+    r = loc.post("/forgot/this-pc", {"username": "boss"}, follow_redirects=True)
+    lcode = CODE.search(open(code_file, encoding="utf-8").read()).group(1) if os.path.exists(code_file) else None
+    check(lcode and lcode not in r.get_data(as_text=True) and b"its code is in" in r.data,
+          "the PC's code goes to a file in the data folder, never onto the page")
+    r = loc.post("/forgot/this-pc", {"username": "nobody"}, follow_redirects=True)
+    check(b"its code is in" in r.data, "an unknown name gets the same answer at the PC")
+    r = loc.post("/forgot", {"username": "boss", "code": lcode, "password": "ownerpw3x", "password2": "ownerpw3x"})
+    check(r.status_code == 302 and not os.path.exists(code_file) and Browser(app).login("boss", "ownerpw3x").status_code == 302,
+          "the owner resets the password at the PC, and the code file is deleted")
+    boss.login("boss", "ownerpw3x")
+    boss.post("/account/password", {"current": "ownerpw3x", "new": "ownerpw1"})
+    # forgot the username too
+    check(b"Forgot your username?" in Browser(app).get("/login").data, "the sign-in page helps with a forgotten username")
+    ucode = CODE.search(boss.post(f"/drivers/{mgr_id}/reset-code", follow_redirects=True).get_data(as_text=True)).group(1)
+    fu = Browser(app)
+    fu.get("/forgot")
+    r = fu.post("/forgot", {"username": "", "code": "BBBBB-BBBBB", "password": "managerpw7", "password2": "managerpw7"})
+    check(b"doesn&#39;t match any account" in r.data, "a wrong code with no username matches nobody")
+    r = fu.post("/forgot", {"username": "", "code": ucode, "password": "managerpw7", "password2": "managerpw7"}, follow_redirects=True)
+    check(b"Your username is mgr." in r.data and Browser(app).login("mgr", "managerpw7").status_code == 302,
+          "with no username, the code finds the account, sets the password and says the username")
+    mgr.login("mgr", "managerpw7")
+    mgr.post("/account/password", {"current": "managerpw7", "new": "managerpw1"})
+    remote_ = {"REMOTE_ADDR": "192.168.1.61"}
+    ru = Browser(app)
+    check(ru.c.get("/forgot/usernames", environ_base=remote_).status_code == 403
+          and b"/forgot/usernames" not in ru.c.get("/forgot", environ_base=remote_).data,
+          "another PC can't list the usernames")
+    lu = Browser(app).get("/forgot/usernames")
+    check(lu.status_code == 200 and b"<b>mgr</b>" in lu.data and b"<b>boss</b>" in lu.data and b"password_hash" not in lu.data,
+          "the PC that runs Fleet Manager Pro lists every member's username")
+    drv.login("drv", "freshdriverpw3")
     db.ex("DELETE FROM login_failures")
     boss.post(f"/drivers/{drv_id}/fire", {"confirm": db.val("SELECT display_name FROM users WHERE id=?", (drv_id,))})
+    check(not db.val("SELECT COUNT(*) FROM reset_codes WHERE user_id=?", (drv_id,)), "a fired member's reset codes go with them")
     check(drv.get("/jobs").status_code == 302, "removed member is signed out at once")
     check(anon.c.post("/api/agent/frame", json={"frame": None}, headers={"X-Agent-Token": atok}).status_code == 401,
           "removed member's agent token stops working")

@@ -103,6 +103,8 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
                       DATA_DIR=data_dir)
 
     app.register_blueprint(auth.bp)
+    from . import recovery
+    app.register_blueprint(recovery.bp)
     app.register_blueprint(pages.bp)
     app.register_blueprint(api.bp)
     app.register_blueprint(compliance_views.bp)

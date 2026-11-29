@@ -296,18 +296,19 @@
       grid();
       background();
       st.trails.forEach((t) => {
-        if (t.points.length < 2) return;
+        const labels = () => (t.labels || []).forEach((l) => {
+          const [lx, ly] = toScreen(l.x, l.z);
+          ctx.fillStyle = l.color || "#fff"; ctx.beginPath(); ctx.arc(lx, ly, 4 * devicePixelRatio, 0, 7); ctx.fill();
+          ctx.font = `${600} ${12 * devicePixelRatio}px Segoe UI, sans-serif`;
+          ctx.fillText(l.text || "", lx + 8 * devicePixelRatio, ly - 6 * devicePixelRatio);
+        });
+        if (t.points.length < 2) { labels(); return; }
         ctx.strokeStyle = t.color || "#e23552"; ctx.lineWidth = 3 * devicePixelRatio; ctx.lineJoin = "round"; ctx.globalAlpha = 0.85;
         if (t.dash) ctx.setLineDash([8 * devicePixelRatio, 6 * devicePixelRatio]);
         ctx.beginPath(); t.points.forEach((p, i) => { const [sx, sy] = toScreen(p.x, p.z); i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); }); ctx.stroke();
         ctx.setLineDash([]);
         ctx.globalAlpha = 1;
-        (t.labels || []).forEach((l) => {
-          const [lx, ly] = toScreen(l.x, l.z);
-          ctx.fillStyle = "#fff"; ctx.strokeStyle = "#fff"; ctx.beginPath(); ctx.arc(lx, ly, 4 * devicePixelRatio, 0, 7); ctx.fill();
-          ctx.font = `${600} ${12 * devicePixelRatio}px Segoe UI, sans-serif`;
-          ctx.fillText(l.text || "", lx + 8 * devicePixelRatio, ly - 6 * devicePixelRatio);
-        });
+        labels();
         const [s0x, s0y] = toScreen(t.points[0].x, t.points[0].z);
         ctx.fillStyle = "#2fb67c"; ctx.beginPath(); ctx.arc(s0x, s0y, 5 * devicePixelRatio, 0, 7); ctx.fill();
       });

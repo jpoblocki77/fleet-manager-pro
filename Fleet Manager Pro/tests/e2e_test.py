@@ -3993,6 +3993,20 @@ def main():
           and "All hired drivers" in hd_ and info_["drivers"][0]["wage"] == 1200 and info_["drivers"][0]["fuel"] == 700
           and info_["drivers"][0]["maintenance"] == 300,
           "Insights lists each hired driver from the company save: loads, wages, fuel, repairs and profit")
+    check('id="hiring"' in hd_ and "Buy a truck for Tulsa and hire a driver there" in hd_ and "1 of 2" in hd_,
+          "Insights says where to hire next, from each garage's drivers and trucks")
+    from fmpro.insights import hiring as _hiring
+    hd3_ = [{"id": "a", "profit": 1000, "km": 500}, {"id": "b", "profit": 3000, "km": 500}, {"id": "c", "profit": 500, "km": 100}]
+    gr3_ = [{"city": "Tulsa", "drivers": 1, "trucks": 2, "slots": 3, "driver_ids": ["a"]},
+            {"city": "Dallas", "drivers": 2, "trucks": 2, "slots": 2, "driver_ids": ["b", "c"]},
+            {"city": "Waco", "drivers": 0, "trucks": 1, "slots": 1, "driver_ids": []}]
+    out3_, adv3_ = _hiring(hd3_, gr3_, 1.0)
+    check([g_["city"] for g_ in out3_] == ["Dallas", "Tulsa", "Waco"] and out3_[0]["per_driver"] == 1750 and out3_[1]["idle"] == 1
+          and "Dallas makes the most per driver but is full" in adv3_ and "hire at Tulsa" in adv3_,
+          f"a full best garage: upgrade it or hire at the best one with room ({adv3_})")
+    gr3_[1] = dict(gr3_[1], trucks=3, slots=3)
+    check(_hiring(hd3_, gr3_, 1.0)[1].startswith("Hire at Dallas"), "the best garage with a truck waiting gets the next driver")
+    check("Hire your first drivers at Waco" in _hiring([], gr3_[2:], 1.0)[1], "no hired drivers yet: hire where a truck is waiting")
     db.insert("ledger", account="company", category="freight", amount=1000, description="load delivered", created_at=_tm.time() - 1)
     tA2 = sm_write(profA, "autosave", 252500, 3, encrypt_=True)
     late_ = db.insert("ledger", account="company", category="freight", amount=777, description="booked after the save",
@@ -4393,6 +4407,50 @@ def main():
         pl3_ = c.get("/planner", query_string={"from": pair3_[0].title(), "to": pair3_[1].title()}).get_data(as_text=True)
         check("Estimate for one load" in pl3_ and "the map (straight line" in pl3_,
               f"a lane the save doesn't know is estimated from the map ({pair3_})")
+    from fmpro.telemetry.service import local_user as _lu
+    wai2_, avg2_, rates2_ = _nl.where_am_i, _nl.avg_profit_per_km, _nl.rates
+    _nl.where_am_i = lambda g_, u_: ("amarillo", "last")
+    _nl.rates = lambda game, now=None, hired=None: {"cargo": {"glass": (50.0, 5, 0)}, "avg": 50.0, "fuel": 0.5, "wear": 0.1,
+                                                    "pay": 0.4, "loads": 5, "hired_loads": 0, "hired_drivers": 0}
+    _nl.avg_profit_per_km = lambda g_: 0.01
+    game_was_ = db.setting("default_game", "ats")
+    db.set_setting("default_game", "ats")
+    db.set_setting("nl_alert_seen", "")
+    lu_ = _lu()
+    n_before_ = db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND link='/next-load'", (lu_,))
+    txt_ = _nl.watch(force=True)
+    check(txt_ and txt_.startswith("Great load in your save: Dodge City → Amarillo") and "above your average" in txt_
+          and db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND link='/next-load'", (lu_,)) == n_before_ + 1,
+          f"a great load in a new save is announced to the driver at this PC ({txt_})")
+    check(_nl.watch(force=True) is None, "the same save is only announced once")
+    db.set_setting("nl_alert_seen", "")
+    _nl.avg_profit_per_km = lambda g_: 1e9
+    check(_nl.watch(force=True) is None, "an ordinary best job isn't announced")
+    db.set_setting("nl_alert_seen", "")
+    _nl.avg_profit_per_km = lambda g_: 0.01
+    post("/next-load/alert", {"on": "0"})
+    check(db.setting("nl_alert") == "0" and _nl.watch(force=True) is None and "Turn on" in c.get("/next-load").get_data(as_text=True),
+          "the great-load alert can be turned off")
+    post("/next-load/alert", {"on": "1"})
+    check(db.setting("nl_alert") == "1", "and on again")
+    _nl.where_am_i, _nl.avg_profit_per_km, _nl.rates = wai2_, avg2_, rates2_
+    db.set_setting("default_game", game_was_)
+    from fmpro.pages import _plan_fuel
+    ama_, okc_ = _kn3_.get("amarillo"), _kn3_.get("oklahoma city")
+    if ama_ and okc_:
+        with app.test_request_context():
+            pf_ = _plan_fuel("ats", [{"x": ama_[0], "z": ama_[1]}, {"x": okc_[0], "z": okc_[1]}])
+        sts_ = [s_["state"] for s_ in (pf_ or {}).get("states", [])]
+        check(pf_ and sts_[:1] == ["Texas"] and "Oklahoma" in sts_ and pf_["cheapest"]["price"] == min(s_["price"] for s_ in pf_["states"]),
+              f"diesel along a route: each state in the order driven, and the cheapest ({sts_})")
+        mpf_ = c.get("/map", query_string={"game": "ats", "route": f"{ama_[0]},{ama_[1]};{okc_[0]},{okc_[1]}", "names": "Amarillo|Oklahoma City"}).get_data(as_text=True)
+        check('id="plan-fuel"' in mpf_ and "Diesel on the way" in mpf_ and "Cheapest: fill up in" in mpf_,
+              "the planned route on the Fleet Map says where diesel is cheapest")
+        db.set_setting("fuel_price_game", "0")
+        with app.test_request_context():
+            check(_plan_fuel("ats", [{"x": ama_[0], "z": ama_[1]}, {"x": okc_[0], "z": okc_[1]}]) is None,
+                  "no diesel advice when the company price is used everywhere")
+        db.set_setting("fuel_price_game", "1")
     # selling an owned truck from the fleet list
     from fmpro.ops import dealer_price as _dp
     own_t_ = db.insert("trucks", brand="Peterbilt", model="389", plate="OWN 1", status="active", odometer=1000,

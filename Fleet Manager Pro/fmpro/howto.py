@@ -153,6 +153,7 @@ GUIDES = {
         "and which drop-offs leave you far from the next load) and pay trends (pay per distance by job market and cargo).",
         "Profit and loss per truck lists every truck's revenue, all its costs and its profit per distance for the period.",
         "Hired drivers lists each AI driver in the company's linked save: loads, distance, revenue, wages, fuel, repairs and profit.",
+        "Where to hire next compares your garages by profit per driver and says where the next driver should go.",
     ],
     "next_load": [
         "Save the game (or let it autosave), then open this page on the PC where the game is installed.",
@@ -164,8 +165,9 @@ GUIDES = {
         "Text and binary saves both work. Cities that aren't on the bundled map are placed from the road distances in "
         "your save; their empty distances are marked ~ because they are rougher.",
         "Take the job you like in the game's freight market at the pickup company.",
-        "Map shows the job on the Fleet Map: dashed for the empty drive to the pickup, solid for the loaded leg. "
-        "The Dashboard shows the best 3 too.",
+        "Map shows the job on the Fleet Map: dashed for the empty drive to the pickup, solid for the loaded leg, and "
+        "the diesel price in each state on the way. The Dashboard shows the best 3 too.",
+        "Great-load alert (at the bottom): when you save and the best job pays well above your average, you get a notification.",
     ],
     "performance": [
         "Shows each driver's loads, distance and whether loads arrived before the in-game deadline.",
@@ -187,6 +189,9 @@ GUIDES = {
         "This member's profile: recent jobs, favourite cargo, top destinations, achievements and records.",
         "Remote telemetry gives a token so this driver can send live data from their own PC (New token makes a fresh one).",
         "Edit profile, change password, and (for Managers) change role or fire the member at the bottom of the page.",
+        "Recovery codes (your own profile): one-time codes that let you set a new password from the sign-in page if you forget it.",
+        "Your username is shown at the top of your profile (@username). Forgot it? A recovery or reset code finds your account.",
+        ("admin", "Forgotten password? Make a reset code and send it to them: they choose the new password themselves."),
     ],
     "recruitment": [
         "Share your Apply link (press Copy) on Discord, TruckersMP or socials; it works even when this PC is off.",

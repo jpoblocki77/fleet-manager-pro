@@ -142,7 +142,39 @@ def _hired(per_km):
         rows.append(x | {"profit": profit, "per": profit / x["km"] * per_km if x["km"] else None})
     rows.sort(key=lambda r: -r["profit"])
     tot = {k: sum(r[k] for r in rows) for k in ("jobs", "revenue", "wage", "fuel", "maintenance", "profit", "km")}
-    return {"drivers": rows, "total": tot, "slot": d.get("slot"), "game": link["game"]}
+    garages, advice = hiring(rows, d.get("garages", []), per_km)
+    return {"drivers": rows, "total": tot, "slot": d.get("slot"), "game": link["game"], "garages": garages, "advice": advice}
+
+
+def hiring(drivers, garages, per_km):
+    """Each garage with its hired drivers' results, best first, and one line on where to hire next."""
+    by_id = {x["id"]: x for x in drivers}
+    out = []
+    for gr in garages:
+        mine = [by_id[i] for i in gr.get("driver_ids", []) if i in by_id]
+        profit, km = sum(x["profit"] for x in mine), sum(x["km"] for x in mine)
+        out.append(gr | {"n": len(mine), "profit": profit, "per_driver": profit / len(mine) if mine else None,
+                         "per": profit / km * per_km if km else None, "idle": max(0, gr["trucks"] - gr["drivers"]),
+                         "free": max(0, gr["slots"] - gr["drivers"])})
+    out.sort(key=lambda r: (r["per_driver"] is None, -(r["per_driver"] or 0), r["city"]))
+    ranked = [r for r in out if r["per_driver"] is not None and r["per_driver"] > 0]
+    room = [r for r in ranked if r["free"]]
+    if not out:
+        return out, None
+    if not ranked:
+        spare = max(out, key=lambda r: (r["idle"], r["free"]))
+        return out, (f"Hire your first drivers at {spare['city']}: it has {spare['idle']} truck(s) waiting for a driver."
+                     if spare["idle"] else "Buy a truck for a garage, then hire a driver for it: their loads show here.")
+    best = ranked[0]
+    if best["free"] and best["idle"]:
+        return out, f"Hire at {best['city']}: its drivers make the most per driver, and it has a truck waiting for one."
+    if best["free"]:
+        return out, (f"Buy a truck for {best['city']} and hire a driver there: its drivers make the most per driver, "
+                     "and it has room for one more.")
+    if room:
+        return out, (f"{best['city']} makes the most per driver but is full: upgrade it to add drivers, or hire at "
+                     f"{room[0]['city']}, the best garage with room.")
+    return out, f"Every garage with drivers is full: upgrade {best['city']} first, its drivers make the most."
 
 
 # ------------------------------------------------------------------------------------------------ route planner

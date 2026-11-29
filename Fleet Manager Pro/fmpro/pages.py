@@ -228,7 +228,34 @@ def telemetry():
 def live_map():
     scope = game_scope()
     game = scope or (request.args.get("game") if request.args.get("game") in ("ats", "ets2") else db.setting("default_game", "ats"))
-    return render_template("map.html", drivers=users_list(), game=game, scope=scope, plan=_map_plan())
+    plan = _map_plan()
+    from .reports import _units
+    return render_template("map.html", drivers=users_list(), game=game, scope=scope, plan=plan,
+                           plan_fuel=_plan_fuel(game, plan), unit=_units()[0])
+
+
+def _plan_fuel(game, plan, step=4000):
+    """Diesel along a planned route: [{state, price, near, x, z}] in the order driven (price per litre), plus the cheapest
+    one, or None where the game's prices aren't used."""
+    from . import fuel_prices, nextload
+    if len(plan) < 2 or game not in ("ats", "ets2") or db.setting("fuel_price_game", "1") != "1":
+        return None
+    prices = fuel_prices._data()[0].get(game, {})
+    seen = {}
+    for a, b in zip(plan, plan[1:]):
+        n = max(1, min(200, int(math.hypot(b["x"] - a["x"], b["z"] - a["z"]) / step)))
+        for i in range(n + 1):
+            x, z = a["x"] + (b["x"] - a["x"]) * i / n, a["z"] + (b["z"] - a["z"]) * i / n
+            st = fuel_prices.state_at(game, x, z)
+            if st and prices.get(st):
+                seen.setdefault(st, []).append((x, z))
+    if not seen:
+        return None
+    states = []
+    for st, pts in seen.items():                        # dicts keep the order the states were first reached
+        x, z = pts[len(pts) // 2]
+        states.append({"state": st, "price": prices[st], "near": (nextload._city_at(game, x, z) or "").title(), "x": x, "z": z})
+    return {"states": states, "cheapest": min(states, key=lambda s: s["price"])}
 
 
 def _map_plan():
@@ -969,7 +996,13 @@ def driver_profile(uid):
                            prog=economy.progress(p["xp"]), wallet=bank.balance(uid) if private else None,
                            pending=bank.pending(uid) if private else 0, can_token=can_token,
                            agent_line=agent_line, agent_where=agent_where,
-                           divisions=db.q("SELECT * FROM divisions ORDER BY name"), live=HUB.get(uid))
+                           divisions=db.q("SELECT * FROM divisions ORDER BY name"), live=HUB.get(uid),
+                           recovery_left=_recovery_left(uid) if uid == user()["id"] else None)
+
+
+def _recovery_left(uid):
+    from .recovery import recovery_left
+    return recovery_left(uid)
 
 
 @bp.route("/drivers/new", methods=["POST"])

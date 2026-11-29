@@ -790,6 +790,8 @@ class LocalSampler(threading.Thread):
                     bank.process()
                 from .. import savemoney
                 savemoney.process()                             # a new save: match the linked accounts to it
+                from .. import nextload
+                nextload.watch()                                # ... and tell the driver about a great load in it
                 if time.time() - last_upkeep > 300:
                     last_upkeep = time.time()
                     economy.process_loans()

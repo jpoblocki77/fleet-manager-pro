@@ -1,0 +1,10 @@
+{% extends "auth_base.html" %}
+{% block title %}Usernames{% endblock %}
+{% block content %}
+<h1>Usernames</h1>
+<p class="muted">Everyone in {{ S.company_name or 'the company' }}. Only shown on the PC that runs Fleet Manager Pro.</p>
+<table id="usernames" style="width:100%;margin:8px 0 14px"><thead><tr><th>Name</th><th>Username</th><th>Role</th></tr></thead><tbody>
+{% for r in rows %}<tr><td>{{ r.display_name }}</td><td><b>{{ r.username }}</b></td><td class="small muted">{{ ROLE_LABELS[r.role] }}</td></tr>
+{% else %}<tr><td colspan="3" class="empty">No members.</td></tr>{% endfor %}</tbody></table>
+<p class="small"><a href="/forgot">Forgot your password too?</a> · <a href="/login">← Back to sign in</a></p>
+{% endblock %}

@@ -71,7 +71,12 @@
     <td class="num">{{ d.fuel|money }}</td><td class="num">{{ d.maintenance|money }}</td><td class="num {{ 'neg' if d.profit < 0 else 'pos' }}"><b>{{ d.profit|money }}</b></td><td class="num">{{ rate(d.per) }}</td></tr>{% endfor %}
   {% set t = hired.total %}<tr><td><b>All hired drivers</b></td><td class="num">{{ t.jobs }}</td><td class="num">{{ t.km|dist }}</td><td class="num">{{ t.revenue|money }}</td><td class="num">{{ t.wage|money }}</td>
     <td class="num">{{ t.fuel|money }}</td><td class="num">{{ t.maintenance|money }}</td><td class="num {{ 'neg' if t.profit < 0 else 'pos' }}"><b>{{ t.profit|money }}</b></td><td class="num">{{ rate(t.profit / t.km * per_km if t.km else none) }}</td></tr>
-  </tbody></table></div>{% endif %}</div>
+  </tbody></table></div>{% endif %}
+  {% if hired and hired.garages %}<div class="pad" id="hiring" style="padding-top:6px;padding-bottom:14px"><h3 style="margin:6px 0">Where to hire next</h3>
+    {% if hired.advice %}<p style="margin:0 0 8px"><b>{{ hired.advice }}</b></p>{% endif %}
+    <div class="table-wrap"><table><thead><tr><th>Garage</th><th class="num">Drivers</th><th class="num">Trucks waiting</th><th class="num">Profit per driver</th><th class="num">Profit / {{ unit }}</th></tr></thead><tbody>
+    {% for gr in hired.garages %}<tr><td>{{ gr.city }}</td><td class="num">{{ gr.drivers }} of {{ gr.slots }}</td><td class="num">{{ gr.idle or '—' }}</td>
+      <td class="num">{{ rate(gr.per_driver, 0) }}</td><td class="num">{{ rate(gr.per) }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}</div>
 
 <h2 class="section-title" id="truck-pnl">Profit and loss per truck</h2>
 <div class="card flush" style="margin-bottom:16px"><div class="card-head pad"><h2>Every cost, per truck</h2><span class="right small muted">{{ periods[period][0] }} · fuel (loaded and empty), tolls, fines, driver pay, repairs, lease</span></div>

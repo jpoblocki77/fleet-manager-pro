@@ -167,6 +167,7 @@ def details(text):
     for uid, (t, f) in units.items():
         if t == "garage" and num(f.get("status")) > 0:
             garages.append({"city": nice(uid), "drivers": len([x for x in arr(f, "drivers") if x and x != "null"]),
+                            "driver_ids": [x.split(".")[-1] for x in arr(f, "drivers") if x and x != "null"],
                             "trucks": len([x for x in arr(f, "vehicles") if x and x != "null"]),
                             "slots": max(len(arr(f, "vehicles")), len(arr(f, "drivers")))})
     garages.sort(key=lambda g: g["city"])

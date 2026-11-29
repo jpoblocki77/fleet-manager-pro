@@ -170,7 +170,10 @@ AREAS = [
          ["Save the game, or let it autosave.", "Open <b>Best Next Load</b> on the PC where the game is installed.",
           "It starts from where your truck is now, or where your last load was delivered. Type a city under <b>Starting from</b> to start somewhere else.",
           "Take the job at the top in the game's freight market at the pickup company.",
-          "Press <b>Map</b> to see the job on the Fleet Map: dashed for the empty drive, solid for the loaded leg."],
+          "Press <b>Map</b> to see the job on the Fleet Map: dashed for the empty drive, solid for the loaded leg, "
+          "with the diesel price in each state on the way and where it's cheapest.",
+          "Leave the <b>Great-load alert</b> on: when you save and the best job earns 25% more per distance than your "
+          "average load, you get a notification, on Windows too."],
          ["The game doesn't put the pay in the save, so pay is estimated from what your own loads of that cargo paid, "
           "and what your hired drivers earned (the save keeps a log of their loads). Hiring a few drivers in the game "
           "makes the estimates better without you driving more.",
@@ -284,7 +287,8 @@ AREAS = [
         ("insights", "Insights", "Reports &gt; Insights", ALL,
          "How the company really makes money: profit margin, pay, cost and profit per mile or kilometre, 12-month trends, and the best lanes, cargo, trucks and drivers.",
          ["Pick a period at the top.", "Compare profit with cost per distance.", "Use the best lanes and cargo to choose your next loads.",
-          "Scroll to <b>Hired drivers</b> to see what each AI driver in the game earns and costs."],
+          "Scroll to <b>Hired drivers</b> to see what each AI driver in the game earns and costs.",
+          "<b>Where to hire next</b> compares your garages by profit per driver and says where the next driver should go."],
          ["Only delivered loads count.",
           "Hired drivers come from the company's linked save (link it on <b>Save game</b>), from the game's own log of their recent loads."]),
         ("analysis", "Truck costs, fuel economy, damage and fines", "Reports &gt; Insights, lower down", ALL,
@@ -355,7 +359,13 @@ AREAS = [
          "A member's level, recent jobs, favourite cargo, destinations, achievements, records and contact names.",
          ["Open your own profile to change your name, colour, country, bio or password.", "Managers: change role, status, division or pay, or reset a password.",
           "<b>New token</b> makes a fresh key for remote telemetry and the stream overlay."],
-         ["<b>Leave the company</b> deletes your account for good.", "<b>Fire</b> (Managers) deletes a member for good. Deliveries and pay stay in the books as \"Former driver\"."]),
+         ["<b>Leave the company</b> deletes your account for good.",
+          "Forgot your password? There's no email, so press <b>Forgot your password?</b> on the sign-in page and use a "
+          "one-time code: a <b>recovery code</b> you made on your profile, a <b>reset code</b> from a Manager (it lasts 24 "
+          "hours), or, on the PC that runs Fleet Manager Pro, a code written to a file in the data folder. The Owner "
+          "should make recovery codes, since nobody outranks them.",
+          "Forgot your username? Leave it empty on that page and use your code: you're told your username. It's also on "
+          "every profile as @username, and the PC that runs Fleet Manager Pro can list everyone's.", "<b>Fire</b> (Managers) deletes a member for good. Deliveries and pay stay in the books as \"Former driver\"."]),
         ("connect", "Connect a driver (their own PC)", "Drivers &gt; Connect a driver", ADMIN,
          "Lets a driver play on their own PC, at home or anywhere, and have their jobs logged here.",
          ["Press <b>Let other PCs in</b> (once).", "Save your internet address, or press <b>Find it for me</b>.",
