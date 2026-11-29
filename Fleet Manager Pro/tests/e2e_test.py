@@ -2340,14 +2340,20 @@ def main():
     page = c.get("/").get_data(as_text=True)
     check(VERSION in page and 'class="nav-ok"' not in page, "the menu shows the version and no tick marks")
     groups_ = re.findall(r'<details class="nav-grp" data-grp="([a-z]+)"', page)
-    check(groups_ == ["driving", "fleet", "finance", "reports", "team", "setup"],
-          "the menu has six groups: Driving, Fleet & Leasing, Finance & Expenses, Reports, Team & Community, Setup")
+    check(groups_ == ["driving", "fleet", "finance", "reports", "team", "community", "setup"],
+          "the menu has seven groups: Driving, Fleet & Leasing, Finance & Expenses, Reports, Team, Community, Setup")
+    team_ = re.search(r'data-grp="team"[^>]*>(.*?)</details>', page, re.S).group(1)
+    comm_ = re.search(r'data-grp="community"[^>]*>(.*?)</details>', page, re.S).group(1)
+    check(all(h in team_ for h in ('href="/drivers"', 'href="/messages"', 'href="/announcements"'))
+          and all(h in comm_ for h in ('href="/find-vtc"', 'href="/events"', 'href="/leaderboard"', 'href="/achievements"'))
+          and 'href="/events"' not in team_ and 'href="/drivers"' not in comm_,
+          "Team has your own people (drivers, messages, announcements); Community the wider VTC world")
     check("Fleet &amp; Leasing</summary>" in page and "Finance &amp; Expenses</summary>" in page,
           "the groups are named Fleet & Leasing and Finance & Expenses")
     top_ = page[page.index('<nav class="nav">'):page.index('<details class="nav-grp"')]
     check(all(h in top_ for h in ('href="/"', 'href="/live"')) and top_.count("<a ") == 2,
           "Dashboard and Live Cockpit stay at the top of the menu")
-    check(page.count('<details class="nav-grp"') == 6 and page.count(" open data-here=\"1\"") == 0,
+    check(page.count('<details class="nav-grp"') == 7 and page.count(" open data-here=\"1\"") == 0,
           "on the Dashboard every group starts folded (the browser remembers the ones you open)")
     fin_ = c.get("/finance").get_data(as_text=True)
     m_ = re.search(r'<details class="nav-grp" data-grp="finance" open data-here="1">(.*?)</details>', fin_, re.S)
