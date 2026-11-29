@@ -173,7 +173,10 @@ AREAS = [
          ["The game doesn't put the pay in the save, so pay is estimated from what your own loads of that cargo paid, "
           "and what your hired drivers earned (the save keeps a log of their loads). Hiring a few drivers in the game "
           "makes the estimates better without you driving more.",
-          "Jobs that would expire before you could reach them, and pickups that aren't on the map yet, are left out.",
+          "Jobs that would expire before you could reach them are left out.",
+          "Cities that aren't on the bundled map are placed from the road distances in your save, so nearly every job "
+          "can be ranked. Their empty distances are marked <b>~</b>: they can be some 50 miles out.",
+          "Text and binary saves both work: no need to change <code>g_save_format</code>.",
           "It only works in a browser on the PC with the game, because it reads the save from that PC."]),
     ]),
     ("eld", "ELD &amp; Compliance", [
@@ -273,7 +276,7 @@ AREAS = [
          ["Up to 3 loans at a time. There is no penalty for paying off early."]),
         ("expenses", "Expenses", "Finance &amp; Expenses &gt; Expenses", MGR,
          "Every cost the company has paid, with search, filters and totals by category.",
-         ["Filter by category, truck, driver, source or words.", "Managers: press <b>Add expense</b> for costs the game doesn't know, such as insurance or parking.", "Use <b>Edit</b> or <b>Delete</b> to fix an expense entered by hand."],
+         ["Filter by category, truck, driver, source or words.", "Managers: press <b>Add expense</b> for costs the game doesn't know, such as insurance, parking, food or showers.", "Use <b>Edit</b> or <b>Delete</b> to fix an expense entered by hand."],
          ["The page shows the newest 500. Press <b>CSV</b> for all of them."]),
         ("insights", "Insights", "Reports &gt; Insights", ALL,
          "How the company really makes money: profit margin, pay, cost and profit per mile or kilometre, 12-month trends, and the best lanes, cargo, trucks and drivers.",
@@ -332,7 +335,7 @@ AREAS = [
           "For a driver on this PC, pick their profile and press <b>Save</b>.", "Read <b>What your save says</b>: loans, hired drivers, garages and trucks in the save."],
          ["A backup of the database is saved before the first adjustment.",
           "Anything the game doesn't know about (other drivers' loads, upkeep, wages, leases) is undone by the next save, because the save wins.",
-          "Encrypted saves are read too. The save is only read, never changed."]),
+          "Encrypted and binary saves are read too. The save is only read, never changed."]),
         ("performance", "Driver Performance", "Reports &gt; Driver Performance", ALL,
          "Each driver's loads, distance, on-time rate, score, revenue, damage and fines.",
          ["Pick a period.", "Click a driver to see each load's deadline and arrival time."], []),

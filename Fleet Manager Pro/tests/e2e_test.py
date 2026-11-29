@@ -3,6 +3,7 @@
     python tests/e2e_test.py
 """
 import json
+import math
 import os
 import re
 import shutil
@@ -4177,6 +4178,8 @@ def main():
     db.ex("DELETE FROM maintenance WHERE truck_id IN (?,?)", (tk_a_, tk_b_))
     db.ex("DELETE FROM trucks WHERE id IN (?,?)", (tk_a_, tk_b_))
 
+    exp_pg_ = c.get("/expenses").get_data(as_text=True)
+    check('value="food"' in exp_pg_ and 'value="shower"' in exp_pg_, "Food and Shower are expense categories")
     print("Truck profit and loss, service reminders, weekly recap, statement, trip replay, best next load")
     from fmpro import fleetplus as _fp, nextload as _nl, economy as _eco, reports as _rep
     import datetime as _dt2
@@ -4330,7 +4333,7 @@ def main():
     nlp_ = c.get("/next-load", query_string={"game": "ats", "profile": nlprof_, "from": "Amarillo"}).get_data(as_text=True)
     check('id="nl-basis"' in nlp_ and "2 paid loads from your 1 hired driver in the save" in nlp_,
           "the page says how many hired drivers' loads the estimate uses")
-    check('id="next-load"' in nlp_ and nlp_.index("Dodge City") < nlp_.index("Los Angeles") and "aren't on the map" in nlp_
+    check('id="next-load"' in nlp_ and nlp_.index("Dodge City") < nlp_.index("Los Angeles") and "couldn't be placed on the map" in nlp_
           and "From <b>Amarillo</b>" in nlp_, "the Best next load page ranks the save's jobs from the chosen city")
     far_ = other_.get("/next-load", environ_base={"REMOTE_ADDR": "192.168.1.50"}).get_data(as_text=True)
     check("only works in a browser on the PC where the game is installed" in far_, "another PC can't read this PC's saves")
@@ -4350,6 +4353,89 @@ def main():
           and abs((db.val("SELECT SUM(amount) FROM ledger WHERE account='company'") or 0) - bal_s_ - 90000) < 0.01,
           "selling it banks the price and takes it out of the fleet")
     check(f'data-truck-sell="{own_t_}"' not in c.get("/fleet").get_data(as_text=True), "a sold truck has no Sell button")
+    # binary saves (g_save_format 0): a small one built here, then read like a text save
+    import struct as _st
+    from fmpro import bsii as _bs, savegame as _sg
+
+    def _tok(s):
+        v = 0
+        for ch_ in reversed(s):
+            v = v * 38 + "0123456789abcdefghijklmnopqrstuvwxyz_".index(ch_) + 1
+        return v
+
+    def _bstr(s):
+        b_ = s.encode()
+        return _st.pack("<I", len(b_)) + b_
+
+    def _bid(name):
+        if name.startswith("_nameless."):
+            return b"\xff" + _st.pack("<Q", int("".join(name.split(".")[1:]), 16))
+        parts_ = name.split(".")
+        return bytes([len(parts_)]) + b"".join(_st.pack("<Q", _tok(p_)) for p_ in parts_)
+
+    def _bstruct(sid, name, fields):
+        out_ = _st.pack("<IBI", 0, 1, sid) + _bstr(name)
+        for vt_, fn_, *ords_ in fields:
+            out_ += _st.pack("<I", vt_) + _bstr(fn_)
+            if vt_ == 0x37:
+                out_ += _st.pack("<I", len(ords_[0])) + b"".join(_st.pack("<I", k_) + _bstr(v_) for k_, v_ in ords_[0].items())
+        return out_ + _st.pack("<I", 0)
+
+    bin_ = b"BSII" + _st.pack("<I", 3)
+    bin_ += _bstruct(1, "economy", [(0x27, "game_time"), (0x39, "bank"), (0x39, "player")])
+    bin_ += _bstruct(2, "bank", [(0x31, "money_account"), (0x05, "coinsurance_ratio")])
+    bin_ += _bstruct(3, "company", [(0x3A, "job_offer")])
+    bin_ += _bstruct(4, "job_offer_data", [(0x01, "target"), (0x27, "expiration_time"), (0x25, "urgency"),
+                                           (0x27, "shortest_distance_km"), (0x39, "cargo"), (0x19, "pos"),
+                                           (0x37, "state", {0: "free", 1: "taken"}), (0x35, "flag"), (0x06, "w")])
+    bin_ += _bstruct(5, "big_unused", [(0x02, "names"), (0x34, "ids")])
+    bin_ += _st.pack("<I", 1) + _bid("_nameless.e1") + _st.pack("<I", 1000) + _bid("_nameless.b1") + _bid("_nameless.f1")
+    bin_ += _st.pack("<I", 5) + _bid("_nameless.c1") + _st.pack("<I", 2) + _bstr("a") + _bstr("b") + _st.pack("<IQ", 1, 7)
+    bin_ += _st.pack("<I", 2) + _bid("_nameless.b1") + _st.pack("<qf", 250000, 0.25)
+    bin_ += _st.pack("<I", 3) + _bid("company.volatile.wal_food.dodge_city") + _st.pack("<I", 2) + _bid("_nameless.a1") + _bid("_nameless.a2")
+    for oid_, exp_ in (("_nameless.a1", 3000), ("_nameless.a2", 9000)):
+        bin_ += (_st.pack("<I", 4) + _bid(oid_) + _bstr("wal_food.amarillo") + _st.pack("<Iii", exp_, 1, 500)
+                 + _bid("cargo.glass") + _st.pack("<8f", 100.5, 2, -300.25, 2048 + (2048 << 12), 1, 0, 0, 0)
+                 + _st.pack("<I", 1) + b"\x01" + _st.pack("<I2f", 2, 1.5, -2))
+    bin_ += _st.pack("<IB", 0, 0)
+    bpath_ = os.path.join(nlprof_, "save", "autosave", "game.sii")
+    open(bpath_, "wb").write(bin_)
+    btxt_ = _sg.read_sii(bpath_, binary=True)
+    bsv_ = _sg.Save(btxt_)
+    check(bsv_.game_time == 1000 and len(bsv_.real_offers()) == 2 and bsv_.companies == {("wal_food", "dodge_city"): ["_nameless.a1", "_nameless.a2"]}
+          and bsv_.offers["_nameless.a1"]["target"] == '"wal_food.amarillo"' and bsv_.offers["_nameless.a1"]["cargo"] == "cargo.glass"
+          and bsv_.offers["_nameless.a2"]["state"] == "taken" and " pos: (100.5, 2, -300.25)" in btxt_ and " w[1]: -2" in btxt_
+          and _sm.bank_of(btxt_)["balance"] == 250000 and " names[1]: \"b\"" in btxt_,
+          "a binary save reads like the text one: offers, companies, bank, positions, arrays")
+    check("big_unused" not in _sg.read_sii(bpath_, binary=True, units={"economy"}) and "economy : _nameless.e1" in
+          _sg.read_sii(bpath_, binary=True, units={"economy"}), "only the wanted parts of a binary save are written out")
+    try:
+        _sg.read_sii(bpath_)
+        bin_strict_ = False
+    except _sg.SaveError:
+        bin_strict_ = True
+    check(bin_strict_, "a binary save is only read where nothing is written back (contracts keep asking for text saves)")
+    try:
+        _bs.to_text(bin_[:200])
+        cut_ = False
+    except _bs.BsiiError:
+        cut_ = True
+    check(cut_, "a cut-off binary save is refused, not misread")
+    nlpb_ = c.get("/next-load", query_string={"game": "ats", "profile": nlprof_, "from": "Amarillo"}).get_data(as_text=True)
+    check('id="next-load"' in nlpb_ and "Dodge City" in nlpb_ and "binary format" not in nlpb_, "Best next load reads a binary save")
+    # cities that aren't on the bundled map are placed from the offers' road distances
+    _cn_, _co_, _ca_, _known_ = _nl._names("ats")
+    ids_ = {nm_.lower(): cid_ for cid_, nm_ in _cn_.items()}
+    anchors_ = [n_ for n_ in ("dallas", "houston", "oklahoma city", "amarillo", "san antonio", "austin") if n_ in _known_ and n_ in ids_]
+    spot_ = (sum(_known_[n_][0] for n_ in anchors_) / len(anchors_) + 400, sum(_known_[n_][1] for n_ in anchors_) / len(anchors_) - 300)
+    per_ = _sg.MAP_SCALE["ats"] / 1000 * _sg.ROAD_FACTOR
+    offs2_ = [({"target": f'"wal_food.{ids_[n_]}"', "shortest_distance_km": str(round(math.hypot(spot_[0] - _known_[n_][0], spot_[1] - _known_[n_][1]) * per_))},
+               "wal_food", "fmp_testville") for n_ in anchors_]
+    xy2_, placed2_ = _nl.place_cities("ats", offs2_, _known_)
+    got_ = xy2_.get("fmp testville")
+    check(len(anchors_) >= 4 and "fmp testville" in placed2_ and got_ and math.hypot(got_[0] - spot_[0], got_[1] - spot_[1]) * 20 / 1000 < 5,
+          f"a city that isn't on the map is placed from its road distances ({got_ and [round(v_) for v_ in got_]} vs {[round(v_) for v_ in spot_]})")
+    check(not _nl.place_cities("ats", offs2_[:2], _known_)[1], "two distances aren't enough to place a city")
     app.config["SAVE_DIRS"] = dirs_was_
     shutil.rmtree(nldocs_, ignore_errors=True)
     db.ex("DELETE FROM job_points WHERE job_id=?", (jp_,))

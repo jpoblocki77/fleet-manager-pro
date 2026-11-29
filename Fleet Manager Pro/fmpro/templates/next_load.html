@@ -30,7 +30,7 @@
       <td><b>{{ r.to_city }}</b><div class="small muted">{{ r.to_company }}</div></td>
       <td>{{ r.cargo }}{% if r.urgency %} <span class="badge warn">{{ 'urgent' if r.urgency == 2 else 'important' }}</span>{% endif %}
         <div class="small faint">{% if r.basis == 'average' %}your average rate{% elif r.loads and r.hired %}your and your drivers' rate for this cargo{% elif r.hired %}your drivers' rate for this cargo{% else %}your rate for this cargo{% endif %}</div></td>
-      <td class="num">{{ r.empty_km|dist }}</td><td class="num">{{ r.loaded_km|dist }}</td>
+      <td class="num">{% if r.rough %}<span title="Estimated: the pickup or your starting city isn't on the bundled map, so it was placed from the save's road distances">~</span>{% endif %}{{ r.empty_km|dist }}</td><td class="num">{{ r.loaded_km|dist }}</td>
       <td class="num">{{ r.pay|money }}</td><td class="num {{ 'neg' if r.profit < 0 else 'pos' }}">{{ r.profit|money }}</td>
       <td class="num"><b>{{ (r.per_km * per)|money(2) }}</b></td>
       <td class="num small">{% if r.hours is none %}—{% elif r.hours < 1 %}&lt; 1 h{% else %}{{ '%d'|format(r.hours) }} h{% endif %}</td></tr>
@@ -39,8 +39,9 @@
   {{ rt.hired_loads }} paid loads from your {{ rt.hired_drivers }} hired driver{{ 's' if rt.hired_drivers != 1 }} in the save{% endif %}.
   {% if not rt.hired_drivers %}Hire drivers in the game and their loads count too.{% endif %}{% endif %}
   Estimates: the game doesn't store the pay in the save. Costs per {{ unit }} are your own fuel,
-  repairs and driver pay; the empty drive is measured on the map. Expiry is in game hours at the time of the save.
+  repairs and driver pay; the empty drive is measured on the map{% if rows|selectattr('rough')|list %} (<b>~</b> = a city that isn't on the
+  bundled map, placed from the road distances in your save, so the empty drive is rougher){% endif %}. Expiry is in game hours at the time of the save.
   Take a job in the game's freight market at the pickup company.
-  {% if skipped.unknown or skipped['too far'] %}Left out: {% if skipped.unknown %}{{ skipped.unknown }} at pickups that aren't on the map yet (drive there once and they will be){% endif %}{% if skipped.unknown and skipped['too far'] %}, {% endif %}{% if skipped['too far'] %}{{ skipped['too far'] }} that would expire before you could reach them{% endif %}.{% endif %}</p>
+  {% if skipped.unknown or skipped['too far'] %}Left out: {% if skipped.unknown %}{{ skipped.unknown }} at pickups that couldn't be placed on the map yet (drive there once and they will be){% endif %}{% if skipped.unknown and skipped['too far'] %}, {% endif %}{% if skipped['too far'] %}{{ skipped['too far'] }} that would expire before you could reach them{% endif %}.{% endif %}</p>
 {% endif %}
 {% endblock %}

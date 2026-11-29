@@ -13,6 +13,10 @@ Costs per kilometre come from the company's own figures too: fuel (litres per km
 and services per km, and driver pay per km on the loaded part. The empty drive from where you are to the pickup is
 estimated from the map (straight line x the road factor measured on real saves).
 
+Cities the bundled map doesn't have (newer DLC, smaller towns) are placed from the save itself: every offer gives
+the game's road distance between two cities, so a city with distances to three or more placed cities is located the
+way GPS does it (place_cities). The scale between road km and map units is measured on the pairs already on the map.
+
 Where you are: the truck's live position when the game is running, else where your last load was delivered, else
 the city you pick on the page.
 """
@@ -32,6 +36,7 @@ KM = "COALESCE(NULLIF(driven_km, 0), planned_km, 0)"
 URGENCY = {0: 1.0, 1: 1.05, 2: 1.1}           # the game pays a bit more for important / urgent jobs
 EMPTY_KMH = 75                                 # average speed driving empty to a pickup, for "can I get there in time"
 HISTORY_DAYS = 180
+SAVE_UNITS = {"economy", "company", "job_offer_data"} | {"player", "driver_ai", "profit_log", "profit_log_entry"}
 _static = {}
 
 
@@ -140,7 +145,7 @@ def where_am_i(game, uid):
 
 def offers_from_save(path):
     """[(offer dict, source company id, source city id)] from a save's game.sii."""
-    return offers_from_text(savegame.read_sii(path))
+    return offers_from_text(savegame.read_sii(path, binary=True, units=SAVE_UNITS))
 
 
 def offers_from_text(text):
@@ -153,11 +158,114 @@ def offers_from_text(text):
     return out
 
 
-def rank(game, offers, here=None, r=None, limit=15, skipped=None):
+MIN_LINKS = 3            # distances to this many placed cities place a new one
+MAX_MISFIT = 0.25        # ...when the distances agree with the position to within 25% on average
+NEAREST = 12             # only the nearest placed cities are used: short road distances are the most direct
+
+
+def _pairs(game, offers):
+    """{(city a, city b): road km} (names in lower case, a < b) from the offers' route distances."""
+    cities = _names(game)[0]
+    seen = {}
+    for o, _co, src_city in offers:
+        _dco, dst_city = _split(o.get("target"))
+        try:
+            km = int(o.get("shortest_distance_km", "0"))
+        except ValueError:
+            continue
+        if km <= 0 or not dst_city or dst_city == src_city:
+            continue
+        a = (cities.get(src_city) or nice(src_city)).lower()
+        b = (cities.get(dst_city) or nice(dst_city)).lower()
+        if a != b:
+            seen.setdefault((a, b) if a < b else (b, a), []).append(km)
+    return {k: sorted(v)[len(v) // 2] for k, v in seen.items()}
+
+
+def place_cities(game, offers, xy=None):
+    """City positions: the known ones plus those placed from the offers' road distances. Returns (positions,
+    names of the placed cities)."""
+    xy = dict(xy if xy is not None else _names(game)[3])
+    pairs = _pairs(game, offers)
+    ratios = sorted(km / d for (a, b), km in pairs.items() if a in xy and b in xy
+                    for d in [math.hypot(xy[a][0] - xy[b][0], xy[a][1] - xy[b][1])] if d > 1)
+    per_unit = ratios[len(ratios) // 2] if len(ratios) >= 10 else savegame.MAP_SCALE[game] / 1000 * savegame.ROAD_FACTOR
+    links = {}
+    for (a, b), km in pairs.items():
+        links.setdefault(a, []).append((b, km / per_unit))
+        links.setdefault(b, []).append((a, km / per_unit))
+    placed = set()
+    for _round in range(6):
+        new = {}
+        for city, ls in links.items():
+            if city in xy:
+                continue
+            anchors = [(xy[o], d) for o, d in ls if o in xy]
+            if len(anchors) < MIN_LINKS:
+                continue
+            p = _locate(anchors)
+            if p:
+                new[city] = p
+        if not new:
+            break
+        xy.update(new)
+        placed |= set(new)
+    return xy, placed
+
+
+def _locate(anchors):
+    """Position from [((x, z), distance)]: least squares on the nearest ones, again without the distances that
+    disagree most (a ferry, a mountain detour). None when they don't agree on one place."""
+    anchors = sorted(anchors, key=lambda t: t[1])[:NEAREST]
+    p = _solve(anchors)
+    if p and len(anchors) > 4:
+        rel = [abs(math.hypot(p[0] - q[0], p[1] - q[1]) - d) / max(d, 1.0) for q, d in anchors]
+        cut = sorted(rel)[len(rel) // 2] * 2.5 + 0.02
+        kept = [a for a, e in zip(anchors, rel) if e <= cut]
+        if len(kept) >= MIN_LINKS:
+            anchors = kept
+            p = _solve(anchors) or p
+    if not p:
+        return None
+    x, z = p
+    misfit = sum(abs(math.hypot(x - px, z - pz) - d) / max(d, 1.0) for (px, pz), d in anchors) / len(anchors)
+    return (x, z) if misfit <= MAX_MISFIT else None
+
+
+def _solve(anchors):
+    w = [1.0 / max(d, 50.0) ** 2 for _p, d in anchors]
+    x = sum(p[0] * wi for (p, _d), wi in zip(anchors, w)) / sum(w)
+    z = sum(p[1] * wi for (p, _d), wi in zip(anchors, w)) / sum(w)
+    wt = [1.0 / max(d, 50.0) for _p, d in anchors]           # nearer cities count for more
+    for _i in range(30):
+        a11 = a12 = a22 = b1 = b2 = 0.0
+        for ((px, pz), d), wi in zip(anchors, wt):
+            r = math.hypot(x - px, z - pz) or 1e-6
+            jx, jz = (x - px) / r, (z - pz) / r
+            res = r - d
+            a11 += wi * jx * jx
+            a12 += wi * jx * jz
+            a22 += wi * jz * jz
+            b1 += wi * jx * res
+            b2 += wi * jz * res
+        det = a11 * a22 - a12 * a12
+        if abs(det) < 1e-12:
+            return None                                       # the anchors are in a line: two answers
+        dx = (a22 * b1 - a12 * b2) / det
+        dz = (a11 * b2 - a12 * b1) / det
+        x -= dx
+        z -= dz
+        if abs(dx) + abs(dz) < 0.5:
+            break
+    return x, z
+
+
+def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, placed=()):
     """Score each offer: estimated pay, empty km to the pickup, costs, profit and profit per km. With a starting
     point, offers whose pickup isn't on the map, or that would expire before you could get there, are left out
     (counted in skipped: {"unknown": n, "too far": n})."""
-    cities, companies, cargos, xy = _names(game)
+    cities, companies, cargos, known = _names(game)
+    xy = known if xy is None else xy
     r = r or rates(game)
     skipped = {"unknown": 0, "too far": 0} if skipped is None else skipped
     out = []
@@ -173,6 +281,7 @@ def rank(game, offers, here=None, r=None, limit=15, skipped=None):
         cargo = cargos.get(cargo_id) or nice(cargo_id)
         src_name, dst_name = cities.get(src_city) or nice(src_city), cities.get(dst_city) or nice(dst_city)
         empty = 0
+        rough = bool(placed) and bool(here) and (here in placed or src_name.lower() in placed)
         if here and here != src_name.lower():
             empty = savegame._game_km(game, here, src_name, xy)
             if empty is None:
@@ -203,6 +312,7 @@ def rank(game, offers, here=None, r=None, limit=15, skipped=None):
                     "to_company": companies.get(dst_co) or nice(dst_co), "to_city": dst_name, "cargo": cargo,
                     "loaded_km": loaded, "empty_km": empty, "pay": round(pay, 2), "cost": round(cost, 2),
                     "profit": round(profit, 2), "per_km": profit / (loaded + empty), "basis": basis, "loads": n, "hired": nh,
+                    "rough": rough,
                     "urgency": urgency, "hours": hours})
     out.sort(key=lambda x: (-round(x["per_km"], 2), -x["profit"]))
     return out[:limit]
@@ -241,9 +351,11 @@ def page():
             err = "That profile has no saves yet."
         else:
             try:
-                text = savegame.read_sii(save["path"])
+                text = savegame.read_sii(save["path"], binary=True, units=SAVE_UNITS)
                 rt = rates(game, hired=savemoney.hired_loads(text))
-                rows = rank(game, offers_from_text(text), here, rt, skipped=skipped)
+                offers = offers_from_text(text)
+                xy, placed = place_cities(game, offers)
+                rows = rank(game, offers, here, rt, skipped=skipped, xy=xy, placed=placed)
                 if not rt["avg"]:
                     err = ("Deliver a few loads first, or hire drivers in the game: the pay estimate comes from what "
                            "your loads and your hired drivers' loads have paid.")

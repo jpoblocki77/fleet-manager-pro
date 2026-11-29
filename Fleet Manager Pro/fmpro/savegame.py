@@ -35,8 +35,28 @@ def _key():
     return bytes.fromhex("2a5fcb1791d22fb60245b3d8369ed0b2c27371563fbf1f3c9edf6b11825a5d0a")
 
 
-def read_sii(path):
-    """Text of a .sii file: plain text as-is, encrypted ("ScsC") decrypted. Binary saves are not supported."""
+def read_sii(path, binary=False, units=None):
+    """Text of a .sii file: plain text as-is, encrypted ("ScsC") decrypted. A binary save ("BSII") is turned into
+    the same text when binary=True (for reading only: units = the unit types wanted, or None for all); otherwise it's
+    refused, because the text could be written back into a save (contracts) and must then be the game's own."""
+    raw = _raw_sii(path)
+    if raw[:4] == b"BSII":
+        if not binary:
+            raise SaveError("This save is in the game's binary format. In the game console type  g_save_format 2  "
+                            "then save again (or set it in config.cfg).")
+        from . import bsii
+        try:
+            return bsii.to_text(raw, units)
+        except (bsii.BsiiError, UnicodeError, OverflowError) as e:
+            raise SaveError(f"The save is in the game's binary format and couldn't be read ({e}). In the game console "
+                            "type  g_save_format 2  then save again.") from e
+    if raw[:8] != b"SiiNunit":
+        raise SaveError("That doesn't look like a game save.")
+    return raw.decode("utf-8", "replace")
+
+
+def _raw_sii(path):
+    """A .sii file's bytes, decrypted when it's encrypted ("ScsC")."""
     try:
         with open(path, "rb") as f:
             raw = f.read()
@@ -54,12 +74,7 @@ def read_sii(path):
             raw = zlib.decompress(data)
         except zlib.error:
             raise SaveError("The save file couldn't be decrypted (unexpected format).")
-    if raw[:4] == b"BSII":
-        raise SaveError("This save is in the game's binary format. In the game console type  g_save_format 2  "
-                        "then save again (or set it in config.cfg).")
-    if raw[:8] != b"SiiNunit":
-        raise SaveError("That doesn't look like a game save.")
-    return raw.decode("utf-8", "replace")
+    return raw
 
 
 # ------------------------------------------------------------------------------------------- finding profiles
@@ -112,7 +127,7 @@ def list_profiles(game, base_dirs=None):
 
 def _slot_name(save_dir):
     try:
-        m = re.search(r'\bname: "((?:[^"\\]|\\.)*)"', read_sii(os.path.join(save_dir, "info.sii")))
+        m = re.search(r'\bname: "((?:[^"\\]|\\.)*)"', read_sii(os.path.join(save_dir, "info.sii"), binary=True))
         if m and m.group(1):
             return m.group(1)
     except (OSError, SaveError):

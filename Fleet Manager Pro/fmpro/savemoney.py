@@ -102,6 +102,12 @@ def plate_text(v):
     return " ".join(TAG_RE.sub("", str(v or "")).split("|")[0].split())[:40]
 
 
+BANK_UNITS = {"economy", "bank"}
+DETAIL_UNITS = {"economy", "bank", "player", "driver_ai", "driver_player", "profit_log", "profit_log_entry", "garage",
+                "bank_loan", "vehicle", "vehicle_accessory"}
+HIRED_UNITS = {"economy", "player", "driver_ai", "profit_log", "profit_log_entry"}
+
+
 def bank_of(text):
     """The money in a save: {"balance", "game_time"}. Raises SaveError when the save has no bank."""
     units = parse_units(text, {"economy", "bank"})
@@ -117,8 +123,7 @@ def bank_of(text):
 def details(text):
     """Everything about money and the business in a save, for the Save game page: bank, game loans, your hired
     (AI) drivers with what they earned and cost, garages and your trucks."""
-    units = parse_units(text, {"economy", "bank", "player", "driver_ai", "driver_player", "profit_log",
-                               "profit_log_entry", "garage", "bank_loan", "vehicle", "vehicle_accessory"})
+    units = parse_units(text, DETAIL_UNITS)
     econ = next((f for t, f in units.values() if t == "economy"), None)
     if econ is None:
         raise savegame.SaveError("The save has no economy section (damaged, or not a game save).")
@@ -200,7 +205,7 @@ def hired_loads(text):
     The game's log isn't one line per job: pay, distance, fuel and repairs are separate entries, and a long job's
     distance can be split over days. So the overall rate is total pay over total loaded distance; a cargo gets its
     own rate only from entries that name the cargo and carry both pay and distance."""
-    units = parse_units(text, {"economy", "player", "driver_ai", "profit_log", "profit_log_entry"})
+    units = parse_units(text, HIRED_UNITS)
     econ = next((f for t, f in units.values() if t == "economy"), None)
     out = {"drivers": 0, "loads": 0, "revenue": 0.0, "km": 0.0, "cargo": {}}
     if econ is None:
@@ -372,7 +377,7 @@ def sync(link, force=False):
         if not force and time.time() - s["mtime"] < SETTLE:
             return None                                       # the game may still be writing it
         try:
-            money = bank_of(savegame.read_sii(s["path"]))
+            money = bank_of(savegame.read_sii(s["path"], binary=True, units=BANK_UNITS))
         except (savegame.SaveError, OSError, ValueError) as e:
             _errors[key] = str(e)
             log.warning("save money: %s: %s", link["label"], e)
@@ -435,7 +440,7 @@ def preview(link):
     if not s:
         return {"error": "No saves found in this profile yet."}
     try:
-        money = bank_of(savegame.read_sii(s["path"]))
+        money = bank_of(savegame.read_sii(s["path"], binary=True, units=BANK_UNITS))
     except Exception as e:
         return {"error": str(e)}
     have = account_balance(link)
@@ -453,7 +458,7 @@ def save_details(link):
     if hit and hit[0] == s["mtime"]:
         return hit[1]
     try:
-        d = details(savegame.read_sii(s["path"])) | {"slot": s["name"], "mtime": s["mtime"]}
+        d = details(savegame.read_sii(s["path"], binary=True, units=DETAIL_UNITS)) | {"slot": s["name"], "mtime": s["mtime"]}
     except Exception as e:
         return {"error": str(e)}
     _details.clear()

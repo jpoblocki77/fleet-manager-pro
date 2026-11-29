@@ -159,6 +159,8 @@ GUIDES = {
         "Pay is an estimate from what your own loads of that cargo paid, plus your hired drivers' loads from the save; "
         "the more loads, the better the estimates.",
         "Hiring drivers in the game helps: a few drivers working for a few in-game weeks add dozens of loads.",
+        "Text and binary saves both work. Cities that aren't on the bundled map are placed from the road distances in "
+        "your save; their empty distances are marked ~ because they are rougher.",
         "Take the job you like in the game's freight market at the pickup company.",
     ],
     "performance": [

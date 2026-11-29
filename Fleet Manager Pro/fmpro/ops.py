@@ -18,7 +18,7 @@ DAY = 86400
 PERIODS = [("week", "7 days"), ("month", "30 days"), ("year", "Year"), ("all", "All time")]
 EXPENSE_CATEGORIES = ["fuel", "adblue", "tolls", "fines", "repairs", "maintenance", "tyres", "cargo damage", "late delivery",
                       "insurance", "parking", "permits", "garage upkeep", "truck purchase", "trailer purchase",
-                      "driver pay", "office", "other"]
+                      "driver pay", "food", "shower", "office", "other"]
 
 
 def _since(period):
