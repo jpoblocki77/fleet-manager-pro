@@ -1,0 +1,1 @@
+Reports show your own trucks and quick jobs apart (a quick job's truck is the game's and costs nothing to keep), with your own trucks also shown after repairs and maintenance. Fleet lists your hired drivers' trucks from your save with their permanent wear, and flags the worn-out ones worth replacing.
