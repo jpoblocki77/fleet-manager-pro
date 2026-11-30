@@ -39,8 +39,8 @@ python tests\fuzz_test.py
 ```
 
 All three must say **ALL PASSED**. Then bump `Fleet Manager Pro\VERSION`, double-click `Ship Update.bat`, upload the
-`updates-for-cloud-...zip` it makes to the cloud server (unzip into its License Host folder), upload the website's new
-`downloads\Fleet Manager Pro Setup.exe`, refresh the guides (`python tools\make_install_guide.py`,
+`updates-for-cloud-...zip` it makes to the cloud server (unzip into its License Host folder), upload the website's
+`index.html` and `features.html` (the download itself is the GitHub release, so the Setup isn't uploaded), refresh the guides (`python tools\make_install_guide.py`,
 `make_install_page.py`, `make_features_page.py`, `make_author_guide.py`), commit and push.
 After a game update or new DLC run `python tools\build_cargo.py`.
 

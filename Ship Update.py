@@ -245,11 +245,13 @@ def main():
         print(f"   1. Upload {os.path.basename(cloud)} to the cloud server and unzip it into the")
         print("      License Host folder there (it only adds files under updates\\).")
     if setup_ok and os.path.isdir(WEBSITE_DOWNLOAD):
-        print("   2. Upload the website's index.html and downloads\\Fleet Manager Pro Setup.exe (the new download).")
+        print("   2. Upload the website's index.html (new version, size and SHA-256) and features.html.")
+        print("      The download itself is the GitHub release (step 3): no need to upload the Setup.")
     if setup_ok:
         print(f"   *. Send the new Setup to Microsoft so Defender doesn't flag it: {WDSI}")
         print(f"      (choose 'Software developer', then 'Incorrectly detected'; file: {SETUP})")
-    print("   3. Commit the release notes (Fleet Manager License Host\\updates\\...\\notes-*.txt) and push.")
+    print("   3. Commit the release notes (Fleet Manager License Host\\updates\\...\\notes-*.txt), push, and make the")
+    print("      GitHub release with the Setup and the zip: the website's Download button always takes the latest one.")
     if failed or setup_ok is False:
         sys.exit(1)
 
