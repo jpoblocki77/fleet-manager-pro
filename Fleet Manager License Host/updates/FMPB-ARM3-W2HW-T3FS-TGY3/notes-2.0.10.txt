@@ -1,1 +1,0 @@
-Updates now install by themselves for new companies, once setup is finished and nobody is driving. Your own setting stays as it is: turn automatic updates on or off under Setup > Updates.

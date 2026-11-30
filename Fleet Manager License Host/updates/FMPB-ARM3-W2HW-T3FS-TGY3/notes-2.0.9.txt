@@ -1,1 +1,0 @@
-If Let other PCs in is on but other PCs can't connect, the Dashboard and Connect a driver now say why, with Try again. The old LAN shortcut and file are gone (you don't need them). On the Fleet Map, On your tank now keeps up with your fuel as you drive.

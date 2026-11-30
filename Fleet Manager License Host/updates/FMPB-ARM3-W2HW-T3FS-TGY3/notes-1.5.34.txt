@@ -1,1 +1,0 @@
-Fleet Manager Pro now runs without the black window. Its icon sits in the system tray by the clock: click it to open Fleet Manager Pro, right-click it to let other PCs in or to stop it. The Owner can also stop it in Settings > About.

@@ -1,1 +1,0 @@
-The menu now has separate Team and Community groups: Team for your drivers, recruitment, messages and announcements; Community for your VTC profile, Find a VTC, events and convoys, the leaderboard and achievements.
