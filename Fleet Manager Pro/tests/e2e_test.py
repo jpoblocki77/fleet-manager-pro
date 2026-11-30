@@ -1430,6 +1430,70 @@ def main():
     check(db.setting("auto_backup") == "0", "automatic backups can be turned off")
     post("/system/auto-backup", {"on": "1"})
 
+    # Quick jobs: the game lends its own truck. It's marked, never charged for repairs or maintenance, can't be
+    # sold, and goes back to the game when the quick job ends.
+    print("Quick-job trucks")
+    from fmpro import economy as _qe
+    _qt = service.JobTracker(uid)
+    own_ = dict(base, truck_id="vehicle.peterbilt.579", truck_brand="Peterbilt", truck_name="579", license_plate="OWN579",
+                wear_engine=0.30, wear_transmission=0.30, wear_cabin=0.30, wear_chassis=0.30, wear_wheels=0.30)
+    lent_ = dict(job, truck_id="vehicle.volvo.fh_2024", truck_brand="Volvo", truck_name="FH6", license_plate="ZMU 83B",
+                 job_market="quick_job", cargo="Water Tank", cargo_id="water_tank", job_starting_time=33000,
+                 job_finished_time=0, job_delivered=False, refuel_paid=False, refuel_amount=0, wear_engine=0.0, wear_transmission=0.0, wear_cabin=0.0,
+                 wear_chassis=0.0, wear_wheels=0.0)
+    m0_ = db.val("SELECT COUNT(*) FROM maintenance", (), 0)
+    r0_ = db.val("SELECT COUNT(*) FROM ledger WHERE category='repairs'", (), 0)
+    for _ in range(3):
+        feed(_qt, own_)
+    own_id_ = db.val("SELECT id FROM trucks WHERE plate='OWN579'")
+    check(own_id_ and not db.val("SELECT quick_job FROM trucks WHERE id=?", (own_id_,)), "a truck you drive outside a quick job is yours")
+    for _ in range(3):
+        feed(_qt, lent_)
+    qt_ = db.one("SELECT * FROM trucks WHERE plate='ZMU 83B'")
+    check(qt_ and qt_["quick_job"] == 1 and qt_["status"] == "active", "the truck that comes with a quick job is marked as the game's")
+    check(db.val("SELECT COUNT(*) FROM maintenance", (), 0) == m0_ and
+          db.val("SELECT COUNT(*) FROM ledger WHERE category='repairs'", (), 0) == r0_,
+          "switching from a worn truck to the quick-job truck isn't taken for a repair")
+    qjob_ = db.val("SELECT id FROM jobs WHERE cargo='Water Tank' AND game_time_start=33000")
+    check(qjob_ and db.val("SELECT truck_id FROM jobs WHERE id=?", (qjob_,)) == qt_["id"], "the quick job is on the lent truck")
+    feed(_qt, dict(lent_, wear_engine=0.2, wear_cabin=0.2))
+    feed(_qt, lent_)                                          # the game repairs its own truck
+    check(db.val("SELECT COUNT(*) FROM maintenance", (), 0) == m0_ and
+          db.val("SELECT COUNT(*) FROM ledger WHERE category='repairs'", (), 0) == r0_,
+          "repairing a quick-job truck costs the company nothing")
+    check(_qe.repair_price(qt_["id"]) == 0 and _qe.repair_price(own_id_) > 0, "a quick-job truck has no repair price; yours does")
+    r_ = post(f"/fleet/truck/{qt_['id']}/sell", {"price": "68400"})
+    check(db.val("SELECT status FROM trucks WHERE id=?", (qt_["id"],)) == "active"
+          and not db.val("SELECT COUNT(*) FROM ledger WHERE category='truck sale' AND description LIKE '%ZMU 83B%'", (), 0),
+          "a quick-job truck can't be sold")
+    m1_ = db.val("SELECT COUNT(*) FROM maintenance", (), 0)
+    post("/fleet/maintenance", {"truck_id": str(qt_["id"]), "kind": "service"})
+    check(db.val("SELECT COUNT(*) FROM maintenance", (), 0) == m1_, "no maintenance can be charged to a quick-job truck")
+    fl_ = c.get("/fleet").get_data(as_text=True)
+    check("quick job</span>" in fl_ and f'/fleet/truck/{qt_["id"]}/hand-back' in fl_ and f'data-truck-sell="{qt_["id"]}"' not in fl_,
+          "the fleet list marks the quick-job truck and offers Hand back instead of Sell")
+    check(f'<option value="{qt_["id"]}"' not in fl_.split('id="dlg-maint"')[1].split("</select>")[0],
+          "the quick-job truck isn't offered for maintenance")
+    tp_ = c.get(f"/fleet/truck/{qt_['id']}").get_data(as_text=True)
+    check("The game lent this truck for a quick job" in tp_ and 'data-open="dlg-sell"' not in tp_,
+          "the truck page explains it and has no Sell button")
+    feed(_qt, dict(lent_, on_job=False, job_delivered=True, job_delivered_revenue=5474, job_delivered_earned_xp=60,
+                   job_delivered_distance_km=40.0, job_finished_time=33400))
+    check(db.val("SELECT status FROM trucks WHERE id=?", (qt_["id"],)) == "returned", "the truck goes back to the game when the quick job ends")
+    n_ = db.val("SELECT COUNT(*) FROM trucks WHERE plate='ZMU 83B'", (), 0)
+    for _ in range(3):
+        feed(_qt, dict(lent_, on_job=False, job_market=""))
+    check(db.val("SELECT COUNT(*) FROM trucks WHERE plate='ZMU 83B'", (), 0) == n_, "the lent truck still on screen afterwards isn't added as yours")
+    for _ in range(2):
+        feed(_qt, own_)
+    check(db.val("SELECT COUNT(*) FROM maintenance", (), 0) == m1_, "back in your own worn truck: no repair charged either way")
+    tid2_ = db.insert("trucks", brand="Kenworth", model="T680", plate="QJ2", quick_job=1, auto_detected=1, created_at=__import__("time").time())
+    post(f"/fleet/truck/{tid2_}/hand-back", {})
+    check(db.val("SELECT status FROM trucks WHERE id=?", (tid2_,)) == "returned"
+          and not db.val("SELECT COUNT(*) FROM ledger WHERE description LIKE '%T680%'", (), 0),
+          "Hand back takes a quick-job truck off the fleet with no money either way")
+    check(post(f"/fleet/truck/{own_id_}/hand-back", {}).status_code == 404, "your own truck can't be handed back, only sold")
+
     # Automatic updates (on for a new company, an existing company keeps its choice; installs only once setup is
     # finished and nobody is driving; never on a source copy)
     from fmpro import updater
@@ -1914,6 +1978,91 @@ def main():
     app.config["PORT"] = port_was_
     from fmpro import updater as _upd
     check("Start Fleet Manager Pro (LAN).bat" in _upd.RETIRED, "an update removes the old LAN file")
+
+    # Windows Firewall: the usual reason other PCs time out; checked on Connect a driver, fixed with one click
+    from fmpro import firewall as _fw
+    _on = [{"Name": "Domain", "On": "True", "In": "NotConfigured", "AllowIn": "NotConfigured"},
+           {"Name": "Private", "On": "True", "In": "NotConfigured", "AllowIn": "NotConfigured"},
+           {"Name": "Public", "On": "True", "In": "NotConfigured", "AllowIn": "NotConfigured"}]
+    ev_ = _fw.evaluate
+    check(ev_({"category": 0, "firewall": _on, "rules": [{"Action": "Block", "Profile": "Public"},
+                                                         {"Action": "Allow", "Profile": "Private"}]})["state"] == "blocked"
+          and ev_({"category": 0, "firewall": _on, "rules": [{"Action": "Block", "Profile": "Public"}]})["fixable"],
+          "a Block rule left by Cancel on Windows' question is found, and can be fixed")
+    check(ev_({"category": 0, "firewall": _on, "rules": [{"Action": "Allow", "Profile": "Private"}]})["state"] == "blocked",
+          "allowed on Private networks only, while this network is set to Public: other PCs are still blocked")
+    check(ev_({"category": 1, "firewall": _on, "rules": []})["state"] == "blocked", "no rule for this program: blocked")
+    check(ev_({"category": 1, "firewall": _on, "rules": [{"Action": "Allow", "Profile": "Private, Public"}]})["state"] == "ok"
+          and ev_({"category": 2, "firewall": _on, "rules": [{"Action": "Allow", "Profile": "Any"}]})["state"] == "ok",
+          "an Allow rule for this network's type lets other PCs in")
+    off_ = [dict(x, On="False") if x["Name"] == "Private" else x for x in _on]
+    check(ev_({"category": 1, "firewall": off_, "rules": []})["state"] == "ok", "the firewall off for this network doesn't block")
+    shut_ = [dict(x, AllowIn="False") if x["Name"] == "Private" else x for x in _on]
+    st_ = ev_({"category": 1, "firewall": shut_, "rules": [{"Action": "Allow", "Profile": "Any"}]})
+    check(st_["state"] == "blocked" and not st_["fixable"] and "Blocks all incoming connections" in st_["text"],
+          "'block all incoming connections' is explained (a rule can't fix it)")
+    check(ev_(None)["state"] == "unknown" and ev_({"category": None, "firewall": _on, "rules": []})["state"] == "unknown",
+          "an unreadable firewall is reported as unknown, not as fine")
+    saved_fw_ = (_fw.supported, _fw._query, _fw._elevate, _fw._lan_ip, _fw.program)
+    ran_ = []
+    try:
+        _fw.supported = lambda: True
+        _fw._lan_ip = lambda: "192.168.50.10"
+        _fw.program = lambda: sys.executable
+        _fw._query = lambda prog, ip: {"category": 0, "firewall": _on, "rules": [{"Action": "Block", "Profile": "Public"}]}
+
+        def _fake_elevate(path):
+            ran_.append(open(path, encoding="utf-8").read())
+            return None
+        _fw._elevate = _fake_elevate
+        _fw.forget()
+        fj_ = c.get("/network/firewall?next=/drivers/connect").get_json()
+        check(fj_["state"] == "blocked" and "Allow through firewall" in fj_["html"] and 'name="next" value="/drivers/connect"' in fj_["html"],
+              "Connect a driver shows the firewall blocking, with Allow through firewall on this PC")
+        lan_was_ = app.config.get("LAN")
+        app.config["LAN"] = {"scheme": "https", "port": 8760}
+        port_fw_ = app.config.pop("PORT", None)            # a --lan start: the page shows the open door's addresses
+        cp_ = c.get("/drivers/connect").get_data(as_text=True)
+        if port_fw_ is not None:
+            app.config["PORT"] = port_fw_
+        check('id="firewall-slot"' in cp_
+              and 'id="firewall-slot"' not in uc.get("/tablet").get_data(as_text=True),
+              "the page reads the firewall in the background (it takes a second); drivers don't get it")
+        if lan_was_ is None:
+            app.config.pop("LAN", None)
+        else:
+            app.config["LAN"] = lan_was_
+        far_ = app.test_client()
+        far_.get("/login", environ_base={"REMOTE_ADDR": "10.9.9.9"})
+        with c.session_transaction() as s0_, far_.session_transaction() as s1_:
+            s1_.update(dict(s0_))
+        fj2_ = far_.get("/network/firewall", environ_base={"REMOTE_ADDR": "10.9.9.9"}).get_json()
+        check("Allow through firewall</button>" not in fj2_["html"] and "on the PC that runs Fleet Manager Pro" in fj2_["html"],
+              "from another PC it says to press it on the PC that runs Fleet Manager Pro (Windows asks there)")
+        tok_ = far_.get("/drivers/connect", environ_base={"REMOTE_ADDR": "10.9.9.9"}) and None
+        with far_.session_transaction() as s1_:
+            tok_ = s1_.get("csrf")
+        far_.post("/network/firewall/allow", data={"csrf": tok_}, environ_base={"REMOTE_ADDR": "10.9.9.9"})
+        check(not ran_, "another PC can't start the firewall change")
+        check(uc.get("/network/firewall").status_code == 403, "drivers can't read or change the firewall")
+        r_ = post("/network/firewall/allow", {"next": "/drivers/connect"}, follow_redirects=True)
+        check(len(ran_) == 1 and f'program="{sys.executable}"' in ran_[0] and "delete rule name=all dir=in" in ran_[0]
+              and "action=allow" in ran_[0] and "profile=private,domain,public" in ran_[0] and "protocol=TCP" in ran_[0],
+              "Allow through firewall removes the program's Block rules and allows it (public too, as this network is Public)")
+        _fw._query = lambda prog, ip: {"category": 1, "firewall": _on, "rules": []}
+        _fw.forget()
+        post("/network/firewall/allow", {})
+        check(len(ran_) == 2 and "profile=private,domain " in ran_[1], "on a Private network the rule doesn't open public networks")
+        _fw._elevate = lambda path: "You answered No when Windows asked, so nothing was changed."
+        r_ = post("/network/firewall/allow", {}, follow_redirects=True)
+        check("You answered No" in r_.get_data(as_text=True), "No on Windows' question is reported, nothing changed")
+    finally:
+        _fw.supported, _fw._query, _fw._elevate, _fw._lan_ip, _fw.program = saved_fw_
+        _fw.forget()
+    nav_ = c.get("/").get_data(as_text=True)
+    nav_ = nav_[:nav_.index('href="/jobs"')]
+    check(nav_.index('href="/"') < nav_.index('href="/compliance"') < nav_.index('href="/live"'),
+          "the menu starts Dashboard, ELD & Compliance, Live Cockpit")
     db.set_setting("lan_access", "0")
     app.config.pop("PORT")
     app.config["LAN"] = {"scheme": "https", "port": 8760}
@@ -2381,8 +2530,8 @@ def main():
     check("Fleet &amp; Leasing</summary>" in page and "Finance &amp; Expenses</summary>" in page,
           "the groups are named Fleet & Leasing and Finance & Expenses")
     top_ = page[page.index('<nav class="nav">'):page.index('<details class="nav-grp"')]
-    check(all(h in top_ for h in ('href="/"', 'href="/live"')) and top_.count("<a ") == 2,
-          "Dashboard and Live Cockpit stay at the top of the menu")
+    check(all(h in top_ for h in ('href="/"', 'href="/compliance"', 'href="/live"')) and top_.count("<a ") == 3,
+          "Dashboard, ELD & Compliance and Live Cockpit stay at the top of the menu")
     check(page.count('<details class="nav-grp"') == 7 and page.count(" open data-here=\"1\"") == 0,
           "on the Dashboard every group starts folded (the browser remembers the ones you open)")
     fin_ = c.get("/finance").get_data(as_text=True)
@@ -3857,12 +4006,30 @@ def main():
           "the tab shows it on, with ETS2 ticked")
     check('id="autostart-prompt"' not in c.get("/").get_data(as_text=True), "once it's on, the Dashboard stops offering it")
     check(_as.load(data_)["enabled"] and _as.is_on(data_, reg_), "it's on in this copy's auto start settings")
+    check("--no-browser" in _as.launch_argv(data_, 8760)[1] and not _as.load(data_)["open"]
+          and 'name="open" value="1" >' in c.get("/settings?tab=autostart").get_data(as_text=True),
+          "by default the game starts Fleet Manager Pro in the background (tray icon), the browser option unticked")
+    post("/settings/autostart", {"action": "on", "games": ["ets2"], "open": "1"})
+    check(_as.load(data_)["open"] and "--no-browser" not in _as.launch_argv(data_, 8760)[1]
+          and 'name="open" value="1" checked' in c.get("/settings?tab=autostart").get_data(as_text=True),
+          "Open the dashboard ticked: the game starts Fleet Manager Pro with the Dashboard in the browser")
+    post("/settings/autostart", {"action": "on", "games": ["ets2"]})
+    check(not _as.load(data_)["open"], "unticking it goes back to the background")
     post("/settings/autostart", {"action": "on"})
     check(_as.load(data_)["games"] == ["ets2"], "no game ticked: refused, the choice stays")
     reg_[_as.VALUE] = cmd_.replace(os.path.abspath(data_), r"C:\Other Copy\data")
     check(_as.owner_of_entry(data_, reg_) == "other" and "another copy" in c.get("/settings?tab=autostart").get_data(as_text=True),
           "an entry for another copy of Fleet Manager Pro shows as that")
     reg_[_as.VALUE] = cmd_
+    if os.name == "nt":       # Windows can start a copy by its short 8.3 path (FLEETM~1): it's still this copy
+        import ctypes as _ct
+        sb_ = _ct.create_unicode_buffer(1024)
+        if 0 < _ct.windll.kernel32.GetShortPathNameW(os.path.abspath(data_), sb_, 1024) < 1024 and sb_.value != os.path.abspath(data_):
+            reg_[_as.VALUE] = cmd_.replace(os.path.abspath(data_), sb_.value)
+            check(_as.owner_of_entry(data_, reg_) == "this" and _as.long_path(sb_.value) == os.path.abspath(data_)
+                  and sb_.value not in _as.watch_command(sb_.value),
+                  "a copy started by its short Windows path is the same copy, and the entry gets the full path")
+            reg_[_as.VALUE] = cmd_
     # the watcher's decisions: start on a game starting, not when it already runs, not again after it was closed mid-game
     check(_as.should_start(None, {"ats"}, False) and not _as.should_start({"ats"}, {"ats"}, False)
           and not _as.should_start(set(), {"ats"}, True) and _as.should_start({"ats"}, {"ats", "ets2"}, False),
@@ -4064,6 +4231,98 @@ def main():
           "an expense entered by hand after linking is kept on top of the save's bank (253,000 - 500)")
     check(_sm.process(force=True) is not None and abs(_sm.account_balance(link_) - 252500) < 0.005,
           "matching the same save again doesn't count the hand entry twice")
+    from fmpro import economy as _sme
+    _sme.post("maintenance", -200.0, "Service - truck #1")
+    _sme.post("repairs", -300.0, "Repair Peterbilt 579 (OWN579)")
+    _tm.sleep(0.01)
+    sm_write(profA, "autosave", 253000, 0, encrypt_=True)
+    _sm.process(force=True)
+    check(abs(_sm.account_balance(link_) - 252000) < 0.005,
+          "maintenance and wear charges stay on top of the save's bank, like hand entries (253,000 - 500 - 200 - 300)")
+    check(_sm.process(force=True) is not None and abs(_sm.account_balance(link_) - 252000) < 0.005,
+          "matching the same save again doesn't refund or double them")
+    _sme.post("tolls", -50.0, "Toll the game also charged")
+    _tm.sleep(0.01)
+    sm_write(profA, "autosave", 253000, 0, encrypt_=True)
+    _sm.process(force=True)
+    check(abs(_sm.account_balance(link_) - 252000) < 0.005, "other charges are still matched to the save (the game pays those)")
+    for cat_, amt_ in (("compliance fine", 100), ("inspection fine", 75), ("licence fine", 25), ("traffic ticket", 40)):
+        _sme.post(cat_, -amt_, f"{cat_} from Fleet Manager Pro")
+    _sme.post("fines", -60.0, "Speeding (the game fined it too)")
+    _tm.sleep(0.01)
+    sm_write(profA, "autosave", 253000, 0, encrypt_=True)
+    _sm.process(force=True)
+    check(abs(_sm.account_balance(link_) - 251760) < 0.005,
+          "Fleet Manager Pro's own fines stay on top of the save; the game's own fines are matched to it (253,000 - 1,000 - 240)")
+    check(_sm.process(force=True) is not None and abs(_sm.account_balance(link_) - 251760) < 0.005,
+          "matching the same save again doesn't refund or double the fines")
+
+    # fees into the game's bank: a save slot with Fleet Manager Pro's own fees taken out, loaded by the player
+    from fmpro import savegame as _sgf
+    check(abs(_sm.fees_owed(link_) - 740) < 0.005, "fees not in the game's bank: maintenance, repairs and the app's fines (740)")
+    check("fee-reminder" not in c.get("/").get_data(as_text=True), "below the reminder amount (1,000 by default): no Dashboard reminder")
+    post("/savegame/fees/remind", {"amount": "500"})
+    dash_ = c.get("/").get_data(as_text=True)
+    check("fee-reminder" in dash_ and "isn't in the game's bank yet" in dash_ and 'name="key" value="company"' in dash_
+          and db.setting("fees_remind_at") in ("500", "500.0"),
+          "fees past the amount chosen on the Save game page: the Dashboard reminds the Owner, with the button")
+    check("fee-reminder" not in uc.get("/").get_data(as_text=True), "drivers don't get the fee reminder")
+    post("/savegame/fees/remind", {"amount": "0"})
+    check("fee-reminder" not in c.get("/").get_data(as_text=True), "0: never reminded")
+    post("/savegame/fees/remind", {"amount": "500"})
+    sp_ = c.get("/savegame").get_data(as_text=True)
+    check("Take them out of the save" in sp_ and 'name="key" value="company"' in sp_, "the Save game page offers to take them out of the save")
+    orig_ = _sgf.read_sii(os.path.join(profA, "save", "autosave", "game.sii"))
+    r_ = post("/savegame/fees", {"key": "company"}, follow_redirects=True)
+    fslots_ = [d_ for d_ in os.listdir(os.path.join(profA, "save"))
+               if d_.isdigit() and _sm._slot_name(os.path.join(profA, "save", d_)) == _sm.FEES_TITLE]
+    check(len(fslots_) == 1 and "Wrote the save" in r_.get_data(as_text=True) and "load it" in r_.get_data(as_text=True),
+          "Take them out of the save writes a numbered slot the game's Load menu lists, and says to load it")
+    fdir_ = os.path.join(profA, "save", fslots_[0])
+    new_ = _sgf.read_sii(os.path.join(fdir_, "game.sii"))
+    check(new_ == orig_.replace("money_account: 253000", "money_account: 252260") and new_ != orig_,
+          "the slot is the newest save with only the bank changed (253,000 - 740)")
+    check(_sm.newest_save(profA)["slot"] == "autosave" and abs(_sm.account_balance(link_) - 251760) < 0.005
+          and _sm.fee_state(link_)["pending"] is not None,
+          "the slot itself isn't read as a save, and writing it changes nothing in Fleet Manager Pro yet")
+    check("Waiting for you to load" in c.get("/savegame").get_data(as_text=True), "the page says it waits for the slot to be loaded")
+    check("fee-reminder" not in c.get("/").get_data(as_text=True), "a slot waiting to be loaded: no reminder")
+    _tm.sleep(0.01)
+    sm_write(profA, "autosave", 253000, 0, encrypt_=True)                 # still playing the old save
+    _sm.process(force=True)
+    check(_sm.fee_state(link_)["pending"] is not None and abs(_sm.account_balance(link_) - 251760) < 0.005,
+          "playing on in the old save: the fees are still kept on top, nothing is taken as paid")
+    _tm.sleep(0.01)
+    sm_write(profA, "autosave", 252260, 0, encrypt_=True)                 # the slot was loaded, then the game saved
+    _sm.process(force=True)
+    fs_ = _sm.fee_state(link_)
+    check(fs_["pending"] is None and fs_["paid"] and fs_["paid"]["amount"] == 740 and abs(fs_["owed"]) < 0.005
+          and abs(_sm.account_balance(link_) - 251760) < 0.005,
+          "a save from the slot: the fees are paid in the game and no longer kept on top (not charged twice)")
+    _tm.sleep(0.01)
+    sm_write(profA, "autosave", 252260, 0, encrypt_=True)
+    _sm.process(force=True)
+    check(abs(_sm.account_balance(link_) - 251760) < 0.005, "later saves keep matching without refunding them")
+    sp_ = c.get("/savegame").get_data(as_text=True)
+    check("That wasn't the Fees paid slot" in sp_, "a paid guess can be undone from the Save game page")
+    r_ = post("/savegame/fees/undo", {"key": "company"}, follow_redirects=True)
+    fs_ = _sm.fee_state(link_)
+    check("Undone" in r_.get_data(as_text=True) and fs_["paid"] is None and abs(fs_["owed"] - 740) < 0.005
+          and abs(_sm.account_balance(link_) - 251020) < 0.005,
+          "undo: the fees are kept on top again and the account is matched at once (252,260 - 500 - 740)")
+    post("/savegame/fees", {"key": "company"})
+    _tm.sleep(0.01)
+    sm_write(profA, "autosave", 251520, 0, encrypt_=True)                 # this time the slot really was loaded
+    _sm.process(force=True)
+    check(_sm.fee_state(link_)["paid"] and abs(_sm.account_balance(link_) - 251020) < 0.005,
+          "paying again after an undo: taken as paid, nothing charged twice")
+    r_ = post("/savegame/fees", {"key": "company"}, follow_redirects=True)
+    check("no fees to take out" in r_.get_data(as_text=True), "nothing owed: no slot is written")
+    big_ = db.insert("ledger", account="company", category="repairs", amount=-300000.0, description="huge repair", created_at=_tm.time())
+    r_ = post("/savegame/fees", {"key": "company"}, follow_redirects=True)
+    check("less than the" in r_.get_data(as_text=True) and _sm.fee_state(link_)["pending"] is None,
+          "fees bigger than the save's bank: refused, nothing written")
+    db.ex("DELETE FROM ledger WHERE id=?", (big_,))
     tC = sm_write(profA, "fmp_contract_7", 999, 1)
     sm_write(profA, "9", 888, 1, name_="Fleet Manager Pro - Contract #9")
     check(_sm.newest_save(profA)["slot"] == "autosave", "this app's own contract slots are never taken as the newest save")
@@ -4072,6 +4331,17 @@ def main():
     post("/savegame/driver", {"user_id": str(d_uid_), "game": "ats", "profile": profB})
     check(abs(_sm.account_balance(next(x for x in _sm.links() if x["key"] == f"driver:{d_uid_}")) - 4321) < 0.005,
           "a driver's My Bank follows their own save")
+    _tm.sleep(0.01)
+    _sme.post("traffic ticket", -150.0, "Ticket: red light", account="driver", user_id=d_uid_)
+    _sme.post("compliance fine", -250.0, "HOS: 11-hour limit", account="driver", user_id=d_uid_)
+    _tm.sleep(0.01)
+    sm_write(profB, "quicksave", 4321, 0)
+    _sm.process(force=True)
+    check(abs(_sm.account_balance(next(x for x in _sm.links() if x["key"] == f"driver:{d_uid_}")) - 3921) < 0.005,
+          "a driver's tickets and compliance fines stay in My Bank when their save is read (4,321 - 400)")
+    check(abs(_sm.fees_owed(next(x for x in _sm.links() if x["key"] == f"driver:{d_uid_}")) - 400) < 0.005
+          and f'value="driver:{d_uid_}"' in c.get("/savegame").get_data(as_text=True),
+          "a driver's fines can be taken out of their own save too")
     r_ = post("/savegame/driver", {"user_id": str(d_uid_), "game": "ats", "profile": profA}, follow_redirects=True)
     check(b"already sets the company balance" in r_.data, "a profile can't set both the company and a driver's bank")
     _cu_sm("sm_manager", "Mo Manager", "smmanager12", role="admin")
@@ -4397,6 +4667,38 @@ def main():
           and "From <b>Amarillo</b>" in nlp_, "the Best next load page ranks the save's jobs from the chosen city")
     far_ = other_.get("/next-load", environ_base={"REMOTE_ADDR": "192.168.1.50"}).get_data(as_text=True)
     check("only works in a browser on the PC where the game is installed" in far_, "another PC can't read this PC's saves")
+    # two loads ahead: each top load gets the best reachable follow-up from where it delivers
+    sii2_ = ("SiiNunit\n{\neconomy : _nameless.e1 {\n game_time: 1000\n}\n"
+             "company : company.volatile.wal_food.dodge_city {\n job_offer: 1\n job_offer[0]: _nameless.a1\n}\n"
+             "company : company.volatile.wal_food.amarillo {\n job_offer: 2\n job_offer[0]: _nameless.a2\n job_offer[1]: _nameless.a3\n}\n"
+             + offer_("a1", "wal_food.amarillo", 9000, 500)             # Dodge City -> Amarillo, leaves from here
+             + offer_("a2", "wal_food.los_angeles", 9000, 1800)        # Amarillo -> Los Angeles: reachable after a1
+             + offer_("a3", "wal_food.dodge_city", 1100, 900)          # expires long before a1 is delivered
+             + "}\n")
+    offs2_ = _nl.offers_from_text(sii2_)
+    rt2_ = {"cargo": {"glass": (10.0, 5)}, "avg": 8.0, "fuel": 0.5, "wear": 0.1, "pay": 0.4, "loads": 5}
+    with app.test_request_context():
+        rows2_ = _nl.rank("ats", offs2_, "dodge city", rt2_)
+        pairs2_ = _nl.chain("ats", offs2_, rows2_, rt2_)
+    first_ = next(r_ for r_ in rows2_ if r_["from_city"] == "Dodge City")
+    check(first_["then"] and first_["then"]["from_city"] == "Amarillo" and first_["then"]["to_city"] == "Los Angeles"
+          and first_["then"]["empty_km"] == 0,
+          "two loads ahead: after Dodge City -> Amarillo comes Amarillo -> Los Angeles, from the same city")
+    check(all((r_.get("then") or {}).get("to_city") != "Dodge City" for r_ in rows2_),
+          "a follow-up that will have expired by the time you get there is left out")
+    check(abs(first_["pair_profit"] - (first_["profit"] + first_["then"]["profit"])) < 0.01
+          and abs(first_["pair_per_km"] - first_["pair_profit"] / (500 + 1800)) < 1e-6
+          and pairs2_ and pairs2_[0] is first_,
+          "the pair's profit per km counts both loads and both empty drives")
+    check(all(r_["then"] is None or r_["then"]["key"] != r_["key"] for r_ in rows2_), "a load is never its own follow-up")
+    nlprof2_ = os.path.join(nldocs_, "American Truck Simulator", "profiles", "4e4d")
+    os.makedirs(os.path.join(nlprof2_, "save", "autosave"))
+    open(os.path.join(nlprof2_, "save", "autosave", "game.sii"), "w", encoding="utf-8").write(sii2_)
+    nlp2_ = c.get("/next-load", query_string={"game": "ats", "profile": nlprof2_, "from": "Dodge City"}).get_data(as_text=True)
+    check('id="two-loads"' in nlp2_ and "Two loads ahead" in nlp2_ and "Amarillo → Los Angeles" in nlp2_
+          and 'class="small muted nl-then"' in nlp2_ and "route=" in nlp2_.split('id="two-loads"')[1].split("</table>")[0],
+          "the page shows two-load plans with a map link for both, and each load says what to take next")
+    shutil.rmtree(nlprof2_)                       # the newest profile would otherwise be read by the tests below
     check('href="/next-load"' in nlp_, "Best Next Load is in the Driving menu")
     check(_nl._route({"a": (1.4, 2.6), "b town": (3, 4)}, [None, "a", "b town"]) == "route=1,3;3,4&names=A|B Town"
           and _nl._route({"a": (1, 2)}, ["a", "nowhere"]) == "", "a job's map link lists the placed cities, or nothing")

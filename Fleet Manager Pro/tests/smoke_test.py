@@ -98,6 +98,13 @@ def run(label, extra):
         out.seek(0)
         banner = out.read()
         check("Fleet Manager Pro" in banner and "Open http://127.0.0.1" in banner, "the start-up banner shows")
+        if "--lan" in extra:
+            if ROOT not in sys.path:
+                sys.path.insert(0, ROOT)
+            from fmpro.tablet import lan_addresses
+            want_ = (lan_addresses() or ["THIS-PC"])[0]
+            check(f"Other PCs: https://{want_}:" in banner,
+                  f"the LAN start shows the address on this PC's real network ({want_}), not a virtual adapter's")
         if "lan_access" in label:
             check("Other PCs: https://" in banner and "can't connect" not in banner,
                   "a normal start with the switch on lets other PCs in (no LAN file)")

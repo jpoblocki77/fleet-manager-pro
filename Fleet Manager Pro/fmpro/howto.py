@@ -107,6 +107,8 @@ GUIDES = {
         ("admin", "Sell in a truck's or trailer's row sells it: the suggested price is 60% of what you paid, or of the "
                   "dealer price for a truck added by telemetry. A leased one shows Lease instead: buy it out first."),
         "Sold trucks and trailers can be cleared from the list with Delete sold.",
+        "A truck marked quick job was lent by the game for a quick job: it costs nothing to repair or maintain, can't be "
+        "sold, and leaves the fleet by itself when the job ends (or press Hand back).",
     ],
     "truck": [
         "This page shows one truck: its condition, the jobs driven in it and its maintenance history.",
@@ -115,6 +117,7 @@ GUIDES = {
         "Next service in counts down to the next service; at its recent pace you also see about how many days are left.",
         "Edit changes the name, plate or details; Sell takes it out of the fleet and credits the company.",
         "Delete from list only removes the record, without any money changing hands.",
+        "A quick-job truck (lent by the game) has Hand back instead of Sell: no repairs or maintenance are charged for it.",
     ],
     "leasing": [
         "Lease a truck instead of buying it: pick a plan in Compare lease plans and press Lease on.",
@@ -158,6 +161,7 @@ GUIDES = {
     "next_load": [
         "Save the game (or let it autosave), then open this page on the PC where the game is installed.",
         "The jobs on offer in your newest save are ranked by estimated profit per distance, counting the empty drive to the pickup.",
+        "Two loads ahead pairs each top load with the best job on offer where it delivers, and ranks the pairs by what both earn per mile together.",
         "The starting point is where your truck is now, or where your last load was delivered; type a city to start somewhere else.",
         "Pay is an estimate from what your own loads of that cargo paid, plus your hired drivers' loads from the save; "
         "the more loads, the better the estimates.",
@@ -183,6 +187,7 @@ GUIDES = {
     "drivers_connect": [
         "Work down the steps: press Let other PCs in (once), save your internet address, open the port on your router once.",
         "If it's on but other PCs can't connect, this page and the Dashboard say why: fix that and press Try again.",
+        "If Windows Firewall would stop other PCs (they time out), this page says so: press Allow through firewall on this PC and click Yes when Windows asks.",
         "Pick the driver, then Download file (or Copy the line) and send it to them. Only that driver should get it: it holds their private token.",
         "The driver puts the file in their own Fleet Manager Pro folder, double-clicks it and leaves it open while they drive.",
         "Keep this PC on with Fleet Manager Pro open while drivers are on the road.",
@@ -241,7 +246,7 @@ GUIDES = {
     ],
     "tablet": [
         "Turn on tablet access, then scan the code with your tablet or phone camera; it opens here already signed in.",
-        "The tablet must be on the same Wi-Fi network as this PC.",
+        "The tablet must be on the same Wi-Fi network as this PC. If Windows Firewall blocks it, press Allow through firewall here.",
         "The first time, the tablet may warn about the security certificate; choose to continue. Turn access off when you're done.",
     ],
     "settings": [

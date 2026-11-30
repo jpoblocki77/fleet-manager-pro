@@ -113,6 +113,8 @@ def main():
         if network.is_open():
             ips = tablet.lan_addresses()
             print(f"  Other PCs: https://{ips[0] if ips else 'THIS-PC'}:{a.port}   (encrypted; browsers show a one-time warning for the self-made certificate)")
+            from fmpro import firewall
+            firewall.warn_at_start()
         elif err:
             print(f"  Other PCs can't connect: {err}")
         if tablet.door_open():
@@ -124,10 +126,11 @@ def main():
         serve(app, host="127.0.0.1", port=a.port, **kw)
         return
 
-    try:
-        ip = socket.gethostbyname(socket.gethostname())
-    except OSError:
-        ip = "THIS-PC"
+    # the address on the network the other PCs are on. gethostbyname(gethostname()) often answers with a virtual
+    # adapter's (WSL, Hyper-V, VirtualBox, a VPN) - other PCs trying that address just time out
+    from fmpro.tablet import lan_addresses
+    ips = lan_addresses()
+    ip = ips[0] if ips else "THIS-PC"
     app.config["LAN"] = {"scheme": "http" if a.insecure_http else "https", "port": a.port}
     from fmpro import upnp
     upnp.refresh_on_start(app, a.port)        # what the owner chose on Connect a Driver: current IP, port kept open
@@ -156,6 +159,8 @@ def main():
     ingame.autostart(app)
     print(f"  Other PCs: https://{ip}:{a.port}   (encrypted; browsers show a one-time warning for the self-made certificate)")
     print(f"  Certificate fingerprint (for agents, --pin): {pin}")
+    from fmpro import firewall
+    firewall.warn_at_start()
     print("  Press Ctrl+C to stop.\n")
     _running(app, url)
     if not a.no_browser:

@@ -14,7 +14,7 @@ app.config["LAN"] = {"scheme", "port"} is what the connect and tablet pages hand
 import logging
 import socket
 
-from flask import Blueprint, current_app, flash, redirect, request, url_for
+from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
 
 from . import db, tlsfront
 from .auth import login_required, user
@@ -171,4 +171,41 @@ def access():
         stop(app, linger=1.5)
         flash("Other PCs can no longer connect." + (" Tablet access is still on (Connect a Tablet)." if app.config.get("LAN") else ""),
               "success")
+    return back
+
+
+def _here():
+    """The request comes from this PC (Windows' permission prompt appears here, so the fix is only offered here)."""
+    from .tablet import lan_addresses
+    addr = request.remote_addr or ""
+    return addr in ("127.0.0.1", "::1") or addr in lan_addresses()      # this PC's own address through the door too
+
+
+@bp.route("/network/firewall")
+@login_required(role="admin")
+def firewall_box():
+    """Windows Firewall's verdict for the Connect a driver and tablet pages (read in the background: it takes a second)."""
+    from . import firewall
+    st = firewall.status(force=request.args.get("fresh") == "1")
+    return {"state": (st or {}).get("state"),
+            "html": render_template("_firewall.html", fw=st, here=_here(), next=request.args.get("next") or "")}
+
+
+@bp.route("/network/firewall/allow", methods=["POST"])
+@login_required(role="admin")
+def firewall_allow():
+    from .auth import safe_next
+    from . import firewall
+    back = redirect(safe_next(request.form.get("next"), url_for("pages.drivers_connect")))
+    if not _here():
+        flash("Do this on the PC that runs Fleet Manager Pro: Windows asks for permission on that PC's screen.", "error")
+        return back
+    why = firewall.allow()
+    db.audit(user()["id"], "allow through Windows Firewall", why or "done")
+    if why:
+        flash(why, "error")
+    else:
+        st = firewall.status(force=True) or {}
+        flash("Windows Firewall now lets other PCs reach Fleet Manager Pro." if st.get("state") != "blocked" else
+              "The firewall rule was added, but Windows still reports: " + st.get("text", ""), "success" if st.get("state") != "blocked" else "error")
     return back

@@ -219,22 +219,39 @@ class JobTracker:
             return
         plate = v["license_plate"]
         key = (v["truck_id"], plate)
+        # a quick job always comes with the game's own truck: the company never owns, repairs or sells it
+        quick = bool(v["on_job"]) and v["job_market"] == "quick_job"
         if key == getattr(self, "_truck_key", None) and self._truck_row:
             row = self._truck_row
         else:
             row = db.one("SELECT * FROM trucks WHERE game_truck_id=? AND plate=? AND status NOT IN ('sold','returned')", key)
+        if not row:
+            lent = db.one("SELECT * FROM trucks WHERE game_truck_id=? AND plate=? AND quick_job=1 AND status='returned' "
+                          "ORDER BY id DESC LIMIT 1", key)
+            if lent and not quick:
+                return                      # the borrowed truck still on screen after its quick job: not a new truck
+            if lent:                        # lent again (a quick job picked up after a restart)
+                db.update("trucks", lent["id"], status="active", assigned_user_id=self.user_id, last_seen=now)
+                row = db.one("SELECT * FROM trucks WHERE id=?", (lent["id"],))
         if not row and db.setting("auto_create_trucks") == "1":
             tid = db.insert("trucks", game_truck_id=v["truck_id"], brand=v["truck_brand"] or v["truck_brand_id"],
                             model=v["truck_name"] or v["truck_id"], plate=plate,
                             plate_country=v["license_plate_country"], odometer=v["odometer"],
                             fuel_capacity=v["fuel_capacity"], assigned_user_id=self.user_id, game=v["game"],
-                            auto_detected=1, created_at=now, last_seen=now)
+                            auto_detected=1, quick_job=int(quick), created_at=now, last_seen=now)
             row = db.one("SELECT * FROM trucks WHERE id=?", (tid,))
-            jlog.info("driver #%s: new truck added to the fleet #%s %s %s (%s)", self.user_id, tid, v["truck_brand"],
-                      v["truck_name"], plate)
-            db.notify(self.user_id, f"New truck detected: {v['truck_brand']} {v['truck_name']} ({plate})", f"/fleet/truck/{tid}")
+            jlog.info("driver #%s: new %s added to the fleet #%s %s %s (%s)", self.user_id,
+                      "quick-job truck" if quick else "truck", tid, v["truck_brand"], v["truck_name"], plate)
+            if quick:
+                db.notify(self.user_id, f"Quick-job truck: {v['truck_brand']} {v['truck_name']} ({plate}). The game lends it "
+                                        f"for this job, so it isn't charged for repairs and can't be sold.", f"/fleet/truck/{tid}")
+            else:
+                db.notify(self.user_id, f"New truck detected: {v['truck_brand']} {v['truck_name']} ({plate})", f"/fleet/truck/{tid}")
         if not row:
             return
+        if quick and not row.get("quick_job"):  # a truck first seen a moment before its quick job had loaded
+            db.update("trucks", row["id"], quick_job=1)
+            row = dict(row, quick_job=1)
         self._truck_key, self._truck_row = key, row
         self.truck_id = row["id"]
         wear = [v["wear_engine"], v["wear_transmission"], v["wear_cabin"], v["wear_chassis"], v["wear_wheels"]]
@@ -242,8 +259,11 @@ class JobTracker:
             self._tw = now
             db.update("trucks", row["id"], odometer=v["odometer"], wear_engine=wear[0], wear_transmission=wear[1],
                       wear_cabin=wear[2], wear_chassis=wear[3], wear_wheels=wear[4], last_seen=now)
-        # in-game repair: wear drops noticeably
-        if self.last_wear and sum(self.last_wear) - sum(wear) > 0.01:
+        if key != getattr(self, "_wear_key", None):
+            # another truck (a quick job's, or the driver switched): its wear is not a repair of the last one
+            self._wear_key, self.last_wear = key, None
+        # in-game repair: wear drops noticeably (a quick-job truck is the game's: it repairs it for free)
+        if self.last_wear and sum(self.last_wear) - sum(wear) > 0.01 and not row.get("quick_job"):
             drop = sum(self.last_wear) - sum(wear)
             cost = round(drop * 100 * db.setting_f("repair_cost_per_pct", 40), 2)
             db.insert("maintenance", truck_id=row["id"], kind="repair", cost=cost, odometer=v["odometer"],
@@ -566,6 +586,7 @@ class JobTracker:
                               f"/jobs/{self.job_id}", "warning")
                 else:
                     economy.settle_job(self.job_id)
+                self._hand_back(now)
                 self.job_id = None
         self.sig["delivered"] = dsig
 
@@ -581,6 +602,7 @@ class JobTracker:
                 economy.post("cancellation", -pen, f"Cancelled job #{self.job_id}", job_id=self.job_id)
                 jlog.info("driver #%s: job #%s CANCELLED in the game, penalty %.2f", self.user_id, self.job_id, pen)
                 db.ex("UPDATE contracts SET status='open', job_id=NULL WHERE job_id=?", (self.job_id,))
+                self._hand_back(now)
                 self.job_id = None
         self.sig["cancelled"] = csig
 
@@ -592,9 +614,18 @@ class JobTracker:
                 db.update("jobs", self.job_id, status="abandoned", finished_at=now)
                 jlog.info("driver #%s: job #%s ABANDONED (gone from the game for 15 s without a delivery or cancel)",
                           self.user_id, self.job_id)
+                self._hand_back(now)
                 self.job_id = None
         else:
             self.off_job_since = None
+
+    def _hand_back(self, now):
+        """A quick job ended: its truck goes back to the game, so it leaves the fleet (shown as returned)."""
+        tid = db.val("SELECT truck_id FROM jobs WHERE id=?", (self.job_id,))
+        if tid and db.val("SELECT quick_job FROM trucks WHERE id=? AND status NOT IN ('sold','returned')", (tid,)):
+            db.update("trucks", tid, status="returned", assigned_user_id=None, last_seen=now)
+            self._truck_key = self._truck_row = None
+            jlog.info("driver #%s: quick-job truck #%s handed back to the game", self.user_id, tid)
 
     def _fix_km(self):
         db.ex("UPDATE jobs SET driven_km = COALESCE(driven_km, MAX(0, odo_end - odo_start)) WHERE id=?", (self.job_id,))

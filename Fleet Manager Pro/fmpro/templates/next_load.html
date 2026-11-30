@@ -20,6 +20,24 @@
 </form>
 
 {% if err %}<div class="flash {{ 'error' if not rows else 'info' }}">{{ err }}</div>{% endif %}
+{% if pairs %}
+<div class="card flush" style="margin-bottom:16px"><div class="card-head" style="padding:12px 16px 0"><h2>Two loads ahead</h2>
+  <span class="right small muted">both loads together, empty drives included</span></div>
+  <div class="table-wrap"><table id="two-loads">
+  <thead><tr><th>#</th><th>First load</th><th>Then</th><th class="num">Total {{ unit }}</th><th class="num">Est. profit</th>
+    <th class="num">Profit / {{ unit }}</th><th></th></tr></thead>
+  <tbody>{% for r in pairs %}{% set t = r.then %}
+    <tr><td>{{ loop.index }}</td>
+      <td><b>{{ r.from_city }} → {{ r.to_city }}</b><div class="small muted">{{ r.cargo }} · {{ r.profit|money }}</div></td>
+      <td><b>{{ t.from_city }} → {{ t.to_city }}</b><div class="small muted">{{ t.cargo }} · {{ t.profit|money }}{% if t.empty_km %} · {{ t.empty_km|dist }} empty first{% else %} · same city{% endif %}</div></td>
+      <td class="num">{{ (r.empty_km + r.loaded_km + t.empty_km + t.loaded_km)|dist }}</td>
+      <td class="num {{ 'neg' if r.pair_profit < 0 else 'pos' }}">{{ r.pair_profit|money }}</td>
+      <td class="num"><b>{{ (r.pair_per_km * per)|money(2) }}</b>{% if r.pair_per_km > r.per_km %} <span class="small pos" title="Better than the first load alone">▲</span>{% endif %}</td>
+      <td>{% if r.pair_route %}<a class="btn sm ghost" href="/map?game={{ game }}&amp;{{ r.pair_route }}" title="Show both loads on the Fleet Map">{{ icon('route') }}Map</a>{% endif %}</td></tr>
+  {% endfor %}</tbody></table></div>
+  <p class="small muted" style="margin:8px 16px 12px">The second load is the best job on offer where the first one delivers that won't have
+    expired by the time you get there. Offers change as the game goes on, so look again when you deliver the first one.</p></div>
+{% endif %}
 {% if rows %}
 <div class="card flush"><div class="table-wrap"><table id="next-load">
   <thead><tr><th>#</th><th>Pickup</th><th>Delivery</th><th>Cargo</th><th class="num">Empty</th><th class="num">Loaded</th>
@@ -29,6 +47,7 @@
       <td><b>{{ r.from_city }}</b><div class="small muted">{{ r.from_company }}</div></td>
       <td><b>{{ r.to_city }}</b><div class="small muted">{{ r.to_company }}</div></td>
       <td>{{ r.cargo }}{% if r.urgency %} <span class="badge warn">{{ 'urgent' if r.urgency == 2 else 'important' }}</span>{% endif %}
+        {% if r.then %}<div class="small muted nl-then">Then {{ r.then.from_city }} → {{ r.then.to_city }}: {{ (r.pair_per_km * per)|money(2) }}/{{ unit }} for both</div>{% endif %}
         <div class="small faint">{% if r.basis == 'average' %}your average rate{% elif r.loads and r.hired %}your and your drivers' rate for this cargo{% elif r.hired %}your drivers' rate for this cargo{% else %}your rate for this cargo{% endif %}</div></td>
       <td class="num">{% if r.rough %}<span title="Estimated: the pickup or your starting city isn't on the bundled map, so it was placed from the save's road distances">~</span>{% endif %}{{ r.empty_km|dist }}</td><td class="num">{{ r.loaded_km|dist }}</td>
       <td class="num">{{ r.pay|money }}</td><td class="num {{ 'neg' if r.profit < 0 else 'pos' }}">{{ r.profit|money }}</td>

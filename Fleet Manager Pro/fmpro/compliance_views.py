@@ -197,6 +197,8 @@ def dvir_repair(did):
     if not d:
         abort(404)
     cost = economy.dvir_repair_price(d["defects"])     # Settings > Economy; a cost sent with the form is never used
+    if d["truck_id"] and db.val("SELECT quick_job FROM trucks WHERE id=?", (d["truck_id"],)):
+        cost = 0.0                                     # a quick job's truck: the game fixes it
     db.update("dvirs", did, status="repaired", repaired_at=time.time(), repaired_by=user()["id"])
     if d["truck_id"]:
         db.insert("maintenance", truck_id=d["truck_id"], kind="repair", cost=cost,

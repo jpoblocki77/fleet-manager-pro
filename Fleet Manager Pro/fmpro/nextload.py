@@ -19,6 +19,11 @@ way GPS does it (place_cities). The scale between road km and map units is measu
 
 Where you are: the truck's live position when the game is running, else where your last load was delivered, else
 the city you pick on the page.
+
+Two loads ahead (chain): for each of the best loads, the best job on offer from where it delivers, among those that
+won't have expired by the time you get there (both drives at EMPTY_KMH, plus HANDLING hours at each end). The pairs
+are ranked by what both loads earn per km together, empty drives included, so a short first load that ends next to
+a great second one can beat the single best load.
 """
 import logging
 import math
@@ -35,6 +40,8 @@ DAY = 86400
 KM = "COALESCE(NULLIF(driven_km, 0), planned_km, 0)"
 URGENCY = {0: 1.0, 1: 1.05, 2: 1.1}           # the game pays a bit more for important / urgent jobs
 EMPTY_KMH = 75                                 # average speed driving empty to a pickup, for "can I get there in time"
+HANDLING = 1.0                                 # hours to load and unload one job, for when the second pickup is reached
+PAIRS = 5                                      # two-load plans shown
 HISTORY_DAYS = 180
 SAVE_UNITS = {"economy", "company", "job_offer_data"} | {"player", "driver_ai", "profit_log", "profit_log_entry"}
 _static = {}
@@ -260,16 +267,20 @@ def _solve(anchors):
     return x, z
 
 
-def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, placed=()):
+def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, placed=(), start_h=0.0, exclude=()):
     """Score each offer: estimated pay, empty km to the pickup, costs, profit and profit per km. With a starting
     point, offers whose pickup isn't on the map, or that would expire before you could get there, are left out
-    (counted in skipped: {"unknown": n, "too far": n})."""
+    (counted in skipped: {"unknown": n, "too far": n}). start_h: game hours from the save until you set off from
+    `here` (a second load: after the first one); exclude: offer keys already taken."""
     cities, companies, cargos, known = _names(game)
     xy = known if xy is None else xy
     r = r or rates(game)
     skipped = {"unknown": 0, "too far": 0} if skipped is None else skipped
     out = []
     for o, src_co, src_city in offers:
+        key = (src_co, src_city, o.get("target"), o.get("cargo"))
+        if key in exclude:
+            continue
         dst_co, dst_city = _split(o.get("target"))
         try:
             loaded = int(o.get("shortest_distance_km", "0"))
@@ -304,7 +315,7 @@ def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, place
             hours = (int(o.get("expiration_time", "0")) - o["_game_time"]) / 60
         except (ValueError, KeyError):
             hours = None
-        if hours is not None and hours <= empty / EMPTY_KMH:
+        if hours is not None and hours - start_h <= empty / EMPTY_KMH:
             if empty:
                 skipped["too far"] += 1
             continue
@@ -313,14 +324,32 @@ def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, place
                     "loaded_km": loaded, "empty_km": empty, "pay": round(pay, 2), "cost": round(cost, 2),
                     "profit": round(profit, 2), "per_km": profit / (loaded + empty), "basis": basis, "loads": n, "hired": nh,
                     "rough": rough,
-                    "urgency": urgency, "hours": hours})
+                    "urgency": urgency, "hours": hours, "key": key})
     out.sort(key=lambda x: (-round(x["per_km"], 2), -x["profit"]))
     return out[:limit]
 
 
+def chain(game, offers, rows, r, xy=None, placed=()):
+    """Two loads ahead: give each row its best follow-up from where it delivers ("then", None when nothing on offer
+    there can still be reached), with "pair_profit" / "pair_per_km" for both together. Returns the best pairs."""
+    for row in rows:
+        set_off = (row["empty_km"] + row["loaded_km"]) / EMPTY_KMH + HANDLING
+        nxt = rank(game, offers, row["to_city"].lower(), r, limit=1, xy=xy, placed=placed, start_h=set_off,
+                   exclude={row["key"]})
+        row["then"] = nxt[0] if nxt else None
+        if row["then"]:
+            km = row["empty_km"] + row["loaded_km"] + row["then"]["empty_km"] + row["then"]["loaded_km"]
+            row["pair_profit"] = round(row["profit"] + row["then"]["profit"], 2)
+            row["pair_per_km"] = row["pair_profit"] / km if km else 0.0
+    pairs = [row for row in rows if row.get("then")]
+    pairs.sort(key=lambda x: (-round(x["pair_per_km"], 2), -x["pair_profit"]))
+    return pairs[:PAIRS]
+
+
 def _route(xy, names):
     """A Fleet Map link drawing the route through these cities (lower-case names), or "" when one isn't placed."""
-    pts = [(n, xy.get(n)) for n in names if n]
+    names = [n for i, n in enumerate(names) if n and (i == 0 or n != names[i - 1])]   # no stop twice in a row
+    pts = [(n, xy.get(n)) for n in names]
     if len(pts) < 2 or any(p is None for _n, p in pts):
         return ""
     return "route=" + ";".join(f"{round(p[0])},{round(p[1])}" for _n, p in pts) + "&names=" + "|".join(
@@ -335,8 +364,8 @@ def compute(u, game, pdir="", pick="", limit=15):
     here, how = where_am_i(game, u["id"])
     if pick:
         here, how = pick.lower(), "chosen"
-    out = {"rows": [], "err": None, "save": None, "here": here, "how": how, "skipped": {"unknown": 0, "too far": 0},
-           "rt": None, "profiles": profiles, "pdir": pdir}
+    out = {"rows": [], "pairs": [], "err": None, "save": None, "here": here, "how": how,
+           "skipped": {"unknown": 0, "too far": 0}, "rt": None, "profiles": profiles, "pdir": pdir}
     if not pdir:
         out["err"] = f"No {game.upper()} profiles with a save were found on this PC."
         return out
@@ -353,6 +382,10 @@ def compute(u, game, pdir="", pick="", limit=15):
         for r in rows:
             r["route"] = _route(xy, [here if here and here != r["from_city"].lower() else None,
                                      r["from_city"].lower(), r["to_city"].lower()])
+        out["pairs"] = chain(game, offers, rows, rt, xy=xy, placed=placed)
+        for r in out["pairs"]:
+            r["pair_route"] = _route(xy, [here, r["from_city"].lower(), r["to_city"].lower(),
+                                          r["then"]["from_city"].lower(), r["then"]["to_city"].lower()])
         if not rt["avg"]:
             out["err"] = ("Deliver a few loads first, or hire drivers in the game: the pay estimate comes from what "
                           "your loads and your hired drivers' loads have paid.")
@@ -400,7 +433,7 @@ def page():
         d = compute(u, game, request.args.get("profile", ""), pick)
     else:
         here, how = where_am_i(game, u["id"])
-        d = {"rows": [], "err": LOCAL_ONLY, "save": None, "here": pick.lower() or here, "how": "chosen" if pick else how,
+        d = {"rows": [], "pairs": [], "err": LOCAL_ONLY, "save": None, "here": pick.lower() or here, "how": "chosen" if pick else how,
              "skipped": {"unknown": 0, "too far": 0}, "rt": None, "profiles": [], "pdir": ""}
     from .reports import _units
     unit, per = _units()

@@ -351,6 +351,8 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
     <div class="field"><label>Start Fleet Manager Pro with</label>
       {% for g in A.games %}<label class="check"><input type="checkbox" name="games" value="{{ g.game }}" {{ 'checked' if g.on }}> {{ g.name }}</label>{% endfor %}
     </div>
+    <div class="field"><label class="check"><input type="checkbox" name="open" value="1" {{ 'checked' if A.open }}> Open the dashboard in the browser when the game starts</label>
+      <div class="small muted">Off: Fleet Manager Pro starts in the background and the tray icon by the clock opens it.</div></div>
     <div class="row" style="gap:8px">
       {% if A.state == 'this' %}
       <button class="btn primary" name="action" value="on">Save</button>

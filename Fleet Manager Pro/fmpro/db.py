@@ -199,6 +199,10 @@ CREATE TABLE IF NOT EXISTS save_links (
 CREATE TABLE IF NOT EXISTS save_sync (
     key TEXT PRIMARY KEY, path TEXT, slot TEXT, mtime REAL, bank REAL, had REAL, diff REAL, game_time INTEGER,
     checked_at REAL);
+-- 2.0.11: Fleet Manager Pro's own fees taken out of the game's bank by a save slot the player loads
+CREATE TABLE IF NOT EXISTS save_fee_slots (
+    id INTEGER PRIMARY KEY, key TEXT NOT NULL, amount REAL NOT NULL, bank_before REAL, game_time INTEGER,
+    source TEXT, slot TEXT, status TEXT NOT NULL DEFAULT 'pending', created_at REAL NOT NULL, settled_at REAL);
 """
 
 STARTING_CAPITAL = 300000          # every new company starts with this; it can't be changed
@@ -208,6 +212,7 @@ DEFAULT_SETTINGS = {
     "currency": "$", "units": "imperial", "default_game": "ats",
     "tablet_access": "0",               # 1 = tablets/phones on this network can connect (HTTPS on port+1)
     "fluid_alerts": "1",                # 1 = notify the driver and managers when fuel or AdBlue runs low
+    "fees_remind_at": "1000",           # Dashboard: remind the Owner when fees not in the game's bank reach this (0 = never)
     "auto_update": "1",                 # 1 = install verified updates by themselves when nobody is driving. On for
                                         # new companies (2.0.10); existing ones keep the value they already had
     "auto_backup": "1",                 # daily copy of fleet.db in data/backups (newest 14 kept)
@@ -253,6 +258,8 @@ def init(path):
     c.executescript(SCHEMA)
     # columns added after a database was first created
     for table, col, decl in (("users", "game_pref", "TEXT DEFAULT 'both'"), ("trucks", "game", "TEXT"),
+                             # 2.0.11: a truck the game lends for a quick job (not the company's: no repairs, no sale)
+                             ("trucks", "quick_job", "INTEGER DEFAULT 0"),
                              ("contracts", "cargo_id", "TEXT DEFAULT ''"),
                              ("contracts", "source_company", "TEXT DEFAULT ''"),
                              ("contracts", "destination_company", "TEXT DEFAULT ''"),
@@ -277,6 +284,10 @@ def init(path):
             c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
             if col == "game" and table in ("hos_logs", "hos_violations", "dvirs"):
                 c.execute(f"UPDATE {table} SET game='ats' WHERE game IS NULL")     # logbooks before the split  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
+            if (table, col) == ("trucks", "quick_job"):          # trucks only ever seen on quick jobs before 2.0.11
+                c.execute("""UPDATE trucks SET quick_job=1 WHERE
+                             EXISTS (SELECT 1 FROM jobs j WHERE j.truck_id=trucks.id AND j.market='quick_job') AND
+                             NOT EXISTS (SELECT 1 FROM jobs j WHERE j.truck_id=trucks.id AND COALESCE(j.market,'')!='quick_job')""")
             if (table, col) == ("event_rsvps", "xp_awarded"):                  # XP already paid before 1.01
                 c.execute("""UPDATE event_rsvps SET xp_awarded=COALESCE((SELECT xp_reward FROM events
                              WHERE events.id=event_rsvps.event_id AND events.status='completed'), 0) WHERE attended=1""")

@@ -17,6 +17,18 @@
   </div>
 </div>
 
+{% for f in fee_reminders %}
+<div class="update-banner app-banner fee-reminder" role="status">
+  <span class="ub-tag">{{ icon('money') }}Fees</span>
+  <span class="ub-text"><b>{{ f.owed|money }} in fees isn't in the game's bank yet</b>
+    <span class="small muted">{{ 'Company account' if f.account == 'company' else f.label ~ "'s bank" }}: maintenance, repairs and
+      Fleet Manager Pro's fines. Take them out of the save, then load the Fees paid slot in the game (save in the game first).</span></span>
+  <span class="ub-actions">
+    <form method="post" action="/savegame/fees" class="inline">{{ csrf() }}<input type="hidden" name="key" value="{{ f.key }}"><input type="hidden" name="next" value="/">
+      <button class="btn sm primary">Take them out of the save</button></form>
+    <a class="btn sm ghost" href="/savegame">Save game</a></span>
+</div>
+{% endfor %}
 {% if autostart_prompt %}
 <div class="update-banner app-banner" id="autostart-prompt" role="status">
   <span class="ub-tag">{{ icon('live') }}Auto start</span>

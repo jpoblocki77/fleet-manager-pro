@@ -25,6 +25,7 @@
       <p class="small">Members open this in their browser and sign in (it warns once about the self-made certificate):</p>
       <dl class="kv">{% if info.local %}<dt>On your Wi-Fi</dt><dd class="mono">{{ info.lan.scheme }}://{{ info.local[0] }}:{{ info.lan.port }}</dd>{% endif %}
         {% if info.public %}<dt>From anywhere</dt><dd class="mono">{{ info.lan.scheme }}://{{ info.public }}:{{ info.lan.port }}</dd>{% endif %}</dl>
+      {% include "_firewall_slot.html" %}
       {% if info.open %}<form method="post" action="/network/access" style="margin-top:8px">{{ csrf() }}<input type="hidden" name="action" value="off">
         <button class="btn sm" data-confirm="Stop letting other PCs in? Members and drivers are disconnected until you turn it back on.">Stop letting other PCs in</button></form>
       {% elif not info.switch %}<form method="post" action="/network/access" style="margin-top:8px">{{ csrf() }}<input type="hidden" name="action" value="{{ 'off' if info.always else 'on' }}">

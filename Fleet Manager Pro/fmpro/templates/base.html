@@ -21,6 +21,7 @@
     {% set NAV = [
       ('', [
         ('/', ep == 'pages.dashboard', 'dash', 'Dashboard', true, ''),
+        ('/compliance', ep.startswith('comp.'), 'shield', 'ELD &amp; Compliance', true, ''),
         ('/live', ep == 'pages.live', 'live', 'Live Cockpit', true, ''),
       ]),
       ('Driving', [
@@ -31,7 +32,6 @@
         ('/map', ep == 'pages.live_map', 'map', 'Fleet Map', true, ''),
         ('/fuel', ep == 'fluids.page', 'fuel', 'Fuel &amp; AdBlue', true, ''),
         ('/sessions', ep.startswith('sessions.'), 'cal', 'Play Sessions', true, ''),
-        ('/compliance', ep.startswith('comp.'), 'shield', 'ELD &amp; Compliance', true, ''),
         ('/cdl', ep.startswith('cdl.'), 'medal', 'CDL &amp; Points', S.licence_enabled == '1' or admin, ''),
       ]),
       ('Fleet & Leasing', [

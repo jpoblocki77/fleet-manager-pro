@@ -127,7 +127,7 @@ def service_outlook(now=None, truck_id=None):
     pace = _km_per_day(now)
     out = []
     for t in db.q(f"""SELECT id, brand, model, plate, odometer, last_service_odo, service_interval_km, assigned_user_id
-                      FROM trucks WHERE status NOT IN ('sold','returned') {where}""", args):  # nosec B608
+                      FROM trucks WHERE status NOT IN ('sold','returned') AND COALESCE(quick_job,0)=0 {where}""", args):  # nosec B608
         interval = t["service_interval_km"] or 50000
         since = max(0.0, (t["odometer"] or 0) - (t["last_service_odo"] or 0))
         left = interval - since

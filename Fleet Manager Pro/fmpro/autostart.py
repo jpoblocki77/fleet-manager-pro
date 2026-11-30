@@ -3,7 +3,8 @@
 Turning it on (Settings > Auto start) adds one entry to Windows' per-user start-up list (HKCU ...\\Run, no admin
 needed) that runs a small watcher: this same program started as  "Fleet Manager Pro.exe" watch --data "<data folder>".
 Every few seconds the watcher looks whether amtrucks.exe or eurotrucks2.exe is running. When a chosen game starts and
-Fleet Manager Pro isn't answering on its port yet, it starts it in the background (no browser; the tray icon opens it).
+Fleet Manager Pro isn't answering on its port yet, it starts it in the background (the tray icon opens it), or with the
+Dashboard open in the browser when "Open the dashboard" is ticked.
 
 Turning it off removes the entry and marks it off in data\\autostart.json. The watcher reads that file on every round
 (on or off, which games, which port) and ends within seconds of being turned off. A watcher whose start-up entry now
@@ -30,7 +31,8 @@ def program_argv():
     """(folder, argv) that runs this copy of Fleet Manager Pro: its .exe, or pythonw + run.py for a source copy."""
     from . import gamestart
     folder, cmd = gamestart._program()
-    return folder, _split(cmd)
+    argv = _split(cmd)
+    return long_path(folder), [long_path(argv[0])] + argv[1:] if argv else argv
 
 
 def _split(cmd):
@@ -38,17 +40,31 @@ def _split(cmd):
     return [p for p in cmd.split('"') if p.strip()]
 
 
+def long_path(path):
+    """The full form of a path. Windows can start a program by its short 8.3 path (FLEETM~1), and the same folder
+    must not look like another copy of Fleet Manager Pro. Unchanged when it doesn't exist or isn't Windows."""
+    if not path:
+        return path
+    path = os.path.abspath(path)
+    if os.name != "nt" or "~" not in path:
+        return path
+    import ctypes
+    buf = ctypes.create_unicode_buffer(1024)
+    n = ctypes.windll.kernel32.GetLongPathNameW(path, buf, len(buf))
+    return buf.value if 0 < n < len(buf) else path
+
+
 def watch_command(data_dir, port=8760):
     """The command line Windows runs at sign-in."""
     _folder, argv = program_argv()
-    argv = argv + ["watch", "--data", os.path.abspath(data_dir)]
+    argv = argv + ["watch", "--data", long_path(data_dir)]
     if port and int(port) != 8760:
         argv += ["--port", str(int(port))]
     return " ".join(f'"{a}"' if (" " in a or "\\" in a or not a) else a for a in argv)
 
 
 def _norm(path):
-    return os.path.normcase(os.path.normpath(os.path.abspath(path))) if path else ""
+    return os.path.normcase(os.path.normpath(long_path(path))) if path else ""
 
 
 def data_dir_of(cmd):
@@ -127,7 +143,7 @@ def owner_of_entry(data_dir, reg=None):
 
 # ------------------------------------------------------------------------------------------------ choices
 def load(data_dir):
-    cfg = {"enabled": False, "games": list(GAME_EXES), "port": 8760, "args": []}
+    cfg = {"enabled": False, "games": list(GAME_EXES), "port": 8760, "args": [], "open": False}
     try:
         with open(os.path.join(data_dir, CONFIG), encoding="utf-8") as f:
             got = json.load(f)
@@ -137,27 +153,30 @@ def load(data_dir):
             cfg["port"] = int(got["port"])
         cfg["args"] = [a for a in got.get("args", []) if a in MODE_ARGS]
         cfg["enabled"] = got.get("enabled", True) is True              # files from 2.0.1 had no flag: they were on
+        cfg["open"] = got.get("open") is True                          # open the dashboard in the browser too
     except (OSError, ValueError, AttributeError):
         pass
     return cfg
 
 
-def save(data_dir, games, port=8760, args=(), enabled=True):
+def save(data_dir, games, port=8760, args=(), enabled=True, open_browser=False):
     games = [g for g in GAME_EXES if g in games]
     args = [a for a in args if a in MODE_ARGS]
     os.makedirs(data_dir, exist_ok=True)
     tmp = os.path.join(data_dir, CONFIG + ".tmp")
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"enabled": bool(enabled), "games": games, "port": int(port or 8760), "args": args}, f)
+        json.dump({"enabled": bool(enabled), "games": games, "port": int(port or 8760), "args": args,
+                   "open": bool(open_browser)}, f)
     os.replace(tmp, os.path.join(data_dir, CONFIG))
     return games
 
 
 # ------------------------------------------------------------------------------------------------ turning it on / off
-def enable(data_dir, games, port=8760, args=(), reg=None, spawn=True):
+def enable(data_dir, games, port=8760, args=(), reg=None, spawn=True, open_browser=False):
     """Save the choices, add the start-up entry and start the watcher now (no need to sign out and in).
-    args: how this copy was started (--lan, --insecure-http), so the game starts it the same way."""
-    save(data_dir, games, port, args)
+    args: how this copy was started (--lan, --insecure-http), so the game starts it the same way. open_browser: the
+    game also opens the Dashboard in the browser."""
+    save(data_dir, games, port, args, open_browser=open_browser)
     write_entry(watch_command(data_dir, port), reg)
     if spawn:
         start_watcher(data_dir, port)
@@ -166,7 +185,7 @@ def enable(data_dir, games, port=8760, args=(), reg=None, spawn=True):
 def disable(data_dir, reg=None):
     """Remove the start-up entry and mark it off: the running watcher notices within seconds and ends."""
     cfg = load(data_dir)
-    save(data_dir, cfg["games"], cfg["port"], cfg["args"], enabled=False)
+    save(data_dir, cfg["games"], cfg["port"], cfg["args"], enabled=False, open_browser=cfg["open"])
     if owner_of_entry(data_dir, reg) == "this":
         remove_entry(reg)
 
@@ -198,7 +217,7 @@ def _detached(argv, cwd):
 
 def start_watcher(data_dir, port=8760):
     folder, argv = program_argv()
-    argv = argv + ["watch", "--data", os.path.abspath(data_dir)]
+    argv = argv + ["watch", "--data", long_path(data_dir)]
     if port and int(port) != 8760:
         argv += ["--port", str(int(port))]
     _detached(argv, folder)
@@ -221,7 +240,7 @@ def ensure(app):
         cfg = load(data)
         args = app.config.get("AUTOSTART_ARGS") or []
         if cfg["port"] != int(port) or cfg["args"] != args:
-            save(data, cfg["games"], port, args)
+            save(data, cfg["games"], port, args, open_browser=cfg["open"])
         if not watcher_running():
             start_watcher(data, port)
     except Exception:  # noqa: BLE001  # never stop the app over this
@@ -297,6 +316,17 @@ def _hold_mutex():
     return None
 
 
+def launch_argv(data_dir, port):
+    """(folder, argv) the watcher starts Fleet Manager Pro with: started the way this copy was (--lan ...), with the
+    Dashboard in the browser only when "Open the dashboard" is ticked."""
+    folder, argv = program_argv()
+    cfg = load(data_dir)
+    argv = argv + cfg["args"] + ([] if cfg["open"] else ["--no-browser"]) + ["--data", long_path(data_dir)]
+    if int(port) != 8760:
+        argv += ["--port", str(int(port))]
+    return folder, argv
+
+
 def watch(data_dir, port=None, polls=None, look=None, entry=None, launch=None, answers=None):
     """The watcher's loop. The keyword hooks (number of rounds, process list, start-up entry, launcher, port check)
     are for the tests; normally it runs until auto start is turned off for this copy."""
@@ -305,10 +335,7 @@ def watch(data_dir, port=None, polls=None, look=None, entry=None, launch=None, a
     answers = answers or app_answers
     if launch is None:
         def launch(p):
-            folder, argv = program_argv()
-            argv = argv + load(data_dir)["args"] + ["--no-browser", "--data", os.path.abspath(data_dir)]
-            if int(p) != 8760:
-                argv += ["--port", str(int(p))]
+            folder, argv = launch_argv(data_dir, p)
             _detached(argv, folder)
     before, n, started = None, 0, 0
     while polls is None or n < polls:

@@ -2,6 +2,19 @@
 {% from "_macros.html" import icon, csrf %}
 {% block title %}Save game{% endblock %}
 {% macro gname(g) %}{{ 'ATS' if g == 'ats' else 'ETS2' }}{% endmacro %}
+{% macro feebox(l) %}{% set f = l.fees %}
+  <div class="fees small" style="margin:8px 0">
+    {% if f.pending %}<div class="flash info" style="margin:4px 0">Waiting for you to load <b>Fleet Manager Pro - Fees paid</b> in the game
+      ({{ f.pending.amount|money }} taken out of the bank). Written {{ f.pending.created_at|ago }} from your save "{{ f.pending.source }}".</div>{% endif %}
+    {% if f.owed >= 1 %}<div class="between"><span>Fees not in the game's bank yet <span class="muted">(maintenance, repairs, Fleet Manager Pro's fines)</span></span><b class="neg">{{ f.owed|money(2) }}</b></div>
+      {% if can('owner') %}<form method="post" action="/savegame/fees" style="margin-top:6px">{{ csrf() }}<input type="hidden" name="key" value="{{ l.key }}">
+        <button class="btn sm" data-confirm="Write a save slot with {{ f.owed|money }} taken out of the bank? Load it in the game afterwards (save in the game first if you've played since your last save).">{{ icon('money') }}Take them out of the save</button></form>{% endif %}
+    {% elif not f.pending %}<span class="muted">The game's bank has every fee.</span>{% endif %}
+    {% if f.paid %}<div class="muted row" style="margin-top:4px;gap:8px;align-items:center">Last paid in the game: {{ f.paid.amount|money }}, seen {{ f.paid.settled_at|ago }}.
+      {% if can('owner') %}<form method="post" action="/savegame/fees/undo" class="inline">{{ csrf() }}<input type="hidden" name="key" value="{{ l.key }}">
+        <button class="btn sm ghost" data-confirm="Keep the {{ f.paid.amount|money }} in fees on top of your save again? Use this when you never loaded the Fees paid slot.">That wasn't the Fees paid slot</button></form>{% endif %}</div>{% endif %}
+  </div>
+{% endmacro %}
 {% macro picker(name_game, name_prof, cur_game, cur_prof) %}
   <select name="{{ name_prof }}" aria-label="Game profile" onchange="this.form.elements['{{ name_game }}'].value = this.selectedOptions[0].dataset.game || ''">
     <option value="" data-game="">Not linked</option>
@@ -23,6 +36,11 @@
       {% if company.last %}Last save read: <b>{{ company.last.slot }}</b>, {{ company.last.mtime|ago }}.{% endif %}</p>
     <div class="between" style="margin:6px 0"><span>Bank in the save</span><b>{{ (company.last.bank if company.last else 0)|money }}</b></div>
     <div class="between" style="margin:6px 0"><span>Company account now</span><b>{{ company.balance|money(2) }}</b></div>
+    {{ feebox(company) }}
+    {% if can('owner') %}<form method="post" action="/savegame/fees/remind" class="row small" style="gap:6px;align-items:center;margin:6px 0">{{ csrf() }}
+      <span>Remind me on the Dashboard when fees reach</span>
+      <input type="number" name="amount" min="0" step="1" value="{{ '%.0f'|format(remind_at) }}" style="width:110px" aria-label="Reminder amount">
+      <button class="btn sm ghost">Save</button><span class="muted">(0 = never)</span></form>{% endif %}
     {% if company.error %}<div class="flash error">{{ company.error }}</div>{% endif %}
   {% else %}<p class="muted">Not linked: the company account is kept by Fleet Manager Pro alone.</p>{% endif %}
   {% if can('owner') %}
@@ -31,7 +49,10 @@
       {{ picker('game', 'profile', company.game if company else '', company.profile if company else '') }}</div>
     <p class="small muted">Anything Fleet Manager Pro books that your game doesn't know about (other drivers' loads,
       upkeep, wages, leases) is undone at your next save, because the save wins. Entries you make by hand (Finance &gt;
-      Entry, Expenses &gt; Add expense) are kept on top of the save's balance. A backup of the database is saved
+      Entry, Expenses &gt; Add expense) and the company's maintenance and wear charges (Fleet &gt; Record maintenance,
+      DVIR repairs, repairs for wear) and the fines Fleet Manager Pro gives (ELD and HOS violations, roadside inspections,
+      licence fines, traffic tickets) are kept on top of the save's balance. Fines the game gives are already in the save.
+      <b>Take them out of the save</b> writes a save slot with those fees taken out of the game's bank, for you to load. A backup of the database is saved
       before the first adjustment.</p>
     <button class="btn primary" data-confirm="Match the company account to this save now? The difference is booked as an adjustment.">Save and match now</button>
   </form>
@@ -46,6 +67,7 @@
     <div class="between"><b>{{ d.display_name }}</b>
       <span class="small">{% if l %}{{ l.profile_name }} ({{ gname(l.game) }}) · bank {{ l.balance|money(2) }}{% else %}<span class="muted">not linked</span>{% endif %}</span></div>
     {% if l and l.error %}<div class="small neg">{{ l.error }}</div>{% endif %}
+    {% if l %}{{ feebox(l) }}{% endif %}
     {% if can('owner') %}<form method="post" action="/savegame/driver" class="row" style="margin-top:6px;flex-wrap:nowrap;gap:8px">{{ csrf() }}
       <input type="hidden" name="user_id" value="{{ d.id }}">{{ picker('game', 'profile', l.game if l else '', l.profile if l else '') }}
       <button class="btn sm">Save</button></form>{% endif %}

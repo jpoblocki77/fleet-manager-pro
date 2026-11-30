@@ -189,7 +189,7 @@ def dashboard():
     return render_template("dashboard.html", stats=stats, mine=mine, daily=daily, recent=recent, top=top,
                            news=news, upcoming=upcoming, contracts=contracts, counts=counts,
                            balance=economy.balance(), my_balance=economy.balance("driver", u["id"]), my_pending=economy.balance("wages", u["id"]),
-                           prog=economy.progress(u["xp"]), autostart_prompt=_autostart_prompt(),
+                           prog=economy.progress(u["xp"]), autostart_prompt=_autostart_prompt(), fee_reminders=_fee_reminders(),
                            service=[t for t in fleetplus.service_outlook() if t["status"] != "ok"][:5] if can("admin") else [],
                            nl_card=_is_local(), recovery_prompt=_recovery_prompt(u),
                            lan_failure=_lan_failure())
@@ -217,6 +217,18 @@ def _recovery_prompt(u):
     except ValueError:
         pass
     return u["role"]
+
+
+def _fee_reminders():
+    """Dashboard: fees (maintenance, repairs, Fleet Manager Pro's fines) that reached the amount to take them out of
+    the game's bank. The Owner only: the button writes a save slot."""
+    if not can("owner"):
+        return []
+    from . import savemoney
+    try:
+        return savemoney.reminders()
+    except Exception:  # noqa: BLE001  # the Dashboard never fails over this
+        return []
 
 
 def _autostart_prompt():
@@ -779,7 +791,7 @@ def fleet():
         t["new_price"] = dealer_price(t["brand"], t["model"]) or 0     # resale suggestion for trucks added by telemetry
         wear = [t["wear_engine"] or 0, t["wear_transmission"] or 0, t["wear_cabin"] or 0, t["wear_chassis"] or 0, t["wear_wheels"] or 0]
         t["since_service"] = max(0, (t["odometer"] or 0) - (t["last_service_odo"] or 0))
-        t["service_due"] = t["since_service"] >= (t["service_interval_km"] or 50000)
+        t["service_due"] = not t.get("quick_job") and t["since_service"] >= (t["service_interval_km"] or 50000)
         t["wear_max"] = max(wear)
         t["wear_total"] = sum(wear) * 100                    # same measure the in-game repair charge uses
         t["repair_est"] = economy.repair_price(t["id"])
@@ -852,11 +864,26 @@ def truck_sell(tid):
     if t.get("leased"):
         flash("This truck is leased: buy it out or return it from its lease page instead of selling it.", "error")
         return redirect(url_for("pages.truck_detail", tid=tid))
+    if t.get("quick_job"):
+        flash("This is a quick-job truck: the game lent it for one job, so it isn't yours to sell. "
+              "Press Hand back to take it off the fleet list.", "error")
+        return redirect(url_for("pages.truck_detail", tid=tid))
     price = num("price", 0, 1e8)
     db.update("trucks", tid, status="sold", assigned_user_id=None)
     if price:
         economy.post("truck sale", price, f"Sold {t['brand']} {t['model']} ({t['plate']})")
     flash("Truck sold.", "success")
+    return redirect(url_for("pages.fleet"))
+
+
+@bp.route("/fleet/truck/<int:tid>/hand-back", methods=["POST"])
+@login_required(role="admin")
+def truck_hand_back(tid):
+    """A quick-job truck goes back to the game: off the fleet list, with no money either way."""
+    t = db.one("SELECT * FROM trucks WHERE id=? AND quick_job=1 AND status NOT IN ('sold','returned')", (tid,)) or abort(404)
+    db.update("trucks", tid, status="returned", assigned_user_id=None)
+    db.audit(user()["id"], "quick-job truck handed back", f"#{tid} {t['brand']} {t['model']} ({t['plate']})")
+    flash(f"{t['brand']} {t['model']} handed back to the game. It no longer counts as part of your fleet.", "success")
     return redirect(url_for("pages.fleet"))
 
 
@@ -938,6 +965,9 @@ def garage_save():
 def maintenance_add():
     tid = opt_id("truck_id", "trucks")
     kind = request.form.get("kind") if request.form.get("kind") in ("service", "repair", "tyres", "inspection", "upgrade", "wash") else "service"
+    if tid and db.val("SELECT quick_job FROM trucks WHERE id=?", (tid,)):
+        flash("That's a quick-job truck: the game looks after it, so there's no maintenance to pay.", "error")
+        return back("pages.fleet")
     # every price comes from Settings > Economy; a cost sent with the form is never used
     if kind in MAINT_PRICES:
         cost = round(db.setting_f("maint_price_" + kind, MAINT_PRICES[kind]), 2)
@@ -2179,8 +2209,9 @@ def _autostart_view():
     data = current_app.config["DATA_DIR"]
     owner = autostart.owner_of_entry(data, reg)
     state = "this" if autostart.is_on(data, reg) else ("other" if owner == "other" else "")
-    chosen = autostart.load(data)["games"] if state == "this" else list(autostart.GAME_EXES)
-    return {"state": state, "local": _from_this_pc(),
+    cfg = autostart.load(data)
+    chosen = cfg["games"] if state == "this" else list(autostart.GAME_EXES)
+    return {"state": state, "local": _from_this_pc(), "open": cfg["open"],
             "watching": state == "this" and (reg is not None or autostart.watcher_running()),
             "other": autostart.data_dir_of(autostart.read_entry(reg)) if state == "other" else "",
             "games": [{"game": g, "name": name, "on": g in chosen} for g, (name, _s, _id) in gamestart.GAMES.items()]}
@@ -2216,7 +2247,8 @@ def autostart_save():
         return back
     try:
         autostart.enable(data, games, current_app.config.get("AUTOSTART_PORT") or current_app.config.get("PORT") or 8760,
-                         current_app.config.get("AUTOSTART_ARGS") or [], reg=reg, spawn=reg is None)
+                         current_app.config.get("AUTOSTART_ARGS") or [], reg=reg, spawn=reg is None,
+                         open_browser=request.form.get("open") == "1")
     except OSError as e:
         flash(f"Couldn't turn auto start on: {e.strerror or e}", "error")
         return back

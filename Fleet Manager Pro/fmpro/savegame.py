@@ -328,7 +328,10 @@ def write_slot(profile_dir, source_save_dir, contract_id, new_game_text, title):
         src = os.path.join(source_save_dir, f)
         if os.path.isfile(src) and f.lower() not in ("game.sii", "info.sii") and not f.lower().endswith((".bak.sii", ".backup")):
             shutil.copy2(src, os.path.join(tmp, f))
-    info = read_sii(os.path.join(source_save_dir, "info.sii"))
+    if os.path.isfile(os.path.join(source_save_dir, "info.sii")):
+        info = read_sii(os.path.join(source_save_dir, "info.sii"))
+    else:
+        info = 'SiiNunit\n{\nsave_container : _nameless.1 {\n name: ""\n file_time: 0\n}\n}\n'
     safe = title.replace("\\", "").replace('"', "'")[:60]
     info = re.sub(r'\bname: "(?:[^"\\]|\\.)*"', f'name: "{safe}"', info, count=1)
     info = re.sub(r"\bfile_time: \d+", f"file_time: {int(time.time())}", info, count=1)
