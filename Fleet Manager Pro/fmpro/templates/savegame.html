@@ -36,6 +36,11 @@
       {% if company.last %}Last save read: <b>{{ company.last.slot }}</b>, {{ company.last.mtime|ago }}.{% endif %}</p>
     <div class="between" style="margin:6px 0"><span>Bank in the save</span><b>{{ (company.last.bank if company.last else 0)|money }}</b></div>
     <div class="between" style="margin:6px 0"><span>Company account now</span><b>{{ company.balance|money(2) }}</b></div>
+    {% if company.with %}<div class="flash info small" id="shared-save" style="margin:6px 0"><b>{{ company.with_label }}'s My Bank shares this save.</b>
+      The game's bank holds both: what you do in the game is booked to the company, and My Bank keeps its pay, fines and
+      loans. Paying {{ company.with_label }} moves money from the company to My Bank without changing the game's bank.
+      <div class="between" style="margin-top:4px"><span>The game's bank should hold</span><b>{{ company.holds|money(2) }}</b></div>
+      <span class="muted">(the company, plus what My Bank and unpaid pay gained since sharing began)</span></div>{% endif %}
     {{ feebox(company) }}
     {% if can('owner') %}<form method="post" action="/savegame/fees/remind" class="row small" style="gap:6px;align-items:center;margin:6px 0">{{ csrf() }}
       <span>Remind me on the Dashboard when fees reach</span>
@@ -61,13 +66,16 @@
 </div>
 
 <div class="card" id="drivers"><h2>Drivers' My Bank</h2>
-  <p class="small muted">A driver who plays on this PC can have their bank follow their own profile's save.</p>
+  <p class="small muted">A driver who plays on this PC can have their bank follow their own profile's save. Pick the
+    company's profile to share it: one player who is both owner and driver, with the game's bank holding the company
+    account and My Bank together.</p>
   {% for d in drivers %}{% set l = linked.get(d.id) %}
   <div style="padding:8px 0;border-bottom:1px solid var(--line-soft)">
     <div class="between"><b>{{ d.display_name }}</b>
-      <span class="small">{% if l %}{{ l.profile_name }} ({{ gname(l.game) }}) · bank {{ l.balance|money(2) }}{% else %}<span class="muted">not linked</span>{% endif %}</span></div>
+      <span class="small">{% if l %}{{ l.profile_name }} ({{ gname(l.game) }}){% if l.shared %} · <span class="pill">shares the company's save</span>{% endif %} · bank {{ l.balance|money(2) }}{% else %}<span class="muted">not linked</span>{% endif %}</span></div>
     {% if l and l.error %}<div class="small neg">{{ l.error }}</div>{% endif %}
-    {% if l %}{{ feebox(l) }}{% endif %}
+    {% if l and l.shared %}<div class="small muted">Matched together with the company account; its fees are taken out with the company's (above).</div>
+    {% elif l %}{{ feebox(l) }}{% endif %}
     {% if can('owner') %}<form method="post" action="/savegame/driver" class="row" style="margin-top:6px;flex-wrap:nowrap;gap:8px">{{ csrf() }}
       <input type="hidden" name="user_id" value="{{ d.id }}">{{ picker('game', 'profile', l.game if l else '', l.profile if l else '') }}
       <button class="btn sm">Save</button></form>{% endif %}

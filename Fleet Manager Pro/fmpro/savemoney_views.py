@@ -75,11 +75,7 @@ def driver():
         return back
     if not _valid(game, prof, _profiles()):
         abort(400)
-    try:
-        savemoney.link_driver(uid, game, prof)
-    except ValueError as e:
-        flash(str(e), "error")
-        return back
+    savemoney.link_driver(uid, game, prof)
     db.audit(user()["id"], "save game", f"driver #{uid}'s bank follows {game} profile {prof}")
     link = next(x for x in savemoney.links() if x["key"] == f"driver:{uid}")
     r = savemoney.sync(link, force=True)
@@ -97,7 +93,7 @@ def fees():
     if not link:
         abort(400)
     from .auth import safe_next
-    back = redirect(safe_next(request.form.get("next"), url_for("saves.page") + ("" if key == "company" else "#drivers")))
+    back = redirect(safe_next(request.form.get("next"), url_for("saves.page") + ("" if key == "company" or link.get("shared") else "#drivers")))
     try:
         r = savemoney.pay_fees(link)
     except (savegame.SaveError, OSError) as e:
@@ -162,10 +158,13 @@ def check():
 
 
 def _said(link, r):
+    link = savemoney.main_link(link)
     if not r:
         return f"Linked, but the save couldn't be read: {savemoney._errors.get(link['key']) or 'no saves yet'}."
     cur = db.setting("currency", "$") or "$"
     what = "The company account" if link["account"] == "company" else f"{link['label']}'s bank"
+    if link.get("with"):
+        what = f"The company account and {link['with_label']}'s My Bank (sharing this save)"
     if abs(r["diff"]) < 0.005:
         return f"Linked. {what} already matches the save ({cur}{r['bank']:,.0f})."
     return (f"Linked. {what} now matches the save \"{r['slot']}\": {cur}{r['bank']:,.0f} "

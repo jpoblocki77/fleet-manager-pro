@@ -4366,8 +4366,56 @@ def main():
     check(abs(_sm.fees_owed(next(x for x in _sm.links() if x["key"] == f"driver:{d_uid_}")) - 400) < 0.005
           and f'value="driver:{d_uid_}"' in c.get("/savegame").get_data(as_text=True),
           "a driver's fines can be taken out of their own save too")
+
+    # one save for the company and a My Bank (Combined): the game's bank holds both, the difference goes to the company
+    _tm.sleep(0.01)
+    sm_write(profA, "autosave", 251520, 0, encrypt_=True)
+    _sm.process(force=True)
+    clink_ = lambda: next(x for x in _sm.links() if x["key"] == "company")  # noqa: E731
+    dlink_ = lambda: next(x for x in _sm.links() if x["key"] == f"driver:{d_uid_}")  # noqa: E731
+    cb0_ = _sm.account_balance(clink_())
+    db0_ = _sm.account_balance(dlink_())
+    owed0_ = _sm.fees_owed(clink_())
+    nadj_ = db.val("SELECT COUNT(*) FROM ledger WHERE category='save game'")
     r_ = post("/savegame/driver", {"user_id": str(d_uid_), "game": "ats", "profile": profA}, follow_redirects=True)
-    check(b"already sets the company balance" in r_.data, "a profile can't set both the company and a driver's bank")
+    check(clink_()["with"] == d_uid_ and dlink_()["shared"] and b"sharing this save" in r_.data
+          and abs(_sm.account_balance(clink_()) - cb0_) < 0.005 and abs(_sm.account_balance(dlink_()) - db0_) < 0.005
+          and db.val("SELECT COUNT(*) FROM ledger WHERE category='save game'") == nadj_,
+          "a My Bank can share the company's save: linking it moves no money (what it had is set aside)")
+    _tm.sleep(0.01)
+    _sme.post("driver pay", -500.0, "Driver pay job #0")
+    _sme.post("earnings", 500.0, "Pay for a load", account="wages", user_id=d_uid_)
+    _tm.sleep(0.01)
+    _sme.post("payday", -500.0, "Paid into the bank account", account="wages", user_id=d_uid_)
+    _sme.post("payday", 500.0, "Payday", account="driver", user_id=d_uid_)
+    _sme.post("inspection fine", -300.0, "Roadside inspection #9", account="driver", user_id=d_uid_)
+    _sme.post("personal loan", 1000.0, "Loan #9", account="driver", user_id=d_uid_)
+    _sme.post("fines", -100.0, "Fine: speeding", account="driver", user_id=d_uid_)          # the game took it too
+    _tm.sleep(0.01)
+    sm_write(profA, "autosave", 251420, 0, encrypt_=True)
+    _sm.process(force=True)
+    check(abs(_sm.account_balance(clink_()) - (cb0_ - 500)) < 0.005
+          and abs(_sm.account_balance(dlink_()) - (db0_ + 500 - 300 + 1000 - 100)) < 0.005
+          and db.val("SELECT COUNT(*) FROM ledger WHERE category='save game'") == nadj_,
+          "shared save: pay moving to My Bank, My Bank's fines and loans, and the game's fine don't change the company")
+    check(abs(_sm.fees_owed(clink_()) - (owed0_ + 300)) < 0.005 and _sm.fee_state(dlink_())["owed"] == _sm.fees_owed(clink_())
+          and not any(x["key"] == f"driver:{d_uid_}" for x in _sm.reminders()),
+          "shared save: the driver's Fleet Manager Pro fines are among the fees taken out of the game's bank")
+    _tm.sleep(0.01)
+    sm_write(profA, "autosave", 253420, 0, encrypt_=True)                 # a load paid 2,000 in the game
+    _sm.process(force=True)
+    sadj_ = db.one("SELECT * FROM ledger WHERE category='save game' ORDER BY id DESC LIMIT 1")
+    check(sadj_["account"] == "company" and abs(sadj_["amount"] - 2000) < 0.005 and "My Bank" in sadj_["description"]
+          and abs(_sm.account_balance(clink_()) - (cb0_ + 1500)) < 0.005
+          and not db.val("SELECT 1 FROM ledger WHERE category='save game' AND account='driver' AND user_id=? AND created_at>?",
+                         (d_uid_, db.setting_f("save_shared_at"))),
+          "shared save: what the game did is booked to the company, never to My Bank")
+    pv_ = _sm.preview(dlink_())
+    pg_ = c.get("/savegame").get_data(as_text=True)
+    check(abs(pv_["diff"]) < 0.005 and 'id="shared-save"' in pg_ and "shares the company's save" in pg_,
+          "the Save game page says the save is shared, and it matches")
+    post("/savegame/driver", {"user_id": str(d_uid_), "profile": ""})
+    check(clink_()["with"] is None and not db.setting_f("save_shared_uid"), "sharing stops when the My Bank is unlinked")
     _cu_sm("sm_manager", "Mo Manager", "smmanager12", role="admin")
     mc_ = app.test_client()
     mc_.get("/login")

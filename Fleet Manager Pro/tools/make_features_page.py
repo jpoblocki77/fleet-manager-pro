@@ -349,6 +349,7 @@ AREAS = [
           "Anything the game doesn't know about (other drivers' loads, upkeep, wages, leases) is undone by the next save, because the save wins.",
           "Entries made by hand, the company's maintenance and wear charges and Fleet Manager Pro's own fines (ELD and HOS violations, inspections, licence fines, traffic tickets) stay on top of the save: a save never refunds them. Fines the game gives are already in the save.",
           "<b>Fleet</b> lists your hired drivers' trucks from the save with their permanent wear (what a repair can't fix), and flags the worn-out ones.",
+          "<b>One save for the company and your My Bank</b>: link your My Bank to the company's profile and the game's bank holds both; pay moving to you doesn't change it.",
           "<b>Take them out of the save</b> writes a save slot, Fleet Manager Pro - Fees paid, with those fees taken out of the game's own bank. Load it in the game; Fleet Manager Pro sees it at your next save (and <b>That wasn't the Fees paid slot</b> undoes a wrong guess). The Dashboard reminds you when the fees reach an amount you choose.",
           "Encrypted and binary saves are read too. The save is only read, never changed."]),
         ("performance", "Driver Performance", "Reports &gt; Driver Performance", ALL,

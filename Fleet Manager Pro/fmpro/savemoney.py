@@ -317,18 +317,77 @@ def profiles(game, base_dirs=None):
 
 
 # --------------------------------------------------------------------------------------------- links
+def _same(a, b):
+    return bool(a and b) and os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(b))
+
+
 def links():
-    """Every linked profile: [{key, account, user_id, label, game, profile}]. The company first."""
+    """Every linked profile: [{key, account, user_id, label, game, profile}]. The company first.
+
+    A driver's My Bank may follow the company's own profile (one player who is both): then the game's bank holds the
+    company account and that My Bank together. The company link carries "with" (the driver's id) and "with_label", and
+    the driver's link "shared": True; they're matched as one, with the difference booked to the company."""
     out = []
     g, p = db.setting("save_company_game", "") or "", db.setting("save_company_profile", "") or ""
     if g in GAMES and p:
         out.append({"key": "company", "account": "company", "user_id": None, "game": g, "profile": p,
-                    "label": db.setting("company_name", "") or "Company"})
+                    "label": db.setting("company_name", "") or "Company", "with": None, "with_label": None})
     for r in db.q("""SELECT s.user_id, s.game, s.profile_dir, u.display_name FROM save_links s JOIN users u ON u.id=s.user_id
                      WHERE u.status!='removed' ORDER BY u.display_name COLLATE NOCASE"""):
+        shared = bool(out) and out[0]["account"] == "company" and _same(r["profile_dir"], p) \
+            and int(db.setting_f("save_shared_uid", 0)) == r["user_id"]
         out.append({"key": f"driver:{r['user_id']}", "account": "driver", "user_id": r["user_id"], "game": r["game"],
-                    "profile": r["profile_dir"], "label": r["display_name"]})
+                    "profile": r["profile_dir"], "label": r["display_name"], "shared": shared})
+        if shared:
+            out[0]["with"], out[0]["with_label"] = r["user_id"], r["display_name"]
     return out
+
+
+FROM_GAME = ("payday", "fines", "save game")    # on a My Bank sharing the company's save: what the game's bank has
+
+
+def main_link(link):
+    """The link that's matched to the save: the company's, for a My Bank that shares the company's profile."""
+    if link and link.get("shared"):
+        return next((x for x in links() if x["key"] == "company"), link)
+    return link
+
+
+def driver_total(uid, cutoff=None):
+    """A driver's money in Fleet Manager Pro: My Bank plus pay earned and not paid yet (the wages pot), so pay moving
+    from the company to them, and payday, don't change the total."""
+    cutoff = time.time() + 1 if cutoff is None else cutoff
+    return round(db.val("SELECT SUM(amount) FROM ledger WHERE account IN ('driver','wages') AND user_id=? "
+                        "AND created_at<=?", (uid, cutoff), 0.0) or 0.0, 2)
+
+
+def _reshare():
+    """After any link change: does a driver's My Bank share the company's profile? Sharing starts afresh when it begins
+    (or the company is linked again): what that driver had then isn't in the game's bank, so it's set aside."""
+    p = db.setting("save_company_profile", "") or ""
+    uid = next((r["user_id"] for r in db.q("SELECT user_id, profile_dir FROM save_links") if _same(r["profile_dir"], p)), 0)
+    if uid == int(db.setting_f("save_shared_uid", 0)) and not _reshare_all[0]:
+        return
+    _reshare_all[0] = False
+    now = time.time()
+    db.set_setting("save_shared_uid", uid or 0)
+    db.set_setting("save_shared_at", now if uid else 0)
+    db.set_setting("save_shared_base", driver_total(uid, now) if uid else 0)
+    db.ex("DELETE FROM save_sync WHERE key='company'")
+    if uid:
+        db.ex("DELETE FROM save_sync WHERE key=?", (f"driver:{uid}",))
+        log.info("save money: driver #%s's My Bank shares the company's profile (set aside %s)", uid,
+                 db.setting("save_shared_base", 0))
+
+
+_reshare_all = [False]
+
+
+def shared_part(link):
+    """For a company link shared with a driver: (uid, since, set aside); else None."""
+    if link.get("account") != "company" or not link.get("with"):
+        return None
+    return link["with"], db.setting_f("save_shared_at", 0), db.setting_f("save_shared_base", 0)
 
 
 def link_company(game, profile_dir):
@@ -337,12 +396,14 @@ def link_company(game, profile_dir):
         if not profile_dir:
             db.set_setting("save_company_game", "")
             db.set_setting("save_company_profile", "")
+            _reshare()
             return
-        db.ex("DELETE FROM save_links WHERE profile_dir=?", (profile_dir,))        # one profile, one account
         db.set_setting("save_company_game", game)
         db.set_setting("save_company_profile", profile_dir)
         db.set_setting("save_company_linked_at", time.time())
         db.ex("DELETE FROM save_sync WHERE key='company'")
+        _reshare_all[0] = True                              # a driver on this profile: the bank holds both (links())
+        _reshare()
 
 
 def link_driver(uid, game, profile_dir):
@@ -351,12 +412,14 @@ def link_driver(uid, game, profile_dir):
         db.ex("DELETE FROM save_links WHERE user_id=?", (uid,))
         db.ex("DELETE FROM save_sync WHERE key=?", (f"driver:{uid}",))
         if not profile_dir:
+            _reshare()
             return
-        if (db.setting("save_company_profile", "") or "") == profile_dir:
-            raise ValueError("That profile already sets the company balance. Pick another one.")
-        db.ex("DELETE FROM save_links WHERE profile_dir=?", (profile_dir,))
+        db.ex("DELETE FROM save_links WHERE profile_dir=?", (profile_dir,))       # one My Bank per profile
         db.ex("INSERT INTO save_links(user_id, game, profile_dir, created_at) VALUES (?,?,?,?)",
               (uid, game, profile_dir, time.time()))
+        if int(db.setting_f("save_shared_uid", 0)) == uid:
+            _reshare_all[0] = True                          # linked again: start the sharing afresh
+        _reshare()
 
 
 def linked_at(link):
@@ -385,6 +448,11 @@ def manual_since(link, start, cutoff):
     else:
         v = db.val(f"SELECT SUM(amount) FROM ledger WHERE account='driver' AND user_id=? AND {kept} AND created_at>? "  # nosec B608  # fixed text; every value is a ? parameter
                    "AND created_at<=?", (link["user_id"], *KEPT, start, cutoff), 0.0)
+    sh = shared_part(link)
+    if sh:      # the driver sharing the save: all of My Bank is kept (loans, its fines...) except pay and the game's fines
+        v = (v or 0.0) + (db.val(f"SELECT SUM(amount) FROM ledger WHERE account='driver' AND user_id=? AND category NOT IN "  # nosec B608  # fixed text; every value is a ? parameter
+                                 f"({','.join('?' * len(FROM_GAME))}) AND created_at>? AND created_at<=?",
+                                 (sh[0], *FROM_GAME, max(start, sh[1]), cutoff), 0.0) or 0.0)
     return round((v or 0.0) + paid_into_save(link, start, cutoff), 2)
 
 
@@ -398,7 +466,8 @@ def paid_into_save(link, start, cutoff=None):
 
 def fees_owed(link):
     """Fleet Manager Pro's own charges on the account (maintenance, repairs, its fines) since it was linked that the
-    game's bank doesn't have yet (positive: what a Fees paid slot would take out)."""
+    game's bank doesn't have yet (positive: what a Fees paid slot would take out). A shared save: the driver's too."""
+    link = main_link(link)
     start = linked_at(link)
     q = f"category IN ({','.join('?' * len(KEPT))}) AND created_at>?"
     if link["account"] == "company":
@@ -406,11 +475,16 @@ def fees_owed(link):
     else:
         v = db.val(f"SELECT SUM(amount) FROM ledger WHERE account='driver' AND user_id=? AND {q}",  # nosec B608  # fixed text; every value is a ? parameter
                    (link["user_id"], *KEPT, start), 0.0)
+    sh = shared_part(link)
+    if sh:
+        v = (v or 0.0) + (db.val(f"SELECT SUM(amount) FROM ledger WHERE account='driver' AND user_id=? AND {q}",  # nosec B608  # fixed text; every value is a ? parameter
+                                 (sh[0], *KEPT, max(start, sh[1])), 0.0) or 0.0)
     return round(-(v or 0.0) - paid_into_save(link, start), 2)
 
 
 def fee_state(link):
     """For the Save game page: {"owed", "pending" (a slot waiting to be loaded), "paid" (the last one loaded)}."""
+    link = main_link(link)
     return {"owed": fees_owed(link),
             "pending": db.one("SELECT * FROM save_fee_slots WHERE key=? AND status='pending' AND created_at>? "
                               "ORDER BY id DESC LIMIT 1", (link["key"], linked_at(link))),
@@ -421,6 +495,7 @@ def fee_state(link):
 def undo_paid(link):
     """The last save taken as coming from the Fees paid slot didn't: the fees are kept on top again, and the account is
     matched to the save at once. Returns the amount."""
+    link = main_link(link)
     with lock:
         r = db.one("SELECT * FROM save_fee_slots WHERE key=? AND status='paid' ORDER BY id DESC LIMIT 1", (link["key"],))
         if not r:
@@ -439,6 +514,8 @@ def reminders():
         return []
     out = []
     for link in links():
+        if link.get("shared"):
+            continue                                    # the company's reminder covers it
         f = fee_state(link)
         if f["owed"] >= at and not f["pending"]:
             out.append({"key": link["key"], "label": link["label"], "account": link["account"], "owed": f["owed"]})
@@ -464,6 +541,7 @@ def set_bank(text, delta):
 def pay_fees(link):
     """Write the Fees paid slot: the newest save with what's owed taken out of the bank. Returns what was done; raises
     SaveError with a message for the player when it can't be done."""
+    link = main_link(link)
     with lock:
         amount = int(round(fees_owed(link)))
         cur = db.setting("currency", "$") or "$"
@@ -512,10 +590,21 @@ def account_balance(link, cutoff=None):
     return round(v or 0.0, 2)
 
 
+def save_holds(link, cutoff=None):
+    """What the game's bank should hold by Fleet Manager Pro's books: the account, plus for a shared save the driver's
+    money (My Bank and pay not paid yet) gained since the sharing began."""
+    have = account_balance(link, cutoff)
+    sh = shared_part(link)
+    if sh:
+        have = round(have + driver_total(sh[0], cutoff) - sh[2], 2)
+    return have
+
+
 # --------------------------------------------------------------------------------------------- matching
 def sync(link, force=False):
     """Match one linked account to its profile's newest save. Returns what happened ({"diff", ...}), or None when
-    there was nothing new to read."""
+    there was nothing new to read. A My Bank sharing the company's save is matched with the company."""
+    link = main_link(link)
     key = link["key"]
     with lock:
         s = newest_save(link["profile"])
@@ -539,7 +628,7 @@ def sync(link, force=False):
             return None
         _errors.pop(key, None)
         cutoff = s["mtime"] + LATE
-        have = account_balance(link, cutoff)
+        have = save_holds(link, cutoff)
         start = linked_at(link)
         keep = manual_since(link, start, cutoff)
         diff = round(money["balance"] + keep - have, 2)
@@ -565,6 +654,7 @@ def sync(link, force=False):
                     log.warning("backup before the first save adjustment failed: %s", e)
             desc = (f"Matched to the save game ({s['name']}): bank {cur}{money['balance']:,.0f}, "
                     f"Fleet Manager Pro had {cur}{have:,.2f}"
+                    + (f" (the company and {link['with_label']}'s My Bank)" if link.get("with") else "")
                     + (f", keeping {cur}{keep:,.2f} entered by hand or charged by Fleet Manager Pro"
                        if abs(keep) >= 0.005 else ""))
             db.insert("ledger", account=link["account"], user_id=link["user_id"], category=CATEGORY, amount=diff,
@@ -590,6 +680,8 @@ def process(force=False):
     _last_run[0] = time.time()
     out = []
     for link in links():
+        if link.get("shared"):
+            continue                                         # matched with the company
         try:
             r = sync(link, force=force)
             if r:
@@ -601,6 +693,7 @@ def process(force=False):
 
 def preview(link):
     """What matching would book now, without booking: {"bank", "have", "diff", "slot", "mtime"} or {"error"}."""
+    link = main_link(link)
     s = newest_save(link["profile"])
     if not s:
         return {"error": "No saves found in this profile yet."}
@@ -608,7 +701,7 @@ def preview(link):
         money = bank_of(savegame.read_sii(s["path"], binary=True, units=BANK_UNITS))
     except Exception as e:
         return {"error": str(e)}
-    have = account_balance(link)
+    have = save_holds(link)
     keep = manual_since(link, linked_at(link), time.time() + 1) if link in links() else 0.0
     return {"bank": money["balance"], "have": have, "keep": keep, "diff": round(money["balance"] + keep - have, 2),
             "slot": s["name"], "mtime": s["mtime"]}
@@ -636,7 +729,8 @@ def status():
     rows = {r["key"]: r for r in db.q("SELECT * FROM save_sync")}
     out = []
     for link in links():
-        out.append(dict(link, last=rows.get(link["key"]), error=_errors.get(link["key"]),
+        k = "company" if link.get("shared") else link["key"]
+        out.append(dict(link, last=rows.get(k), error=_errors.get(k),
                         profile_name=savegame._profile_name(link["profile"]), balance=account_balance(link),
-                        fees=fee_state(link)))
+                        fees=fee_state(link), holds=save_holds(link) if link.get("with") else None))
     return out
