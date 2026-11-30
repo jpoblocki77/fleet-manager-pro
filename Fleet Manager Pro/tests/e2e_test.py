@@ -1430,9 +1430,18 @@ def main():
     check(db.setting("auto_backup") == "0", "automatic backups can be turned off")
     post("/system/auto-backup", {"on": "1"})
 
-    # Automatic updates (off by default; installs only when nobody is driving; never on a source copy)
+    # Automatic updates (on for a new company, an existing company keeps its choice; installs only once setup is
+    # finished and nobody is driving; never on a source copy)
     from fmpro import updater
-    check(db.setting("auto_update") == "0", "automatic updates are off by default")
+    check(db.setting("auto_update") == "1", "automatic updates are on for a new company")
+    db.set_setting("auto_update", "0")
+    db.init(db.DB_PATH)                          # what every start of the app runs: the defaults are re-seeded
+    check(db.setting("auto_update") == "0", "a company that had automatic updates off keeps them off after updating")
+    _init_ = db.setting("initialized")
+    db.set_setting("initialized", "0")
+    check((updater.busy() or "").startswith("first-run setup"), "automatic updates wait until first-run setup is done")
+    db.set_setting("initialized", _init_)
+    check(updater.busy() is None or "setup" not in updater.busy(), "once setup is done, setup no longer holds updates")
     r = c.get("/updates")
     page = r.get_data(as_text=True)
     check(r.status_code == 200 and "Install updates automatically" in page and "Check for updates" in page,

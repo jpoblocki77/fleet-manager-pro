@@ -12,9 +12,10 @@ How it works
   waits for this program to close, swaps the new files in (keeping the data folder untouched) and relaunches.
   The server offers each copy the package built for its flavour, so a no-exe copy never gets an .exe package.
 
-By default this is *notify + one click*: it never replaces the app behind the buyer's back. An Owner or
-Manager can turn on "Install updates automatically" (setting auto_update); then a verified update installs by
-itself, but only while nobody is connected to the game, so the app never restarts in the middle of a delivery.
+"Install updates automatically" (setting auto_update) is on for a new company (2.0.10; companies made before keep
+what they had): a verified update installs by itself, but only once first-run setup is finished and while nobody is
+connected to the game, so the app never restarts in the middle of setup or a delivery. With it off, an Owner or
+Manager installs each update with one click (*Update now*).
 """
 import hashlib
 import logging
@@ -414,11 +415,15 @@ def start():
 
 def auto_enabled():
     from . import db
-    return db.setting("auto_update", "0") == "1"
+    return db.setting("auto_update", "1") == "1"
 
 
 def busy():
-    """Why an automatic install must wait (someone connected to the game), or None when it's safe now."""
+    """Why an automatic install must wait (first-run setup not finished, or someone connected to the game),
+    or None when it's safe now."""
+    from . import db
+    if db.setting("initialized", "0") != "1":
+        return "first-run setup isn't finished"     # restarting now would lose the Owner's half-filled form
     from .telemetry.service import HUB
     live = HUB.all_live()
     if live:

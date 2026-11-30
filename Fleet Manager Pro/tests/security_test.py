@@ -151,8 +151,12 @@ def main():
     for u in ("/system/backup", "/system/auto-backup"):
         check(drv.post(u, {"on": "0"}).status_code == 403, f"driver can't post {u}")
     check(db.setting("auto_backup", "1") == "1", "driver couldn't turn automatic backups off")
-    check(drv.post("/settings/update", {"action": "auto_on"}).status_code == 403 and db.setting("auto_update", "0") == "0",
+    db.set_setting("auto_update", "0")
+    check(drv.post("/settings/update", {"action": "auto_on"}).status_code == 403 and db.setting("auto_update") == "0",
           "driver can't turn on automatic updates")
+    db.set_setting("auto_update", "1")
+    check(drv.post("/settings/update", {"action": "auto_off"}).status_code == 403 and db.setting("auto_update") == "1",
+          "driver can't turn off automatic updates")
     check(drv.get("/updates").status_code == 403, "driver can't open the Updates page")
     nb = len(insights.list_backups())
     boss.post("/system/backup", {})

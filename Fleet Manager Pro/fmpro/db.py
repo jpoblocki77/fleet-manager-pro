@@ -208,7 +208,8 @@ DEFAULT_SETTINGS = {
     "currency": "$", "units": "imperial", "default_game": "ats",
     "tablet_access": "0",               # 1 = tablets/phones on this network can connect (HTTPS on port+1)
     "fluid_alerts": "1",                # 1 = notify the driver and managers when fuel or AdBlue runs low
-    "auto_update": "0",                 # 1 = install verified updates by themselves when nobody is driving
+    "auto_update": "1",                 # 1 = install verified updates by themselves when nobody is driving. On for
+                                        # new companies (2.0.10); existing ones keep the value they already had
     "auto_backup": "1",                 # daily copy of fleet.db in data/backups (newest 14 kept)
     "fuel_price": "1.25",               # per litre, where the game's own diesel price isn't known or isn't used
     "fuel_price_game": "1", "adblue_price": "1.2",       # fuel_prices.py; AdBlue per litre

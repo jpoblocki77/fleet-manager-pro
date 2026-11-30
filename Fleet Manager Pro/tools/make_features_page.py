@@ -470,7 +470,7 @@ AREAS = [
          ["Tick <b>Windows notifications</b>. It saves at once."], ["They also stay in the bell at the top of every page."]),
         ("updates", "Updates", "Setup &gt; Updates", ADMIN,
          "Finds and installs new versions. Your data is never touched.",
-         ["Press <b>Check for updates</b>.", "Read <b>What's new</b> and press <b>Update now</b>. The app closes and reopens.", "Or press <b>Install updates automatically</b>."],
+         ["Press <b>Check for updates</b>.", "Read <b>What's new</b> and press <b>Update now</b>. The app closes and reopens.", "New companies have <b>Install updates automatically</b> on: updates install by themselves when nobody is driving. Press <b>Turn off automatic updates</b> to choose when."],
          ["Automatic updates wait until nobody is driving.", "Every update is signed and checked before it installs."]),
         ("backups", "Backups", "Setup &gt; System &amp; Backups", ADMIN,
          "Saves copies of your company database.",

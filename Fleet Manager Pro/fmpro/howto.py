@@ -253,7 +253,7 @@ GUIDES = {
     "updates": [
         "New versions come from the Fleet Manager server. Press Check for updates to look now.",
         "Update now installs the new version; the app closes and reopens by itself. Your data is never touched.",
-        "Turn on automatic updates to install them as soon as nobody is driving.",
+        "Automatic updates (on for new companies) install them by themselves as soon as nobody is driving; turn them off to install each one yourself.",
     ],
     "system": [
         "Back up now saves a copy of the company database; automatic backups are also made every day.",
