@@ -231,6 +231,26 @@ def _fee_reminders():
         return []
 
 
+def _hired_trucks():
+    """Fleet: the hired (AI) drivers' trucks in the company's save, most worn first. Managers and the Owner."""
+    if not can("admin"):
+        return []
+    from . import savemoney
+    try:
+        link = next((x for x in savemoney.links() if x["account"] == "company"), None)
+        d = savemoney.save_details(link) if link else None
+    except Exception:  # noqa: BLE001  # the Fleet page never fails over the save
+        return []
+    if not d or d.get("error"):
+        return []
+    return sorted((t for t in d["trucks"] if t.get("driver")), key=lambda t: -t["worn"])
+
+
+def _worn_at():
+    from . import savemoney
+    return savemoney.WORN_AT
+
+
 def _autostart_prompt():
     """Dashboard: offer auto start to the Owner, on the PC that runs Fleet Manager Pro, until it's on or hidden."""
     if os.name != "nt" or not can("owner") or db.setting("autostart_prompt_hidden", "") == "1" or not _from_this_pc():
@@ -799,6 +819,7 @@ def fleet():
     maint_prices = {k: db.setting_f("maint_price_" + k, d) for k, d in MAINT_PRICES.items()}
     from .ops import garage_options, vehicle_options
     return render_template("fleet.html", vehicles=vehicle_options(), trucks=trucks, trailers=trailers, garages=garages, maint=maint,
+                           hired=_hired_trucks(), worn_at=_worn_at(),
                            drivers=users_list(), garage_list=garage_options(), garage_sizes=GARAGE_SIZES,
                            balance=economy.balance(), maint_prices=maint_prices, repair_rate=rate,
                            form_game=game_scope() or db.setting("default_game", "ats"))

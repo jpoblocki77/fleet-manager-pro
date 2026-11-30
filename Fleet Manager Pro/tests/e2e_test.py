@@ -4323,6 +4323,30 @@ def main():
     check("less than the" in r_.get_data(as_text=True) and _sm.fee_state(link_)["pending"] is None,
           "fees bigger than the save's bank: refused, nothing written")
     db.ex("DELETE FROM ledger WHERE id=?", (big_,))
+
+    # hired drivers' trucks from the save, with their permanent wear (the game services them by itself)
+    hsav_ = sm_save(251520).replace(" trucks: 0", " trucks: 2\r\n trucks[0]: _nameless.v1\r\n trucks[1]: _nameless.v2")
+    hsav_ = hsav_.replace(" vehicles[0]: null\r\n vehicles[1]: null", " vehicles[0]: _nameless.v1\r\n vehicles[1]: _nameless.v2")
+    veh_ = []
+    for vid_, plate_, odo_, gone_ in (("v1", "OLD 389", 640000, "0.21"), ("v2", "IDLE 1", 1000, "0.3")):
+        veh_ += [f"vehicle : _nameless.{vid_} {{", " engine_wear: 0", f" engine_wear_unfixable: {gone_}",
+                 " transmission_wear: 0", " transmission_wear_unfixable: &3d4ccccd", f' license_plate: "{plate_}|texas"',
+                 f" odometer: {odo_}", " accessories: 1", f" accessories[0]: _nameless.a{vid_}", "}", "",
+                 f"vehicle_accessory : _nameless.a{vid_} {{", ' data_path: "/def/vehicle/truck/peterbilt.389/engine/cummins.sii"', "}", ""]
+    hsav_ = hsav_[:hsav_.rindex("}")] + "\r\n".join(veh_) + "}\r\n"
+    hd_ = _sm.details(hsav_)
+    t1_ = next(t_ for t_ in hd_["trucks"] if t_["plate"].startswith("OLD"))
+    check(t1_["driver"] == "ai1" and t1_["garage"] == "Tulsa" and t1_["worn"] == 21.0 and t1_["worn_part"] == "engine"
+          and t1_["wear"] == 0 and next(t_ for t_ in hd_["trucks"] if t_["plate"].startswith("IDLE"))["driver"] is None,
+          "the save pairs each hired driver with the truck in their garage slot, with its permanent wear (hex or plain)")
+    _tm.sleep(0.01)
+    open(os.path.join(profA, "save", "autosave", "game.sii"), "w", encoding="utf-8", newline="").write(hsav_)
+    fl_ = c.get("/fleet").get_data(as_text=True)
+    check('id="hired-trucks"' in fl_ and "#ai1" in fl_ and "21.0%" in fl_ and "think about replacing" in fl_
+          and "IDLE 1" not in fl_.split('id="hired-trucks"')[1].split("</table>")[0],
+          "Fleet lists hired drivers' trucks from the save and flags the worn-out one (idle trucks aren't listed)")
+    check('id="hired-trucks"' not in uc.get("/fleet").get_data(as_text=True), "drivers don't see it")
+    sm_write(profA, "autosave", 251520, 0, encrypt_=True)
     tC = sm_write(profA, "fmp_contract_7", 999, 1)
     sm_write(profA, "9", 888, 1, name_="Fleet Manager Pro - Contract #9")
     check(_sm.newest_save(profA)["slot"] == "autosave", "this app's own contract slots are never taken as the newest save")
@@ -4397,6 +4421,31 @@ def main():
     check(r'over by' in page_ and "Budgets and targets" in page_ and "Weekly digest" in page_ and "in review" in page_
           and f"/reports/{key_}.xlsx" in page_, "the Reports page shows the month, budgets, targets, digest and year in review")
     check(c.get("/reports?month=2031-13").status_code == 404 and c.get("/reports/nonsense.csv").status_code == 404, "bad months are refused")
+
+    # own trucks and quick jobs apart: a quick job's truck is the game's and costs nothing to keep
+    from fmpro import reports as _rps
+    ms_, me_, _l = _rps.month_bounds("2004-03")
+    oid_ = db.val("SELECT id FROM users WHERE role='owner' ORDER BY id LIMIT 1")
+    jids_ = [db.insert("jobs", user_id=oid_, status="delivered", market=mk_, revenue=rv_, profit=pf_, driven_km=km_,
+                       started_at=ms_ + 86400, finished_at=ms_ + 86400 + i_)
+             for i_, (mk_, rv_, pf_, km_) in enumerate([("freight_market", 3000, 600, 300.0), ("cargo_market", 2000, 400, 200.0),
+                                                        ("quick_job", 900, 300, 150.0)])]
+    rep_ = db.insert("ledger", account="company", category="repairs", amount=-200.0, description="repair", created_at=ms_ + 90000)
+    with app.test_request_context():
+        sp_ = _rps.market_split(ms_, me_)
+        unit_, per_ = _rps._units()
+        none_ = _rps.market_split(*_rps.month_bounds("2004-04")[:2])
+    check(sp_ and sp_["own"]["loads"] == 2 and sp_["quick"]["loads"] == 1
+          and abs(sp_["own"]["per"] - 1000 / (500 / per_)) < 1e-6 and abs(sp_["quick"]["per"] - 300 / (150 / per_)) < 1e-6
+          and sp_["costs"] == 200 and sp_["own"]["after"] == 800 and abs(sp_["own"]["after_per"] - 800 / (500 / per_)) < 1e-6,
+          "Reports split own trucks and quick jobs, and show own trucks after repairs and maintenance")
+    check(none_ is None, "a month without quick jobs shows no split (every load is your own)")
+    rp_ = c.get("/reports?month=2004-03").get_data(as_text=True)
+    check('id="market-split"' in rp_ and "Own trucks and quick jobs" in rp_ and "after repairs and maintenance" in rp_,
+          "the monthly report shows the split")
+    check("Own trucks and quick jobs" in c.get("/reports/2004-03.csv").get_data(as_text=True), "the export has it too")
+    db.ex(f"DELETE FROM jobs WHERE id IN ({','.join('?' * len(jids_))})", jids_)
+    db.ex("DELETE FROM ledger WHERE id=?", (rep_,))
     csv_ = c.get(f"/reports/{key_}.csv").get_data(as_text=True)
     check("## Summary" in csv_ and "## Jobs" in csv_ and "'=cmd|" in csv_ and "\n=cmd" not in csv_ and ",=cmd" not in csv_,
           "CSV export, with formula-looking text made harmless")

@@ -25,6 +25,7 @@ DAY = 86400
 KM_PER_MI = 1.609344
 NOT_PROFIT = ("capital", "loan")                 # money in that isn't earned
 KM = "COALESCE(NULLIF(driven_km, 0), planned_km, 0)"
+TRUCK_COSTS = ("repairs", "maintenance", "tyres")  # what your own trucks cost that a quick job's truck doesn't
 TARGETS = (("target_loads", "Loads delivered", "at least"), ("target_dist", "Distance driven", "at least"),
            ("target_clean", "Damage-free loads", "at least"), ("target_fines", "Fines", "at most"))
 
@@ -92,6 +93,35 @@ def job_totals(start, end):
                    FROM jobs WHERE status='delivered' AND COALESCE(finished_at, started_at)>=? AND COALESCE(finished_at, started_at)<?""",  # nosec B608  # fixed SQL fragment
                (start, end))
     return dict(r)
+
+
+def market_split(start, end):
+    """Own trucks and quick jobs apart: a quick job's truck is the game's, so it costs nothing to keep, and mixing the
+    two makes your own trucks' profit per distance look worse (or better) than it is. Own trucks are also shown after
+    the month's repairs, maintenance and tyres. None when the month had no quick jobs (then every load is your own)."""
+    rows = {r["g"]: dict(r) for r in db.q(
+        f"""SELECT CASE WHEN market='quick_job' THEN 'quick' ELSE 'own' END g, COUNT(*) loads,
+            COALESCE(SUM(revenue),0) revenue, COALESCE(SUM(profit),0) profit, COALESCE(SUM({KM}),0) km
+            FROM jobs WHERE status='delivered' AND COALESCE(finished_at, started_at)>=? AND COALESCE(finished_at, started_at)<?
+            GROUP BY g""", (start, end))}  # nosec B608  # fixed SQL fragment
+    if not rows.get("quick"):
+        return None
+    unit, per = _units()
+    costs = -(db.val(f"SELECT COALESCE(SUM(amount),0) FROM ledger WHERE account='company' AND category IN "
+                     f"({','.join('?' * len(TRUCK_COSTS))}) AND created_at>=? AND created_at<?",  # nosec B608  # fixed text; every value is a ? parameter
+                     (*TRUCK_COSTS, start, end), 0) or 0)
+    out = {"costs": round(costs, 2), "unit": unit}
+    for g in ("own", "quick"):
+        r = rows.get(g) or {"loads": 0, "revenue": 0.0, "profit": 0.0, "km": 0.0}
+        dist = r["km"] / per
+        r["dist"] = dist
+        r["per"] = r["profit"] / dist if dist else 0.0
+        r["rev_per"] = r["revenue"] / dist if dist else 0.0
+        out[g] = r
+    own = out["own"]
+    own["after"] = round(own["profit"] - costs, 2)
+    own["after_per"] = own["after"] / own["dist"] if own["dist"] else 0.0
+    return out
 
 
 def top(start, end, what, n=5):
@@ -182,7 +212,8 @@ def month_report(key):
             "dist": jt["km"] / per, "prev": {"label": plabel, "lt": plt, "jt": pjt, "dist": pjt["km"] / per},
             "drivers": top(start, end, "drivers"), "trucks": top(start, end, "trucks"), "cargo": top(start, end, "cargo"),
             "lanes": top(start, end, "lanes"), "budgets": budget_status(start, end, lt),
-            "targets": target_status(start, end, jt, lt), "current": key == month_key()}
+            "targets": target_status(start, end, jt, lt), "current": key == month_key(),
+            "split": market_split(start, end)}
 
 
 def _rows(key):
@@ -195,6 +226,15 @@ def _rows(key):
                ["Freight revenue", round(jt["revenue"], 2)], ["Fuel", round(jt["fuel"], 2)], ["Tolls", round(jt["tolls"], 2)],
                ["Fines", round(jt["fines"], 2)], ["Damage-free loads", jt["clean"]],
                ["On time", f"{jt['on_time']}/{jt['timed']}" if jt["timed"] else "-"], [], ["Income by category", ""]]
+    if r["split"]:
+        sp = r["split"]
+        split = [[], ["Own trucks and quick jobs", "Loads", f"Distance ({unit})", "Profit", f"Profit per {unit}"],
+                    ["Own trucks", sp["own"]["loads"], round(sp["own"]["dist"], 1), round(sp["own"]["profit"], 2), round(sp["own"]["per"], 2)],
+                    ["Own trucks after repairs and maintenance", sp["own"]["loads"], round(sp["own"]["dist"], 1),
+                     round(sp["own"]["after"], 2), round(sp["own"]["after_per"], 2)],
+                    ["Quick jobs (the game's trucks)", sp["quick"]["loads"], round(sp["quick"]["dist"], 1),
+                     round(sp["quick"]["profit"], 2), round(sp["quick"]["per"], 2)]]
+        summary = summary[:-2] + split + summary[-2:]           # before the income by category
     summary += [[x["category"], round(x["total"], 2)] for x in lt["income"]]
     summary += [[], ["Expenses by category", ""]] + [[x["category"], round(-x["total"], 2)] for x in lt["expense"]]
     if r["budgets"]:

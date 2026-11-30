@@ -50,6 +50,20 @@
   {% else %}<tr><td colspan="7" class="empty">No company trailers.</td></tr>{% endfor %}</tbody></table></div></div>
 </div>
 
+{% if hired %}
+<div class="card flush" style="margin-top:16px" id="hired-trucks"><div class="card-head" style="padding:16px 18px 0"><h2>Hired drivers' trucks</h2>
+  <span class="right small muted">from your save</span></div>
+<div class="table-wrap"><table><thead><tr><th>Driver</th><th>Garage</th><th>Truck</th><th class="num">Odometer</th><th class="num">Permanent wear</th><th></th></tr></thead><tbody>
+{% for t in hired %}<tr><td>#{{ t.driver }}</td><td>{{ t.garage or '—' }}</td>
+  <td>{{ t.model }}{% if t.plate %} <span class="small muted">{{ t.plate }}</span>{% endif %}</td>
+  <td class="num">{{ t.odo_km|dist if t.odo_km else '—' }}</td>
+  <td class="num">{{ '%.1f'|format(t.worn) }}% <span class="small muted">{{ t.worn_part }}</span></td>
+  <td>{% if t.worn >= worn_at %}<span class="badge warn">worn: think about replacing it</span>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+<p class="small muted" style="margin:8px 18px 14px">The game services hired drivers' trucks by itself and takes the cost from their
+  profit, so they're never due a service here. Permanent wear is what a repair can't fix: it grows with age and miles, and
+  only replacing the truck clears it. Trucks from {{ '%.0f'|format(worn_at) }}% on any part are flagged.</p></div>
+{% endif %}
 <div class="card flush" style="margin-top:16px"><div class="card-head" style="padding:16px 18px 0"><h2>Maintenance log</h2>
   {% if can('admin') %}<div class="right"><button class="btn sm" data-open="dlg-maint">{{ icon('plus') }}Record</button></div>{% endif %}</div>
 <div class="table-wrap"><table><thead><tr><th>Date</th><th>Truck</th><th>Type</th><th>Notes</th><th>By</th><th class="num">Cost</th></tr></thead><tbody>

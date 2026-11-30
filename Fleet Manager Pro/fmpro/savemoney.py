@@ -45,6 +45,8 @@ GAMES = ("ats", "ets2")
 # game never sees. Not "fines": those are the game's own fines, already taken from the save's bank.
 KEPT = ("maintenance", "repairs", "compliance fine", "inspection fine", "licence fine", "traffic ticket")
 FEES_TITLE = "Fleet Manager Pro - Fees paid"     # the slot that takes those fees out of the game's bank
+WEAR_PARTS = ("engine", "transmission", "cabin", "chassis")
+WORN_AT = 15.0      # % permanent wear on any part: a hired driver's truck worth thinking about replacing
 lock = threading.RLock()
 _errors = {}        # link key -> what went wrong at the last check
 _names = {}         # save folder -> (info.sii time, slot name)
@@ -138,7 +140,8 @@ def bank_of(text):
 
 def details(text):
     """Everything about money and the business in a save, for the Save game page: bank, game loans, your hired
-    (AI) drivers with what they earned and cost, garages and your trucks."""
+    (AI) drivers with what they earned and cost, garages and your trucks (with the hired driver in its garage slot and
+    its wear: repairable, and permanent, which only replacing the truck clears)."""
     units = parse_units(text, DETAIL_UNITS)
     econ = next((f for t, f in units.values() if t == "economy"), None)
     if econ is None:
@@ -180,8 +183,14 @@ def details(text):
                             "maintenance": sum(e["maintenance"] for e in es),
                             "km": sum(e["distance"] for e in es)})
     garages = []
+    slot = {}                                   # truck unit -> (hired driver, garage): a garage pairs them by slot
     for uid, (t, f) in units.items():
         if t == "garage" and num(f.get("status")) > 0:
+            ds = arr(f, "drivers")
+            for i, vid in enumerate(arr(f, "vehicles")):
+                d = ds[i] if i < len(ds) else None
+                if vid and vid != "null":
+                    slot[vid] = (d.split(".")[-1] if d and d != "null" else None, nice(uid))
             garages.append({"city": nice(uid), "drivers": len([x for x in arr(f, "drivers") if x and x != "null"]),
                             "driver_ids": [x.split(".")[-1] for x in arr(f, "drivers") if x and x != "null"],
                             "trucks": len([x for x in arr(f, "vehicles") if x and x != "null"]),
@@ -205,8 +214,15 @@ def details(text):
                 break
         if model:
             odo = num(vf.get("odometer"))
+            wear = {p: sii_float(vf.get(f"{p}_wear")) or 0.0 for p in WEAR_PARTS}
+            gone = {p: sii_float(vf.get(f"{p}_wear_unfixable")) or 0.0 for p in WEAR_PARTS}
+            part = max(gone, key=gone.get)
+            driver, garage = slot.get(tid, (None, None))
             trucks.append({"plate": plate_text(vf.get("license_plate")), "model": model.replace(".", " ").title(),
-                           "odo_km": odo if 0 < odo < 10 ** 8 else None})
+                           "odo_km": odo if 0 < odo < 10 ** 8 else None, "driver": driver, "garage": garage,
+                           "yours": tid in (player.get("assigned_truck"), player.get("my_truck")),
+                           "wear": round(max(wear.values()) * 100, 1),          # repairable (the game services hired trucks)
+                           "worn": round(gone[part] * 100, 1), "worn_part": part})  # permanent, the most-worn part
     return {"balance": num(bank.get("money_account")), "game_time": num(econ.get("game_time"), None),
             "loans": loans, "loan_total": sum(x["amount"] for x in loans), "deductible": num(bank.get("coinsurance_fixed")),
             "drivers": drivers, "you": {"jobs": sum(1 for e in you if e["revenue"] > 0),

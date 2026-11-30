@@ -38,6 +38,15 @@
     <tr><td>On time</td><td class="num">{% if r.jt.timed %}{{ r.jt.on_time }} of {{ r.jt.timed }}{% else %}–{% endif %}</td></tr>
     <tr><td>Average driving score</td><td class="num">{{ '%.0f'|format(r.jt.score) if r.jt.score else '–' }}</td></tr>
   </tbody></table>
+  {% if r.split %}{% set sp = r.split %}
+  <h3 style="margin-top:12px">Own trucks and quick jobs</h3>
+  <table id="market-split"><thead><tr><th></th><th class="num">Loads</th><th class="num">{{ sp.unit }}</th><th class="num">Profit</th><th class="num">Per {{ sp.unit }}</th></tr></thead><tbody>
+    <tr><td>Own trucks</td><td class="num">{{ sp.own.loads }}</td><td class="num">{{ '{:,.0f}'.format(sp.own.dist) }}</td><td class="num">{{ sp.own.profit|money }}</td><td class="num"><b>{{ sp.own.per|money(2) }}</b></td></tr>
+    {% if sp.costs %}<tr><td class="small">after repairs and maintenance ({{ sp.costs|money }})</td><td></td><td></td><td class="num {{ 'neg' if sp.own.after < 0 }}">{{ sp.own.after|money }}</td><td class="num">{{ sp.own.after_per|money(2) }}</td></tr>{% endif %}
+    <tr><td>Quick jobs <span class="small muted">(the game's trucks)</span></td><td class="num">{{ sp.quick.loads }}</td><td class="num">{{ '{:,.0f}'.format(sp.quick.dist) }}</td><td class="num">{{ sp.quick.profit|money }}</td><td class="num"><b>{{ sp.quick.per|money(2) }}</b></td></tr>
+  </tbody></table>
+  <p class="small muted">A quick job's truck is the game's: it costs nothing to keep, so its loads are shown apart from your own trucks'.</p>
+  {% endif %}
   {% for title, rows in [('Top drivers', r.drivers), ('Top trucks', r.trucks), ('Best lanes', r.lanes)] %}{% if rows %}
   <h3 style="margin-top:12px">{{ title }}</h3><table><tbody>{% for x in rows %}<tr><td>{{ x.name }}</td><td class="num small muted">{{ x.loads }} loads</td><td class="num">{{ (x.profit or 0)|money }}</td></tr>{% endfor %}</tbody></table>
   {% endif %}{% endfor %}
