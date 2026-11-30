@@ -33,7 +33,9 @@ def page():
     for p in people:
         p["balance"], p["pending"] = bank.balance(p["id"]), bank.pending(p["id"])
     uid = who["id"]
-    return render_template("bank.html", who=who, mine=uid == me["id"], number=bank.number(uid), balance=bank.balance(uid),
+    from . import savemoney
+    shared = savemoney.shared_info()
+    return render_template("bank.html", who=who, shared=shared if shared and shared["uid"] == uid else None, mine=uid == me["id"], number=bank.number(uid), balance=bank.balance(uid),
                            pending=bank.pending(uid), waiting=bank.waiting(uid), payday=bank.next_payday(),
                            rows=bank.statement(uid), stubs=bank.stubs(uid), people=people,
                            loans=personal_loans.loans(uid), lending=personal_loans.enabled(), PL=personal_loans)

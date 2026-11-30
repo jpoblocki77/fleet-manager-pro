@@ -293,7 +293,9 @@ def install_now():
 
 
 def _same_exe_pids(exe):
-    """Other running processes started from this very .exe (the in-game overlay window runs as one). Windows only."""
+    """Other running processes started from this very .exe (the in-game overlay window, the Auto start watcher).
+    Windows only. Paths are compared in their long form: the app may run by its short 8.3 path (FLEETM~1) while the
+    watcher runs by the long one, and a copy left running keeps the .exe locked, so the update half-installs."""
     import ctypes
     from ctypes import wintypes
     k32, psapi = ctypes.windll.kernel32, ctypes.windll.psapi
@@ -301,7 +303,8 @@ def _same_exe_pids(exe):
     got = wintypes.DWORD()
     if not psapi.EnumProcesses(ctypes.byref(pids), ctypes.sizeof(pids), ctypes.byref(got)):
         return []
-    want, me, out = os.path.normcase(os.path.abspath(exe)), os.getpid(), []
+    from .autostart import long_path          # one started by its short 8.3 path (FLEETM~1) is the same program
+    want, me, out = os.path.normcase(long_path(exe)), os.getpid(), []
     for pid in pids[:got.value // ctypes.sizeof(wintypes.DWORD)]:
         if not pid or pid == me:
             continue
@@ -310,7 +313,7 @@ def _same_exe_pids(exe):
             continue
         try:
             buf, n = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
-            if k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)) and os.path.normcase(buf.value) == want:
+            if k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)) and os.path.normcase(long_path(buf.value)) == want:
                 out.append(pid)
         finally:
             k32.CloseHandle(h)

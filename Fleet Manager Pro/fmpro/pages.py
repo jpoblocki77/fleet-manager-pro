@@ -1025,7 +1025,11 @@ def finance():
     payroll = db.q("""SELECT u.id, u.display_name, u.color, COALESCE(SUM(l.amount),0) earned FROM users u
                       LEFT JOIN ledger l ON l.user_id=u.id AND l.category='earnings' AND l.created_at>=?
                       WHERE u.status!='removed' GROUP BY u.id ORDER BY earned DESC""", (since,))
-    return render_template("finance.html", cats=cats, income=income, expense=expense, entries=entries,
+    from . import savemoney
+    shared = savemoney.shared_info()
+    if shared and not (can("owner") or user()["id"] == shared["uid"]):
+        shared = None                                   # a My Bank is private: the Owner and that driver only
+    return render_template("finance.html", shared=shared, cats=cats, income=income, expense=expense, entries=entries,
                            trend=trend, loans=loans, plans=economy.LOAN_PLANS, balance=economy.balance(),
                            period=period, payroll=payroll, payroll_due=bank.payroll())
 

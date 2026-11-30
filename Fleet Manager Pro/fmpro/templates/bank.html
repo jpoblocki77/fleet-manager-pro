@@ -10,6 +10,10 @@
 {% block content %}
 <div class="page-head"><div><h1>{{ 'Bank' if mine else who.display_name ~ ': bank account' }}</h1><p>A driver's own money, separate from the company account. Pay is deposited every Friday at noon.</p></div>
   {% if not mine %}<div class="actions"><a class="btn" href="/bank">My account</a></div>{% endif %}</div>
+{% if shared %}<div class="flash info" id="shared-save" style="margin-bottom:16px"><b>{{ 'Your' if mine else who.display_name ~ "'s" }} bank shares the company's save game.</b>
+  The game's bank holds the company account and this account together. What happens in the game (loads, purchases,
+  the game's fines) is booked to the company, so it doesn't show here. Pay, loans and Fleet Manager Pro's fines stay in
+  this account; pay moving here doesn't change the game's bank.{% if can('owner') %} <a href="/finance#game-bank">How the game's bank adds up</a>{% endif %}</div>{% endif %}
 
 <div class="grid g2" style="margin-bottom:16px">
   <div class="card"><div class="bank-card">

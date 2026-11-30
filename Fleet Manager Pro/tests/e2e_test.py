@@ -4414,8 +4414,18 @@ def main():
     pg_ = c.get("/savegame").get_data(as_text=True)
     check(abs(pv_["diff"]) < 0.005 and 'id="shared-save"' in pg_ and "shares the company's save" in pg_,
           "the Save game page says the save is shared, and it matches")
+    bk_ = c.get(f"/bank?driver={d_uid_}").get_data(as_text=True)          # (opens their account: a deposit, kept on top)
+    fn_ = c.get("/finance").get_data(as_text=True)
+    si_ = _sm.shared_info()
+    check(si_ and si_["uid"] == d_uid_ and abs(si_["holds"] - _sm.save_holds(clink_())) < 0.005
+          and abs(si_["company"] + si_["bank"] + si_["pending"] - si_["base"] - si_["holds"]) < 0.005,
+          "the game's bank adds up: company + My Bank + unpaid pay - what was set aside")
+    check('id="shared-save"' in bk_ and "shares the company" in bk_ and 'id="game-bank"' in fn_
+          and "The game&#39;s bank should hold" not in fn_ and "The game's bank should hold" in fn_,
+          "My Bank says it shares the company's save, and Finance shows how the game's bank adds up")
+    check('id="shared-save"' not in c.get("/bank").get_data(as_text=True), "other accounts don't say so")
     post("/savegame/driver", {"user_id": str(d_uid_), "profile": ""})
-    check(clink_()["with"] is None and not db.setting_f("save_shared_uid"), "sharing stops when the My Bank is unlinked")
+    check(clink_()["with"] is None and 'id="game-bank"' not in c.get("/finance").get_data(as_text=True) and not db.setting_f("save_shared_uid"), "sharing stops when the My Bank is unlinked")
     _cu_sm("sm_manager", "Mo Manager", "smmanager12", role="admin")
     mc_ = app.test_client()
     mc_.get("/login")

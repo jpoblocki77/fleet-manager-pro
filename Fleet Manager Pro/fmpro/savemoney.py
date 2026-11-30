@@ -383,6 +383,23 @@ def _reshare():
 _reshare_all = [False]
 
 
+def shared_info():
+    """The game's bank when a My Bank shares the company's save, for My Bank and Finance: {"uid", "label", "since",
+    "company", "bank", "pending", "base", "holds", "save" (the bank in the last save read), "save_at"}; else None."""
+    link = next((x for x in links() if x["key"] == "company"), None)
+    if not link or not link.get("with"):
+        return None
+    uid = link["with"]
+    last = db.one("SELECT bank, mtime FROM save_sync WHERE key='company'")
+    company = account_balance(link)
+    mine = round(db.val("SELECT SUM(amount) FROM ledger WHERE account='driver' AND user_id=?", (uid,), 0.0) or 0.0, 2)
+    pending = round(db.val("SELECT SUM(amount) FROM ledger WHERE account='wages' AND user_id=?", (uid,), 0.0) or 0.0, 2)
+    base = db.setting_f("save_shared_base", 0)
+    return {"uid": uid, "label": link["with_label"], "since": db.setting_f("save_shared_at", 0), "company": company,
+            "bank": mine, "pending": pending, "base": base, "holds": round(company + mine + pending - base, 2),
+            "save": last["bank"] if last else None, "save_at": last["mtime"] if last else None}
+
+
 def shared_part(link):
     """For a company link shared with a driver: (uid, since, set aside); else None."""
     if link.get("account") != "company" or not link.get("with"):

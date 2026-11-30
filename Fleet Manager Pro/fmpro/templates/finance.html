@@ -16,6 +16,20 @@
   {{ stat('Expenses', expense|money, 'selected period') }}
   {{ stat('Net', (income + expense)|money, 'selected period') }}
 </div>
+{% if shared %}{% set sh = shared %}
+<div class="card" id="game-bank" style="margin-bottom:16px;scroll-margin-top:72px"><div class="card-head"><h2>The game's bank</h2>
+  <span class="right small muted">shared with {{ sh.label }}'s My Bank since {{ sh.since|dt('%b %d') }}</span></div>
+  <table style="max-width:560px"><tbody>
+    <tr><td>Company account</td><td class="num">{{ sh.company|money(2) }}</td></tr>
+    <tr><td>+ {{ sh.label }}'s My Bank</td><td class="num">{{ sh.bank|money(2) }}</td></tr>
+    <tr><td>+ pay earned, not paid yet</td><td class="num">{{ sh.pending|money(2) }}</td></tr>
+    <tr><td>− set aside when sharing began <span class="small muted">(not in the game's bank)</span></td><td class="num">{{ (-sh.base)|money(2) }}</td></tr>
+    <tr><td><b>The game's bank should hold</b></td><td class="num"><b>{{ sh.holds|money(2) }}</b></td></tr>
+    {% if sh.save is not none %}<tr><td class="small muted">Bank in the last save read ({{ sh.save_at|ago }})</td><td class="num small muted">{{ sh.save|money }}</td></tr>{% endif %}
+  </tbody></table>
+  <p class="small muted">The difference shows up when the game next saves: Fleet Manager Pro's own fees, kept on top until you
+    take them out of the save, and anything that happened in the game since.</p></div>
+{% endif %}
 <div class="grid g3" style="margin-bottom:16px">
   <div class="card span2"><div class="card-head"><h2>Cash flow · 30 days</h2><div class="right legend"><span><i style="background:#2fb67c"></i>Income</span><span><i style="background:var(--crimson)"></i>Expenses</span></div></div>
     <div id="chart-flow" style="height:240px"></div></div>
