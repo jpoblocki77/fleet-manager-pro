@@ -1,0 +1,1 @@
+Setup now closes Fleet Manager Pro by itself when Auto start is on, instead of stopping with 'unable to close all applications'. Deleting a sold truck no longer fails when it has empty-driving records.
