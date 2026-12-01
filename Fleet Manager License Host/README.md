@@ -33,6 +33,11 @@ company ID.
 * **Block a company** (License Manager → **5**): type its company ID, or an old purchase key to block every company
   that came from it. It loses the online features; the app itself keeps working. **6** unblocks.
 * **VTC Finder listings** (License Manager → **11**): hide or show a company, or forget its reports.
+* **Delete old companies** (License Manager → **12**): lists every company ID, least recently seen first. **D**
+  deletes one; **P** purges every company not seen for a number of days (30 or more; it lists them and asks first).
+  Their Apply page, waiting applications, leaderboard entry and VTC Finder profile go; a copy is saved to
+  `deleted_companies.jsonl`. If a deleted company's copy syncs again, it comes back as a new company (with a new
+  Apply address). A blocked company stays blocked.
 * The old purchase options (2, 3, 4, 7, 8, 9, 10) only matter for copies sold before Fleet Manager Pro went free.
 
 ## Your setup (cloud server)

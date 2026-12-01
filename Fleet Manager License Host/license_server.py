@@ -42,6 +42,11 @@ Admin API (Authorization: Bearer <admin_token>), used by License Manager:
 
   GET  /v1/admin/vtc                      VTC Finder listings and the reports about them
   POST /v1/admin/vtc_hide {key, hidden: true|false}     POST /v1/admin/vtc_clear {key}   (forget its reports)
+  GET  /v1/admin/companies                every company ID, least recently seen first
+  POST /v1/admin/company_delete {cid}     delete a company ID and everything it has here (Apply page, waiting
+                          applications, board entry, VTC profile and its reports). A copy goes to deleted_companies.jsonl.
+  POST /v1/admin/company_purge {days, dry_run}   the same for every company not seen for that many days (30 or more);
+                          dry_run (the default) only lists them. A blocked company keeps its block.
 
 Every lease is signed with Ed25519; Fleet Manager only trusts leases signed by this server's key, so a fake
 server can't unlock it.
@@ -902,6 +907,71 @@ class Store:
             return {"key": key, "name": p["name"], "pcs": len([a for a in acts if not a["released"]]),
                     "was_revoked": bool(p.get("revoked"))}
 
+    COMPANY_PURGE_MIN_DAYS = 30       # never purge a company seen more recently (it would drop off the board anyway)
+
+    def companies_list(self):
+        """Every company ID: its name, when it was last seen and what it has here, least recently seen first."""
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT co.cid, co.created, co.last_seen, co.revoked, co.from_key, r.company, r.code, r.updated, "
+                "v.listed, v.hidden, l.updated lb_updated, v.key IS NOT NULL OR r.key IS NOT NULL OR l.key IS NOT NULL stored, "
+                "(SELECT COUNT(*) FROM applications a WHERE a.code=r.code) apps "
+                "FROM companies co LEFT JOIN recruit r ON r.key=co.cid LEFT JOIN vtc_profiles v ON v.key=co.cid "
+                "LEFT JOIN leaderboard l ON l.key=co.cid ORDER BY COALESCE(co.last_seen, co.created), co.cid").fetchall()
+        return [dict(dict(r), listed=bool(r["listed"]), hidden=bool(r["hidden"]), stored=bool(r["stored"])) for r in rows]
+
+    def delete_company(self, cid):
+        """Delete a company ID and everything it has here: its Apply page and waiting applications, its board entry,
+        its VTC Finder profile and the reports about it. A copy of what was removed is appended to
+        deleted_companies.jsonl first. If that company's copy syncs again it simply registers again, as a new
+        company (with a new Apply address). A blocked company keeps its ID row, so it stays blocked."""
+        cid = str(cid or "").strip().upper()
+        if not CID_RX.match(cid):
+            raise LicenceError("bad_company", "That isn't a company ID (FMC-XXXX-XXXX-XXXX-XXXX).")
+        with self.lock:
+            co = self.db.execute("SELECT * FROM companies WHERE cid=?", (cid,)).fetchone()
+            if not co:
+                raise LicenceError("not_found", "No company has that ID.", 404)
+            co = {k: co[k] for k in co.keys() if k != "secret"}
+            rec = self.db.execute("SELECT * FROM recruit WHERE key=?", (cid,)).fetchone()
+            rec = dict(rec) if rec else None
+            vtc = self.db.execute("SELECT * FROM vtc_profiles WHERE key=?", (cid,)).fetchone()
+            lb = self.db.execute("SELECT * FROM leaderboard WHERE key=?", (cid,)).fetchone()
+            n_apps = self.db.execute("SELECT COUNT(*) FROM applications WHERE code=?", (rec["code"],)).fetchone()[0] if rec else 0
+            with open(os.path.join(self.folder, "deleted_companies.jsonl"), "a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"deleted": iso(now()), "company": co, "recruit": rec,
+                                     "vtc_profile": dict(vtc) if vtc else None, "leaderboard": dict(lb) if lb else None,
+                                     "applications_dropped": n_apps}) + "\n")
+            if rec:
+                self.db.execute("DELETE FROM applications WHERE code=?", (rec["code"],))
+                self.db.execute("DELETE FROM vtc_reports WHERE code=?", (rec["code"],))
+                self.db.execute("DELETE FROM recruit WHERE key=?", (cid,))
+            self.db.execute("DELETE FROM vtc_profiles WHERE key=?", (cid,))
+            self.db.execute("DELETE FROM leaderboard WHERE key=?", (cid,))
+            if not co["revoked"]:
+                self.db.execute("DELETE FROM companies WHERE cid=?", (cid,))
+            self.db.commit()
+            self._vtc_cache = None
+            return {"cid": cid, "company": rec["company"] if rec else "", "last_seen": co["last_seen"] or co["created"],
+                    "applications": n_apps, "kept_block": bool(co["revoked"])}
+
+    def purge_companies(self, days, dry_run=True):
+        """Every company ID not seen for `days` days (at least COMPANY_PURGE_MIN_DAYS): listed when dry_run, else
+        deleted (see delete_company)."""
+        try:
+            days = int(days)
+        except (TypeError, ValueError):
+            days = 0
+        if days < self.COMPANY_PURGE_MIN_DAYS:
+            raise LicenceError("bad_days", f"Purge only companies not seen for {self.COMPANY_PURGE_MIN_DAYS} days or more.")
+        cutoff = iso(now() - dt.timedelta(days=days))
+        with self.lock:
+            old = [c for c in self.companies_list() if (c["last_seen"] or c["created"] or "") < cutoff
+                   and not (c["revoked"] and not c["stored"])]    # a block with nothing left is kept, not purged again
+            if dry_run:
+                return old
+            return [self.delete_company(c["cid"]) for c in old]
+
     def delete_revoked(self):
         """Delete every revoked purchase. Returns what was deleted."""
         with self.lock:
@@ -1458,7 +1528,7 @@ class Server:
             raise LicenceError("rate_limited", "Too many requests, try again in a minute.", 429)
         if path == "/v1/health":
             return {"ok": True, "product": PRODUCT, "products": list(PRODUCTS), "public_key": self.public}
-        if method != "POST" and not path.startswith("/v1/admin/list") and path != "/v1/admin/vtc":
+        if method != "POST" and not path.startswith("/v1/admin/list") and path not in ("/v1/admin/vtc", "/v1/admin/companies"):
             raise LicenceError("not_found", "Unknown endpoint", 404)
         if path in ("/v1/activate", "/v1/check", "/v1/deactivate") and body.get("product") != PRODUCT:
             raise LicenceError("bad_product", "This licence server only licenses Fleet Manager Pro.")
@@ -1543,6 +1613,13 @@ class Server:
                 return {"ok": True}
             if path == "/v1/admin/vtc_clear":
                 return {"ok": True, "cleared": self.store.vtc_clear_reports(body.get("key"))}
+            if path == "/v1/admin/companies":
+                return {"ok": True, "companies": self.store.companies_list()}
+            if path == "/v1/admin/company_delete":
+                return {"ok": True, "deleted": self.store.delete_company(body.get("cid"))}
+            if path == "/v1/admin/company_purge":
+                dry = body.get("dry_run") is not False
+                return {"ok": True, "dry_run": dry, "companies": self.store.purge_companies(body.get("days"), dry)}
             if path == "/v1/admin/delete":
                 if body.get("all_revoked") is True:
                     return {"ok": True, "deleted": self.store.delete_revoked()}

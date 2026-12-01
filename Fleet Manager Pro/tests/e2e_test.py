@@ -3001,9 +3001,12 @@ def main():
     rows_ = adm("/v1/admin/vtc", m="GET")["listings"]
     me_ = next(x for x in rows_ if x["code"] == code)
     check(len(me_["reports"]) == 3 and len(me_["reports"][0]["note"]) <= 300 and rows_[0]["code"] == code, "License Manager sees the reports, most reported first")
-    for pth in ("/v1/admin/vtc", "/v1/admin/vtc_hide", "/v1/admin/vtc_clear"):
+    check(any(c_["cid"] == online_id.company_id() and c_["code"] == code for c_ in adm("/v1/admin/companies", m="GET")["companies"]),
+          "License Manager lists the company IDs (GET)")
+    for pth in ("/v1/admin/vtc", "/v1/admin/vtc_hide", "/v1/admin/vtc_clear", "/v1/admin/companies",
+                "/v1/admin/company_delete", "/v1/admin/company_purge"):
         try:
-            adm(pth, {"key": lic.key}, {}, "POST")
+            adm(pth, {"key": lic.key, "cid": online_id.company_id(), "days": 30, "dry_run": False}, {}, "POST")
             check(False, f"{pth} needs the admin token")
         except lsv.LicenceError as e:
             check(e.status == 401, f"{pth} needs the admin token")

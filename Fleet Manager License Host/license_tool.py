@@ -17,6 +17,10 @@ license-server.sh, or wherever you deployed it). On Linux run ./license-manager.
     python license_tool.py vtc-hide KEY  |  vtc-unhide KEY   hide / show a company in the VTC Finder
     python license_tool.py vtc-clear KEY                     forget the reports about a company
     python license_tool.py whose FMPB-XXXX-XXXX-XXXX-XXXX     which buyer a copy was built for (its hidden build tag)
+    python license_tool.py companies                         every company ID, least recently seen first
+    python license_tool.py company-delete FMC-...            delete a company and everything it has on the server
+    python license_tool.py company-purge DAYS [--yes]        companies not seen for DAYS days (30+): lists them;
+                                                             with --yes deletes them
 """
 import hashlib
 import json
@@ -147,6 +151,18 @@ class Admin:
     def vtc_clear(self, key):
         return self._call("/v1/admin/vtc_clear", {"key": key.strip().upper()})["cleared"]
 
+    def companies(self):
+        """Every company ID, least recently seen first."""
+        return self._call("/v1/admin/companies")["companies"]
+
+    def company_delete(self, cid):
+        """Delete a company and everything it has on the server. Returns what was deleted."""
+        return self._call("/v1/admin/company_delete", {"cid": cid.strip().upper()})["deleted"]
+
+    def company_purge(self, days, dry_run=True):
+        """Companies not seen for `days` days: listed when dry_run, else deleted."""
+        return self._call("/v1/admin/company_purge", {"days": str(days).strip(), "dry_run": dry_run})["companies"]
+
     def reset(self, key):
         """Free every PC on a purchase (buyer couldn't deactivate). Returns the Machine IDs that were freed."""
         return self._call("/v1/admin/reset", {"key": key.strip().upper()})["freed"]
@@ -178,6 +194,65 @@ def _print_vtc(admin):
             print(f"      {r['created'][:10]}  {r['reason']}{': ' + r['note'] if r['note'] else ''}")
 
 
+def _company_line(c):
+    what = []
+    if c.get("code"):
+        what.append(f"Apply /apply/{c['code']}" + (f" ({c['apps']} waiting)" if c.get("apps") else ""))
+    if c.get("listed") or c.get("hidden"):
+        what.append("VTC Finder" + (" (hidden)" if c.get("hidden") else ""))
+    if c.get("lb_updated"):
+        what.append("leaderboard")
+    seen = (c.get("last_seen") or c.get("created") or "")[:10]
+    return (f"  {c['cid']}  {c.get('company') or '(no name)'}  last seen {seen}"
+            f"{'  ** BLOCKED **' if c.get('revoked') else ''}  {', '.join(what) or 'nothing else stored'}")
+
+
+def _print_companies(admin):
+    rows = admin.companies()
+    if not rows:
+        print("  No company IDs yet.")
+    for c in rows:
+        print(_company_line(c))
+    return rows
+
+
+def _company_menu(admin):
+    rows = _print_companies(admin)
+    if not rows:
+        return
+    what = input("  D) delete one company   P) purge companies not seen for a while   Enter = nothing: ").strip().lower()
+    if what == "d":
+        cid = input("  Company ID to delete (FMC-...): ").strip().upper()
+        c = next((x for x in rows if x["cid"] == cid), None)
+        if not c:
+            print("  ! No company has that ID")
+            return
+        print(_company_line(c))
+        print("  Its Apply page, waiting applications, leaderboard entry and VTC Finder profile are deleted. If its copy"
+              " syncs again it comes back as a new company (with a new Apply address).")
+        if input("  Delete this company for good? Type DELETE: ").strip() != "DELETE":
+            print("  Cancelled - nothing changed.")
+            return
+        d = admin.company_delete(cid)
+        print("  Deleted." + (" It stays blocked." if d["kept_block"] else "")
+              + " (A copy was saved to deleted_companies.jsonl on the licence server.)")
+    elif what == "p":
+        days = input("  Not seen for how many days? (30 or more) [90]: ").strip() or "90"
+        old = admin.company_purge(days)
+        if not old:
+            print(f"  No company has gone {days} days without being seen.")
+            return
+        for c in old:
+            print(_company_line(c))
+        if input(f"  Delete these {len(old)} company(ies) for good? Type DELETE: ").strip() != "DELETE":
+            print("  Cancelled - nothing changed.")
+            return
+        print(f"  Deleted {len(admin.company_purge(days, dry_run=False))} company(ies)."
+              " (Copies saved to deleted_companies.jsonl.)")
+    else:
+        print("  Nothing changed.")
+
+
 def menu():
     default_app = os.path.join(os.path.dirname(HERE), "Fleet Manager Pro")
     while True:
@@ -192,7 +267,8 @@ def menu():
               " 4) Release a PC (buyer replaced a PC)\n 5) Block a company from the online features\n 6) Unblock a company\n"
               " 7) Reset a purchase's uses (frees all PCs - buyer couldn't deactivate)\n"
               " 8) Delete a purchase (active or revoked)\n 9) Delete ALL revoked purchases\n"
-              "10) Identify a copy (whose is it? - by its build tag)\n11) VTC Finder listings and reports (hide or show a company)\n 0) Quit")
+              "10) Identify a copy (whose is it? - by its build tag)\n11) VTC Finder listings and reports (hide or show a company)\n"
+              "12) Companies on the server (delete one, or purge ones not seen for a while)\n 0) Quit")
         c = input("> ").strip()
         try:
             if c == "1":
@@ -265,6 +341,8 @@ def menu():
                     print(f"  {admin.vtc_clear(key)} report(s) forgotten.")
                 else:
                     print("  Nothing changed.")
+            elif admin and c == "12":
+                _company_menu(admin)
             elif admin and c == "9":
                 revoked = [x for x in admin.purchases() if x.get("revoked")]
                 if not revoked:
@@ -321,6 +399,17 @@ def main(argv):
             print("hidden" if cmd == "vtc-hide" else "shown")
         elif cmd == "vtc-clear":
             print(f"{Admin().vtc_clear(a[0])} report(s) forgotten")
+        elif cmd == "companies":
+            _print_companies(Admin())
+        elif cmd == "company-delete":
+            d = Admin().company_delete(a[0])
+            print(f"deleted {d['cid']} ({d['company'] or 'no name'})" + (", still blocked" if d["kept_block"] else ""))
+        elif cmd == "company-purge":
+            yes = "--yes" in a
+            rows = Admin().company_purge(a[0], dry_run=not yes)
+            for c in rows:
+                print(c["cid"] if yes else _company_line(c))
+            print(f"{'deleted' if yes else 'would delete (add --yes)'}: {len(rows)} company(ies)")
         elif cmd == "delete-revoked":
             d = Admin().delete_revoked()
             print(f"deleted {len(d)} revoked purchase(s)" + (": " + ", ".join(x["key"] for x in d) if d else ""))
