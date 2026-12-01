@@ -2310,9 +2310,17 @@ def main():
     check(db.val("SELECT COUNT(*) FROM trailers WHERE id=?", (trl["id"],)) == 0, "sold trailer deleted from the list")
     sold_t = db.insert("trucks", brand="Old", model="Sold", plate="GONE1", status="sold", purchase_price=0, created_at=_ct.time())
     db.insert("ledger", category="truck sale", amount=500, description="Sold Old Sold", truck_id=sold_t, created_at=_ct.time())
+    ed_uid_ = db.val("SELECT id FROM users WHERE role='owner' ORDER BY id LIMIT 1")
+    for tid_, km_, l_ in ((ltid, 10.0, 3.0), (sold_t, 2.0, 0.5), (0, 5.0, 1.0)):     # empty driving must name a truck
+        db.ex("INSERT INTO empty_driving(user_id, truck_id, day, km, litres) VALUES (?,?,?,?,?)", (ed_uid_, tid_, "2030-01-02", km_, l_))
     r = post("/fleet/clear-sold")
     check(r.status_code == 302 and db.val("SELECT COUNT(*) FROM trucks WHERE status IN ('sold','returned')") == 0,
           "Delete sold clears every sold and returned truck at once")
+    ed_ = db.one("SELECT km, litres FROM empty_driving WHERE user_id=? AND truck_id=0 AND day='2030-01-02'", (ed_uid_,))
+    check(ed_ and abs(ed_["km"] - 17) < 1e-9 and abs(ed_["litres"] - 4.5) < 1e-9
+          and not db.val("SELECT COUNT(*) FROM empty_driving WHERE truck_id IN (?,?)", (ltid, sold_t)),
+          "deleting trucks with empty driving keeps it, under a truck that's gone (it used to crash)")
+    db.ex("DELETE FROM empty_driving WHERE day='2030-01-02'")
     check(db.val("SELECT COUNT(*) FROM ledger") == led_n + 1 and tot() == round(money0 + 500, 2),
           "ledger keeps every line and the same totals after deleting")
     check(db.val("SELECT COUNT(*) FROM leases WHERE truck_id IS NULL") >= 1 and

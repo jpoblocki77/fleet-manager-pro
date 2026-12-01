@@ -33,14 +33,30 @@ def _columns(c, table):
     return {r[1] for r in c.execute(f"PRAGMA table_info({table})")}
 
 
+# rows that must name a truck (the column can't be empty): moved to truck 0, "a truck that's gone", so the company's
+# totals keep them. The day's row of each driver is merged with one already there.
+TO_GONE = {("empty_driving", "truck_id"): """INSERT INTO empty_driving(user_id, truck_id, day, km, litres)
+                   SELECT user_id, 0, day, km, litres FROM empty_driving WHERE truck_id IN ({marks})
+                   ON CONFLICT(user_id, truck_id, day) DO UPDATE SET km=km+excluded.km, litres=litres+excluded.litres"""}
+
+
 def _detach(c, column, ids, skip=()):
-    """Set `column` to NULL wherever it points at one of `ids` (every table that has that column)."""
+    """Set `column` to NULL wherever it points at one of `ids` (every table that has that column). Where the column
+    can't be empty, the rows go to "a truck that's gone" (TO_GONE), or keep the old number."""
     if not ids:
         return
     marks = ",".join("?" * len(ids))
     for t in _tables(c):
-        if t not in skip and column in _columns(c, t):
+        if t in skip:
+            continue
+        info = {r[1]: r[3] for r in c.execute(f"PRAGMA table_info({t})")}           # column -> NOT NULL
+        if column not in info:
+            continue
+        if not info[column]:
             c.execute(f"UPDATE {t} SET {column}=NULL WHERE {column} IN ({marks})", tuple(ids))  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
+        elif (t, column) in TO_GONE:
+            c.execute(TO_GONE[(t, column)].format(marks=marks), tuple(ids))  # nosec B608  # fixed text; every value is a ? parameter
+            c.execute(f"DELETE FROM {t} WHERE {column} IN ({marks})", tuple(ids))  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
 
 
 def delete_trucks(ids):

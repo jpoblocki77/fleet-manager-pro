@@ -27,7 +27,10 @@ OutputBaseFilename=Fleet Manager Pro Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-CloseApplications=yes
+; force: the Auto start watcher has no window, so it can't be asked to close and kept the .exe locked ("Setup was
+; unable to automatically close all applications"). Only programs using files in this folder are closed; the app
+; starts the watcher again when it opens.
+CloseApplications=force
 UninstallDisplayIcon={app}\Fleet Manager Pro.exe
 
 [Tasks]
