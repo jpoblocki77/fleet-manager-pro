@@ -6,8 +6,11 @@
 {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
 <form method="post">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-  <div class="field"><label>Username</label><input name="username" autofocus required autocomplete="username"></div>
-  <div class="field"><label>Password</label><input name="password" type="password" required autocomplete="current-password"></div>
+  <div class="field"><label>Username</label><input name="username" {{ '' if (typed or remembered) else 'autofocus' }} required autocomplete="username" value="{{ typed or remembered }}"></div>
+  <div class="field"><label>Password</label><input name="password" type="password" required autocomplete="current-password" {{ 'autofocus' if (typed or remembered) }}></div>
+  <label class="check" id="remember-user"><input type="checkbox" name="remember" value="1" {{ 'checked' if remembered }}> Remember my username</label>
+  <label class="check" id="keep-signed-in" title="Your password is never stored. On a shared PC, leave this off."><input type="checkbox" name="keep" value="1" {{ 'checked' if keep }}> Keep me signed in on this device</label>
+  <p class="small muted" style="margin:2px 0 10px">Keep me signed in skips this page for 90 days (each visit starts the 90 days again). Leave it off on a shared PC: then signing in lasts until the browser is closed.</p>
   <button class="btn primary" style="width:100%">Sign in</button>
 </form>
 <p class="small" style="margin:10px 0 0;text-align:center"><a href="/forgot" id="forgot-link">Forgot your password?</a> ·

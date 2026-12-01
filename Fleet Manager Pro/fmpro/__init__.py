@@ -85,6 +85,8 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
         fleetplus.start_weekly_recap()          # Settings > Discord: post the week in review every week
 
     app = Flask(__name__)
+    from . import i18n
+    i18n.install(app)                       # English, German, Polish: per member, with a company default
     app.url_map.converters["int"] = _RecordId
     from . import howto
     howto.install(app)                      # the "How to use this page" panel at the top of each page
@@ -99,7 +101,8 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     with open(key_file, encoding="utf-8") as f:
         app.secret_key = f.read().strip()
     app.config.update(SESSION_COOKIE_NAME="fmp_session", SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
-                      PERMANENT_SESSION_LIFETIME=60 * 60 * 24 * 30, MAX_CONTENT_LENGTH=2 * 1024 * 1024,
+                      PERMANENT_SESSION_LIFETIME=60 * 60 * 24 * 90,   # "Keep me signed in" (renewed on every visit)
+                      MAX_CONTENT_LENGTH=2 * 1024 * 1024,
                       DATA_DIR=data_dir)
 
     app.register_blueprint(auth.bp)
@@ -129,9 +132,18 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     app.register_blueprint(cdl_views.bp)
     from . import nextload
     app.register_blueprint(nextload.bp)
+    from . import customers
+    app.register_blueprint(customers.bp)
+    from . import move
+    app.register_blueprint(move.bp)
+    from . import discord_bot
+    app.register_blueprint(discord_bot.bp)
     auth.install(app)
     _filters(app)
     _logging_hooks(app)
+
+    if check_licence:
+        discord_bot.start(app)              # Settings > Integrations: the Owner's own bot answers slash commands
 
     if start_telemetry:
         HUB.start_local()

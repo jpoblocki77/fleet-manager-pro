@@ -4,7 +4,8 @@
 {% block content %}
 <h1>Set up your company</h1>
 <p class="muted">First run. Create your virtual trucking company and the owner account. You can change everything later in Settings.</p>
-{% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+{% if error and not restore_error %}<div class="flash error">{{ error }}</div>{% endif %}
+<p class="small" style="margin:0 0 6px"><a href="#restore">Moving a company from another PC? Restore it instead.</a></p>
 <form method="post">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
   <h3 style="margin-top:16px">Company</h3>
@@ -26,4 +27,13 @@
   </div>
   <button class="btn primary">Create company</button>
 </form>
+<div class="card" id="restore" style="margin-top:22px;padding:16px">
+  <h3 style="margin:0 0 4px">Moving from another PC?</h3>
+  <p class="small muted" style="margin:0 0 10px">On the old PC, open <b>System &gt; Move to a new PC</b> and download the move file. Choose it here and your
+    company carries on with everything it had: members, jobs, money, settings and its online ID. Sign in with the same username and password.</p>
+  {% if restore_error and error %}<div class="flash error">{{ error }}</div>{% endif %}
+  <form method="post" action="/setup/restore" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <div class="row" style="gap:8px;flex-wrap:wrap"><input type="file" name="move" accept=".zip" required><button class="btn">Restore a move file</button></div>
+  </form></div>
 {% endblock %}

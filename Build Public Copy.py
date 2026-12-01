@@ -105,6 +105,11 @@ def main():
     open(lic, "w", encoding="utf-8", newline="\n").write(s)
 
     tag = pages_for(os.path.join(stage, "fmpro"))
+    src_list = os.path.join(stage, "fmpro", "lang", "_source.json")       # the translators' list: not needed to run
+    if os.path.isfile(src_list):
+        os.remove(src_list)
+    if not all(os.path.isfile(os.path.join(stage, "fmpro", "lang", f"{lang}.json")) for lang in ("de", "pl")):
+        sys.exit("The German and Polish translations (fmpro/lang/de.json, pl.json) are missing")
     cmd = [sys.executable, "-m", "nuitka", "--mode=standalone", "--python-flag=no_docstrings", "--msvc=latest", "--assume-yes-for-downloads",
            "--remove-output", "--output-dir=" + os.path.join(work, "dist"), f"--output-filename={NAME}.exe",
            "--windows-console-mode=attach",          # no window; a command prompt that starts it still shows its output
@@ -112,6 +117,7 @@ def main():
            "--enable-plugin=tk-inter", *tk_library_args(work),           # the in-game overlay window (fmpro/ingame.py)
            "--include-package=cryptography.hazmat.primitives.ciphers",
            "--include-data-dir=" + os.path.join(stage, "fmpro", "static") + "=fmpro/static",
+           "--include-data-dir=" + os.path.join(stage, "fmpro", "lang") + "=fmpro/lang",      # German, Polish
            "--include-data-files=" + os.path.join(stage, "fmpro", "cargo_list.json") + "=fmpro/cargo_list.json",
            "--include-data-files=" + os.path.join(stage, "fmpro", "EULA.txt") + "=fmpro/EULA.txt",
            "--include-data-files=" + os.path.join(stage, "VERSION") + "=VERSION",

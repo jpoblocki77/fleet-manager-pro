@@ -126,6 +126,8 @@ def settle_job(job_id):
         post("freight", revenue, f"Delivery {route} ({job['cargo']})", job_id=job_id)
     if contract_bonus:
         post("contract bonus", contract_bonus, f"Contract #{job['contract_id']} bonus", job_id=job_id)
+    from . import customers
+    contract_bonus += customers.count_job(job)            # a customer contract's bonus (on time, damage-free)
     # Fuel is charged to the ledger when the driver actually refuels; fuel_cost here is the
     # job's share of fuel burnt, used for per-job profit only.
     post("driver pay", -driver_pay, f"Driver pay job #{job_id}", job_id=job_id)
@@ -162,21 +164,23 @@ def user_name(uid):
 
 # ------------------------------------------------------------------ loans
 LOAN_PLANS = {
-    "starter": {"label": "Starter (12 weeks, 6.9%)", "weeks": 12, "apr": 6.9},
-    "standard": {"label": "Standard (26 weeks, 8.9%)", "weeks": 26, "apr": 8.9},
-    "expansion": {"label": "Expansion (52 weeks, 11.5%)", "weeks": 52, "apr": 11.5},
+    "starter": {"label": "Starter (12 weeks, 6.9%)", "name": "Starter", "weeks": 12, "apr": 6.9},
+    "standard": {"label": "Standard (26 weeks, 8.9%)", "name": "Standard", "weeks": 26, "apr": 8.9},
+    "expansion": {"label": "Expansion (52 weeks, 11.5%)", "name": "Expansion", "weeks": 52, "apr": 11.5},
 }
 WEEK = 7 * 86400
 
 
-def take_loan(plan, principal):
+def take_loan(plan, principal, apr=None):
+    """apr: the rate for this company today (credit.apr); the plan's own rate when not given."""
     p = LOAN_PLANS[plan]
-    r = p["apr"] / 100 / 52
+    apr = p["apr"] if apr is None else apr
+    r = apr / 100 / 52
     n = p["weeks"]
-    inst = principal * r / (1 - (1 + r) ** -n)
-    lid = db.insert("loans", principal=principal, apr=p["apr"], weeks=n, installment=round(inst, 2),
+    inst = principal * r / (1 - (1 + r) ** -n) if r > 0 else principal / n
+    lid = db.insert("loans", principal=principal, apr=apr, weeks=n, installment=round(inst, 2),
                     balance=round(inst * n, 2), next_due=time.time() + WEEK, created_at=time.time())
-    post("loan", principal, f"Bank loan #{lid} ({p['label']})")
+    post("loan", principal, f"Bank loan #{lid} ({p['name']}, {n} weeks, {apr:g}%)")
     return lid
 
 
@@ -212,6 +216,8 @@ def process_loans(now=None):
             bal = round(loan["balance"] - pay, 2)
             db.update("loans", loan["id"], balance=bal, payments_made=loan["payments_made"] + 1,
                       next_due=loan["next_due"] + WEEK, status="paid" if bal <= 0.01 else "active")
+            from .credit import note_instalment
+            note_instalment(loan["id"], balance(), loan["next_due"])
 
 
 def process_upkeep(now=None):

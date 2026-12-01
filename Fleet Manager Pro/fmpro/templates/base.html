@@ -1,5 +1,5 @@
 {% from "_macros.html" import icon, logo, avatar %}<!doctype html>
-<html lang="en">
+<html lang="{{ HTML_LANG }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -27,6 +27,7 @@
       ('Driving', [
         ('/jobs', ep.startswith('pages.job'), 'jobs', 'Logbook', true, ''),
         ('/dispatch', ep.startswith('pages.dispatch'), 'dispatch', 'Dispatch', true, ''),
+        ('/customers', ep.startswith('customers.'), 'apply', 'Customer Contracts', true, ''),
         ('/next-load', ep == 'nextload.page', 'route', 'Best Next Load', true, ''),
         ('/planner', ep == 'insights.planner', 'route', 'Route Planner', true, ''),
         ('/map', ep == 'pages.live_map', 'map', 'Fleet Map', true, ''),

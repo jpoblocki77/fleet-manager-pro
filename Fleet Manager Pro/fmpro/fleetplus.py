@@ -9,6 +9,14 @@ Service reminders: each truck has a service interval (Fleet > Edit truck). From 
 "Log service", and the Owner, Managers and the truck's driver get one notification when a truck becomes due soon and
 another when it is due (checked after every delivery).
 
+Truck value: what a dealer pays for a truck today. It starts from the higher of what you paid and the game dealer's
+new price, loses 15% when it leaves the dealer, half its value every 800,000 km and 10% a year, never falls below 15%,
+and the dealer takes the cost of repairing its wear off the offer. Selling a truck fills in that offer.
+
+Keep or replace: per owned truck, the signs that it is time to trade it in - over 1,000,000 km, worth under 30% of its
+price, repairs per km over 1.5x the fleet's, or losing money on its loads over the last 90 days. Two signs or more:
+replace; one: watch.
+
 Weekly Discord recap: when switched on (Settings > Discord), the week in review (Reports) is posted to Discord once a
 week on the chosen day, from 9:00 local time, with any records the week broke.
 """
@@ -96,6 +104,82 @@ def fleet_pnl(since=0, truck_id=None):
 def truck_pnl(truck_id, since=0):
     rows = fleet_pnl(since, truck_id)
     return rows[0] if rows else None
+
+
+# ------------------------------------------------------------------------------------------- truck value
+VALUE_DRIVE_OFF = 0.85            # worth 15% less the moment it leaves the dealer
+VALUE_HALF_KM = 800_000           # loses half its value every 800,000 km (about 500,000 mi)
+VALUE_PER_YEAR = 0.90             # and 10% a year
+VALUE_FLOOR = 0.15                # never less than 15% of its price (the parts are worth that)
+REPLACE_KM = 1_000_000            # keep or replace: high mileage
+REPLACE_SHARE = 0.30              # ... worth under 30% of its price
+REPAIR_RATIO = 1.5                # ... repairs per km 1.5x the fleet's
+REPLACE_DAYS = 90                 # ... looked at over the last 90 days
+
+
+def truck_value(t, now=None):
+    """What a dealer pays for a truck today: {base, base_from ('paid' / 'dealer'), new, gross, repair, offer, share,
+    km, years}, or None when it isn't the company's to sell (leased, quick job, sold) or no price is known."""
+    if not t or t.get("leased") or t.get("quick_job") or t.get("status") in ("sold", "returned"):
+        return None
+    from .economy import repair_price
+    from .ops import dealer_price
+    new = dealer_price(t["brand"], t["model"]) or 0
+    paid = t.get("purchase_price") or 0
+    base = max(paid, new)
+    if base <= 0:
+        return None
+    now = now or time.time()
+    km = max(0.0, t.get("odometer") or 0)
+    years = max(0.0, (now - (t.get("created_at") or now)) / (365 * DAY))
+    gross = max(base * VALUE_DRIVE_OFF * 0.5 ** (km / VALUE_HALF_KM) * VALUE_PER_YEAR ** years, base * VALUE_FLOOR)
+    repair = repair_price(t["id"]) if t.get("id") else 0.0
+    offer = max(0.0, round((gross - repair) / 100) * 100)
+    return {"base": round(base, 2), "base_from": "paid" if paid >= new else "dealer", "new": new, "gross": round(gross, 2),
+            "repair": round(repair, 2), "offer": offer, "share": offer / base, "km": km, "years": round(years, 2)}
+
+
+def replacement(now=None):
+    """Keep or replace, per owned truck, worst first: [{id, brand, model, plate, odometer, value, verdict
+    ('replace' / 'watch' / 'keep'), reasons: [(code, number)], upkeep_km, fleet_upkeep_km, loads, profit}].
+    Reason codes: 'km' (odometer), 'value' (share of its price), 'repairs' (x the fleet's), 'losing' (profit)."""
+    now = now or time.time()
+    since = now - REPLACE_DAYS * DAY
+    trucks = db.q("""SELECT * FROM trucks WHERE status NOT IN ('sold','returned') AND COALESCE(leased,0)=0
+                     AND COALESCE(quick_job,0)=0 ORDER BY brand, model""")
+    pnl = {r["id"]: r for r in fleet_pnl(since)}
+    upkeep = {r["t"]: r["c"] or 0 for r in db.q(
+        "SELECT truck_id t, SUM(cost) c FROM maintenance WHERE truck_id IS NOT NULL AND created_at >= ? GROUP BY truck_id",
+        (since,))}
+    used = [(upkeep.get(t["id"], 0), (pnl.get(t["id"]) or {}).get("km") or 0) for t in trucks]
+    tot_km = sum(k for _c, k in used if k > 0)
+    fleet_rate = sum(c for c, k in used if k > 0) / tot_km if tot_km else None
+    out = []
+    for t in trucks:
+        v = truck_value(t, now)
+        p = pnl.get(t["id"]) or {}
+        km = p.get("km") or 0
+        rate = upkeep.get(t["id"], 0) / km if km > 0 else None
+        reasons = []
+        if (t["odometer"] or 0) >= REPLACE_KM:
+            reasons.append(("km", t["odometer"]))
+        if v and v["share"] < REPLACE_SHARE:
+            reasons.append(("value", v["share"]))
+        if rate and fleet_rate and len([1 for _c, k in used if k > 0]) >= 2 and rate > fleet_rate * REPAIR_RATIO:
+            reasons.append(("repairs", rate / fleet_rate))
+        if (p.get("loads") or 0) >= 3 and (p.get("profit") or 0) < 0:
+            reasons.append(("losing", p["profit"]))
+        verdict = "replace" if len(reasons) >= 2 else "watch" if reasons else "keep"
+        out.append({"id": t["id"], "brand": t["brand"], "model": t["model"], "plate": t["plate"], "odometer": t["odometer"] or 0,
+                    "value": v, "verdict": verdict, "reasons": reasons, "upkeep_km": rate, "fleet_upkeep_km": fleet_rate,
+                    "loads": p.get("loads") or 0, "profit": p.get("profit") or 0})
+    rank = {"replace": 0, "watch": 1, "keep": 2}
+    out.sort(key=lambda r: (rank[r["verdict"]], -len(r["reasons"]), -(r["odometer"])))
+    return out
+
+
+def truck_outlook(truck_id):
+    return next((r for r in replacement() if r["id"] == truck_id), None)
 
 
 # ------------------------------------------------------------------------------------------- service reminders

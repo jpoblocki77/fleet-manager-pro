@@ -1,0 +1,242 @@
+"""Customer contracts: a company you haul for a lot offers a standing deal.
+
+A customer you've hauled for at least twice in the last 60 days (loads from them or to them) offers a contract:
+so many loads a week for 4 or 8 weeks. Every load for them that arrives on time with at most 2% cargo damage earns a
+bonus on top of the freight (10-20% of what it paid); at the end of each contract week, every load short of the
+weekly number costs a penalty. Offers stay open for 7 days. Ending a contract early costs one full week's penalties.
+
+Best Next Load adds the bonus to jobs in your save that are for a customer you have a contract with.
+"""
+import logging
+import time
+
+from flask import Blueprint, flash, redirect, render_template, request, url_for
+
+from . import db
+from .auth import can, login_required, user
+
+log = logging.getLogger(__name__)
+bp = Blueprint("customers", __name__)
+
+DAY = 86400
+WEEK = 7 * DAY
+HISTORY_DAYS = 60
+MIN_LOADS = 2              # loads in the last 60 days before a customer offers a contract
+OFFER_DAYS = 7
+MAX_OFFERS = 3
+MAX_ACTIVE = 5
+CLEAN_DAMAGE = 0.02        # at most 2% cargo damage counts as damage-free
+SIDES = {"from": "loads from them", "to": "loads to them", "either": "loads from or to them"}
+
+
+def _match_sql(side):
+    if side == "from":
+        return "source_company=? COLLATE NOCASE"
+    if side == "to":
+        return "destination_company=? COLLATE NOCASE"
+    return "(source_company=? COLLATE NOCASE OR destination_company=? COLLATE NOCASE)"
+
+
+def _matches(deal, job):
+    co = (deal["company"] or "").lower()
+    src, dst = (job.get("source_company") or "").lower(), (job.get("destination_company") or "").lower()
+    if (job.get("game") or "ats") != deal["game"]:
+        return False
+    if deal["side"] == "from":
+        hit = src == co
+    elif deal["side"] == "to":
+        hit = dst == co
+    else:
+        hit = co in (src, dst)
+    return hit and (not deal["cargo"] or (job.get("cargo") or "").lower() == deal["cargo"].lower())
+
+
+# ------------------------------------------------------------------------------------------- offers
+def make_offers(now=None):
+    """New offers from the customers you haul for most, up to MAX_OFFERS open at a time. Old offers expire."""
+    now = now or time.time()
+    db.ex("UPDATE customer_deals SET status='expired', ended_at=? WHERE status='offer' AND offered_at < ?",
+          (now, now - OFFER_DAYS * DAY))
+    open_ = db.val("SELECT COUNT(*) FROM customer_deals WHERE status='offer'", (), 0)
+    if open_ >= MAX_OFFERS:
+        return 0
+    taken = {(r["game"], r["company"].lower()) for r in db.q(
+        "SELECT game, company FROM customer_deals WHERE status IN ('offer','active') OR "
+        "(status IN ('declined','expired','ended','done') AND COALESCE(ended_at, offered_at) >= ?)", (now - 14 * DAY,))}
+    since = now - HISTORY_DAYS * DAY
+    rows = db.q("""SELECT game, co, side, COUNT(*) n, SUM(rev) rev FROM (
+                     SELECT game, source_company co, 'from' side, COALESCE(NULLIF(revenue,0), income, 0) rev FROM jobs
+                       WHERE status='delivered' AND source_company!='' AND COALESCE(finished_at, started_at) >= ?
+                     UNION ALL
+                     SELECT game, destination_company co, 'to' side, COALESCE(NULLIF(revenue,0), income, 0) rev FROM jobs
+                       WHERE status='delivered' AND destination_company!='' AND COALESCE(finished_at, started_at) >= ?)
+                   GROUP BY game, co COLLATE NOCASE HAVING COUNT(*) >= ? ORDER BY SUM(rev) DESC""",
+                (since, since, MIN_LOADS))
+    made = 0
+    for r in rows:
+        if open_ + made >= MAX_OFFERS:
+            break
+        game = r["game"] or "ats"
+        if (game, r["co"].lower()) in taken:
+            continue
+        sides = {s["side"] for s in db.q(
+            "SELECT DISTINCT CASE WHEN source_company=? COLLATE NOCASE THEN 'from' ELSE 'to' END side FROM jobs "
+            "WHERE status='delivered' AND (source_company=? COLLATE NOCASE OR destination_company=? COLLATE NOCASE) "
+            "AND COALESCE(finished_at, started_at) >= ?", (r["co"], r["co"], r["co"], since))}
+        side = sides.pop() if len(sides) == 1 else "either"
+        per_week = r["n"] / (HISTORY_DAYS / 7)
+        loads = max(1, min(5, round(per_week * 1.2 + 0.5)))
+        avg = (r["rev"] or 0) / r["n"]
+        bonus = 10 + (5 if loads >= 3 else 0) + (5 if r["n"] >= 8 else 0)
+        penalty = max(500, round(avg * 0.25 / 100) * 100)
+        weeks = 8 if r["n"] >= 6 else 4
+        db.insert("customer_deals", game=game, company=r["co"], side=side, loads_per_week=loads, weeks=weeks,
+                  bonus_pct=bonus, penalty=penalty, status="offer", offered_at=now, created_at=now)
+        taken.add((game, r["co"].lower()))
+        made += 1
+    return made
+
+
+def accept(deal_id, now=None):
+    now = now or time.time()
+    d = db.one("SELECT * FROM customer_deals WHERE id=? AND status='offer'", (deal_id,))
+    if not d:
+        return "That offer isn't open any more."
+    if db.val("SELECT COUNT(*) FROM customer_deals WHERE status='active'", (), 0) >= MAX_ACTIVE:
+        return f"You already have {MAX_ACTIVE} customer contracts running."
+    db.update("customer_deals", deal_id, status="active", started_at=now, week_start=now, week_no=0, loads_this_week=0)
+    return None
+
+
+def end_early(deal_id, now=None):
+    """Ending a running contract early costs one full week's penalties. Returns what it cost, or None."""
+    from .economy import post
+    now = now or time.time()
+    d = db.one("SELECT * FROM customer_deals WHERE id=? AND status='active'", (deal_id,))
+    if not d:
+        return None
+    fee = round(d["penalty"] * d["loads_per_week"], 2)
+    post("customer penalty", -fee, f"Customer contract #{deal_id} with {d['company']} ended early")
+    db.update("customer_deals", deal_id, status="ended", ended_at=now, penalties=round((d["penalties"] or 0) + fee, 2))
+    return fee
+
+
+# ------------------------------------------------------------------------------------------- loads and weeks
+def count_job(job, now=None):
+    """A delivered load: if it's for a customer with a running contract, count it and pay the bonus when it was on
+    time and damage-free. Returns the bonus paid (0 when none). Each load counts once."""
+    from .economy import post
+    from .ops import _timing
+    now = now or time.time()
+    if db.val("SELECT 1 FROM customer_loads WHERE job_id=?", (job["id"],)):
+        return 0.0
+    deal = next((d for d in db.q("SELECT * FROM customer_deals WHERE status='active' ORDER BY id") if _matches(d, job)), None)
+    if not deal:
+        return 0.0
+    on_time = _timing(job)[0] != "late"
+    clean = on_time and (job.get("cargo_damage") or 0) <= CLEAN_DAMAGE
+    revenue = job.get("revenue") or job.get("income") or 0
+    bonus = round(revenue * deal["bonus_pct"] / 100, 2) if clean else 0.0
+    db.insert("customer_loads", deal_id=deal["id"], job_id=job["id"], clean=1 if clean else 0, late=0 if on_time else 1,
+              bonus=bonus, created_at=now)
+    db.update("customer_deals", deal["id"], loads_this_week=(deal["loads_this_week"] or 0) + 1,
+              loads_total=(deal["loads_total"] or 0) + 1, clean_total=(deal["clean_total"] or 0) + (1 if clean else 0),
+              bonus_paid=round((deal["bonus_paid"] or 0) + bonus, 2))
+    if bonus:
+        post("customer bonus", bonus, f"{deal['company']} contract #{deal['id']}: on time, damage-free", job_id=job["id"])
+    return bonus
+
+
+def process(now=None):
+    """Close each contract week that has ended: a penalty for every load short of the weekly number."""
+    from .economy import post
+    now = now or time.time()
+    for d in db.q("SELECT * FROM customer_deals WHERE status='active' AND week_start + ? <= ?", (WEEK, now)):
+        start, week, done, pen, total = d["week_start"], d["week_no"], d["loads_this_week"] or 0, d["penalties"] or 0, 0.0
+        status = "active"
+        while start + WEEK <= now and status == "active":
+            short = max(0, d["loads_per_week"] - done)
+            if short:
+                fee = round(short * d["penalty"], 2)
+                post("customer penalty", -fee, f"Customer contract #{d['id']} with {d['company']}: week {week + 1}, "
+                                               f"{short} load{'s' if short != 1 else ''} short")
+                pen += fee
+                total += fee
+            week, start, done = week + 1, start + WEEK, 0
+            if week >= d["weeks"]:
+                status = "done"
+        db.update("customer_deals", d["id"], week_start=start, week_no=week, loads_this_week=done,
+                  penalties=round(pen, 2), status=status, ended_at=start if status == "done" else None)
+        if status == "done":
+            for m in db.q("SELECT id FROM users WHERE role IN ('admin','owner') AND status!='removed'"):
+                db.notify(m["id"], f"The contract with {d['company']} has finished: {d['loads_total'] or 0} loads, "
+                                   f"bonuses {d['bonus_paid'] or 0:,.0f}, penalties {pen:,.0f}.", "/customers", "info")
+    make_offers(now)
+
+
+def running(game):
+    """The running contracts in a game (for Best Next Load)."""
+    return db.q("SELECT * FROM customer_deals WHERE status='active' AND game=?", (game,))
+
+
+def bonus_for(deals, from_company, to_company, cargo):
+    """The running contract a save job would count for, or None."""
+    job = {"source_company": from_company, "destination_company": to_company, "cargo": cargo}
+    return next((d for d in deals if _matches(d, dict(job, game=d["game"]))), None)
+
+
+# ------------------------------------------------------------------------------------------- page
+@bp.route("/customers")
+@login_required
+def page():
+    if can("admin"):
+        make_offers()
+    deals = db.q("SELECT * FROM customer_deals WHERE status IN ('offer','active') ORDER BY status='offer', id")
+    now = time.time()
+    for d in deals:
+        if d["status"] == "active":
+            d["week_ends"] = d["week_start"] + WEEK
+            d["left"] = max(0, d["loads_per_week"] - (d["loads_this_week"] or 0))
+        else:
+            d["expires"] = d["offered_at"] + OFFER_DAYS * DAY
+        d["side_text"] = SIDES.get(d["side"], SIDES["either"])
+    past = db.q("SELECT * FROM customer_deals WHERE status IN ('done','ended') ORDER BY ended_at DESC LIMIT 20")
+    loads = db.q("""SELECT l.*, j.source_city, j.destination_city, j.cargo, j.finished_at, d.company FROM customer_loads l
+                    JOIN jobs j ON j.id=l.job_id JOIN customer_deals d ON d.id=l.deal_id
+                    ORDER BY l.created_at DESC LIMIT 20""")
+    return render_template("customers.html", deals=deals, past=past, loads=loads, now=now, sides=SIDES,
+                           clean=CLEAN_DAMAGE, max_active=MAX_ACTIVE)
+
+
+@bp.route("/customers/<int:did>/accept", methods=["POST"])
+@login_required(role="admin")
+def accept_view(did):
+    err = accept(did)
+    d = db.one("SELECT company FROM customer_deals WHERE id=?", (did,))
+    if err:
+        flash(err, "error")
+    else:
+        db.audit(user()["id"], "customer contract", f"#{did} with {d['company']} accepted")
+        flash(f"Contract with {d['company']} signed. Its first week starts now.", "success")
+    return redirect(url_for("customers.page"))
+
+
+@bp.route("/customers/<int:did>/decline", methods=["POST"])
+@login_required(role="admin")
+def decline_view(did):
+    db.ex("UPDATE customer_deals SET status='declined', ended_at=? WHERE id=? AND status='offer'", (time.time(), did))
+    flash("Offer declined.", "success")
+    return redirect(url_for("customers.page"))
+
+
+@bp.route("/customers/<int:did>/end", methods=["POST"])
+@login_required(role="owner")
+def end_view(did):
+    fee = end_early(did)
+    if fee is None:
+        flash("That contract isn't running.", "error")
+    else:
+        cur = db.setting("currency", "$") or "$"
+        db.audit(user()["id"], "customer contract", f"#{did} ended early, {fee:.2f}")
+        flash(f"Contract ended. Ending early cost {cur}{fee:,.2f}.", "success")
+    return redirect(url_for("customers.page"))

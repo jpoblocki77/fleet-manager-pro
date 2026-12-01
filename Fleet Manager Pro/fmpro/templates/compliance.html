@@ -33,8 +33,24 @@
   <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn danger">Reset</button></div>
 </form></dialog>
 {% endif %}
-<div class="tabs">{% for t, l in [('logbook','ELD logbook'),('dvir','DVIR inspections'),('inspections','Roadside inspections'),('violations','Violations')] %}
-  <a class="{{ 'on' if tab == t }}" href="?tab={{ t }}&amp;driver={{ who.id }}&amp;game={{ game }}">{{ l }}</a>{% endfor %}</div>
+{% if can('admin') %}
+<form method="post" action="/compliance/switches" class="card switches" style="margin-bottom:16px">{{ csrf() }}<input type="hidden" name="tab" value="{{ tab }}">
+  <div class="card-head"><h2>Rules in use</h2><span class="right small muted">Untick to turn a rule off for the whole company. Records you already have are kept.</span></div>
+  <div class="row" style="flex-wrap:wrap;gap:6px 22px">
+    <label class="check"><input type="checkbox" name="hos_enabled" value="1" {{ 'checked' if on.hos_enabled }}> Hours of Service (ELD logbook)</label>
+    <label class="check"><input type="checkbox" name="dvir_required" value="1" {{ 'checked' if on.dvir_required }}> DVIR pre-trip inspections</label>
+    <label class="check"><input type="checkbox" name="inspections_enabled" value="1" {{ 'checked' if on.inspections_enabled }}> Roadside inspections</label>
+    <button class="btn sm primary">Save</button>
+  </div>
+  <p class="hint" style="margin:6px 0 0">Off means no logbook, no clocks and no fines for that rule. Fines and fees are in Settings &gt; Compliance.</p>
+</form>
+{% endif %}
+<div class="tabs">{% for t, l, k in [('logbook','ELD logbook','hos_enabled'),('dvir','DVIR inspections','dvir_required'),('inspections','Roadside inspections','inspections_enabled'),('violations','Violations','')] %}
+  <a class="{{ 'on' if tab == t }}" href="?tab={{ t }}&amp;driver={{ who.id }}&amp;game={{ game }}">{{ l }}{% if k and not on[k] %} <span class="badge">Off</span>{% endif %}</a>{% endfor %}</div>
+{% if tab == 'logbook' and not on.hos_enabled %}<div class="flash info">Hours of Service is turned off: duty status isn't logged, the clocks don't run and there are no HOS fines. Anything below is from when it was on.</div>
+{% elif tab == 'dvir' and not on.dvir_required %}<div class="flash info">DVIR is turned off: drivers don't need a pre-trip report before a load and aren't fined without one. They can still file one.</div>
+{% elif tab == 'inspections' and not on.inspections_enabled %}<div class="flash info">Roadside inspections are turned off: no new inspections happen during loads. Past ones are below.</div>
+{% endif %}
 
 {% if tab == 'logbook' %}
   {% if not clocks %}

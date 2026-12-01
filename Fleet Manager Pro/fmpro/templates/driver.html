@@ -58,7 +58,11 @@
       <div class="field"><label>Display name</label><input name="display_name" value="{{ p.display_name }}" maxlength="48"></div>
       <div class="field"><label>Colour</label><input name="color" type="color" value="{{ p.color }}"></div>
       <div class="field"><label>Country</label><input name="country" value="{{ p.country }}" maxlength="48"></div>
-      <div class="field"><label>Discord</label><input name="discord" value="{{ p.discord }}" maxlength="64"></div>
+      <div class="field"><label>Discord</label><input name="discord" value="{{ p.discord }}" maxlength="64" placeholder="your Discord username">
+        <div class="hint">Your username, not the display name: lets the company's bot answer /driver and /nextload for you.</div></div>
+      <div class="field"><label>Language</label><select name="lang">
+        <option value="" {{ 'selected' if not p.lang }}>Company default ({{ LANGS[S.language or 'en'] }})</option>
+        {% for code, name in LANGS.items() %}<option value="{{ code }}" {{ 'selected' if p.lang == code }}>{{ name }}</option>{% endfor %}</select></div>
       <div class="field"><label>Steam ID</label><input name="steam_id" value="{{ p.steam_id }}" maxlength="32"></div>
       <div class="field"><label>TruckersMP ID</label><input name="truckersmp_id" value="{{ p.truckersmp_id }}" maxlength="32"></div>
     </div>
@@ -93,7 +97,7 @@
       <button class="btn danger" data-confirm="Leave the company for good? Your account will be deleted and this can't be undone.">Leave the company</button></form>{% endif %}
     {% if can('admin') and not is_self and p.role != 'owner' %}{% if p.role != 'admin' or me.role == 'owner' %}<form class="card" method="post" action="/drivers/{{ p.id }}/fire">{{ csrf() }}<h2>Fire {{ ROLE_LABELS[p.role]|lower if p.role != 'driver' else 'driver' }}</h2>
       <p class="small muted">Deletes {{ p.display_name }} from the database for good: their account, messages, notifications, achievements, hours-of-service logs, inspections and event sign-ups. Their deliveries and pay stay in the books under "Former driver", so the ledger still adds up. Contracts they had taken go back on the board. This can't be undone.</p>
-      <div class="field"><label>Type <b>{{ p.display_name }}</b> to confirm</label><input name="confirm" required autocomplete="off" maxlength="80"></div>
+      <div class="field"><label>To confirm, type <b>{{ p.display_name }}</b></label><input name="confirm" required autocomplete="off" maxlength="80"></div>
       <button class="btn danger" data-confirm="Fire {{ p.display_name }} and delete them from the database? This can't be undone.">Fire {{ p.display_name }}</button></form>{% endif %}{% endif %}
   </div>
 </div>

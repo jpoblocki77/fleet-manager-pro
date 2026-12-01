@@ -203,13 +203,27 @@ CREATE TABLE IF NOT EXISTS save_sync (
 CREATE TABLE IF NOT EXISTS save_fee_slots (
     id INTEGER PRIMARY KEY, key TEXT NOT NULL, amount REAL NOT NULL, bank_before REAL, game_time INTEGER,
     source TEXT, slot TEXT, status TEXT NOT NULL DEFAULT 'pending', created_at REAL NOT NULL, settled_at REAL);
+-- 2.1: marks against the company's credit score (an instalment that left the company account overdrawn)
+CREATE TABLE IF NOT EXISTS credit_marks (
+    id INTEGER PRIMARY KEY, kind TEXT NOT NULL, loan_id INTEGER, amount REAL, created_at REAL NOT NULL);
+-- 2.1: customer contracts (customers.py): offer -> active -> done / ended; declined, expired
+CREATE TABLE IF NOT EXISTS customer_deals (
+    id INTEGER PRIMARY KEY, game TEXT NOT NULL DEFAULT 'ats', company TEXT NOT NULL, side TEXT NOT NULL DEFAULT 'either',
+    cargo TEXT DEFAULT '', loads_per_week INTEGER NOT NULL, weeks INTEGER NOT NULL, bonus_pct REAL NOT NULL,
+    penalty REAL NOT NULL, status TEXT NOT NULL DEFAULT 'offer', week_start REAL, week_no INTEGER DEFAULT 0,
+    loads_this_week INTEGER DEFAULT 0, loads_total INTEGER DEFAULT 0, clean_total INTEGER DEFAULT 0,
+    bonus_paid REAL DEFAULT 0, penalties REAL DEFAULT 0, offered_at REAL, started_at REAL, ended_at REAL,
+    created_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS customer_loads (
+    id INTEGER PRIMARY KEY, deal_id INTEGER NOT NULL, job_id INTEGER NOT NULL UNIQUE, clean INTEGER DEFAULT 0,
+    late INTEGER DEFAULT 0, bonus REAL DEFAULT 0, created_at REAL NOT NULL);
 """
 
 STARTING_CAPITAL = 300000          # every new company starts with this; it can't be changed
 
 DEFAULT_SETTINGS = {
     "company_name": "", "company_tag": "", "company_motto": "", "company_color": "#c8102e", "theme_navy": "", "theme_accent": "",
-    "currency": "$", "units": "imperial", "default_game": "ats",
+    "currency": "$", "units": "imperial", "default_game": "ats", "language": "en",
     "tablet_access": "0",               # 1 = tablets/phones on this network can connect (HTTPS on port+1)
     "fluid_alerts": "1",                # 1 = notify the driver and managers when fuel or AdBlue runs low
     "fees_remind_at": "1000",           # Dashboard: remind the Owner when fees not in the game's bank reach this (0 = never)
@@ -258,6 +272,7 @@ def init(path):
     c.executescript(SCHEMA)
     # columns added after a database was first created
     for table, col, decl in (("users", "game_pref", "TEXT DEFAULT 'both'"), ("trucks", "game", "TEXT"),
+                             ("users", "lang", "TEXT DEFAULT ''"),          # 2.1: a member's language ('' = the company's)
                              # 2.0.11: a truck the game lends for a quick job (not the company's: no repairs, no sale)
                              ("trucks", "quick_job", "INTEGER DEFAULT 0"),
                              ("contracts", "cargo_id", "TEXT DEFAULT ''"),
@@ -372,15 +387,20 @@ def backfill_map():
     set_setting("map_backfilled", "1")
 
 
+_gen = [0]          # bumped by close_all(): every thread then opens a fresh connection (e.g. after a move-in restore)
+
+
 def conn():
     c = getattr(_local, "conn", None)
+    if c is not None and getattr(_local, "gen", None) != _gen[0]:
+        c = None
     if c is None:
         c = sqlite3.connect(DB_PATH, timeout=15, check_same_thread=False)
         c.row_factory = sqlite3.Row
         c.execute("PRAGMA journal_mode=WAL")
         c.execute("PRAGMA foreign_keys=ON")
         c.execute("PRAGMA synchronous=NORMAL")
-        _local.conn = c
+        _local.conn, _local.gen = c, _gen[0]
         _all.append(c)
     return c
 
@@ -394,6 +414,7 @@ def close_all():
             pass
     _all.clear()
     _local.conn = None
+    _gen[0] += 1
 
 
 def q(sql, args=()):

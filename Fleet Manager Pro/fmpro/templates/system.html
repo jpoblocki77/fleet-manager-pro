@@ -31,6 +31,14 @@
     <p class="hint">Backups are in the <b>data\backups</b> folder next to the program. To restore one, close Fleet Manager Pro and copy it over <b>data\fleet.db</b>.</p></div>
 </div>
 
+<div class="card" id="move-pc" style="margin-bottom:16px"><div class="card-head"><h2>Move to a new PC</h2>{% if can('owner') %}<a class="right btn primary sm" href="/system/move-file">{{ icon('download') }}Download the move file</a>{% endif %}</div>
+  <ol class="small" style="margin:0;padding-left:18px;line-height:1.7">
+    <li>{% if can('owner') %}Press <b>Download the move file</b>{% else %}The Owner presses <b>Download the move file</b>{% endif %}: one .zip with the whole company — members, jobs, money, settings, the company's online ID and linked saves.</li>
+    <li>Copy it to the new PC (USB stick, cloud drive, e-mail to yourself).</li>
+    <li>Install Fleet Manager Pro on the new PC. On its first screen, instead of setting up a new company, choose <b>Restore a move file</b> and pick the .zip.</li>
+    <li>Sign in as before. Your Apply page, leaderboard place and VTC Finder listing carry on from the new PC.</li></ol>
+  <p class="hint" style="margin-bottom:0">Run the company from one PC at a time: once it's running on the new PC, stop using this one (or uninstall it). Logs, backups, Auto start and firewall settings stay with each PC.{% if not can('owner') %} Only the Owner can download the move file.{% endif %}</p></div>
+
 <div class="card flush">
   <div class="card-head pad"><h2>Logs</h2>
     <form method="get" class="right row" style="gap:6px">

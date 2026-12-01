@@ -425,14 +425,15 @@ def inspect(uid, v, job_id=None, truck_id=None, level=None):
     gm = log_min(uid, game, v.get("game_time_abs")) or last_game_min(uid, game)
     hos_fine = db.setting_f("hos_fine", 500)
     # Level 1-3: driver credentials and hours
-    c = clocks(uid, gm, game) if gm else None
+    hos_on = db.setting("hos_enabled") == "1"            # Hours of Service off: hours aren't checked
+    c = clocks(uid, gm, game) if gm and hos_on else None
     if c and c["out_of_hours"]:
         add("HOS-OOS", f"Over hours - placed out of service until a {_h(c['reset_len'])} rest", "oos",
             db.setting_f("oos_fine", 1500))
     elif c and c["break"]["over"]:
         add("HOS-BREAK", f"No {c['break_len']}-minute break after {_h(c['break']['limit'])} of driving", "violation", hos_fine)
     recent = db.val("SELECT COUNT(*) FROM hos_violations WHERE user_id=? AND rule LIKE 'HOS-%' AND COALESCE(game,'ats')=? "
-                    "AND game_min>=?", (uid, game, (gm or 0) - 8 * 1440), 0) if gm else 0
+                    "AND game_min>=?", (uid, game, (gm or 0) - 8 * 1440), 0) if gm and hos_on else 0
     if recent:
         add("HOS-LOG", f"{recent} HOS violation(s) in the last 8 days of the log", "warning", 0)
     if db.setting("dvir_required") == "1" and not has_pretrip(uid, truck_id, gm, game):

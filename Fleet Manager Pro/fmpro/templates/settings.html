@@ -18,6 +18,8 @@
     <div class="field"><label>Main game</label><select name="default_game"><option value="ats" {{ 'selected' if S.default_game=='ats' }}>ATS</option><option value="ets2" {{ 'selected' if S.default_game=='ets2' }}>ETS2</option></select></div>
     <div class="field"><label>Units</label><select name="units"><option value="imperial" {{ 'selected' if S.units=='imperial' }}>Imperial</option><option value="metric" {{ 'selected' if S.units=='metric' }}>Metric</option></select></div>
     <div class="field"><label>Currency symbol</label><input name="currency" value="{{ S.currency }}" maxlength="4"></div>
+    <div class="field"><label>Language</label><select name="language">{% for code, name in LANGS.items() %}<option value="{{ code }}" {{ 'selected' if (S.language or 'en') == code }}>{{ name }}</option>{% endfor %}</select>
+      <div class="hint">For the sign-in pages, the Discord bot and members who haven't picked their own (My Profile).</div></div>
   </div>
   <div id="company-colours-card" style="border-top:1px solid var(--line);margin:6px 0 14px;padding-top:14px">
     <h3>Colours</h3>
@@ -215,6 +217,40 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
   <form method="post" action="/settings/webhook-test">{{ csrf() }}<input type="hidden" name="which" value="applications"><button class="btn">Test the applications webhook</button></form>
 </div>
 
+<div class="card" id="discord-bot" style="max-width:820px;margin-top:16px">
+  <div class="card-head"><h2>Discord bot: slash commands</h2>
+    <span class="right badge {{ 'ok' if bot.status == 'online' else ('bad' if bot.status == 'error' else ('warn' if bot.status == 'connecting' else '')) }}" id="bot-status">
+      {{ {'online': 'online', 'connecting': 'connecting…', 'error': 'not connected', 'off': 'off'}.get(bot.status, bot.status) }}</span></div>
+  <p class="small muted" style="margin:0 0 10px">Your own bot answers <b>/stats</b>, <b>/leaderboard</b>, <b>/nextload</b> and <b>/driver</b> in your
+    Discord server, straight from the company's data. It's online while Fleet Manager Pro is running on this PC.</p>
+  {% if bot.status == 'online' %}<p class="small" style="margin:0 0 10px">Connected as <b>{{ bot.bot }}</b> in {{ bot.guilds }} server{{ '' if bot.guilds == 1 else 's' }}{% if bot.answered %} · {{ bot.answered }} command{{ '' if bot.answered == 1 else 's' }} answered since it started{% endif %}.</p>{% endif %}
+  {% if bot.detail %}<div class="flash {{ 'error' if bot.status == 'error' else 'info' }}" style="margin:0 0 10px">{{ bot.detail }}</div>{% endif %}
+  {% if can('owner') %}
+  <form method="post" action="/settings/discord-bot">{{ csrf() }}
+    <div class="field"><label>Bot token</label>
+      <input name="discord_bot_token" type="password" autocomplete="off" spellcheck="false" maxlength="200"
+        placeholder="{{ 'Saved. Paste a new token only to replace it' if bot.has_token else 'Paste the token from the Developer Portal (Bot > Reset Token)' }}">
+      <div class="hint">Kept in the company's data on this PC and never shown again. Anyone with the token can control the bot, so don't share it.</div></div>
+    <label class="check"><input type="checkbox" name="discord_bot_on" value="1" {{ 'checked' if bot.on }}> Connect the bot</label>
+    <label class="check"><input type="checkbox" name="discord_bot_money" value="1" {{ 'checked' if bot.money }}> Show money in answers (revenue and profit)</label>
+    <div class="row" style="gap:8px;margin-top:10px"><button class="btn primary">Save</button>
+      {% if bot.invite %}<a class="btn" href="{{ bot.invite }}" target="_blank" rel="noopener">Add the bot to your server</a>{% endif %}</div>
+  </form>
+  {% if bot.has_token %}<form method="post" action="/settings/discord-bot" style="margin-top:8px">{{ csrf() }}<input type="hidden" name="remove" value="1">
+    <button class="btn ghost sm" data-confirm="Remove the bot token? The bot goes offline and stops answering.">Remove the bot token</button></form>{% endif %}
+  {% else %}<p class="small muted">Only the Owner can set up the bot.</p>{% endif %}
+  <details style="margin-top:12px"><summary><b>How to make your bot (5 minutes)</b></summary>
+    <ol class="small" style="line-height:1.7;padding-left:18px">
+      <li>Open <b>discord.com/developers/applications</b>, sign in and press <b>New Application</b>. Give it your company's name.</li>
+      <li>Open <b>Bot</b>, press <b>Reset Token</b> and copy the token. Paste it above, tick <b>Connect the bot</b> and press <b>Save</b>.
+        No privileged intents are needed: leave those switches off.</li>
+      <li>When it says <b>online</b>, press <b>Add the bot to your server</b> and choose your server.</li>
+      <li>In your server type <b>/</b>: the four commands are listed under your bot. New commands can take a minute to appear the first time.</li>
+      <li>Drivers put their Discord username on <b>My Profile</b> so <b>/driver</b> and <b>/nextload</b> know who they are.
+        <b>/nextload</b> reads their save game on this PC, so it works for saves linked on the Save Money page.</li>
+    </ol></details>
+</div>
+
 {% elif tab == 'recruitment' %}
 <form method="post" class="card" style="max-width:820px">{{ csrf() }}<input type="hidden" name="section" value="recruitment">
   {{ check('recruitment_open', 'Accept applications on your online Apply page (link on the Recruitment page)') }}
@@ -235,9 +271,9 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
     it lives in your company's data, so it moves with it.</p>
 </div>
 <div class="card"><h2>Moving to another PC</h2>
-  <p class="muted">Install Fleet Manager Pro on the new PC, then copy your <code>data</code> folder over (close Fleet Manager Pro
-    on both PCs first). Everything comes with it: your company, members, history, your Apply page and your place on the
-    Global Leaderboard. <b>READ ME - Your Data.txt</b> next to the program explains where the folder is.</p>
+  <p class="muted">Open <a href="/system#move-pc">System &gt; Move to a new PC</a> and download the move file. Install Fleet Manager Pro
+    on the new PC and choose <b>Restore a move file</b> on its first screen. Everything comes with it: your company, members,
+    history, your Apply page and your place on the Global Leaderboard.</p>
   <p class="muted">Run your company on one PC at a time: two copies of the same data would both answer for it online.</p>
 </div>
 <div class="card"><div class="card-head"><h2>Updates</h2></div>

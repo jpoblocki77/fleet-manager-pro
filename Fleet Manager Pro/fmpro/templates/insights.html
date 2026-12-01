@@ -88,6 +88,19 @@
     <td class="num">{{ (t.per_km.cost * per_km)|money(2) if t.km else '—' }}</td><td class="num {{ 'neg' if t.km and t.per_km.profit < 0 }}">{{ (t.per_km.profit * per_km)|money(2) if t.km else '—' }}</td></tr>
   {% else %}<tr><td colspan="8" class="empty">No truck has loads or costs in this period.</td></tr>{% endfor %}</tbody></table></div></div>
 
+<h2 class="section-title" id="keep-replace">Keep or replace</h2>
+<div class="card flush" style="margin-bottom:16px"><div class="card-head pad"><h2>When to trade a truck in</h2><span class="right small muted">value today, mileage, repairs and profit over the last 90 days</span></div>
+  <div class="table-wrap"><table><thead><tr><th>Truck</th><th class="num">Odometer</th><th class="num">Dealer offer</th><th class="num">Of its price</th>
+    <th class="num">Repairs / {{ unit }}</th><th class="num">Profit, 90 days</th><th>Verdict</th></tr></thead><tbody>
+  {% for r in keep %}<tr><td><a href="/fleet/truck/{{ r.id }}#truck-value">{{ r.brand }} {{ r.model }}</a> <span class="small faint">{{ r.plate }}</span></td>
+    <td class="num">{{ r.odometer|dist }}</td><td class="num">{{ r.value.offer|money if r.value else '—' }}</td><td class="num">{{ r.value.share|pct(0) if r.value else '—' }}</td>
+    <td class="num">{{ (r.upkeep_km * per_km)|money(3) if r.upkeep_km is not none else '—' }}</td>
+    <td class="num {{ 'neg' if r.profit < 0 }}">{{ r.profit|money if r.loads else '—' }}</td>
+    <td><span class="badge {{ 'bad' if r.verdict == 'replace' else 'warn' if r.verdict == 'watch' else 'ok' }}">{{ {'replace': 'replace', 'watch': 'watch', 'keep': 'keep'}[r.verdict] }}</span>
+      {% for code, n in r.reasons %}<div class="small muted">{% if code == 'km' %}over {{ n|dist }}{% elif code == 'value' %}worth {{ n|pct(0) }} of its price{% elif code == 'repairs' %}repairs {{ '%.1f'|format(n) }}x the fleet's{% elif code == 'losing' %}losing money{% endif %}</div>{% endfor %}</td></tr>
+  {% else %}<tr><td colspan="7" class="empty">No trucks the company owns yet (leased and quick-job trucks aren't yours to sell).</td></tr>{% endfor %}</tbody></table></div>
+  <p class="small muted pad" style="margin:0">Replace: two or more signs. Watch: one. Signs: over {{ 1000000|dist }}, worth under 30% of its price, repairs per {{ unit }} over 1.5x the fleet's, or losing money on 3+ loads.</p></div>
+
 <h2 class="section-title" id="costs">Truck costs over time</h2>
 <div class="card flush" style="margin-bottom:16px"><div class="card-head pad"><h2>Net per month</h2><span class="right small muted">profit from loads minus repairs &amp; services, last 6 months</span></div>
   <div class="table-wrap"><table><thead><tr><th>Truck</th>{% for s in (costs[0].series if costs else []) %}<th class="num">{{ s.label }}</th>{% endfor %}<th class="num">Last 90 days</th></tr></thead><tbody>

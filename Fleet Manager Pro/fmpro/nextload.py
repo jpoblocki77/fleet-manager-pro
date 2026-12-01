@@ -276,6 +276,8 @@ def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, place
     xy = known if xy is None else xy
     r = r or rates(game)
     skipped = {"unknown": 0, "too far": 0} if skipped is None else skipped
+    from . import customers
+    deals = customers.running(game)
     out = []
     for o, src_co, src_city in offers:
         key = (src_co, src_city, o.get("target"), o.get("cargo"))
@@ -309,6 +311,10 @@ def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, place
         except ValueError:
             urgency = 0
         pay = loaded * rate * URGENCY.get(urgency, 1.0)
+        deal = customers.bonus_for(deals, companies.get(src_co) or nice(src_co), companies.get(dst_co) or nice(dst_co), cargo) \
+            if deals else None
+        bonus = pay * deal["bonus_pct"] / 100 if deal else 0.0          # paid when it arrives on time and damage-free
+        pay += bonus
         cost = loaded * (r["fuel"] + r["wear"] + r["pay"]) + empty * (r["fuel"] + r["wear"])
         profit = pay - cost
         try:
@@ -323,7 +329,7 @@ def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, place
                     "to_company": companies.get(dst_co) or nice(dst_co), "to_city": dst_name, "cargo": cargo,
                     "loaded_km": loaded, "empty_km": empty, "pay": round(pay, 2), "cost": round(cost, 2),
                     "profit": round(profit, 2), "per_km": profit / (loaded + empty), "basis": basis, "loads": n, "hired": nh,
-                    "rough": rough,
+                    "rough": rough, "deal": {"company": deal["company"], "pct": deal["bonus_pct"], "bonus": round(bonus, 2)} if deal else None,
                     "urgency": urgency, "hours": hours, "key": key})
     out.sort(key=lambda x: (-round(x["per_km"], 2), -x["profit"]))
     return out[:limit]

@@ -284,11 +284,12 @@ def guide():
                 out.append(text)
         else:
             out.append(step)
-    return out or None
+    from .i18n import tr
+    return [tr(s) for s in out] or None
 
 
 def _remember(sender, template, context, **extra):
-    name = (template.name or "").rsplit("/", 1)[-1]
+    name = (template.name or "").rsplit("/", 1)[-1].rsplit(":", 1)[-1]     # "de:dashboard.html" is the German copy
     if name.endswith(".html") and not name.startswith("_") and name != "base.html":
         g.howto_page = name[:-5]
 

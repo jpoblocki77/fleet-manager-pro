@@ -46,7 +46,7 @@
       <td class="num {{ 'pos' if e.amount > 0 else 'neg' }}">{{ e.amount|money(2) }}</td></tr>
     {% else %}<tr><td colspan="4" class="empty">No transactions.</td></tr>{% endfor %}</tbody></table></div></div>
   <div class="stack">
-    <div class="card" id="loans" style="scroll-margin-top:72px"><div class="card-head"><h2>Loans</h2></div>{% for cat, m in get_flashed_messages(with_categories=true) if cat.startswith('loan-') %}<div class="flash {{ cat[5:] }}" role="alert" style="margin:10px 0 4px">{{ m }}</div>{% endfor %}
+    <div class="card" id="loans" style="scroll-margin-top:72px"><div class="card-head"><h2>Loans</h2>{% if credit %}<a class="right badge {{ 'ok' if credit.score >= 740 else 'warn' if credit.score < 670 else 'info' }}" href="#credit" data-open="dlg-credit" id="credit-badge">Credit score {{ credit.score }} · {{ credit.band }}</a>{% endif %}</div>{% for cat, m in get_flashed_messages(with_categories=true) if cat.startswith('loan-') %}<div class="flash {{ cat[5:] }}" role="alert" style="margin:10px 0 4px">{{ m }}</div>{% endfor %}
       {% for l in loans %}<div style="padding:8px 0;border-bottom:1px solid var(--line-soft)"><div class="between"><b>#{{ l.id }} · {{ l.principal|money }} @ {{ l.apr }}%</b>{{ status(l.status) }}</div>
         <div class="small muted">{{ l.installment|money(2) }} weekly · {{ l.payments_made }}/{{ l.weeks }} paid · owed {{ l.balance|money }}{% if l.status == 'active' %} · next {{ l.next_due|ago }}{% endif %}</div>
         <div class="bar navy" style="margin-top:4px"><i style="width:{{ l.payments_made / l.weeks * 100 }}%"></i></div>
@@ -70,10 +70,24 @@
   <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Record</button></div></form></dialog>
 <dialog id="dlg-loan"><form method="post" action="/finance/loan">{{ csrf() }}
   <div class="dhead"><h2>Business loan</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
-  <div class="dbody"><div class="field"><label>Plan</label><select name="plan">{% for k, p in plans.items() %}<option value="{{ k }}">{{ p.label }}</option>{% endfor %}</select></div>
-  <div class="field"><label>Amount (10,000 – 5,000,000)</label><input name="amount" type="number" min="10000" max="5000000" step="1000" value="100000"></div>
+  {% set top = credit.limit if credit else 5000000 %}
+  <div class="dbody">{% if credit %}<p class="small" style="margin:0 0 10px">Credit score <b>{{ credit.score }}</b> ({{ credit.band }}):
+    {% if credit.add > 0 %}{{ credit.add }} points added to each plan's rate{% elif credit.add < 0 %}{{ -credit.add }} points off each plan's rate{% else %}each plan's normal rate{% endif %},
+    up to {{ top|money }} on one loan. <a href="#credit" data-open="dlg-credit">What makes the score</a></p>{% endif %}
+  <div class="field"><label>Plan</label><select name="plan">{% for k, p in plans.items() %}<option value="{{ k }}">{{ p.name }} ({{ p.weeks }} weeks, {{ rates[k] if k in rates else p.apr }}%)</option>{% endfor %}</select></div>
+  <div class="field"><label>Amount (10,000 – {{ '{:,.0f}'.format(top) }})</label><input name="amount" type="number" min="10000" max="{{ top|int }}" step="1000" value="{{ [100000, top]|min|int }}"></div>
   <p class="hint">Fixed weekly instalments are taken automatically from the company account. Pay off early any time, no penalty. Max 3 active loans.</p></div>
   <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Borrow</button></div></form></dialog>
+{% if credit %}<dialog id="dlg-credit"><div class="dhead"><h2>Credit score {{ credit.score }} · {{ credit.band }}</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
+  <div class="dbody"><p class="small muted" style="margin:0 0 10px">The bank's score for the company, from 300 to 850. It sets the rate on a new loan and the most one loan can be; loans you already have keep their rate.{% if credit.thin %} No loads in the last 90 days, so it's mostly the starting score.{% endif %}</p>
+    <table class="small"><tbody>{% for code, pts, n in credit.factors %}<tr><td>{% if code == 'start' %}Starting score{% elif code == 'margin' %}Profit margin on loads, 90 days: {{ n|pct(0) }}{% elif code == 'fines' %}Loads with a fine, 90 days: {{ n|pct(0) }}{% elif code == 'missed' %}Instalments that left the account overdrawn, last year: {{ n }}{% elif code == 'paid' %}Loans paid off: {{ n }}{% elif code == 'debt' %}Still owed on loans{% if n is not none %}: {{ '%.1f'|format(n) }}x 90 days of revenue{% else %}, with no revenue in 90 days{% endif %}{% elif code == 'overdrawn' %}Company account overdrawn: {{ n|money }}{% endif %}</td>
+      <td class="num {{ 'pos' if pts > 0 and code != 'start' else 'neg' if pts < 0 }}"><b>{{ ('+' if pts > 0 and code != 'start' else '') ~ pts }}</b></td></tr>{% endfor %}
+      <tr><td><b>Score</b> <span class="faint">(between 300 and 850)</span></td><td class="num"><b>{{ credit.score }}</b></td></tr></tbody></table>
+    <table class="small" style="margin-top:12px"><thead><tr><th>Band</th><th class="num">From</th><th class="num">Rate</th><th class="num">Most on one loan</th></tr></thead><tbody>
+      {% for low, name, add, limit in bands %}
+      <tr{% if name == credit.band %} style="font-weight:700"{% endif %}><td>{{ name }}</td><td class="num">{{ low }}</td><td class="num">{{ ('%+.1f'|format(add)) if add else '±0' }} pts</td><td class="num">{{ limit|money }}</td></tr>{% endfor %}</tbody></table>
+    <p class="small muted" style="margin:10px 0 0">Raise it by running profitable loads, avoiding fines, keeping money in the account for each week's instalment, and paying loans off.</p></div>
+  <div class="dfoot"><button type="button" class="btn" data-close>Close</button></div></dialog>{% endif %}
 {% endblock %}
 {% block scripts %}
 <script>

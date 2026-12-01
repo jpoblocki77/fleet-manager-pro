@@ -2,6 +2,7 @@
 import functools
 import hmac
 import ipaddress
+import json
 import logging
 import os
 import secrets
@@ -39,11 +40,15 @@ def user():
     return g.user
 
 
-def start_session(uid):
+def start_session(uid, keep=True):
+    """keep: stay signed in on this device for 90 days (renewed on every visit); otherwise until the browser closes."""
     session.clear()
     session["uid"] = uid
     session["pv"] = db.val("SELECT password_hash FROM users WHERE id=?", (uid,))[-16:]
-    session.permanent = True
+    session.permanent = keep
+
+
+REMEMBER_COOKIE = "fmp_remember"        # the username only, never the password
 
 
 def safe_next(target, default):
@@ -159,8 +164,11 @@ def install(app):
                 return {"ok": False, "error": "Accept the Fleet Manager Pro licence agreement on this PC first."}, 403
             return redirect(url_for("auth.agree"))
         initialized = db.setting("initialized") == "1"
-        if not initialized and ep not in ("auth.setup", "auth.agree", "auth.activate", "static"):
+        if not initialized and ep not in ("auth.setup", "auth.agree", "auth.activate", "static", "move.restore_view"):
             return redirect(url_for("auth.setup"))
+        if ep == "move.restore_view":                # a move file is far bigger than any form (read before the check below)
+            from .move import MAX_FILE
+            request.max_content_length = MAX_FILE
         if request.method == "POST" and ep not in ("api.agent_frame",):
             sent = request.form.get("csrf") or request.headers.get("X-CSRF", "")
             if not sent or not hmac.compare_digest(sent, session.get("csrf", "")):
@@ -378,17 +386,31 @@ def login():
         elif u and check_password_hash(u["password_hash"], pw):
             db.ex("DELETE FROM login_failures WHERE ip=? AND username=?", (ip, key))
             db.update("users", u["id"], last_seen=time.time())
-            start_session(u["id"])
+            keep = request.form.get("keep") == "1"
+            start_session(u["id"], keep=keep)
             db.audit(u["id"], "login")
-            log.info("login ok: user=%s (%s) ip=%s", u["display_name"], name, ip)
-            return redirect(safe_next(request.args.get("next", ""), url_for("pages.dashboard")))
+            log.info("login ok: user=%s (%s) ip=%s keep=%s", u["display_name"], name, ip, keep)
+            resp = redirect(safe_next(request.args.get("next", ""), url_for("pages.dashboard")))
+            if request.form.get("remember") == "1":     # this device fills in the username next time
+                resp.set_cookie(REMEMBER_COOKIE, json.dumps({"u": u["username"], "keep": keep}), max_age=365 * 86400,
+                                httponly=True, samesite="Lax", secure=request.is_secure)
+            else:
+                resp.delete_cookie(REMEMBER_COOKIE)
+            return resp
         else:
             if not u:   # spend the same time as a real check, so timing doesn't reveal which names exist
                 check_password_hash(_DUMMY_HASH, pw)
             db.ex("INSERT INTO login_failures(ip, username, t) VALUES (?,?,?)", (ip, key, time.time()))
             log.warning("login failed for '%s' from ip=%s", name, ip)
             error = "Wrong username or password."
-    return render_template("login.html", error=error)
+    try:
+        mem = json.loads(request.cookies.get(REMEMBER_COOKIE, "") or "{}")
+        mem = mem if isinstance(mem, dict) else {}
+    except ValueError:
+        mem = {}
+    typed = request.form.get("username", "").strip() if request.method == "POST" else ""
+    return render_template("login.html", error=error, remembered=str(mem.get("u", ""))[:64], typed=typed[:64],
+                           keep=bool(mem.get("keep")) if mem else False)
 
 
 @bp.route("/logout", methods=["POST"])

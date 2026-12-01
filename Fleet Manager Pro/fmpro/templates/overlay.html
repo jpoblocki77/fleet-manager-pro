@@ -63,7 +63,7 @@
   </section>
   {% endif %}
 
-  {% if 'hos' in show %}
+  {% if 'hos' in show and S.hos_enabled == '1' %}
   <section class="pod pod-hos" data-part="hos">
     <div class="lbl"><span>Hours of Service</span><span class="duty" id="ov-duty"></span></div>
     <div class="clocks">

@@ -55,7 +55,7 @@
 {%- endmacro %}
 
 {% macro status(s) -%}
-<span class="badge {{ s }}">{{ (s or '')|replace('_', ' ') }}</span>
+<span class="badge {{ s }}">{{ (s or '')|replace('_', ' ')|trw }}</span>
 {%- endmacro %}
 
 {% macro stat(label, value, sub='') -%}

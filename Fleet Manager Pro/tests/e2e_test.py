@@ -887,6 +887,120 @@ def main():
           and f"Loan #{ln_['id']} paid off" in card_ and "of interest" in card_,
           f"paid off for {pay_}, with the interest saved shown on the Loans card")
 
+    print("Credit score")
+    from fmpro import credit
+    sc0_ = credit.score()
+    codes0_ = {c_: p_ for c_, p_, _n in sc0_["factors"]}
+    check(300 <= sc0_["score"] <= 850 and codes0_.get("start") == 690 and codes0_.get("paid") == 20
+          and sc0_["score"] == max(300, min(850, sum(codes0_.values()))),
+          f"a score from 300 to 850: start 690, +20 for the loan paid off ({sc0_['score']} {sc0_['band']}, {sc0_['factors']})")
+    check(credit.band(800)[0] == "Excellent" and credit.band(799)[0] == "Very good" and credit.band(670)[0] == "Good"
+          and credit.band(669)[0] == "Fair" and credit.band(579)[0] == "Poor" and credit.band(300)[2] == 250000,
+          "bands: Excellent 800+, Very good 740+, Good 670+, Fair 580+, Poor")
+    check(credit.apr(8.9, {"add": -2.0}) == 6.9 and credit.apr(8.9, {"add": 6.0}) == 14.9 and credit.apr(2.0, {"add": -2.0}) == 1.9,
+          "the band moves each plan's rate, never under 1.9%")
+    page_ = c.get("/finance").get_data(as_text=True)
+    check(f"Credit score {sc0_['score']}" in page_ and 'id="dlg-credit"' in page_ and "Starting score" in page_
+          and f"({economy.LOAN_PLANS['standard']['weeks']} weeks, {credit.apr(8.9, sc0_)}%)" in page_,
+          "Finance shows the score, what makes it, and each plan's rate for this company")
+    lid_m = economy.take_loan("starter", 20000)
+    have_ = economy.balance()
+    economy.post("adjustment", -(have_ + 5000), "test: overdrawn")
+    economy.process_loans(now=__import__("time").time() + 8 * 86400)
+    sc1_ = credit.score()
+    codes1_ = {c_: p_ for c_, p_, _n in sc1_["factors"]}
+    check(db.val("SELECT COUNT(*) FROM credit_marks WHERE kind='missed' AND loan_id=?", (lid_m,), 0) == 1
+          and codes1_.get("missed") == -60 and codes1_.get("overdrawn") == -50 and sc1_["score"] < sc0_["score"],
+          f"an instalment that leaves the account overdrawn is a missed payment: -60, and -50 while overdrawn ({sc1_['score']})")
+    for _i in range(5):
+        db.insert("credit_marks", kind="missed", loan_id=lid_m, amount=-1, created_at=__import__("time").time())
+    sc2_ = credit.score()
+    check({c_: p_ for c_, p_, _n in sc2_["factors"]}.get("missed") == -240, "missed payments count at most -240")
+    economy.post("adjustment", have_ + 5000 + 400000, "test: refilled")
+    sc2_ = credit.score()
+    if sc2_["limit"] < 1_000_000:
+        r_ = post("/finance/loan", {"plan": "standard", "amount": str(sc2_["limit"] + 1000)}, follow_redirects=True).get_data(as_text=True)
+        check("the bank lends at most" in r_ and db.val("SELECT COUNT(*) FROM loans WHERE principal=?", (sc2_["limit"] + 1000,), 0) == 0,
+              f"over the band's limit ({sc2_['band']}, {sc2_['limit']}): refused")
+    n_ = db.val("SELECT COUNT(*) FROM loans", (), 0)
+    r_ = post("/finance/loan", {"plan": "standard", "amount": "10000"}, follow_redirects=True).get_data(as_text=True)
+    new_ = db.one("SELECT * FROM loans ORDER BY id DESC LIMIT 1")
+    check(db.val("SELECT COUNT(*) FROM loans", (), 0) == n_ + 1 and new_["apr"] == credit.apr(8.9, sc2_)
+          and f"Loan approved at {new_['apr']:g}%" in r_ and f"Standard, 26 weeks, {new_['apr']:g}%" in
+          db.val("SELECT description FROM ledger WHERE category='loan' ORDER BY id DESC LIMIT 1"),
+          f"a new loan gets the rate for today's score ({new_['apr']}% at {sc2_['score']})")
+    db.ex("DELETE FROM credit_marks")
+    for l_ in db.q("SELECT id FROM loans WHERE status='active'"):
+        db.update("loans", l_["id"], status="paid", balance=0)
+
+    print("Customer contracts")
+    from fmpro import customers as _cc
+    import time as _cct
+    now_c = _cct.time()
+    hist_ = [db.insert("jobs", user_id=uid, game="ats", source="telemetry", status="delivered", cargo="Glass",
+                       source_city="Reno", source_company="Testco Freight", destination_city="Elko", destination_company="Elsewhere",
+                       income=50000, revenue=50000, started_at=now_c - (10 + i_) * 86400, finished_at=now_c - (10 + i_) * 86400 + 600)
+             for i_ in range(3)]
+    db.ex("DELETE FROM customer_deals")
+    _cc.make_offers(now_c)
+    off_ = db.one("SELECT * FROM customer_deals WHERE company='Testco Freight'")
+    check(off_ and off_["status"] == "offer" and off_["side"] == "from" and off_["loads_per_week"] == 1 and off_["weeks"] == 4
+          and off_["bonus_pct"] == 10 and off_["penalty"] == 12500,
+          f"a customer you hauled for 3 times in 60 days offers a contract: 1 load a week, 4 weeks, +10%, 25% of a load short ({off_})")
+    check(_cc.make_offers(now_c) == 0 or db.val("SELECT COUNT(*) FROM customer_deals WHERE company='Testco Freight'", (), 0) == 1,
+          "one offer per customer")
+    pg_ = c.get("/customers").get_data(as_text=True)
+    check("Testco Freight" in pg_ and f'/customers/{off_["id"]}/accept' in pg_ and "Customer Contracts" in pg_, "the page lists the offer to sign")
+    post(f"/customers/{off_['id']}/accept")
+    d_ = db.one("SELECT * FROM customer_deals WHERE id=?", (off_["id"],))
+    check(d_["status"] == "active" and d_["week_no"] == 0 and d_["week_start"] >= now_c - 5, "signing starts the first week")
+    j1_ = db.insert("jobs", user_id=uid, game="ats", source="telemetry", status="delivered", cargo="Glass", source_city="Reno",
+                    source_company="Testco Freight", destination_city="Elko", destination_company="Elsewhere", income=8000, revenue=8000,
+                    cargo_damage=0.01, driven_km=300, game_time_deadline=100, game_time_end=50, started_at=now_c - 600, finished_at=now_c)
+    economy.settle_job(j1_)
+    led_ = {r["category"]: r["amount"] for r in db.q("SELECT category, amount FROM ledger WHERE job_id=?", (j1_,))}
+    jr_ = db.one("SELECT * FROM jobs WHERE id=?", (j1_,))
+    check(led_.get("customer bonus") == 800 and abs(jr_["profit"] - (8000 + 800 - jr_["fuel_cost"] - jr_["driver_pay"])) < 0.01,
+          f"a load for the customer, on time with 1% damage: +10% bonus, counted in the job's profit ({led_})")
+    check(_cc.count_job(jr_) == 0 and db.val("SELECT COUNT(*) FROM customer_loads WHERE job_id=?", (j1_,), 0) == 1, "each load counts once")
+    j2_ = db.insert("jobs", user_id=uid, game="ats", source="telemetry", status="delivered", cargo="Glass", source_city="Reno",
+                    source_company="Testco Freight", destination_city="Elko", income=8000, revenue=7000, game_time_deadline=100,
+                    game_time_end=160, started_at=now_c - 300, finished_at=now_c)
+    economy.settle_job(j2_)
+    d_ = db.one("SELECT * FROM customer_deals WHERE id=?", (off_["id"],))
+    check(not db.val("SELECT COUNT(*) FROM ledger WHERE job_id=? AND category='customer bonus'", (j2_,), 0)
+          and db.val("SELECT late FROM customer_loads WHERE job_id=?", (j2_,)) == 1 and d_["loads_this_week"] == 2
+          and d_["clean_total"] == 1 and d_["bonus_paid"] == 800, "a late load counts for the week but earns no bonus")
+    j3_ = db.insert("jobs", user_id=uid, game="ats", source="telemetry", status="delivered", cargo="Glass", source_city="Reno",
+                    source_company="Someone Else", destination_city="Elko", income=8000, revenue=8000, started_at=now_c, finished_at=now_c)
+    economy.settle_job(j3_)
+    check(not db.val("SELECT COUNT(*) FROM customer_loads WHERE job_id=?", (j3_,), 0), "a load for another company doesn't count")
+    deals_ = _cc.running("ats")
+    check(_cc.bonus_for(deals_, "Testco Freight", "Anywhere", "Glass") and not _cc.bonus_for(deals_, "Anywhere", "Testco Freight", "Glass")
+          and not _cc.bonus_for(_cc.running("ets2"), "Testco Freight", "Anywhere", "Glass"),
+          "Best Next Load sees which save jobs count for a contract (loads from them, same game)")
+    bal_c = economy.balance()
+    _cc.process(now_c + 8 * 86400)
+    d_ = db.one("SELECT * FROM customer_deals WHERE id=?", (off_["id"],))
+    check(d_["week_no"] == 1 and d_["loads_this_week"] == 0 and d_["penalties"] == 0 and abs(economy.balance() - bal_c) < 0.01,
+          "week 1 had its load: no penalty, the next week starts")
+    _cc.process(now_c + 15 * 86400)
+    d_ = db.one("SELECT * FROM customer_deals WHERE id=?", (off_["id"],))
+    check(d_["week_no"] == 2 and d_["penalties"] == 12500 and abs(economy.balance() - bal_c + 12500) < 0.01
+          and "week 2, 1 load short" in db.val("SELECT description FROM ledger WHERE category='customer penalty' ORDER BY id DESC LIMIT 1"),
+          "a week with a load short costs the penalty")
+    post(f"/customers/{off_['id']}/end")
+    d_ = db.one("SELECT * FROM customer_deals WHERE id=?", (off_["id"],))
+    check(d_["status"] == "ended" and d_["penalties"] == 25000 and abs(economy.balance() - bal_c + 25000) < 0.01,
+          "ending early costs one week's penalties")
+    pg_ = c.get("/customers").get_data(as_text=True)
+    check("Finished" in pg_ and "on time, clean" in pg_ and ">late</span>" in pg_, "the page shows the loads and the finished contract")
+    _ids = hist_ + [j1_, j2_, j3_]
+    db.ex(f"DELETE FROM ledger WHERE job_id IN ({','.join('?' * len(_ids))})", _ids)
+    db.ex(f"DELETE FROM jobs WHERE id IN ({','.join('?' * len(_ids))})", _ids)
+    db.ex("DELETE FROM customer_loads")
+    db.ex("DELETE FROM customer_deals")
+
     print("Truck leasing")
     import time as _lt
     from fmpro import leasing
@@ -1186,7 +1300,7 @@ def main():
     check("Drive 621 mi on jobs." in page and "Drive 62,137 mi on jobs." in page and "over 66,139 lb" in page
           and "over 932 mi" in page and " km" not in page and "30 t" not in page and "{need}" not in page,
           "ATS: achievements in miles and pounds")
-    check(re.search(r"[\d,]+ mi / 621 mi", page) is not None, "ATS: distance progress in miles")
+    check(re.search(r"[\d,]+ mi / [\d,]+ mi", page) is not None, "ATS: distance progress in miles")   # 621 mi may be earned already
     check("Earn $1,000,000 in freight revenue." in page, "money goals show the currency")
     prof = c.get(f"/drivers/{uid}").get_data(as_text=True)
     tips = re.findall(r'<span title="([^"]*)">', prof.split("<h2>Achievements</h2>")[1].split("</div></div>")[0])
@@ -2280,7 +2394,7 @@ def main():
     check(p389 and dealer_price("Peterbilt", "389 EXHD") == p389 and dealer_price("Nobody", "X") is None,
           f"dealer price matched by brand and model ({p389})")
     page = c.get(f"/fleet/truck/{tid}").get_data(as_text=True)
-    check("New price at the game dealer" in page and "Suggested resale" in page and "Bought for" in page, "Sell truck shows the prices")
+    check("New price at the game dealer" in page and "Sale price (paid into the company account)" in page and "Bought for" in page, "Sell truck shows the prices")
     post("/fleet/trailer/save", {"name": "Lode King Prestige", "brand": "Lode King", "purchase_price": "36000"})
     trl = db.one("SELECT * FROM trailers WHERE name='Lode King Prestige'")
     page = c.get("/fleet").get_data(as_text=True)
@@ -4135,6 +4249,47 @@ def main():
     check('id="fuel-weight"' in page_ and 'id="empty-miles"' in page_ and 'id="pay"' in page_ and "Drop-offs that strand you" in page_
           and "Heavy haul" in page_ and "Quick jobs" in page_, "Insights shows the three new sections")
 
+    print("Truck value: what a dealer pays, and keep or replace")
+    from fmpro import fleetplus as _fpv, economy as _ecv
+    import time as _vt
+    now_v = _vt.time()
+    tv1_ = db.insert("trucks", brand="Valuemaker", model="One", plate="VAL-1", purchase_price=200000, odometer=0, created_at=now_v)
+    v1_ = _fpv.truck_value(db.one("SELECT * FROM trucks WHERE id=?", (tv1_,)), now_v)
+    check(v1_ and v1_["offer"] == 170000 and v1_["base_from"] == "paid" and v1_["repair"] == 0,
+          f"a new truck is worth 85% of its price the day it leaves the dealer ({v1_ and v1_['offer']})")
+    db.update("trucks", tv1_, odometer=800000, created_at=now_v - 365 * 86400, wear_engine=0.10)
+    t_v = db.one("SELECT * FROM trucks WHERE id=?", (tv1_,))
+    v2_ = _fpv.truck_value(t_v, now_v)
+    rep_ = _ecv.repair_price(tv1_)
+    want_ = round((200000 * 0.85 * 0.5 * 0.9 - rep_) / 100) * 100
+    check(v2_ and rep_ > 0 and abs(v2_["gross"] - 200000 * 0.85 * 0.5 * 0.9) < 1 and v2_["offer"] == want_,
+          f"800,000 km halves it, a year takes 10%, repairs come off the offer ({v2_ and v2_['offer']} = {want_})")
+    db.update("trucks", tv1_, odometer=9e6, created_at=now_v - 30 * 365 * 86400, wear_engine=0)
+    v3_ = _fpv.truck_value(db.one("SELECT * FROM trucks WHERE id=?", (tv1_,)), now_v)
+    check(v3_ and v3_["offer"] == 30000, f"never less than 15% of its price ({v3_ and v3_['offer']})")
+    check(_fpv.truck_value(dict(t_v, leased=1)) is None and _fpv.truck_value(dict(t_v, quick_job=1)) is None
+          and _fpv.truck_value(dict(t_v, status="sold")) is None and _fpv.truck_value(dict(t_v, purchase_price=0, brand="Nobrand")) is None,
+          "no value for leased, quick-job or sold trucks, or with no price known")
+    out_ = next(r for r in _fpv.replacement(now_v) if r["id"] == tv1_)
+    codes_ = [c_ for c_, _n in out_["reasons"]]
+    check(out_["verdict"] == "replace" and "km" in codes_ and "value" in codes_, f"9,000,000 km and 15% of its price: replace ({codes_})")
+    tv2_ = db.insert("trucks", brand="Valuemaker", model="Two", plate="VAL-2", purchase_price=150000, odometer=1000, created_at=now_v)
+    check(next(r for r in _fpv.replacement(now_v) if r["id"] == tv2_)["verdict"] == "keep", "a new truck: keep it")
+    fl_v = c.get("/fleet").get_data(as_text=True)
+    check(f'data-truck-sell="{tv1_}"' in fl_v and 'data-offer="30000"' in fl_v and "Dealer offer today" in fl_v and ">Value</th>" in fl_v,
+          "Fleet shows each truck's value and the sell dialog fills in the dealer's offer")
+    tp_v = c.get(f"/fleet/truck/{tv1_}").get_data(as_text=True)
+    check('id="truck-value"' in tp_v and "time to replace" in tp_v and "on the clock" in tp_v and 'value="30000"' in tp_v,
+          "the truck page shows its value, why to replace it, and the sell dialog's offer")
+    ins_v = c.get("/insights").get_data(as_text=True)
+    check('id="keep-replace"' in ins_v and f'/fleet/truck/{tv1_}#truck-value' in ins_v, "Insights lists keep or replace")
+    bal_v = economy.balance()
+    post(f"/fleet/truck/{tv1_}/sell", {})
+    check(db.val("SELECT status FROM trucks WHERE id=?", (tv1_,)) == "sold" and abs(economy.balance() - bal_v - 30000) < 0.01,
+          "selling with no price typed takes the dealer's offer")
+    post(f"/fleet/truck/{tv2_}/sell", {"price": "99000"})
+    check(abs(economy.balance() - bal_v - 129000) < 0.01, "a typed price (sold to someone else) is used as it is")
+
     print("Save game: the save is the truth about money")
     import time as _tm
     from fmpro import savemoney as _sm
@@ -5444,6 +5599,7 @@ def main():
     print("Public build (one build for everyone, no key, one update channel)")
     pub_tag = seal_pages.build_tag(master_, seal_pages.PUBLIC_BUILD)
     tmp3 = tempfile.mkdtemp(prefix="fmp-public-")
+    db_path_was_ = db.DB_PATH                     # create_app() below points new connections at tmp3's database
     pub_dir = os.path.join(srv.updates_dir(), pub_tag)
     old_dir = os.path.join(srv.updates_dir(), tag_)
     try:
@@ -5493,8 +5649,415 @@ def main():
         if hasattr(_fmpro, "_embedded_templates"):
             delattr(_fmpro, "_embedded_templates")
         licensing.load_build()
+        db.DB_PATH = db_path_was_                  # threads started later (the Discord bot) open the test company again
         shutil.rmtree(tmp3, ignore_errors=True)
     check(not os.path.exists(emb_) and licensing.BUILD_TAG is None, "the developer copy is left without a build tag")
+
+    print("Sign-in: remember my username, keep me signed in")
+    post("/logout")
+    c.get("/login")
+    r_ = post("/login", {"username": "boss", "password": "secret12", "remember": "1", "keep": "1"})
+    sc_ = r_.headers.getlist("Set-Cookie")
+    check(r_.status_code == 302 and any(x_.startswith("fmp_session=") and "Expires=" in x_ for x_ in sc_)
+          and any(x_.startswith("fmp_remember=") and "HttpOnly" in x_ for x_ in sc_) and not any("secret12" in x_ for x_ in sc_),
+          "ticked: the sign-in lasts (90 days) and the username is remembered, never the password")
+    post("/logout")
+    lp_ = c.get("/login").get_data(as_text=True)
+    check('value="boss"' in lp_ and 'name="remember" value="1" checked' in lp_ and 'name="keep" value="1" checked' in lp_,
+          "the sign-in page fills in the username and keeps both boxes ticked")
+    r_ = post("/login", {"username": "boss", "password": "secret12"})
+    sc_ = r_.headers.getlist("Set-Cookie")
+    check(any(x_.startswith("fmp_session=") and "Expires=" not in x_ for x_ in sc_) and any(x_.startswith("fmp_remember=;") for x_ in sc_),
+          "unticked: signed in until the browser closes, and the username is forgotten")
+    post("/logout")
+    check('value="boss"' not in c.get("/login").get_data(as_text=True), "a forgotten username isn't filled in")
+    post("/login", {"username": "boss", "password": "secret12"})
+
+    print("Turning Hours of Service, DVIR and roadside inspections off")
+    from fmpro import compliance as _cpl
+    sw_keys_ = ("hos_enabled", "dvir_required", "inspections_enabled")
+    sw_was_ = {k_: db.setting(k_, "1") for k_ in sw_keys_}
+    cp_ = c.get("/compliance").get_data(as_text=True)
+    check('action="/compliance/switches"' in cp_, "the Compliance page has the rules-in-use switches for the Owner")
+    r_ = post("/compliance/switches", {"tab": "dvir", "dvir_required": "1"}, follow_redirects=True)
+    pg_ = r_.get_data(as_text=True)
+    check([db.setting(k_) for k_ in sw_keys_] == ["0", "1", "0"] and "Turned off: Roadside inspections." in pg_
+          and "Turned off: Hours of Service (ELD logbook)." in pg_,
+          "unticking Hours of Service and roadside inspections turns them off and says so")
+    check("Hours of Service is turned off" in c.get("/compliance?tab=logbook").get_data(as_text=True)
+          and "Roadside inspections are turned off" in c.get("/compliance?tab=inspections").get_data(as_text=True),
+          "the logbook and inspection tabs say the rule is off")
+    check(all(_cpl.plan_inspection() is None for _ in range(300)), "no roadside inspection is planned while they're off")
+    check(_cpl.check_hos(owner_id, "ats", 10 ** 6) is None and 'id="v-hos"' not in c.get("/live").get_data(as_text=True)
+          and "pod-hos" not in c.get("/overlay?show=hos").get_data(as_text=True),
+          "with HOS off: no clock checks, and no HOS card on the Live Cockpit or the overlay")
+    db.set_setting("dvir_required", "0")                 # nothing to fine, so the books stay as they are
+    iid_ = _cpl.inspect(owner_id, {"game": "ats", "game_time_abs": None}, level=1)
+    fnd_ = db.val("SELECT findings FROM inspections WHERE id=?", (iid_,), "[]")
+    check(iid_ and "HOS-" not in fnd_ and "DVIR" not in fnd_, "an inspection finds no hours or DVIR problems while those are off")
+    db.ex("DELETE FROM inspections WHERE id=?", (iid_,))
+    post("/compliance/switches", {"hos_enabled": "1", "inspections_enabled": "1"})
+    check([db.setting(k_) for k_ in sw_keys_] == ["1", "0", "1"], "ticking turns them back on, each switch on its own")
+    check(post("/compliance/switches", {k_: "1" for k_ in sw_keys_}).status_code == 302
+          and "DVIR is turned off" not in c.get("/compliance?tab=dvir").get_data(as_text=True), "DVIR back on")
+    for k_, v_ in sw_was_.items():
+        db.set_setting(k_, v_)
+
+    print("Languages: German and Polish")
+    from fmpro import i18n as _i18n
+    me_ = db.one("SELECT * FROM users WHERE id=?", (owner_id,))
+    keep_ = {k_: me_[k_] or "" for k_ in ("display_name", "bio", "country", "discord", "steam_id", "truckersmp_id")}
+    lang_was_ = db.setting("language", "en")
+    check('name="lang"' in c.get(f"/drivers/{owner_id}").get_data(as_text=True), "a member's profile has a language picker")
+    pg_ = post(f"/drivers/{owner_id}/edit", dict(keep_, lang="de"), follow_redirects=True).get_data(as_text=True)
+    check(db.val("SELECT lang FROM users WHERE id=?", (owner_id,)) == "de" and '<html lang="de"' in pg_
+          and "Profil gespeichert" in pg_ and "Profile saved." not in pg_, "a member can pick German; the page and its message are German")
+    check(db.one("SELECT display_name, bio, discord FROM users WHERE id=?", (owner_id,))["display_name"] == keep_["display_name"],
+          "saving the language keeps the rest of the profile")
+    ex_ = c.get("/expenses").get_data(as_text=True)
+    check('<option value="fuel" >Kraftstoff</option>' in ex_ and 'value="cargo damage"' in ex_, "form values stay English while the words shown are German")
+    js_ = c.get("/static/js/app.js")
+    check(js_.status_code == 200 and js_.headers.get("Cache-Control") == "no-cache" and "Cookie" in js_.headers.get("Vary", ""),
+          "the browser scripts come per language and aren't cached across languages")
+    bad_ = []
+    for lang_ in ("de", "pl"):
+        db.ex("UPDATE users SET lang=? WHERE id=?", (lang_, owner_id))
+        for rule_ in app.url_map.iter_rules():
+            if "GET" not in rule_.methods or rule_.arguments or rule_.endpoint in ("static", "auth.logout") or "/api/" in rule_.rule \
+                    or rule_.rule in ("/messages", "/announcements", "/system/move-file", "/system/logs.zip", "/network/firewall",
+                                      "/cdl/test/panel", "/next-load/top", "/activate", "/setup") or "." in rule_.rule:
+                continue                     # pages that mark things read or make files: not here
+            try:
+                st_ = c.get(rule_.rule).status_code
+            except Exception as e_:  # noqa: BLE001
+                st_ = repr(e_)[:80]
+            if not isinstance(st_, int) or st_ >= 500:
+                bad_.append((lang_, rule_.rule, st_))
+    check(not bad_, f"every page draws in German and Polish {bad_[:5]}")
+    db.ex("UPDATE users SET lang='' WHERE id=?", (owner_id,))
+    db.set_setting("language", "pl")
+    pg_ = c.get("/").get_data(as_text=True)
+    check('<html lang="pl"' in pg_, "a member with no language of their own gets the company's (Polish)")
+    check(_i18n.tr("312 km loaded", "de") == "312 km beladen" and _i18n.tr("3 loads", "de") == "3 Ladungen"
+          and _i18n.tr("Company totals: loads, distance, revenue and profit", "de").startswith("Firmensummen")
+          and _i18n.tr("Nothing like this is in the catalog at all", "de") == "Nothing like this is in the catalog at all",
+          "text with values in it picks the most specific translation, and unknown text stays as it is")
+    from fmpro import discord_bot as _dbl
+    db.set_setting("language", "de")
+    ans_ = _dbl.answer({"type": 2, "data": {"name": "nope"}}, app)
+    loc_ = _dbl.localized()
+    check(ans_["content"] == "Diesen Befehl kenne ich nicht."
+          and loc_[0]["description_localizations"]["pl"].startswith("Podsumowanie firmy")
+          and loc_[1]["options"][0]["choices"][0]["name_localizations"]["de"] == "Strecke" and "name_localizations" not in loc_[0],
+          "the Discord bot answers in the company's language; its commands carry German and Polish descriptions")
+    db.set_setting("language", lang_was_)
+
+    print("Year in Review report")
+    from fmpro import reports as _rep
+    import datetime as _ydt
+    yr_ = _ydt.date.today().year
+    check(f'href="/reports/year/{yr_}"' in c.get("/reports").get_data(as_text=True), "Reports links to the full year report")
+    yp_ = c.get(f"/reports/year/{yr_}")
+    ytxt_ = yp_.get_data(as_text=True)
+    ys_, ye_ = _ydt.datetime(yr_, 1, 1).timestamp(), _ydt.datetime(yr_ + 1, 1, 1).timestamp()
+    n_year_ = db.val("SELECT COUNT(*) FROM jobs WHERE status='delivered' AND COALESCE(finished_at, started_at)>=? "
+                     "AND COALESCE(finished_at, started_at)<?", (ys_, ye_), 0)
+    yr_r_ = _rep.year_report(yr_)
+    check(yp_.status_code == 200 and f'<div class="year">{yr_}</div>' in ytxt_ and "Month by month" in ytxt_
+          and "Drivers of the year" in ytxt_ and 'action="/reports/post"' in ytxt_ and "Company account on Jan 1" in ytxt_,
+          "the year report draws: totals, months, drivers, and the Owner's Discord button and cash")
+    check(yr_r_["jt"]["loads"] == n_year_ == sum(m_["loads"] for m_ in yr_r_["month_rows"]) and len(yr_r_["month_rows"]) == 12
+          and [d_["profit"] or 0 for d_ in yr_r_["drivers"]] == sorted((d_["profit"] or 0 for d_ in yr_r_["drivers"]), reverse=True),
+          f"its numbers add up: {n_year_} loads in the year, month by month, drivers ranked by profit")
+    check(yr_r_["current"] and yr_ in _rep.report_years(), "this year is 'so far' and in the year picker")
+    old_ = c.get("/reports/year/2001").get_data(as_text=True)
+    check("No loads or money in 2001 yet." in old_ and _rep.year_report(2001)["jt"]["loads"] == 0, "an empty year says so")
+    check(c.get("/reports/year/1999").status_code == 404 and c.get("/reports/year/2101").status_code == 404, "years out of range are 404")
+    r_ = post("/reports/post", {"what": "year", "year": str(yr_), "back": "report"})
+    check(r_.status_code == 302 and r_.headers["Location"].endswith(f"/reports/year/{yr_}"),
+          "posting the summary from the report comes back to the report")
+    db.ex("UPDATE users SET lang='de' WHERE id=?", (owner_id,))
+    de_ = c.get(f"/reports/year/{yr_}").get_data(as_text=True)
+    check("Monat für Monat" in de_ and "Fahrer des Jahres" in de_ and "Month by month" not in de_, "the year report in German")
+    db.ex("UPDATE users SET lang='' WHERE id=?", (owner_id,))
+
+    print("Discord bot")
+    from fmpro import discord_bot as _dbot
+    import socket as _so
+    import threading as _th
+    import time as _dt
+    import base64 as _b64
+    import hashlib as _hl
+    post("/login", {"username": "boss", "password": "secret12"})
+    calls_ = []
+    APP_ID_ = "112233445566778899"
+
+    def fake_rest_(method, path, body=None, tok=None, retry=True):
+        calls_.append((method, path, body))
+        return {"id": APP_ID_} if path == "/oauth2/applications/@me" else None
+    rest_was_ = _dbot.rest
+    _dbot.rest = fake_rest_
+    drv_id_ = db.insert("users", username="roadrunner_bot_test", display_name="Road Runner", password_hash="x", role="driver",
+                        created_at=_dt.time())
+    job_id_ = db.insert("jobs", user_id=drv_id_, game="ats", source="manual", status="delivered", cargo="Glass", source_city="Reno",
+                        destination_city="Boise", driven_km=700, revenue=9000, profit=4000, started_at=_dt.time() - 9000,
+                        finished_at=_dt.time() - 3600)
+    drv_ = db.one("SELECT * FROM users WHERE id=?", (drv_id_,))
+    links_ = []
+    try:
+        post("/settings/discord-bot", {"discord_bot_token": "not a token", "discord_bot_on": "1"})
+        check(_dbot.token() == "" and not _dbot.enabled(), "something that isn't a bot token is refused")
+        tok_ = ".".join((_b64.b64encode(b"112233445566778899").decode(), "Gabc" + "DE",   # a made-up token, built here so
+                         "abcdefghijklmnopqrstuvwxyz" + "0123456789AB"))                    # it isn't mistaken for a real one
+        post("/settings/discord-bot", {"discord_bot_token": " Bot " + tok_ + " ", "discord_bot_on": "1", "discord_bot_money": "1"})
+        pg_ = c.get("/settings?tab=integrations").get_data(as_text=True)
+        check(_dbot.token() == tok_ and _dbot.enabled() and tok_ not in pg_ and 'id="discord-bot"' in pg_ and "Saved. Paste a new token" in pg_,
+              "the Owner saves the bot token; the page never shows it again")
+        post("/settings/discord-bot", {"discord_bot_token": "", "discord_bot_on": "1", "discord_bot_money": "1"})
+        check(_dbot.token() == tok_, "saving with the token box empty keeps the token")
+        db.ex("UPDATE users SET discord=? WHERE id=?", ("@Road.Runner", drv_["id"]))
+        check(_dbot.member_for({"username": "road.runner", "discriminator": "0"})["id"] == drv_["id"]
+              and _dbot.member_for({"username": "someone", "discriminator": "0"}) is None,
+              "members are matched by the Discord username on their profile")
+
+        def ix_(name, opts=None, who="road.runner", resolved=None):
+            d_ = {"name": name, "options": [{"name": k_, "value": v_} for k_, v_ in (opts or {}).items()]}
+            if resolved:
+                d_["resolved"] = resolved
+            return {"id": "9001", "token": "itok", "application_id": APP_ID_, "type": 2, "data": d_,
+                    "member": {"user": {"id": "42", "username": who, "discriminator": "0"}}}
+        calls_.clear()
+        _dbot.handle(ix_("stats", {"period": "all"}), app)
+        st_ = calls_[-1]
+        flds_ = {f_["name"]: f_["value"] for f_ in st_[2]["data"]["embeds"][0]["fields"]}
+        n_all_ = db.val("SELECT COUNT(*) FROM jobs WHERE status='delivered'")
+        check(st_[0] == "POST" and st_[1] == "/interactions/9001/itok/callback" and st_[2]["type"] == 4
+              and flds_.get("Deliveries") == f"{n_all_:,}" and "Profit" in flds_ and st_[2]["data"]["allowed_mentions"] == {"parse": []},
+              "/stats answers with the company's totals, pinging no one")
+        db.set_setting("discord_bot_money", "0")
+        _dbot.handle(ix_("stats"), app)
+        check(not any(f_["name"] in ("Revenue", "Profit") for f_ in calls_[-1][2]["data"]["embeds"][0]["fields"]),
+              "money can be left out of the answers")
+        db.set_setting("discord_bot_money", "1")
+        _dbot.handle(ix_("leaderboard", {"by": "jobs", "period": "all"}), app)
+        top_n_ = db.val("""SELECT COUNT(*) n FROM jobs j JOIN users u ON u.id=j.user_id WHERE j.status='delivered'
+                           AND u.status!='removed' GROUP BY u.id ORDER BY n DESC LIMIT 1""")
+        first_ = calls_[-1][2]["data"]["embeds"][0]["description"].split("\n")[0]
+        check(first_.startswith("🥇 **") and first_.endswith(f"— {top_n_:,}"), f"/leaderboard ranks the drivers ({first_})")
+        _dbot.handle(ix_("driver"), app)
+        e_ = calls_[-1][2]["data"]["embeds"][0]
+        check(e_["title"].startswith(drv_["display_name"]) and any(f_["name"] == "Deliveries" for f_ in e_["fields"]), "/driver shows your own card")
+        _dbot.handle(ix_("driver", {"member": "77"}, resolved={"users": {"77": {"id": "77", "username": "Road.Runner", "discriminator": "0"}}}), app)
+        check(calls_[-1][2]["data"]["embeds"][0]["title"].startswith(drv_["display_name"]), "/driver shows a member picked in Discord")
+        _dbot.handle(ix_("driver", {"name": "Nobody Here"}), app)
+        check(calls_[-1][2]["data"].get("flags") == 64 and "No driver called" in calls_[-1][2]["data"]["content"],
+              "an unknown name is answered only to the one who asked")
+        _dbot.handle(ix_("driver", who="stranger"), app)
+        check("My Profile" in calls_[-1][2]["data"]["content"], "someone not linked is told how to link their Discord")
+        calls_.clear()
+        _dbot.handle(ix_("nextload", who="stranger"), app)
+        check(calls_[0][2] == {"type": 5, "data": {"flags": 64}} and calls_[-1][0] == "PATCH"
+              and calls_[-1][1] == f"/webhooks/{APP_ID_}/itok/messages/@original" and "My Profile" in calls_[-1][2]["content"],
+              "/nextload says 'thinking' first (only the caller sees it), then answers")
+        db.ex("DELETE FROM save_links WHERE user_id=?", (drv_["id"],))
+        _dbot.handle(ix_("nextload", {"game": "ats"}), app)
+        check("Save Money" in calls_[-1][2]["content"], "/nextload needs the driver's save linked on this PC")
+        was_ = _dbot.cmd_stats
+        _dbot.cmd_stats = lambda o: 1 / 0
+        _dbot.handle(ix_("stats"), app)
+        _dbot.cmd_stats = was_
+        check("went wrong" in calls_[-1][2]["data"]["content"], "a command that fails still gets an answer")
+
+        class FakeGW:
+            def __init__(self, conn):
+                self.c, self.buf = conn, b""
+
+            def need(self, k):
+                while len(self.buf) < k:
+                    d_ = self.c.recv(65536)
+                    if not d_:
+                        raise EOFError
+                    self.buf += d_
+
+            def accept(self):
+                while b"\r\n\r\n" not in self.buf:
+                    self.buf += self.c.recv(4096)
+                head_, self.buf = self.buf.split(b"\r\n\r\n", 1)
+                key_ = re.search(rb"Sec-WebSocket-Key: (\S+)", head_).group(1)
+                acc_ = _b64.b64encode(_hl.sha1(key_ + b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest())
+                self.c.sendall(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                               b"Sec-WebSocket-Accept: " + acc_ + b"\r\n\r\n")
+
+            def send(self, obj, op=1):
+                p_ = json.dumps(obj).encode() if op == 1 else obj
+                n_ = len(p_)
+                self.c.sendall(bytes([0x80 | op]) + (bytes([n_]) if n_ < 126 else bytes([126]) + n_.to_bytes(2, "big")) + p_)
+
+            def recv(self):
+                self.need(2)
+                n_, at_ = self.buf[1] & 0x7F, 2
+                if n_ == 126:
+                    self.need(4)
+                    n_, at_ = int.from_bytes(self.buf[2:4], "big"), 4
+                self.need(at_ + 4 + n_)
+                m_ = self.buf[at_:at_ + 4]
+                p_ = bytes(b_ ^ m_[i_ % 4] for i_, b_ in enumerate(self.buf[at_ + 4:at_ + 4 + n_]))
+                op_ = self.buf[0] & 0x0F
+                self.buf = self.buf[at_ + 4 + n_:]
+                return json.loads(p_) if op_ == 1 else {"close": int.from_bytes(p_[:2], "big") if len(p_) >= 2 else None}
+
+        lsn_ = _so.socket()
+        lsn_.bind(("127.0.0.1", 0))
+        lsn_.listen(2)
+        port_ = lsn_.getsockname()[1]
+        seen_ = {}
+        big_ = "x" * 70000                       # a message over 64 KB (Discord's READY can be large)
+
+        def gateway_():
+            try:
+                cn_, _a = lsn_.accept()
+                cn_.settimeout(10)
+                g_ = FakeGW(cn_)
+                g_.accept()
+                g_.send({"op": 10, "d": {"heartbeat_interval": 1000}})
+                seen_["identify"] = g_.recv()
+                rd_ = json.dumps({"op": 0, "t": "READY", "s": 1, "d": {"user": {"username": "CrimsonBot", "discriminator": "0"},
+                                                                       "guilds": [{"id": "1"}, {"id": "2"}], "pad": big_}}).encode()
+                cn_.sendall(bytes([0x01, 127]) + len(rd_[:40000]).to_bytes(8, "big") + rd_[:40000])   # in two fragments
+                cn_.sendall(bytes([0x80, 127]) + len(rd_[40000:]).to_bytes(8, "big") + rd_[40000:])
+                cn_.sendall(bytes([0x89, 2]) + b"hi")                                                  # a ping
+                seen_["pong"] = None
+                while True:
+                    m_ = g_.recv()
+                    if m_.get("op") == 1:
+                        seen_["heartbeat"] = m_
+                        break
+                g_.send({"op": 11})
+                g_.send({"op": 0, "t": "INTERACTION_CREATE", "s": 2, "d": ix_("stats")})
+                _dt.sleep(0.5)
+                g_.send({"op": 7, "d": None})
+                _dt.sleep(0.3)
+                cn_.close()
+                cn_, _a = lsn_.accept()                  # second session: Discord refuses the token
+                cn_.settimeout(10)
+                g_ = FakeGW(cn_)
+                g_.accept()
+                g_.send({"op": 10, "d": {"heartbeat_interval": 40000}})
+                seen_["identify2"] = g_.recv()
+                g_.send(int(4004).to_bytes(2, "big") + b"Authentication failed.", 8)
+                _dt.sleep(0.3)
+                cn_.close()
+            except Exception as e_:  # noqa: BLE001
+                seen_["error"] = repr(e_)
+        th_ = _th.Thread(target=gateway_, daemon=True)
+        th_.start()
+        calls_.clear()
+        db.set_setting("discord_bot_cmds", "")
+        t0_ = _dt.time()
+        r1_ = _dbot.run_once(app, tok_, url=f"ws://127.0.0.1:{port_}/?v=10&encoding=json", stop=_th.Event())
+        idt_ = seen_.get("identify") or {}
+        check(r1_ is None and idt_.get("op") == 2 and idt_["d"]["token"] == tok_ and idt_["d"]["intents"] == 0,
+              f"the bot connects and identifies with its token and no privileged intents {seen_.get('error', '')}")
+        check(_dbot.state["status"] == "online" and _dbot.state["bot"] == "CrimsonBot" and _dbot.state["guilds"] == 2,
+              "a large, fragmented READY is read: online as the bot, in 2 servers")
+        check((seen_.get("heartbeat") or {}).get("op") == 1, "it keeps the connection alive with heartbeats")
+        put_ = [x_ for x_ in calls_ if x_[0] == "PUT"]
+        check(len(put_) == 1 and put_[0][1] == f"/applications/{APP_ID_}/commands"
+              and sorted(c_["name"] for c_ in put_[0][2]) == ["driver", "leaderboard", "nextload", "stats"],
+              "the four slash commands are registered")
+        for _i in range(30):
+            if any(x_[1] == "/interactions/9001/itok/callback" for x_ in calls_):
+                break
+            _dt.sleep(0.1)
+        check(any(x_[1] == "/interactions/9001/itok/callback" and x_[2]["type"] == 4 for x_ in calls_), "a slash command from Discord is answered")
+        check(_dt.time() - t0_ < 8, "Discord asking to reconnect ends the session")
+        calls_.clear()
+        r2_ = _dbot.run_once(app, tok_, url=f"ws://127.0.0.1:{port_}/?v=10&encoding=json", stop=_th.Event())
+        check(r2_ and "refused the bot token" in r2_, "a refused token stops the bot with a reason the Owner can act on")
+        check(not any(x_[0] == "PUT" for x_ in calls_), "commands aren't registered again when nothing changed")
+        th_.join(5)
+        lsn_.close()
+        _dbot.state.update(status="error", detail=r2_)
+        pg_ = c.get("/settings?tab=integrations").get_data(as_text=True)
+        check("not connected" in pg_ and "Reset Token" in pg_ and f"client_id={APP_ID_}" in pg_,
+              "Settings shows why it isn't connected and the link to add the bot")
+        post("/settings/discord-bot", {"remove": "1"})
+        check(_dbot.token() == "" and not _dbot.enabled() and db.setting("discord_bot_app_id", "") == "", "the Owner can remove the token")
+    finally:
+        _dbot.rest = rest_was_
+        _dbot.state.update(status="off", detail="", bot="", guilds=0, since=None, answered=0)
+        db.ex("DELETE FROM jobs WHERE id=?", (job_id_,))
+        db.ex("DELETE FROM save_links WHERE user_id=?", (drv_id_,))
+        db.ex("DELETE FROM users WHERE id=?", (drv_id_,))
+        for k_ in ("discord_bot_token", "discord_bot_app_id", "discord_bot_cmds", "discord_bot_on"):
+            db.set_setting(k_, "")
+
+    print("Move to a new PC")
+    import io as _mio
+    post("/login", {"username": "boss", "password": "secret12"})
+    old_docs_ = os.path.join(tempfile.gettempdir(), "old-pc-user", "Documents")
+    db.set_setting("save_company_game", "ats")
+    db.set_setting("save_company_profile", os.path.join(old_docs_, "American Truck Simulator", "profiles", "4D6F7665"))
+    r_ = c.get("/system/move-file")
+    cd_ = r_.headers.get("Content-Disposition", "")
+    co_ = db.setting("company_name")
+    check(r_.status_code == 200 and cd_.startswith("attachment") and "Fleet Manager Pro move - " in cd_ and cd_.endswith('.zip"'),
+          f"the Owner downloads the move file ({cd_})")
+    move_ = r_.data
+    zf_ = zipfile.ZipFile(_mio.BytesIO(move_))
+    info_ = json.loads(zf_.read("move.json"))
+    jobs_n_, cid_n_ = db.val("SELECT COUNT(*) FROM jobs"), online_id.company_id()
+    check(set(zf_.namelist()) == {"fleet.db", "move.json"} and info_["company"] == co_ and info_["jobs"] == jobs_n_,
+          "it holds the company database and what's in it")
+    check('id="move-pc"' in c.get("/system").get_data(as_text=True), "System explains how to move")
+    tmp_mv = tempfile.mkdtemp(prefix="fmp-newpc-")
+    new_docs_ = os.path.join(tmp_mv, "Documents")
+    sv_ = os.path.join(new_docs_, "American Truck Simulator", "profiles", "4D6F7665", "save", "autosave")
+    os.makedirs(sv_)
+    open(os.path.join(sv_, "game.sii"), "w", encoding="utf-8").write("SiiNunit\n{\n}\n")
+    try:
+        db.close_all()                       # this thread's connection still points at the old PC's company
+        app2 = create_app(os.path.join(tmp_mv, "data"), start_telemetry=False, check_licence=False)
+        app2.testing = True
+        app2.config["SAVE_DIRS"] = [new_docs_]
+        c2 = app2.test_client()
+        c2.get("/agree")
+
+        def post2(url, data=None, **kw):
+            with c2.session_transaction() as s_:
+                tok_ = s_.get("csrf")
+            return c2.post(url, data=dict(data or {}, csrf=tok_), **kw)
+        post2("/agree", {"agree": "1"})
+        sp_r_ = c2.get("/setup")
+        sp_ = sp_r_.get_data(as_text=True)
+        check('action="/setup/restore"' in sp_ and "Moving from another PC?" in sp_,
+              f"the new PC's first screen offers Restore a move file ({sp_r_.status_code} {sp_r_.headers.get('Location')})")
+        r_ = post2("/setup/restore", {"move": (_mio.BytesIO(b"not a zip"), "move.zip")}, content_type="multipart/form-data")
+        check(r_.status_code == 400 and "isn&#39;t a move file" in r_.get_data(as_text=True) and db.setting("initialized") != "1",
+              "a file that isn't a move file is refused, nothing changes")
+        bad_ = _mio.BytesIO()
+        with zipfile.ZipFile(bad_, "w") as z_:
+            z_.writestr("fleet.db", b"garbage" * 100)
+            z_.writestr("move.json", json.dumps({"kind": "Fleet Manager Pro move"}))
+        r_ = post2("/setup/restore", {"move": (_mio.BytesIO(bad_.getvalue()), "move.zip")}, content_type="multipart/form-data")
+        check(r_.status_code == 400 and "damaged" in r_.get_data(as_text=True), "a damaged database is refused")
+        r_ = post2("/setup/restore", {"move": (_mio.BytesIO(move_), "Fleet Manager Pro move.zip")}, content_type="multipart/form-data")
+        check(r_.status_code == 302 and r_.headers["Location"].endswith("/login") and db.setting("company_name") == co_
+              and db.val("SELECT COUNT(*) FROM jobs") == jobs_n_ and online_id.company_id() == cid_n_,
+              "restoring brings the company over: same jobs, same online ID")
+        check(any(f_.startswith("before-move-") for f_ in os.listdir(os.path.join(tmp_mv, "data"))), "the new PC's empty database is kept aside")
+        check(db.setting("save_company_profile") == os.path.join(new_docs_, "American Truck Simulator", "profiles", "4D6F7665"),
+              "the company's save link points at the same profile on the new PC")
+        c2.get("/login")                     # restoring signed everyone out: a fresh sign-in form
+        r_ = post2("/login", {"username": "boss", "password": "secret12"})
+        check(r_.status_code == 302 and c2.get("/").status_code == 200, "sign in with the same username and password")
+        n_before_ = db.val("SELECT COUNT(*) FROM jobs")
+        r_ = post2("/setup/restore", {"move": (_mio.BytesIO(move_), "move.zip")}, content_type="multipart/form-data")
+        check(r_.status_code == 302 and db.val("SELECT COUNT(*) FROM jobs") == n_before_ and not os.path.exists(
+              os.path.join(tmp_mv, "data", "fleet.db-restore")), "a copy with a company can't be restored over")
+    finally:
+        db.close_all()
+        shutil.rmtree(tmp_mv, ignore_errors=True)
 
     db.close_all()
     shutil.rmtree(tmp, ignore_errors=True)

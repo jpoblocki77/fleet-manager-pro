@@ -31,6 +31,21 @@
     {% else %}<tr><td class="empty" colspan="3">No costs in this period.</td></tr>{% endfor %}</tbody></table></div>
   <p class="small muted" style="margin:8px 0 0">{{ pnl.loaded_km|dist }} with a load, {{ pnl.empty_km|dist }} empty. Fuel while empty is priced at what diesel has cost the company.</p>
 </div>{% endif %}
+{% if (value or outlook) and can('dispatcher') %}{% set o = outlook %}
+<div class="card" id="truck-value" style="margin-bottom:16px">
+  <div class="card-head"><h2>Value</h2>{% if o %}<span class="right badge {{ 'bad' if o.verdict == 'replace' else 'warn' if o.verdict == 'watch' else 'ok' }}">{{ {'replace': 'time to replace', 'watch': 'watch it', 'keep': 'keep it'}[o.verdict] }}</span>{% endif %}</div>
+  {% if value %}<div class="grid g4" style="margin:6px 0 12px">
+    <div><div class="small muted">Dealer offer today</div><b style="font-size:20px">{{ value.offer|money }}</b><div class="small faint">{{ value.share|pct(0) }} of its price</div></div>
+    <div><div class="small muted">Its price</div><b style="font-size:20px">{{ value.base|money }}</b><div class="small faint">{{ 'what you paid' if value.base_from == 'paid' else 'new at the game dealer' }}</div></div>
+    <div><div class="small muted">Before repairs</div><b style="font-size:20px">{{ value.gross|money }}</b><div class="small faint">{{ value.km|dist }}, {{ '%.1f'|format(value.years) }} years in the fleet</div></div>
+    <div><div class="small muted">Repairs taken off</div><b style="font-size:20px">{{ value.repair|money }}</b><div class="small faint">the dealer fixes its wear</div></div>
+  </div>
+  {% if value.new %}<p class="small muted" style="margin:0 0 8px">A new {{ t.brand }} {{ t.model }} costs {{ value.new|money }} at the game dealer: trading this one in covers {{ (value.offer / value.new)|pct(0) }} of it.</p>{% endif %}{% endif %}
+  {% if o %}{% if o.reasons %}<ul class="small" style="margin:0 0 6px;padding-left:18px">{% for code, n in o.reasons %}
+    <li>{% if code == 'km' %}Over {{ n|dist }} on the clock{% elif code == 'value' %}Worth only {{ n|pct(0) }} of its price{% elif code == 'repairs' %}Repairs cost {{ '%.1f'|format(n) }}x the fleet's per {{ 'mile' if current_units() == 'imperial' else 'km' }} (last 90 days){% elif code == 'losing' %}Lost {{ (-n)|money }} on its loads in the last 90 days{% endif %}</li>{% endfor %}</ul>
+  {% else %}<p class="small muted" style="margin:0">No signs it needs replacing: mileage, value, repairs and profit all look fine.</p>{% endif %}{% endif %}
+  <p class="small faint" style="margin:6px 0 0">A truck loses 15% when it leaves the dealer, half its value every {{ 800000|dist }} and 10% a year, never less than 15%. <a href="/insights#keep-replace">Keep or replace, every truck</a></p>
+</div>{% endif %}
 <div class="grid g3">
   <div class="card"><h2>Condition</h2>
     {% for k, v in [('Engine', t.wear_engine), ('Transmission', t.wear_transmission), ('Cabin', t.wear_cabin), ('Chassis', t.wear_chassis), ('Wheels', t.wear_wheels)] %}
@@ -68,14 +83,16 @@
   <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Save</button></div></form></dialog>
 <dialog id="dlg-sell"><form method="post" action="/fleet/truck/{{ t.id }}/sell">{{ csrf() }}
   <div class="dhead"><h2>Sell truck</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
-  {% set base = t.purchase_price or new_price or 0 %}
   <div class="dbody">
     <table class="small" style="margin:0 0 10px;max-width:440px"><tbody>
       <tr><td>Bought for</td><td class="num"><b>{{ t.purchase_price|money if t.purchase_price else '— (added from telemetry)' }}</b></td></tr>
       <tr><td>New price at the game dealer{% if not new_price %} <span class="faint">(mod truck, not listed)</span>{% endif %}</td><td class="num">{{ new_price|money if new_price else '—' }}</td></tr>
       <tr><td>Wear (worst part)</td><td class="num">{{ ([t.wear_engine, t.wear_transmission, t.wear_cabin, t.wear_chassis, t.wear_wheels]|max)|pct(1) }}</td></tr>
-      <tr><td>Suggested resale (60% of {{ 'what you paid' if t.purchase_price else 'the dealer price' }})</td><td class="num"><b>{{ (base * 0.6)|money }}</b></td></tr>
+      {% if value %}<tr><td>Worth before repairs ({{ value.km|dist }}, {{ '%.1f'|format(value.years) }} years)</td><td class="num">{{ value.gross|money }}</td></tr>
+      <tr><td>Repairs the dealer takes off</td><td class="num">{{ (-value.repair)|money }}</td></tr>
+      <tr><td><b>Dealer offer today</b></td><td class="num"><b>{{ value.offer|money }}</b></td></tr>{% endif %}
     </tbody></table>
-    <div class="field"><label>Sale price (paid into the company account)</label><input name="price" type="number" min="0" step="100" value="{{ (base * 0.6)|int }}"></div></div>
+    <div class="field"><label>Sale price (paid into the company account)</label><input name="price" type="number" min="0" step="100" value="{{ (value.offer if value else 0)|int }}"></div>
+    <p class="small muted" style="margin:0">The dealer's offer is filled in. Selling to someone else? Type what they pay.</p></div>
   <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn danger">Sell</button></div></form></dialog>
 {% endblock %}

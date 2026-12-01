@@ -808,7 +808,8 @@ def fleet():
     from .ops import dealer_price
     for t in trucks:
         t["lease_id"] = leases.get(t["id"])
-        t["new_price"] = dealer_price(t["brand"], t["model"]) or 0     # resale suggestion for trucks added by telemetry
+        t["new_price"] = dealer_price(t["brand"], t["model"]) or 0
+        t["value"] = fleetplus.truck_value(t)                           # what a dealer pays for it today
         wear = [t["wear_engine"] or 0, t["wear_transmission"] or 0, t["wear_cabin"] or 0, t["wear_chassis"] or 0, t["wear_wheels"] or 0]
         t["since_service"] = max(0, (t["odometer"] or 0) - (t["last_service_odo"] or 0))
         t["service_due"] = not t.get("quick_job") and t["since_service"] >= (t["service_interval_km"] or 50000)
@@ -845,7 +846,8 @@ def truck_detail(tid):
     pnl = fleetplus.truck_pnl(tid, time.time() - int(period) * DAY if period != "all" else 0)
     svc = (fleetplus.service_outlook(truck_id=tid) or [None])[0]
     return render_template("truck.html", new_price=dealer_price(t["brand"], t["model"]), t=t, lease=lease, jobs=jobs_, maint=maint, agg=agg, drivers=users_list(),
-                           pnl=pnl, pnl_period=period, svc=svc,
+                           pnl=pnl, pnl_period=period, svc=svc, value=fleetplus.truck_value(t),
+                           outlook=fleetplus.truck_outlook(tid) if t["status"] not in ("sold", "returned") else None,
                            garages=db.q("SELECT * FROM garages ORDER BY city"))
 
 
@@ -889,10 +891,12 @@ def truck_sell(tid):
         flash("This is a quick-job truck: the game lent it for one job, so it isn't yours to sell. "
               "Press Hand back to take it off the fleet list.", "error")
         return redirect(url_for("pages.truck_detail", tid=tid))
-    price = num("price", 0, 1e8)
+    offer = (fleetplus.truck_value(t) or {}).get("offer", 0)
+    price = num("price", 0, 1e8, offer)
     db.update("trucks", tid, status="sold", assigned_user_id=None)
     if price:
         economy.post("truck sale", price, f"Sold {t['brand']} {t['model']} ({t['plate']})")
+    db.audit(user()["id"], "truck sold", f"#{tid} {t['brand']} {t['model']} for {price:,.0f} (dealer offer {offer:,.0f})")
     flash("Truck sold.", "success")
     return redirect(url_for("pages.fleet"))
 
@@ -1029,7 +1033,10 @@ def finance():
     shared = savemoney.shared_info()
     if shared and not (can("owner") or user()["id"] == shared["uid"]):
         shared = None                                   # a My Bank is private: the Owner and that driver only
+    from . import credit
+    sc = credit.score() if can("admin") else None
     return render_template("finance.html", shared=shared, cats=cats, income=income, expense=expense, entries=entries,
+                           credit=sc, bands=credit.BANDS, rates={k: credit.apr(p["apr"], sc) for k, p in economy.LOAN_PLANS.items()} if sc else {},
                            trend=trend, loans=loans, plans=economy.LOAN_PLANS, balance=economy.balance(),
                            period=period, payroll=payroll, payroll_due=bank.payroll())
 
@@ -1055,20 +1062,27 @@ def finance_entry():
 @bp.route("/finance/loan", methods=["POST"])
 @login_required(role="owner")
 def finance_loan():
+    from . import credit
     plan = request.form.get("plan")
     amount = num("amount", 0, 5_000_000)
+    sc = credit.score()
+    cur = db.setting("currency", "$") or "$"
     if plan not in economy.LOAN_PLANS or amount < 10_000:
         flash("Choose a plan and an amount of at least 10,000.", "error")
+    elif amount > sc["limit"]:
+        flash(f"With a credit score of {sc['score']} ({sc['band']}) the bank lends at most {cur}{sc['limit']:,.0f} "
+              "on one loan.", "error")
     else:
         from . import bank
+        rate = credit.apr(economy.LOAN_PLANS[plan]["apr"], sc)
         with bank.lock:                 # the limit holds even when the form is sent twice at once
             full = db.val("SELECT COUNT(*) FROM loans WHERE status='active'", (), 0) >= 3
             if not full:
-                economy.take_loan(plan, amount)
+                economy.take_loan(plan, amount, rate)
         if full:
             flash("You already have 3 active loans.", "error")
         else:
-            flash("Loan approved and paid into the company account.", "success")
+            flash(f"Loan approved at {rate:g}% and paid into the company account.", "success")
     return redirect(url_for("pages.finance"))
 
 
@@ -1196,6 +1210,9 @@ def driver_edit(uid):
     cols = dict(display_name=txt("display_name", 48) or p["display_name"], bio=txt("bio", 600),
                 country=txt("country", 48), discord=txt("discord", 64), steam_id=txt("steam_id", 32),
                 truckersmp_id=txt("truckersmp_id", 32))
+    if "lang" in request.form:
+        from .i18n import LANGS
+        cols["lang"] = request.form["lang"] if request.form["lang"] in LANGS else ""
     color = txt("color", 7)
     if re.fullmatch(r"#[0-9a-fA-F]{6}", color):
         cols["color"] = color
@@ -1879,7 +1896,7 @@ def unit_settings_view(units):
 SETTING_FIELDS = {
     "company_name": ("str", 64), "company_tag": ("str", 8), "company_motto": ("str", 120),
     "company_color": ("color", 7), "theme_navy": ("color", 7), "theme_accent": ("color", 7), "currency": ("str", 4), "units": ("choice", ("imperial", "metric")),
-    "default_game": ("choice", ("ats", "ets2")), "fuel_price": ("num", (0, 100)), "adblue_price": ("num", (0, 100)), "fuel_price_game": ("bool", None),
+    "default_game": ("choice", ("ats", "ets2")), "language": ("choice", ("en", "de", "pl")), "fuel_price": ("num", (0, 100)), "adblue_price": ("num", (0, 100)), "fuel_price_game": ("bool", None),
     "driver_pay_per_km": ("num", (0, 100)), "driver_commission_pct": ("num", (0, 100)),
     "xp_per_km": ("num", (0, 100)), "xp_per_tonne": ("num", (0, 100)), "speeding_tolerance_kmh": ("num", (0, 50)),
     "repair_cost_per_pct": ("num", (0, 100000)),
@@ -2006,10 +2023,16 @@ def settings():
                            dissolved=dissolved(), game_start=_game_start_view() if tab == "telemetry" else None,
                            autostart=_autostart_view() if tab == "autostart" and can("owner") else None,
                            about={"company_id": online_id.company_id(), "server": licensing.server_url()},
+                           bot=_bot_view() if tab == "integrations" else None,
                            status=HUB.local_status, plugin=plugin_status(),
                            frames=HUB.sampler.frames if HUB.sampler else 0,
                            audit=db.q("""SELECT a.*, u.display_name FROM audit_log a LEFT JOIN users u ON u.id=a.user_id
                                          ORDER BY a.created_at DESC LIMIT 50"""))
+
+
+def _bot_view():
+    from . import discord_bot
+    return discord_bot.view()
 
 
 @bp.route("/settings/tray-notify", methods=["POST"])

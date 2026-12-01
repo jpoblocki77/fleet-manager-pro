@@ -16,7 +16,7 @@
   {% set gone = (trucks|selectattr('status','in',['sold','returned'])|list|length) + (trailers|selectattr('status','in',['sold','returned'])|list|length) %}
   {% if can('admin') and gone %}<form method="post" action="/fleet/clear-sold" style="margin-left:8px">{{ csrf() }}<button class="btn sm danger" title="Remove sold and returned trucks and trailers from the lists" data-confirm="Delete {{ gone }} sold / returned truck(s) and trailer(s) from the lists for good? Their jobs, maintenance and ledger lines stay. This can't be undone.">Delete sold ({{ gone }})</button></form>{% endif %}</div>
 <div class="table-wrap"><table>
-  <thead><tr><th>Truck</th><th>Plate</th><th>Driver</th><th>Garage</th><th class="num">Odometer</th><th>Condition</th><th class="num">Jobs</th><th>Status</th>{% if can('admin') %}<th></th>{% endif %}</tr></thead>
+  <thead><tr><th>Truck</th><th>Plate</th><th>Driver</th><th>Garage</th><th class="num">Odometer</th><th>Condition</th><th class="num">Jobs</th>{% if can('dispatcher') %}<th class="num" title="What a dealer pays for it today">Value</th>{% endif %}<th>Status</th>{% if can('admin') %}<th></th>{% endif %}</tr></thead>
   <tbody>{% for t in trucks %}
   <tr class="clickable" data-href="/fleet/truck/{{ t.id }}">
     <td><b>{{ t.brand }} {{ t.model }}</b>{% if t.auto_detected %} <span class="badge info" title="Detected from telemetry">auto</span>{% endif %}{% if t.leased %} <span class="badge leased" title="On a lease - see Truck Leasing">leased</span>{% endif %}{% if t.quick_job %} <span class="badge warn" title="Lent by the game for a quick job: no repairs or maintenance to pay, and it can't be sold">quick job</span>{% endif %}</td>
@@ -25,9 +25,9 @@
     <td class="num">{{ t.odometer|dist }}</td>
     <td style="min-width:140px"><div class="bar {{ 'ok' if t.wear_max < 0.03 else 'warn' if t.wear_max < 0.1 else '' }}"><i style="width:{{ [100 - t.wear_max * 100, 2]|max }}%"></i></div>
       <div class="small faint">{{ (1 - t.wear_max)|pct }} {% if t.service_due %}<span class="badge warn">service due</span>{% endif %}</div></td>
-    <td class="num">{{ t.jobs }}</td><td>{{ status(t.status) }}</td>
-    {% if can('admin') %}<td class="num">{% if t.status in ('sold', 'returned') %}{% elif t.quick_job %}<form method="post" action="/fleet/truck/{{ t.id }}/hand-back" style="display:inline">{{ csrf() }}<button class="btn sm" data-confirm="Hand {{ t.brand }} {{ t.model }} back to the game? It was lent for a quick job, so no money changes hands; it just leaves your fleet." title="Lent by the game for a quick job: it can't be sold">Hand back</button></form>{% elif t.leased %}<a class="btn sm" href="{{ '/fleet/lease/%d'|format(t.lease_id) if t.lease_id else '/fleet/truck/%d'|format(t.id) }}" title="A leased truck is bought out or returned from its lease">Lease</a>{% else %}<button type="button" class="btn sm danger" data-truck-sell="{{ t.id }}" data-name="{{ t.brand }} {{ t.model }}{{ ' (' ~ t.plate ~ ')' if t.plate }}" data-paid="{{ t.purchase_price|int }}" data-dealer="{{ t.new_price|int }}" data-wear="{{ '%.1f'|format(t.wear_max * 100) }}">Sell</button>{% endif %}</td>{% endif %}
-  </tr>{% else %}<tr><td colspan="9" class="empty">No trucks yet — drive with telemetry and your truck appears here, or add one.</td></tr>{% endfor %}</tbody>
+    <td class="num">{{ t.jobs }}</td>{% if can('dispatcher') %}<td class="num">{{ t.value.offer|money if t.value else '—' }}</td>{% endif %}<td>{{ status(t.status) }}</td>
+    {% if can('admin') %}<td class="num">{% if t.status in ('sold', 'returned') %}{% elif t.quick_job %}<form method="post" action="/fleet/truck/{{ t.id }}/hand-back" style="display:inline">{{ csrf() }}<button class="btn sm" data-confirm="Hand {{ t.brand }} {{ t.model }} back to the game? It was lent for a quick job, so no money changes hands; it just leaves your fleet." title="Lent by the game for a quick job: it can't be sold">Hand back</button></form>{% elif t.leased %}<a class="btn sm" href="{{ '/fleet/lease/%d'|format(t.lease_id) if t.lease_id else '/fleet/truck/%d'|format(t.id) }}" title="A leased truck is bought out or returned from its lease">Lease</a>{% else %}<button type="button" class="btn sm danger" data-truck-sell="{{ t.id }}" data-name="{{ t.brand }} {{ t.model }}{{ ' (' ~ t.plate ~ ')' if t.plate }}" data-paid="{{ t.purchase_price|int }}" data-dealer="{{ t.new_price|int }}" data-wear="{{ '%.1f'|format(t.wear_max * 100) }}" data-offer="{{ (t.value.offer if t.value else 0)|int }}" data-repair="{{ (t.value.repair if t.value else 0)|int }}">Sell</button>{% endif %}</td>{% endif %}
+  </tr>{% else %}<tr><td colspan="10" class="empty">No trucks yet — drive with telemetry and your truck appears here, or add one.</td></tr>{% endfor %}</tbody>
 </table></div></div>
 
 <div class="grid g2">
@@ -117,7 +117,8 @@
       <tr><td>Bought for</td><td class="num"><b id="truck-sell-paid"></b></td></tr>
       <tr><td>New price at the game dealer</td><td class="num" id="truck-sell-dealer"></td></tr>
       <tr><td>Wear (worst part)</td><td class="num" id="truck-sell-wear"></td></tr>
-      <tr><td id="truck-sell-sugg-label">Suggested resale</td><td class="num"><b id="truck-sell-sugg"></b></td></tr></tbody></table>
+      <tr><td>Repairs the dealer takes off</td><td class="num" id="truck-sell-repair"></td></tr>
+      <tr><td><b>Dealer offer today</b></td><td class="num"><b id="truck-sell-sugg"></b></td></tr></tbody></table>
     <div class="field"><label>Sale price (paid into the company account)</label><input name="price" id="truck-sell-price" type="number" min="0" step="100"></div>
     <p class="hint">The truck leaves the fleet and its driver is unassigned. Its jobs and maintenance stay in the records. Enter 0 to scrap it.</p></div>
   <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn danger">Sell truck</button></div></form></dialog>
@@ -153,7 +154,7 @@
     <p class="muted" id="garage-del-used"></p>
     <table class="small" style="margin:6px 0 10px;max-width:420px"><tbody>
       <tr><td>Bought for</td><td class="num"><b id="garage-del-paid"></b></td></tr>
-      <tr><td>Standard price today ({{ '<span id="garage-del-size"></span>'|safe }})</td><td class="num" id="garage-del-std"></td></tr></tbody></table>
+      <tr><td>Standard price today (<span id="garage-del-size"></span>)</td><td class="num" id="garage-del-std"></td></tr></tbody></table>
     <div class="field"><label>Sell for</label><input name="sale_price" id="garage-del-price" type="number" min="0" step="1000" value="0"></div>
     <p class="hint">Filled in with what the garage cost (a full refund). Change it, or enter 0 to just remove it. The amount is paid into the company account; weekly upkeep stops.</p>
   </div>
@@ -249,15 +250,15 @@
   });
   document.querySelectorAll("[data-truck-sell]").forEach((b) => b.addEventListener("click", () => {
     const cur = (v) => {{ S.currency|tojson }} + Math.round(v).toLocaleString();
-    const paid = +b.dataset.paid, dealer = +b.dataset.dealer, base = paid || dealer;
+    const paid = +b.dataset.paid, dealer = +b.dataset.dealer, offer = +b.dataset.offer;
     document.getElementById("truck-sell-form").action = "/fleet/truck/" + b.dataset.truckSell + "/sell";
     document.getElementById("truck-sell-name").textContent = b.dataset.name;
     document.getElementById("truck-sell-paid").textContent = paid ? cur(paid) : "— (added from telemetry)";
     document.getElementById("truck-sell-dealer").textContent = dealer ? cur(dealer) : "— (mod truck, not listed)";
     document.getElementById("truck-sell-wear").textContent = b.dataset.wear + "%";
-    document.getElementById("truck-sell-sugg-label").textContent = "Suggested resale (60% of " + (paid ? "what you paid" : "the dealer price") + ")";
-    document.getElementById("truck-sell-sugg").textContent = cur(base * 0.6);
-    document.getElementById("truck-sell-price").value = Math.round(base * 0.6);
+    document.getElementById("truck-sell-repair").textContent = cur(-b.dataset.repair).replace(/^(\D*)-/, "-$1");
+    document.getElementById("truck-sell-sugg").textContent = cur(offer);
+    document.getElementById("truck-sell-price").value = Math.round(offer);
     document.getElementById("dlg-truck-sell").showModal();
   }));
   document.querySelectorAll("[data-trailer-sell]").forEach((b) => b.addEventListener("click", () => {

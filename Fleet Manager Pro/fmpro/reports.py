@@ -453,6 +453,108 @@ def year_review(year):
     return r
 
 
+def _change(now, before):
+    """Percent up or down on the year before (None when there's nothing to compare with)."""
+    if not before:
+        return None
+    return round((now - before) / abs(before) * 100)
+
+
+def report_years():
+    """The years the company has loads or money in, newest first (always this year too)."""
+    ys = {r["y"] for r in db.q("""SELECT DISTINCT CAST(strftime('%Y', COALESCE(finished_at, started_at), 'unixepoch', 'localtime') AS INTEGER) y
+                                  FROM jobs WHERE status='delivered' UNION
+                                  SELECT DISTINCT CAST(strftime('%Y', created_at, 'unixepoch', 'localtime') AS INTEGER) y
+                                  FROM ledger WHERE account='company'""") if r["y"]}
+    ys.add(dt.date.today().year)
+    return sorted((y for y in ys if 2000 <= y <= 2100), reverse=True)
+
+
+def year_report(year):
+    """The whole year on one printable page: its totals against the year before, month by month, the drivers, trucks,
+    cargo and lanes that made it, its records, the fleet and the people it added."""
+    r = year_review(year)
+    start, end = dt.datetime(year, 1, 1).timestamp(), dt.datetime(year + 1, 1, 1).timestamp()
+    now = time.time()
+    r["current"] = start <= now < end
+    r["future"] = now < start
+    pstart = dt.datetime(year - 1, 1, 1).timestamp()
+    pend = min(start, pstart + (now - start)) if r["current"] else start     # this year so far: the same part of last year
+    plt, pjt = ledger_totals(pstart, pend), job_totals(pstart, pend)
+    jt, lt = r["jt"], r["lt"]
+    r["vs"] = {"loads": _change(jt["loads"], pjt["loads"]), "km": _change(jt["km"], pjt["km"]),
+               "income": _change(lt["income_total"], plt["income_total"]), "profit": _change(lt["profit"], plt["profit"])}
+    r["prev_had"] = bool(pjt["loads"] or plt["income"])
+    r["clean_pct"] = round(jt["clean"] / jt["loads"] * 100) if jt["loads"] else None
+    r["on_time_pct"] = round(jt["on_time"] / jt["timed"] * 100) if jt["timed"] else None
+
+    months = []
+    for m in range(1, 13):
+        s, e, label = month_bounds(f"{year:04d}-{m:02d}")
+        mj, ml = job_totals(s, e), ledger_totals(s, e)
+        months.append({"key": f"{year:04d}-{m:02d}", "name": calendar.month_name[m], "short": calendar.month_abbr[m],
+                       "loads": mj["loads"], "km": mj["km"], "income": ml["income_total"], "expenses": ml["expense_total"],
+                       "profit": ml["profit"], "future": s > now})
+    r["month_rows"] = months
+    busy = [m for m in months if m["loads"]]
+    r["busiest"] = max(busy, key=lambda m: m["loads"]) if busy else None
+    r["best"] = max(months, key=lambda m: m["profit"]) if any(m["profit"] for m in months) else None
+    r["top_month"] = max([abs(m["profit"]) for m in months] + [1])
+    r["top_loads"] = max([m["loads"] for m in months] + [1])
+
+    r["drivers"] = top(start, end, "drivers", 10)
+    r["trucks"] = top(start, end, "trucks", 5)
+    r["cargo"] = top(start, end, "cargo", 5)
+    r["lanes"] = top(start, end, "lanes", 5)
+    where = "status='delivered' AND COALESCE(finished_at, started_at)>=? AND COALESCE(finished_at, started_at)<?"
+    r["cities"] = db.q(f"""SELECT destination_city name, COUNT(*) n FROM jobs WHERE {where} AND COALESCE(destination_city,'')!=''
+                           GROUP BY destination_city ORDER BY n DESC, name LIMIT 5""", (start, end))  # nosec B608  # fixed SQL
+    r["city_count"] = db.val(f"""SELECT COUNT(DISTINCT city) FROM (SELECT source_city city FROM jobs WHERE {where}
+                                 UNION SELECT destination_city FROM jobs WHERE {where}) WHERE COALESCE(city,'')!=''""",  # nosec B608
+                             (start, end, start, end), 0)
+    r["games"] = db.q(f"""SELECT game, COUNT(*) loads, COALESCE(SUM({KM}),0) km, COALESCE(SUM(profit),0) profit
+                          FROM jobs WHERE {where} GROUP BY game ORDER BY loads DESC""", (start, end))  # nosec B608
+    r["xp"] = db.val(f"SELECT COALESCE(SUM(xp),0) FROM jobs WHERE {where}", (start, end), 0)  # nosec B608
+
+    rec = {}
+    for k, order in (("longest", KM), ("richest", "profit"), ("heaviest", "cargo_mass")):
+        row = db.one(f"""SELECT j.source_city a, j.destination_city b, j.cargo, {KM} km, j.profit, j.cargo_mass mass, j.id,
+                         u.display_name who, COALESCE(j.finished_at, j.started_at) t FROM jobs j LEFT JOIN users u ON u.id=j.user_id
+                         WHERE j.status='delivered' AND COALESCE(j.finished_at, j.started_at)>=? AND COALESCE(j.finished_at, j.started_at)<?
+                         ORDER BY {order} DESC LIMIT 1""", (start, end))  # nosec B608  # fixed SQL; values are ? parameters
+        if row and (row["km"] if k == "longest" else row["profit"] if k == "richest" else row["mass"]):
+            rec[k] = dict(row)
+    best_week = None
+    w = start
+    while w < min(end, now):
+        p = ledger_totals(w, w + 7 * DAY)["profit"]
+        if p > 0 and (best_week is None or p > best_week["profit"]):
+            best_week = {"start": w, "profit": p}
+        w += 7 * DAY
+    rec["week"] = best_week
+    r["records"] = rec
+
+    r["trucks_added"] = db.q("SELECT brand, model, plate, purchase_price FROM trucks WHERE created_at>=? AND created_at<? "
+                             "ORDER BY created_at", (start, end))
+    r["trailers_added"] = db.val("SELECT COUNT(*) FROM trailers WHERE created_at>=? AND created_at<?", (start, end), 0)
+    r["fleet_now"] = db.val("SELECT COUNT(*) FROM trucks WHERE status NOT IN ('sold','returned')", (), 0)
+    r["joined"] = db.q("SELECT display_name, role FROM users WHERE created_at>=? AND created_at<? AND status!='removed' "
+                       "ORDER BY created_at", (start, end))
+    r["members_now"] = db.val("SELECT COUNT(*) FROM users WHERE status NOT IN ('removed')", (), 0)
+    r["achievements"] = db.val("SELECT COUNT(*) FROM user_achievements WHERE earned_at>=? AND earned_at<?", (start, end), 0)
+    r["events"] = db.one("""SELECT COUNT(*) n, COALESCE((SELECT COUNT(*) FROM event_rsvps v JOIN events e2 ON e2.id=v.event_id
+                            WHERE v.attended=1 AND e2.status='completed' AND e2.start_at>=? AND e2.start_at<?), 0) went
+                            FROM events WHERE status='completed' AND start_at>=? AND start_at<?""", (start, end, start, end))
+
+    bal = lambda t: round(db.val("SELECT COALESCE(SUM(amount),0) FROM ledger WHERE account='company' AND created_at<?",  # noqa: E731
+                                 (t,), 0) or 0, 2)
+    r["opening"], r["closing"] = bal(start), bal(min(end, now + 1))
+    r["company"] = db.setting("company_name", "") or "Fleet Manager Pro"
+    r["tag"] = db.setting("company_tag", "") or ""
+    r["made"] = now
+    return r
+
+
 # ------------------------------------------------------------------------------------------------ pages
 def _key_arg():
     key = request.args.get("month", "") or month_key()
@@ -503,6 +605,15 @@ def statement_page(key):
     return render_template("statement.html", r=statement(key))
 
 
+@bp.route("/reports/year/<int:year>")
+@login_required
+def year_page(year):
+    if not 2000 <= year <= 2100:
+        abort(404)
+    return render_template("year_review.html", r=year_report(year), years=report_years(),
+                           discord=bool((db.setting("discord_webhook", "") or "").startswith("https://")))
+
+
 @bp.route("/reports/<key>.csv")
 @login_required
 def csv_file(key):
@@ -543,6 +654,8 @@ def post_discord():
         economy.webhook("report", text)
         db.audit(user()["id"], "report posted", what)
         flash("Posted to Discord.", "success")
+    if what == "year" and request.form.get("back") == "report":
+        return redirect(url_for("reports.year_page", year=int(request.form["year"][:4])))
     return redirect(url_for("reports.page") + ("#year" if what == "year" else "#digest"))
 
 

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, status, csrf %}
+{% block title %}Customer Contracts{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Customer Contracts</h1><p>Customers you haul for a lot offer standing deals: so many loads a week, a bonus on every load that
+    arrives on time and damage-free, and a penalty for each load you fall short.</p></div>
+  <div class="actions"><a class="btn" href="/next-load">{{ icon('route') }}Best Next Load</a></div>
+</div>
+
+{% set active = deals|selectattr('status', 'equalto', 'active')|list %}
+{% set offers = deals|selectattr('status', 'equalto', 'offer')|list %}
+<h2 class="section-title">Running</h2>
+<div class="grid g2" style="margin-bottom:16px" id="cc-active">
+  {% for d in active %}<div class="card">
+    <div class="card-head"><h2>{{ d.company }}</h2><span class="right badge info">{{ d.game|upper }}</span></div>
+    <p class="small muted" style="margin:0 0 8px">{{ d.loads_per_week }} {{ d.side_text }} a week{% if d.cargo %} ({{ d.cargo }}){% endif %} · week {{ d.week_no + 1 }} of {{ d.weeks }}</p>
+    <div class="between small"><span>This week: <b>{{ d.loads_this_week or 0 }} of {{ d.loads_per_week }}</b></span><span class="muted">week ends {{ d.week_ends|ago }}</span></div>
+    <div class="bar {{ 'ok' if d.left == 0 else 'warn' }}" style="margin:4px 0 8px"><i style="width:{{ [((d.loads_this_week or 0) / d.loads_per_week * 100), 100]|min }}%"></i></div>
+    <dl class="kv small"><dt>Bonus</dt><dd>+{{ '%g'|format(d.bonus_pct) }}% on loads on time with at most {{ clean|pct(0) }} damage</dd>
+      <dt>Penalty</dt><dd>{{ d.penalty|money }} per load short at the end of each week{% if d.left %} <span class="neg">({{ (d.left * d.penalty)|money }} if the week ended now)</span>{% endif %}</dd>
+      <dt>So far</dt><dd>{{ d.loads_total or 0 }} loads, {{ d.clean_total or 0 }} on time and clean · bonuses {{ (d.bonus_paid or 0)|money }} · penalties {{ (d.penalties or 0)|money }}</dd></dl>
+    {% if can('owner') %}<form method="post" action="/customers/{{ d.id }}/end" style="margin-top:8px">{{ csrf() }}<button class="btn sm" data-confirm="End the contract with {{ d.company }} early? It costs one week's penalties: {{ (d.penalty * d.loads_per_week)|money }}.">End early ({{ (d.penalty * d.loads_per_week)|money }})</button></form>{% endif %}
+  </div>{% else %}<div class="card"><p class="muted" style="margin:0">No customer contracts running.{% if offers %} Sign one of the offers below.{% endif %}</p></div>{% endfor %}
+</div>
+
+<h2 class="section-title">Offers</h2>
+<div class="card flush" style="margin-bottom:16px" id="cc-offers"><div class="table-wrap"><table>
+  <thead><tr><th>Customer</th><th>Loads</th><th class="num">For</th><th class="num">Bonus</th><th class="num">Penalty per load short</th><th>Offer ends</th><th></th></tr></thead>
+  <tbody>{% for d in offers %}<tr><td><b>{{ d.company }}</b> <span class="badge">{{ d.game|upper }}</span></td>
+    <td>{{ d.loads_per_week }} {{ d.side_text }} a week</td><td class="num">{{ d.weeks }} weeks</td>
+    <td class="num pos">+{{ '%g'|format(d.bonus_pct) }}%</td><td class="num">{{ d.penalty|money }}</td><td class="small">{{ d.expires|ago }}</td>
+    <td class="num">{% if can('admin') %}<form method="post" action="/customers/{{ d.id }}/accept" style="display:inline">{{ csrf() }}<button class="btn sm primary">Sign</button></form>
+      <form method="post" action="/customers/{{ d.id }}/decline" style="display:inline">{{ csrf() }}<button class="btn sm ghost">Decline</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="7" class="empty">No offers right now. A customer you deliver to or from at least twice in 60 days offers a contract (up to three offers at a time, each open for a week).</td></tr>{% endfor %}</tbody></table></div></div>
+
+<div class="grid g2">
+  <div class="card flush"><div class="card-head pad"><h2>Recent loads for customers</h2></div>
+    <div class="table-wrap"><table><thead><tr><th>Customer</th><th>Route</th><th>Cargo</th><th>Result</th><th class="num">Bonus</th></tr></thead><tbody>
+    {% for l in loads %}<tr class="clickable" data-href="/jobs/{{ l.job_id }}"><td>{{ l.company }}</td><td>{{ l.source_city }} → {{ l.destination_city }}</td><td>{{ l.cargo }}</td>
+      <td>{% if l.clean %}<span class="badge ok">on time, clean</span>{% elif l.late %}<span class="badge warn">late</span>{% else %}<span class="badge warn">damaged</span>{% endif %}</td>
+      <td class="num">{{ l.bonus|money if l.bonus else '—' }}</td></tr>
+    {% else %}<tr><td colspan="5" class="empty">No loads for a customer contract yet.</td></tr>{% endfor %}</tbody></table></div></div>
+  <div class="card flush"><div class="card-head pad"><h2>Finished</h2></div>
+    <div class="table-wrap"><table><thead><tr><th>Customer</th><th class="num">Loads</th><th class="num">Bonuses</th><th class="num">Penalties</th><th>Ended</th></tr></thead><tbody>
+    {% for d in past %}<tr><td>{{ d.company }}</td><td class="num">{{ d.loads_total or 0 }}</td><td class="num pos">{{ (d.bonus_paid or 0)|money }}</td>
+      <td class="num neg">{{ (d.penalties or 0)|money }}</td><td>{{ status('done' if d.status == 'done' else 'ended') }}</td></tr>
+    {% else %}<tr><td colspan="5" class="empty">None yet.</td></tr>{% endfor %}</tbody></table></div></div>
+</div>
+<p class="small muted" style="margin-top:12px">Loads count when they're delivered and paid. A contract week runs seven days from when you signed; up to {{ max_active }} contracts at a time.</p>
+{% endblock %}

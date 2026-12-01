@@ -156,6 +156,7 @@
   }
   const hm = (m) => `${Math.floor(Math.max(0, m) / 60)}:${String(Math.max(0, m) % 60).padStart(2, "0")}`;
   function hos() {
+    if (!$("#v-hos")) return;            // Hours of Service is turned off
     FMP.get("/api/hos?user=" + $("#who").value).then((d) => {
       const c = d.clocks;
       if (!c) { $("#v-hos").innerHTML = '<p class="muted">No logbook yet.</p>'; return; }

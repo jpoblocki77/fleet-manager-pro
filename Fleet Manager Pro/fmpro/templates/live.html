@@ -52,8 +52,8 @@
       <h3 style="margin-top:16px">Warnings</h3><div class="lamps" id="v-warn"></div></div>
     <div class="card"><div class="card-head"><h2>Navigation &amp; position</h2></div><div id="v-nav"></div></div>
   </div>
-  <div class="card" style="margin-bottom:16px"><div class="card-head"><h2>Hours of Service</h2><span class="right small muted" id="v-hosrules"></span>
-    <a class="small" href="/compliance" style="margin-left:10px">Logbook →</a></div><div class="grid g4" id="v-hos"></div><div id="v-hosholds"></div></div>
+  {% if S.hos_enabled == '1' %}<div class="card" style="margin-bottom:16px"><div class="card-head"><h2>Hours of Service</h2><span class="right small muted" id="v-hosrules"></span>
+    <a class="small" href="/compliance" style="margin-left:10px">Logbook →</a></div><div class="grid g4" id="v-hos"></div><div id="v-hosholds"></div></div>{% endif %}
   <div class="grid g2">
     <div class="card"><div class="card-head"><h2>Trailers</h2></div><div id="v-trailers"></div></div>
     <div class="card"><div class="card-head"><h2>Wheels</h2><span class="right small muted" id="v-wheelcount"></span></div><div class="wheel-grid" id="v-wheels"></div></div>

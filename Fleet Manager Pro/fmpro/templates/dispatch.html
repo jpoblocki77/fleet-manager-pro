@@ -113,7 +113,7 @@
 {% block content %}
 <div class="page-head banner banner-dispatch" title="Photo: Rhys Moult / Unsplash">
   <div><h1>Dispatch Board</h1><p>Contracts with bonuses and deadlines. Pick up a matching load in-game and it's linked and completed automatically on delivery.</p></div>
-  {% if can('dispatcher') %}<div class="actions"><button class="btn primary" data-open="new-contract">{{ icon('plus') }}New contract</button></div>{% endif %}
+  <div class="actions"><a class="btn" href="/customers">Customer contracts</a>{% if can('dispatcher') %}<button class="btn primary" data-open="new-contract">{{ icon('plus') }}New contract</button>{% endif %}</div>
 </div>
 <div class="card flush"><div class="table-wrap"><table>
   <thead><tr><th>#</th><th>Contract</th><th>Route</th><th>Cargo</th><th class="num">Bonus</th><th>Priority</th><th>Deadline</th><th>Driver</th><th>Status</th><th></th></tr></thead>

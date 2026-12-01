@@ -409,7 +409,7 @@ class JobTracker:
     def _check_pretrip(self, v, now):
         """The grace period after a load starts: a pre-trip report filed in it counts; after it, the fine."""
         job, start, g = self.pretrip_due
-        if job != self.job_id:
+        if job != self.job_id or db.setting("dvir_required") != "1":   # another load, or DVIR turned off
             self.pretrip_due = None
             return
         if now - self._pretrip_t < 3:               # at most every 3 s
@@ -826,7 +826,8 @@ class LocalSampler(threading.Thread):
                 if time.time() - last_upkeep > 300:
                     last_upkeep = time.time()
                     economy.process_loans()
-                    from .. import leasing, trailer_leasing
+                    from .. import customers, leasing, trailer_leasing
+                    customers.process()
                     leasing.process()
                     trailer_leasing.process()
                     cdl.process()

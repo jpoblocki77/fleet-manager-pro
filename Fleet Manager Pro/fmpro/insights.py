@@ -122,7 +122,7 @@ def page():
                            dmg=analysis.damage_and_fines(since), econ=analysis.fuel_economy(since),
                            costs=analysis.truck_costs(), fuelw=analysis.fuel_by_weight(since),
                            empty=analysis.empty_miles(since), pay=analysis.pay_trends(), per_km=per_km,
-                           pnl=fleetplus.fleet_pnl(since), hired=hired)
+                           pnl=fleetplus.fleet_pnl(since), hired=hired, keep=fleetplus.replacement())
 
 
 def _hired(per_km):

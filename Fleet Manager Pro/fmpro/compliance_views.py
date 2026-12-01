@@ -53,7 +53,7 @@ def page():
     now_min = _now_min(uid, game)
     ctx = {"tab": tab, "who": who, "drivers": db.q("SELECT id, display_name FROM users WHERE status!='removed' ORDER BY display_name"),
            "game": game, "now_min": now_min, "STATUSES": compliance.STATUSES, "RULESETS": compliance.RULESETS,
-           "live": bool(_live_values(uid))}
+           "live": bool(_live_values(uid)), "on": switches()}
     if tab == "logbook":
         c = compliance.clocks(uid, now_min, game) if now_min else None
         day = request.args.get("day", "")
@@ -100,6 +100,32 @@ def page():
         ctx.update(rows=db.q("""SELECT v.*, u.display_name, u.color FROM hos_violations v JOIN users u ON u.id=v.user_id
                                 ORDER BY v.created_at DESC LIMIT 200"""))
     return render_template("compliance.html", **ctx)
+
+
+SWITCHES = (("hos_enabled", "Hours of Service (ELD logbook)"), ("dvir_required", "DVIR pre-trip inspections"),
+            ("inspections_enabled", "Roadside inspections"))
+
+
+def switches():
+    return {k: db.setting(k, "1") == "1" for k, _ in SWITCHES}
+
+
+@bp.route("/compliance/switches", methods=["POST"])
+@login_required(role="admin")
+def set_switches():
+    """Turn Hours of Service, DVIR and roadside inspections on or off (the same switches as Settings > Compliance)."""
+    was = switches()
+    for k, _ in SWITCHES:
+        db.set_setting(k, "1" if request.form.get(k) == "1" else "0")
+    now = switches()
+    changed = [(k, label) for k, label in SWITCHES if now[k] != was[k]]
+    for k, label in changed:
+        flash(f"Turned on: {label}." if now[k] else f"Turned off: {label}.", "success")
+    if changed:
+        db.audit(user()["id"], "settings", "compliance")
+    else:
+        flash("Nothing changed.", "info")
+    return redirect(url_for("comp.page", tab=request.form.get("tab") or None))
 
 
 @bp.route("/compliance/status", methods=["POST"])
