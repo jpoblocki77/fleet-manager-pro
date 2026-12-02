@@ -53,7 +53,9 @@
     {% endfor %}
     <dl class="kv" style="margin-top:12px"><dt>Driver</dt><dd>{{ t.driver or '—' }}</dd><dt>Garage</dt><dd>{{ t.garage or '—' }}</dd>
     <dt>Last service at</dt><dd>{{ t.last_service_odo|dist }}</dd><dt>Service interval</dt><dd>{{ t.service_interval_km|dist }}</dd>
-    <dt>Next service in</dt><dd>{% if svc and svc.status == 'due' %}<span class="badge bad">due now</span> {{ (-svc.left)|dist }} over{% else %}{{ (t.service_interval_km - (t.odometer - t.last_service_odo))|dist }}{% if svc and svc.days is not none %} <span class="small muted">(about {{ [1, svc.days|round|int]|max }} days)</span>{% endif %}{% if svc and svc.status == 'soon' %} <span class="badge warn">soon</span>{% endif %}{% endif %}</dd><dt>Purchase price</dt><dd>{{ t.purchase_price|money }}</dd>
+    <dt>Next service in</dt><dd>{% if svc and svc.km_status == 'due' %}<span class="badge bad">due now</span> {{ (-svc.left)|dist }} over{% else %}{{ (t.service_interval_km - (t.odometer - t.last_service_odo))|dist }}{% if svc and svc.days is not none %} <span class="small muted">(about {{ [1, svc.days|round|int]|max }} days)</span>{% endif %}{% if svc and svc.km_status == 'soon' %} <span class="badge warn">soon</span>{% endif %}{% endif %}</dd>
+    {% if svc and svc.wear_status != 'ok' %}<dt>Repair</dt><dd><span class="badge {{ 'bad' if svc.wear_status == 'due' else 'warn' }}">{{ 'now' if svc.wear_status == 'due' else 'soon' }}</span>
+      {{ svc.wear_part|capitalize }} {{ svc.wear|pct(0) }} worn <span class="small muted">(a roadside inspection puts it out of service from 25%)</span></dd>{% endif %}<dt>Purchase price</dt><dd>{{ t.purchase_price|money }}</dd>
     <dt>Fuel tank</dt><dd>{{ t.fuel_capacity|liquid }}</dd></dl>
     {% if t.notes %}<p class="small muted">{{ t.notes }}</p>{% endif %}
   </div>

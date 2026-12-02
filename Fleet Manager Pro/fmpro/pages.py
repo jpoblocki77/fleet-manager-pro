@@ -998,9 +998,14 @@ def maintenance_add():
         cost = round(db.setting_f("maint_price_" + kind, MAINT_PRICES[kind]), 2)
     else:                                          # repair: the truck's wear x the repair rate
         cost = economy.repair_price(tid)
+    bill, covered = None, 0.0
+    if kind == "repair":                           # the company's insurance pays its part of a repair
+        from . import insurance
+        bill = cost
+        cost, covered = insurance.claim(db.val("SELECT game FROM trucks WHERE id=?", (tid,)) if tid else None, bill)
     odo = db.val("SELECT odometer FROM trucks WHERE id=?", (tid,), 0) if tid else 0
-    db.insert("maintenance", truck_id=tid, kind=kind, cost=cost, odometer=odo, notes=txt("notes", 500),
-              user_id=user()["id"], created_at=time.time())
+    db.insert("maintenance", truck_id=tid, kind=kind, cost=cost, bill=bill, insured=covered, odometer=odo,
+              notes=txt("notes", 500), user_id=user()["id"], created_at=time.time())
     if tid and kind == "service":
         db.ex("UPDATE trucks SET last_service_odo=odometer WHERE id=?", (tid,))
     if cost:
@@ -1899,7 +1904,7 @@ SETTING_FIELDS = {
     "default_game": ("choice", ("ats", "ets2")), "language": ("choice", ("en", "de", "pl")), "fuel_price": ("num", (0, 100)), "adblue_price": ("num", (0, 100)), "fuel_price_game": ("bool", None),
     "driver_pay_per_km": ("num", (0, 100)), "driver_commission_pct": ("num", (0, 100)),
     "xp_per_km": ("num", (0, 100)), "xp_per_tonne": ("num", (0, 100)), "speeding_tolerance_kmh": ("num", (0, 50)),
-    "repair_cost_per_pct": ("num", (0, 100000)),
+    "repair_cost_per_pct": ("num", (0, 100000)), "wear_soon_pct": ("num", (1, 25)),
     "maint_price_service": ("num", (0, 1e6)), "maint_price_tyres": ("num", (0, 1e6)),
     "maint_price_inspection": ("num", (0, 1e6)), "maint_price_upgrade": ("num", (0, 1e6)), "maint_price_wash": ("num", (0, 1e6)),
     "dvir_repair_per_defect": ("num", (0, 1e6)),

@@ -1,11 +1,12 @@
 """Rest saves: a simulated break, sleeper-berth rest or restart (compliance.simulate_rest) written into the game too,
 so the game's clock moves on with the logbook's.
 
-The rest save is the driver's newest save with the game clock moved on by the rest, the current job's deadline moved
+The rest save is the driver's newest save (or a fresh quick save) with the game clock moved on by the rest, the current job's deadline moved
 with it, and the driver rested (fatigue cleared). It goes into a numbered slot named REST_TITLE, which the driver can
-load from the game's Load menu. On the PC the game runs on, Fleet Manager Pro can also load it by itself: it puts the
-rest save into the profile's quicksave (the player's own quicksave is kept aside and put back afterwards) and, once
-the game is the window in front and not paused, presses the game's Quick load key.
+load from the game's Load menu. On the PC the game runs on, Fleet Manager Pro can also load it by itself: once the
+game is the window in front and not paused it presses the game's Quick save key, so the rest starts from exactly where
+the truck is, builds the rest save from that quicksave, puts it into the profile's quicksave (the player's own
+quicksave is kept aside and put back afterwards) and presses Quick load.
 
 When the game loads it, telemetry sees the game clock jump to the end of the rest (HosTracker.feed calls
 loaded()): the rest's logbook line then stops adding time to the logbook clock, because the game clock has moved on
@@ -30,6 +31,7 @@ GAME_EXES = {"ats": "amtrucks.exe", "ets2": "eurotrucks2.exe"}
 BEHIND = 60        # game minutes: an older newest save would put the truck back too far to load by itself
 WAIT = 300         # seconds to wait for the driver to switch back to the game
 LOAD_WAIT = 25     # seconds after pressing Quick load for the game clock to jump
+QUICKSAVE_WAIT = 20  # seconds after pressing Quick save for the game to write the quicksave
 JUMP = 5           # game minutes: a smaller change of the game clock is just time passing
 lock = threading.RLock()
 
@@ -106,62 +108,179 @@ def profile_for(uid, game):
 # ------------------------------------------------------------------------------------------------ writing it
 def write(uid, game, log_id, length, kind, live_min=None, data_dir=None, autoload=True):
     """Write the rest save for a simulated rest (log_id: its hos_logs row). Returns {"slot", "source", "behind",
-    "auto", "reason"}; raises RestError (or SaveError) with a message for the driver when no rest save can be made."""
+    "auto", "reason"}; raises RestError (or SaveError) with a message for the driver when no rest save can be made.
+
+    When the game runs on this PC for this driver (and autoload is on), the rest save isn't built here: a thread waits
+    for the driver to switch back to the game, presses Quick save there so the rest starts from exactly where the truck
+    is now, builds the rest save from that and loads it (reason "quicksave", slot '' until then)."""
     profile = profile_for(uid, game)
     if not profile:
         raise RestError("Link your game profile on the Save game page and the rest goes into your save too.")
-    with lock:
-        s = savemoney.newest_save(profile)
-        if not s:
-            raise RestError("No saves found in your game profile yet.")
-        text = savegame.read_sii(s["path"])                    # a binary save is refused, with how to switch
-        new, before = advance(text, length, kind)
-        behind = (live_min - before) if live_min else None
-        folder = savegame.write_slot(profile, os.path.dirname(s["path"]), 0, new, TITLE)
-        savemoney._names.pop(folder, None)
-        db.ex("UPDATE rest_saves SET status='replaced' WHERE user_id=? AND game=? AND status='pending'", (uid, game))
-        rid = db.insert("rest_saves", user_id=uid, game=game, log_id=log_id, target=before + length, slot=folder,
-                        source=s["name"], status="pending", created_at=time.time())
-        compliance.logbook_changed()                           # live trackers pick the pending rest save up
-    out = {"slot": os.path.basename(folder), "source": s["name"], "behind": behind, "auto": False, "reason": ""}
     from .telemetry.service import local_user
-    if not autoload:
-        out["reason"] = "off"
-    elif sys.platform != "win32" or uid != local_user() or live_min is None:
-        out["reason"] = "elsewhere"                           # the game isn't running on this PC for this driver
-    elif behind is not None and (behind > BEHIND or behind < -JUMP):
-        out["reason"] = "behind"                              # an old save (or another profile): don't load it
-    else:
-        try:
-            backup = _to_quicksave(profile, folder, data_dir, rid)
-        except OSError as e:
-            log.warning("rest save: couldn't put it in the quicksave: %s", e)
-            out["reason"] = "quicksave"
-        else:
-            db.update("rest_saves", rid, quick_backup=backup or "")
-            threading.Thread(target=_autoload, args=(rid, uid, game, profile), daemon=True, name="rest-load").start()
-            out["auto"] = True
-    log.info("rest save: %s min %s for user %s (%s) from %s into %s, auto %s %s", length, kind, uid, game, s["name"],
-             folder, out["auto"], out["reason"])
+    here = sys.platform == "win32" and uid == local_user() and live_min is not None
+    if autoload and here:
+        with lock:
+            db.ex("UPDATE rest_saves SET status='replaced' WHERE user_id=? AND game=? AND status IN ('pending',"
+                  "'preparing')", (uid, game))
+            rid = db.insert("rest_saves", user_id=uid, game=game, log_id=log_id, target=live_min + length, slot="",
+                            source=QUICK, status="preparing", created_at=time.time())
+        threading.Thread(target=_prepare, args=(rid, uid, game, profile, length, kind, live_min, data_dir),
+                         daemon=True, name="rest-save").start()
+        log.info("rest save: %s min %s for user %s (%s): quick save first", length, kind, uid, game)
+        return {"slot": "", "source": QUICK, "behind": 0, "auto": True, "reason": "quicksave"}
+    with lock:
+        _rid, folder, s, before = _build_from_newest(uid, game, log_id, length, kind, profile)
+    behind = (live_min - before) if live_min else None
+    out = {"slot": os.path.basename(folder), "source": s["name"], "behind": behind, "auto": False,
+           "reason": "off" if not autoload else "elsewhere"}     # elsewhere: the game isn't running here for them
+    if behind is not None and (behind > BEHIND or behind < -JUMP):
+        out["reason"] = "behind"                               # an old save (or another profile): say so
+    log.info("rest save: %s min %s for user %s (%s) from %s into %s (%s)", length, kind, uid, game, s["name"], folder,
+             out["reason"])
     return out
 
 
-def _to_quicksave(profile, folder, data_dir, rid):
-    """Put the rest save into the profile's quicksave, keeping the player's own quicksave aside. Returns the backup
-    folder ('' when there was no quicksave)."""
+def _build_from_newest(uid, game, log_id, length, kind, profile, rid=None):
+    """The rest save made from the profile's newest save: (rest_saves id, slot folder, newest save, game minute it
+    was made at). rid: an existing 'preparing' row to fill in, else a new row. Call with lock held."""
+    s = savemoney.newest_save(profile)
+    if not s:
+        raise RestError("No saves found in your game profile yet.")
+    text = savegame.read_sii(s["path"])                        # a binary save is refused, with how to switch
+    new, before = advance(text, length, kind)
+    folder = savegame.write_slot(profile, os.path.dirname(s["path"]), 0, new, TITLE)
+    savemoney._names.pop(folder, None)
+    if rid:
+        db.update("rest_saves", rid, target=before + length, slot=folder, source=s["name"], status="pending")
+    else:
+        db.ex("UPDATE rest_saves SET status='replaced' WHERE user_id=? AND game=? AND status IN ('pending','preparing')",
+              (uid, game))
+        rid = db.insert("rest_saves", user_id=uid, game=game, log_id=log_id, target=before + length, slot=folder,
+                        source=s["name"], status="pending", created_at=time.time())
+    compliance.logbook_changed()                               # live trackers pick the pending rest save up
+    return rid, folder, s, before
+
+
+def _row(rid):
+    return db.one("SELECT * FROM rest_saves WHERE id=?", (rid,))
+
+
+def _ready(uid, game):
+    """Is the driver in the game right now: telemetry running, not paused, and the game's window in front?"""
+    from .telemetry.service import HUB
+    e = HUB.get(uid)
+    v = e["frame"]["values"] if e else None
+    if not (v and v.get("game") == game and not v.get("paused") and game_in_front(game)):
+        return False
+    time.sleep(1.0)                                            # still there a moment later: not just alt-tabbing past
+    return game_in_front(game)
+
+
+def _stamp(path):
+    try:
+        return os.path.getmtime(path), os.path.getsize(path)
+    except OSError:
+        return None
+
+
+def _fresh_quicksave(path, before, wait):
+    """Wait for the game to write a new quicksave (game.sii changed since `before` and done growing)."""
+    end = time.time() + wait
+    last = None
+    while time.time() < end:
+        now = _stamp(path)
+        if now and now != before:
+            if now == last:                                    # same time and size twice in a row: written
+                return True
+            last = now
+        time.sleep(0.5)
+    return False
+
+
+def _prepare(rid, uid, game, profile, length, kind, live_min, data_dir):
+    """Quick save in the game, build the rest save from it, and load it there (see write())."""
     quick = os.path.join(profile, "save", QUICK)
-    backup = ""
-    if os.path.isfile(os.path.join(quick, "game.sii")):
-        backup = os.path.join(data_dir or os.path.join(profile, "save"), "rest_backups", f"quicksave_{rid}")
-        shutil.rmtree(backup, ignore_errors=True)
-        shutil.copytree(quick, backup)
+    try:
+        end = time.time() + WAIT
+        ready = False
+        while time.time() < end:
+            row = _row(rid)
+            if not row or row["status"] != "preparing":
+                return                                         # replaced by a newer rest, or cleared
+            if _ready(uid, game):
+                ready = True
+                break
+            time.sleep(0.5)
+        fresh = False
+        if ready:
+            backup = _keep_quicksave(profile, data_dir, rid)   # the player's own quicksave, put back afterwards
+            db.update("rest_saves", rid, quick_backup=backup or "")
+            before_q = _stamp(os.path.join(quick, "game.sii"))
+            press(control_key(profile, "quicksave"))
+            fresh = _fresh_quicksave(os.path.join(quick, "game.sii"), before_q, QUICKSAVE_WAIT)
+        with lock:
+            row = _row(rid)
+            if not row or row["status"] != "preparing":
+                if row:
+                    _restore_quicksave(row)
+                return
+            if fresh:
+                text = savegame.read_sii(os.path.join(quick, "game.sii"))
+                new, before = advance(text, length, kind)
+                folder = savegame.write_slot(profile, quick, 0, new, TITLE)
+                savemoney._names.pop(folder, None)
+                db.update("rest_saves", rid, target=before + length, slot=folder, source=QUICK, status="pending")
+                compliance.logbook_changed()
+                behind = 0
+            else:                                              # no quick save: the newest save, as without it
+                _rid, folder, _s, before = _build_from_newest(uid, game, row["log_id"], length, kind, profile, rid)
+                behind = live_min - before
+        if not ready or behind > BEHIND or behind < -JUMP:
+            _restore_quicksave(_row(rid))
+            db.notify(uid, f"Your rest save is ready. Load \"{TITLE}\" from the game's Load menu to move the game's "
+                           "clock on too." if not ready else
+                           "Quick save didn't work, and your newest save is too far from where you are to load by "
+                           f"itself. To use it anyway, load \"{TITLE}\" from the game's Load menu.",
+                      "/compliance?tab=logbook", "info" if not ready else "warning")
+            log.info("rest save %s: %s", rid, "game not in front" if not ready else f"quick save failed, {behind} behind")
+            return
+        _put_quicksave(profile, folder)
+        log.info("rest save %s: built from %s, loading it", rid, "the quick save" if fresh else "the newest save")
+    except (RestError, savegame.SaveError, OSError) as e:
+        log.warning("rest save %s: %s", rid, e)
+        row = _row(rid)
+        if row:
+            _restore_quicksave(row)
+            if row["status"] == "preparing":
+                db.update("rest_saves", rid, status="failed")
+        db.notify(uid, f"The game's own clock didn't move: {e}", "/compliance?tab=logbook", "warning")
+        return
+    except Exception:
+        log.exception("rest save: preparing failed")
+        return
+    _autoload(rid, uid, game, profile)
+
+
+def _keep_quicksave(profile, data_dir, rid):
+    """Copy the player's own quicksave aside. Returns the backup folder ('' when there's no quicksave)."""
+    quick = os.path.join(profile, "save", QUICK)
+    if not os.path.isfile(os.path.join(quick, "game.sii")):
+        return ""
+    backup = os.path.join(data_dir or os.path.join(profile, "save"), "rest_backups", f"quicksave_{rid}")
+    shutil.rmtree(backup, ignore_errors=True)
+    shutil.copytree(quick, backup)
+    return backup
+
+
+def _put_quicksave(profile, folder):
+    """Put the rest save into the profile's quicksave folder."""
+    quick = os.path.join(profile, "save", QUICK)
     tmp = quick + ".tmp"
     shutil.rmtree(tmp, ignore_errors=True)
     shutil.copytree(folder, tmp)
     if os.path.isdir(quick):
         shutil.rmtree(quick)
     os.replace(tmp, quick)
-    return backup
 
 
 def _restore_quicksave(row):
@@ -222,9 +341,8 @@ def loaded(row, game_min):
 
 def _autoload(rid, uid, game, profile):
     """Wait for the game to be in front and not paused, press Quick load, and check that the game clock jumped."""
-    from .telemetry.service import HUB
     try:
-        key = quickload_key(profile)
+        key = control_key(profile, "quickload")
         end = time.time() + WAIT
         pressed = None
         while time.time() < end:
@@ -233,14 +351,9 @@ def _autoload(rid, uid, game, profile):
                 return                                       # loaded (by hand or by us), or replaced
             if pressed and time.time() - pressed > LOAD_WAIT:
                 break
-            if not pressed:
-                e = HUB.get(uid)
-                v = e["frame"]["values"] if e else None
-                if v and v.get("game") == game and not v.get("paused") and game_in_front(game):
-                    time.sleep(1.0)
-                    if game_in_front(game):
-                        press(key)
-                        pressed = time.time()
+            if not pressed and _ready(uid, game):
+                press(key)
+                pressed = time.time()
             time.sleep(0.5)
         row = db.one("SELECT * FROM rest_saves WHERE id=?", (rid,))
         if row and row["status"] == "pending":
@@ -260,20 +373,25 @@ SCANCODES = {**{f"f{i}": 0x3A + i for i in range(1, 11)}, "f11": 0x57, "f12": 0x
              **{c: code for c, code in zip("asdfghjkl", range(0x1E, 0x27))},
              **{c: code for c, code in zip("zxcvbnm", range(0x2C, 0x33))},
              **{f"key{i}": 0x01 + i for i in range(1, 10)}, "key0": 0x0B}
-DEFAULT_QUICKLOAD = "f9"
+DEFAULT_KEYS = {"quickload": "f9", "quicksave": "f5"}
 
 
-def quickload_key(profile):
-    """The keyboard key bound to Quick load in that profile's controls (the game's default, F9, when none is)."""
+def control_key(profile, action):
+    """The keyboard key bound to Quick load / Quick save ("quickload", "quicksave") in that profile's controls; the
+    game's default (F9 / F5) when none is."""
     try:
         t = savegame.read_sii(os.path.join(profile, "controls.sii"), binary=True)
-        m = re.search(r'"mix quickload `([^`]*)`"', t)
+        m = re.search(rf'"mix {action} `([^`]*)`"', t)
         for k in re.findall(r"keyboard\.(\w+)\?", m.group(1) if m else ""):
             if k in SCANCODES:
                 return k
     except (OSError, savegame.SaveError, ValueError):
         pass
-    return DEFAULT_QUICKLOAD
+    return DEFAULT_KEYS[action]
+
+
+def quickload_key(profile):
+    return control_key(profile, "quickload")
 
 
 def game_in_front(game):

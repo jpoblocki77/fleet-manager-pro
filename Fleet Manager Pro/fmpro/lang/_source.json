@@ -50,6 +50,9 @@
 "(New token).": [
 "templates/overlay_setup.html"
 ],
+"(a roadside inspection puts it out of service from 25%)": [
+"templates/truck.html"
+],
 "(about {0} days)": [
 "templates/truck.html"
 ],
@@ -82,6 +85,9 @@
 ],
 "(iPad) or": [
 "templates/tablet.html"
+],
+"(in the game)": [
+"templates/insurance.html"
 ],
 "(leave empty if you've forgotten it: the code says whose it is)": [
 "templates/forgot.html"
@@ -1522,6 +1528,12 @@
 "Big Earner": [
 "economy.py (label)"
 ],
+"Bill": [
+"templates/insurance.html"
+],
+"Bills": [
+"templates/insurance.html"
+],
 "Bio": [
 "templates/driver.html"
 ],
@@ -1870,6 +1882,12 @@
 "Claim": [
 "templates/dispatch.html"
 ],
+"Claims": [
+"templates/insurance.html"
+],
+"Claims use the policy as set here. With \"Safe driving lowers it\" ticked the game moves each profile's numbers as you drive, so the game's own bill can differ a little.": [
+"templates/insurance.html"
+],
 "Clean": [
 "templates/compliance.html"
 ],
@@ -2031,6 +2049,9 @@
 ],
 "Company news. Posts are also sent to Discord when a webhook is set.": [
 "templates/announcements.html"
+],
+"Company paid": [
+"templates/insurance.html"
 ],
 "Company policy: deductible": [
 "templates/insurance.html"
@@ -2734,6 +2755,9 @@
 "Divisions groups drivers into teams; former members can be deleted once they have left.": [
 "howto.py"
 ],
+"Do it in the game for me: when you switch back to the game, Fleet Manager Pro presses Quick save, then Quick load (your own quicksave is kept and put back after).": [
+"templates/compliance.html"
+],
 "Do step 1 first: let other PCs in, then open the port.": [
 "pages.py"
 ],
@@ -2816,6 +2840,7 @@
 "templates/fleet.html",
 "templates/fluids.html",
 "templates/insights.html",
+"templates/insurance.html",
 "templates/job_new.html",
 "templates/jobs.html",
 "templates/leaderboard.html",
@@ -3246,6 +3271,9 @@
 ],
 "Every member is removed for good. This can't be undone in the app.": [
 "templates/settings.html"
+],
+"Every repair, in the game or recorded here: the whole bill, what the company's insurance paid, and what the company paid (the deductible plus its share, never more than the bill). Only the company's part goes on the books.": [
+"templates/insurance.html"
 ],
 "Every time you drive, a session: the loads, the route, the money. Copy the summary into a video description or Discord.": [
 "templates/sessions.html"
@@ -4129,6 +4157,9 @@
 "Insurance": [
 "templates/insurance.html"
 ],
+"Insurance paid": [
+"templates/insurance.html"
+],
 "Interest rate": [
 "templates/lease.html",
 "templates/trailer_lease.html"
@@ -4337,6 +4368,9 @@
 "Later": [
 "templates/dashboard.html"
 ],
+"Latest repairs": [
+"templates/insurance.html"
+],
 "Launch options": [
 "templates/settings.html"
 ],
@@ -4534,9 +4568,6 @@
 ],
 "Load game": [
 "templates/dispatch.html"
-],
-"Load it in the game for me: when you switch back to the game, Fleet Manager Pro presses Quick load (your quicksave is kept and put back after).": [
-"templates/compliance.html"
 ],
 "Loaded": [
 "templates/next_load.html"
@@ -5274,6 +5305,12 @@
 "No pay waiting yet. Pay for each delivered load shows here until Friday.": [
 "templates/bank.html"
 ],
+"No policy is installed yet, so the company pays every repair in full.": [
+"templates/insurance.html"
+],
+"No repairs yet. They show here from the next repair on.": [
+"templates/insurance.html"
+],
 "No roadside inspections yet.": [
 "templates/compliance.html"
 ],
@@ -5830,6 +5867,9 @@
 "Penalty per load short": [
 "templates/customers.html"
 ],
+"Per driver": [
+"templates/insurance.html"
+],
 "Per truck": [
 "templates/insights.html"
 ],
@@ -6240,6 +6280,9 @@
 "Quick policies:": [
 "templates/insurance.html"
 ],
+"Quick save didn't work, and your newest save is too far from where you are to load by itself. To use it anyway, load \"{0}\" from the game's Load menu.": [
+"restsave.py"
+],
 "RESET": [
 "templates/compliance.html"
 ],
@@ -6394,16 +6437,21 @@
 "templates/dispatch.html"
 ],
 "Repair": [
-"templates/fleet.html"
+"templates/fleet.html",
+"templates/truck.html"
 ],
 "Repair cost per 1% wear": [
+"templates/settings.html"
+],
+"Repair reminder at % wear": [
 "templates/settings.html"
 ],
 "Repaired": [
 "templates/compliance.html"
 ],
 "Repairs": [
-"templates/insights.html"
+"templates/insights.html",
+"templates/insurance.html"
 ],
 "Repairs / {0}": [
 "templates/insights.html"
@@ -7202,6 +7250,9 @@
 "Switch back to the game: Fleet Manager Pro loads the rest save there by itself (Quick load), and the game's clock moves on {0}h {1}m. If nothing happens, load \"{2}\" from the game's Load menu.": [
 "compliance_views.py"
 ],
+"Switch back to the game: Fleet Manager Pro quick-saves there, makes the rest save from it and loads it (Quick load), so the game's clock moves on {0}h {1}m from exactly where you are. If nothing happens, you get a notification saying what to do.": [
+"compliance_views.py"
+],
 "System": [
 "templates/system.html"
 ],
@@ -7238,7 +7289,7 @@
 "templates/bank.html",
 "templates/finance.html"
 ],
-"Take a rest right now without waiting it out in the game. It goes into your logbook as off-duty or sleeper-berth time (green on the graph), and your logbook clock moves on by the same amount, so what you drive next comes after it. With your game profile linked on the Save game page, the rest goes into a save too: the game's clock moves on, your delivery deadline with it, and your driver wakes up rested. Quick-save in the game right before, so the rest starts where you are.": [
+"Take a rest right now without waiting it out in the game. It goes into your logbook as off-duty or sleeper-berth time (green on the graph), and your logbook clock moves on by the same amount, so what you drive next comes after it. With your game profile linked on the Save game page, the rest goes into a save too: the game's clock moves on, your delivery deadline with it, and your driver wakes up rested. When you play on this PC, Fleet Manager Pro quick-saves in the game for you first, so the rest starts exactly where you are.": [
 "templates/compliance.html"
 ],
 "Take a train while on a job.": [
@@ -7527,7 +7578,8 @@
 "insurance.py"
 ],
 "The game's own clock didn't move: {0}": [
-"compliance_views.py"
+"compliance_views.py",
+"restsave.py"
 ],
 "The game's own save is the truth about money. Link a profile, and every time the game saves (autosaves too) the account is matched to the bank balance in that save, with the difference booked as a": [
 "templates/savegame.html"
@@ -8038,6 +8090,7 @@
 "templates/expenses.html",
 "templates/fleet.html",
 "templates/insights.html",
+"templates/insurance.html",
 "templates/job_detail.html",
 "templates/job_new.html",
 "templates/leasing.html",
@@ -8538,7 +8591,11 @@
 "When": [
 "templates/cdl.html",
 "templates/compliance.html",
+"templates/insurance.html",
 "templates/savegame.html",
+"templates/settings.html"
+],
+"When a truck's most worn part reaches this, the Owner, Managers and its driver are told to repair it soon; at 25% (where a roadside inspection puts it out of service) they're told to repair it now. Default 10.": [
 "templates/settings.html"
 ],
 "When fuel or AdBlue gets low you get a notification.": [
@@ -8883,6 +8940,9 @@
 ],
 "Your recovery codes": [
 "templates/recovery_codes.html"
+],
+"Your rest save is ready. Load \"{0}\" from the game's Load menu to move the game's clock on too.": [
+"restsave.py"
 ],
 "Your rest save wasn't loaded. Load \"{0}\" from the game's Load menu to move the game's clock on too.": [
 "restsave.py"
@@ -10234,6 +10294,12 @@
 ],
 "{0} {1} vs {2}": [
 "templates/reports.html"
+],
+"{0} {1} worn": [
+"templates/truck.html"
+],
+"{0} {1} worn. Repair it at a service station in the game.": [
+"templates/dashboard.html"
 ],
 "{0} {1} · {2} · last seen {3}": [
 "templates/truck.html"

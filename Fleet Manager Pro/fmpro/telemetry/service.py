@@ -7,7 +7,7 @@ import threading
 import time
 import urllib.request
 
-from .. import bank, cdl, compliance, db, economy, fuel_prices, tracelog
+from .. import bank, cdl, compliance, db, economy, fuel_prices, insurance, tracelog
 from . import fluids, reader
 
 jlog = logging.getLogger("fmpro.jobs")
@@ -265,10 +265,11 @@ class JobTracker:
         # in-game repair: wear drops noticeably (a quick-job truck is the game's: it repairs it for free)
         if self.last_wear and sum(self.last_wear) - sum(wear) > 0.01 and not row.get("quick_job"):
             drop = sum(self.last_wear) - sum(wear)
-            cost = round(drop * 100 * db.setting_f("repair_cost_per_pct", 40), 2)
-            db.insert("maintenance", truck_id=row["id"], kind="repair", cost=cost, odometer=v["odometer"],
-                      notes=f"In-game repair detected ({drop * 100:.1f}% wear removed)", user_id=self.user_id,
-                      auto=1, created_at=now)
+            bill = round(drop * 100 * db.setting_f("repair_cost_per_pct", 40), 2)
+            cost, covered = insurance.claim(v.get("game") or row.get("game"), bill)   # the policy pays its part
+            db.insert("maintenance", truck_id=row["id"], kind="repair", cost=cost, bill=bill, insured=covered,
+                      odometer=v["odometer"], notes=f"In-game repair detected ({drop * 100:.1f}% wear removed)",
+                      user_id=self.user_id, auto=1, created_at=now)
             if db.setting("auto_charge_repairs") == "1":
                 economy.post("repairs", -cost, f"Repair {row['brand']} {row['model']} ({row['plate']})")
         self.last_wear = wear

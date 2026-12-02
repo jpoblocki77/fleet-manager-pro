@@ -64,11 +64,39 @@
 {% endfor %}
 </div>
 
+<div class="card" style="margin-top:16px" id="claims"><h2>Claims</h2>
+  <p class="small muted">Every repair, in the game or recorded here: the whole bill, what the company's insurance paid,
+    and what the company paid (the deductible plus its share, never more than the bill). Only the company's part goes
+    on the books.{% if not has_policy %} No policy is installed yet, so the company pays every repair in full.{% endif %}</p>
+  {% if claims %}
+  <div class="grid g4" style="margin:8px 0">
+    <div class="card stat"><div class="label">Repairs</div><div class="value">{{ claim_total.n }}</div></div>
+    <div class="card stat"><div class="label">Bills</div><div class="value">{{ claim_total.bill|money }}</div></div>
+    <div class="card stat"><div class="label">Insurance paid</div><div class="value">{{ claim_total.insured|money }}</div></div>
+    <div class="card stat"><div class="label">Company paid</div><div class="value">{{ claim_total.paid|money }}</div></div>
+  </div>
+  <h3>Per driver</h3>
+  <table><thead><tr><th>Driver</th><th class="num">Repairs</th><th class="num">Bills</th><th class="num">Insurance paid</th><th class="num">Company paid</th></tr></thead><tbody>
+    {% for d in claim_drivers %}<tr><td>{{ d.name }}</td><td class="num">{{ d.n }}</td><td class="num">{{ (d.bill or 0)|money }}</td>
+      <td class="num">{{ (d.insured or 0)|money }}</td><td class="num">{{ (d.paid or 0)|money }}</td></tr>{% endfor %}
+  </tbody></table>
+  <h3 style="margin-top:12px">Latest repairs</h3>
+  <div style="overflow-x:auto"><table><thead><tr><th>When</th><th>Truck</th><th>Driver</th><th class="num">Bill</th><th class="num">Insurance paid</th><th class="num">Company paid</th></tr></thead><tbody>
+    {% for c in claims %}<tr><td>{{ c.created_at|ago }}{% if c.auto %} <span class="muted small">(in the game)</span>{% endif %}</td>
+      <td>{{ c.brand or '' }} {{ c.model or '' }} <span class="muted small">{{ c.plate or '' }}</span></td><td>{{ c.display_name or '-' }}</td>
+      <td class="num">{{ (c.bill or 0)|money }}</td><td class="num">{{ (c.insured or 0)|money }}</td><td class="num">{{ (c.cost or 0)|money }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% else %}
+  <p class="small muted">No repairs yet. They show here from the next repair on.</p>
+  {% endif %}
+</div>
+
 <div class="card" style="margin-top:16px"><h2>Good to know</h2>
   <ul class="small">
     <li>After <b>Install mod</b>, open <b>Mod Manager</b> in the game, enable "Insurance", and confirm. Updating the policy replaces the same file, so it stays enabled.</li>
     <li>The mod replaces the game's <code>def/bank_data.sii</code> with the game's own file plus your policy. Another mod that changes that file conflicts with it: put the one you want higher in the Mod Manager list.</li>
     <li>Drivers on other PCs can download the company's mod here and add it to their own game.</li>
+    <li>Claims use the policy as set here. With "Safe driving lowers it" ticked the game moves each profile's numbers as you drive, so the game's own bill can differ a little.</li>
     <li>Fleet Manager Pro never changes your saves or the game's own files. Remove mod deletes only its own file.</li>
   </ul>
 </div>

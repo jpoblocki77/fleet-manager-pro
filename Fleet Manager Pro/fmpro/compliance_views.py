@@ -197,7 +197,11 @@ def _rest_into_game(uid, game, kind, length, v):
         flash(f"Couldn't write the rest save ({e.strerror or e}).", "error")
         return
     t, src = restsave.TITLE, r["source"]
-    if r["auto"]:
+    if r["reason"] == "quicksave":
+        msg = ("Switch back to the game: Fleet Manager Pro quick-saves there, makes the rest save from it and loads it "
+               f"(Quick load), so the game's clock moves on {length // 60}h {length % 60:02d}m from exactly where you "
+               "are. If nothing happens, you get a notification saying what to do.")
+    elif r["auto"]:
         msg = ("Switch back to the game: Fleet Manager Pro loads the rest save there by itself (Quick load), and the "
                f"game's clock moves on {length // 60}h {length % 60:02d}m. If nothing happens, load \"{t}\" from the "
                "game's Load menu.")

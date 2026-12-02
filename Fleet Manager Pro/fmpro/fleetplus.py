@@ -35,6 +35,10 @@ WHEN = "COALESCE(j.finished_at, j.started_at)"
 LEASE_RX = re.compile(r"^Lease #(\d+)\b")
 SOON_SHARE = 0.10                 # within the last 10% of the interval ...
 SOON_DAYS = 7                     # ... or, at the recent pace, within a week
+WEAR_SOON = 0.10                  # a part this worn: repair soon (a roadside inspection already writes it up) ...
+WEAR_DUE = 0.25                   # ... this worn: repair now (an inspection puts the truck out of service)
+WEAR_PARTS = (("wear_engine", "engine"), ("wear_transmission", "transmission"), ("wear_cabin", "cabin"),
+              ("wear_chassis", "chassis"), ("wear_wheels", "wheels"))
 RECAP_HOUR = 9
 
 
@@ -203,54 +207,87 @@ def _status(left, interval, days):
     return "ok"
 
 
+def _wear_status(wear):
+    soon = db.setting_f("wear_soon_pct", WEAR_SOON * 100) / 100
+    return "due" if wear >= WEAR_DUE else "soon" if wear >= min(soon, WEAR_DUE) else "ok"
+
+
 def service_outlook(now=None, truck_id=None):
     """Every truck in the fleet with its service state: [{id, brand, model, plate, odometer, interval, since, left,
-    per_day, days, status ('due' / 'soon' / 'ok')}], the most urgent first."""
+    per_day, days, km_status, wear, wear_part, wear_status, status ('due' / 'soon' / 'ok')}], the most urgent first.
+    km_status: the service interval; wear_status: the most worn part, as the game reports it (wear: 0-1); status:
+    the worse of the two."""
     now = now or time.time()
     where, args = ("AND id=?", (truck_id,)) if truck_id else ("", ())
     pace = _km_per_day(now)
     out = []
-    for t in db.q(f"""SELECT id, brand, model, plate, odometer, last_service_odo, service_interval_km, assigned_user_id
-                      FROM trucks WHERE status NOT IN ('sold','returned') AND COALESCE(quick_job,0)=0 {where}""", args):  # nosec B608
+    order = {"due": 0, "soon": 1, "ok": 2}
+    for t in db.q(f"""SELECT id, brand, model, plate, odometer, last_service_odo, service_interval_km, assigned_user_id,
+                             {",".join(c for c, _ in WEAR_PARTS)} FROM trucks WHERE status NOT IN ('sold','returned') AND COALESCE(quick_job,0)=0 {where}""", args):  # nosec B608
         interval = t["service_interval_km"] or 50000
         since = max(0.0, (t["odometer"] or 0) - (t["last_service_odo"] or 0))
         left = interval - since
         per_day = pace.get(t["id"], 0)
         days = (max(0.0, left) / per_day) if per_day > 1 else None
-        out.append(dict(t, interval=interval, since=since, left=left, per_day=per_day, days=days,
-                        status=_status(left, interval, days)))
-    order = {"due": 0, "soon": 1, "ok": 2}
+        km_status = _status(left, interval, days)
+        wear, part = max(((t[c] or 0.0), name) for c, name in WEAR_PARTS)
+        wear_status = _wear_status(wear)
+        out.append(dict(t, interval=interval, since=since, left=left, per_day=per_day, days=days, km_status=km_status,
+                        wear=wear, wear_part=part, wear_status=wear_status,
+                        status=min(km_status, wear_status, key=order.get)))
     out.sort(key=lambda r: (order[r["status"]], r["left"]))
     return out
 
 
 def check_service(truck_id, now=None):
     """After a delivery: tell the Owner, Managers and the truck's driver once when the truck's service becomes due
-    soon, and once more when it is due."""
+    soon, and once more when it is due; the same for a part worn far enough to need a repair (told again after the
+    next repair if it wears that far again)."""
     if not truck_id:
         return
     rows = service_outlook(now, truck_id)
-    if not rows or rows[0]["status"] == "ok":
+    if not rows:
         return
     t = rows[0]
-    key = f"svc_note_{truck_id}"
     # created_at too: a deleted truck's id is reused by the next one, which mustn't inherit its "already told" stamp
     row = db.one("SELECT last_service_odo, created_at FROM trucks WHERE id=?", (truck_id,))
-    stamp = f"{round((row and row['created_at']) or 0)}:{round((row and row['last_service_odo']) or 0)}:{t['status']}"
-    if db.setting(key, "") == stamp:
-        return
-    db.set_setting(key, stamp)
+    made = round((row and row["created_at"]) or 0)
     name = f"{t['brand']} {t['model']}" + (f" ({t['plate']})" if t["plate"] else "")
-    if t["status"] == "due":
-        text = f"Service due: {name} has gone past its service interval. Log the service in Fleet when it's done."
+    texts = []
+    if t["km_status"] != "ok":
+        key = f"svc_note_{truck_id}"
+        stamp = f"{made}:{round((row and row['last_service_odo']) or 0)}:{t['km_status']}"
+        if db.setting(key, "") != stamp:
+            db.set_setting(key, stamp)
+            if t["km_status"] == "due":
+                texts.append(f"Service due: {name} has gone past its service interval. Log the service in Fleet "
+                             "when it's done.")
+            else:
+                texts.append(f"Service soon: {name} is near its next service" + (
+                    f" (about {max(1, round(t['days']))} days at its recent pace)." if t["days"] is not None else "."))
+    key = f"wear_note_{truck_id}"
+    if t["wear_status"] == "ok":
+        if db.setting(key, ""):
+            db.set_setting(key, "")                            # repaired: tell them again next time it wears down
     else:
-        text = f"Service soon: {name} is near its next service" + (
-            f" (about {max(1, round(t['days']))} days at its recent pace)." if t["days"] is not None else ".")
+        stamp = f"{made}:{t['wear_status']}"
+        if db.setting(key, "") != stamp:
+            db.set_setting(key, stamp)
+            pct = round(t["wear"] * 100)
+            if t["wear_status"] == "due":
+                texts.append(f"Repair now: {name}'s {t['wear_part']} is {pct}% worn. A roadside inspection puts it "
+                             "out of service from 25%. Repair it at a service station in the game.")
+            else:
+                texts.append(f"Repair soon: {name}'s {t['wear_part']} is {pct}% worn. Repair it at a service station "
+                             "in the game before it reaches 25%.")
+    if not texts:
+        return
     who = {r["id"] for r in db.q("SELECT id FROM users WHERE role IN ('admin','owner') AND status='active'")}
     if t["assigned_user_id"]:
         who.add(t["assigned_user_id"])
     for uid in who:
-        db.notify(uid, text, f"/fleet/truck/{truck_id}", kind="warn")
+        for text in texts:
+            db.notify(uid, text, f"/fleet/truck/{truck_id}", kind="warn")
 
 
 # ------------------------------------------------------------------------------------------- weekly Discord recap

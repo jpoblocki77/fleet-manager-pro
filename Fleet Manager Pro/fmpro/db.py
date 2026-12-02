@@ -241,7 +241,7 @@ DEFAULT_SETTINGS = {
     "driver_commission_pct": "0",       # optional % of revenue on top of per-km pay
     "xp_per_km": "1.0", "xp_per_tonne": "2.0",
     "speeding_tolerance_kmh": "5",
-    "auto_create_trucks": "1", "auto_charge_repairs": "1", "repair_cost_per_pct": "40",
+    "auto_create_trucks": "1", "auto_charge_repairs": "1", "repair_cost_per_pct": "40", "wear_soon_pct": "10",
     # price list shown in Record maintenance (a repair is priced from the truck's wear instead)
     "maint_price_service": "800", "maint_price_tyres": "2400", "maint_price_inspection": "150",
     "maint_price_upgrade": "0", "maint_price_wash": "40", "dvir_repair_per_defect": "250",
@@ -280,6 +280,8 @@ def init(path):
                              ("users", "lang", "TEXT DEFAULT ''"),          # 2.1: a member's language ('' = the company's)
                              # 2.0.11: a truck the game lends for a quick job (not the company's: no repairs, no sale)
                              ("trucks", "quick_job", "INTEGER DEFAULT 0"),
+                             # 2.1.1: a repair's whole bill and the part the company's insurance paid (cost: the rest)
+                             ("maintenance", "bill", "REAL"), ("maintenance", "insured", "REAL DEFAULT 0"),
                              ("contracts", "cargo_id", "TEXT DEFAULT ''"),
                              ("contracts", "source_company", "TEXT DEFAULT ''"),
                              ("contracts", "destination_company", "TEXT DEFAULT ''"),

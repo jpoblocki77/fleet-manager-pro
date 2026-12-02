@@ -76,10 +76,12 @@
   <div class="table-wrap"><table><tbody>
   {% for t in service %}<tr>
     <td><a href="/fleet/truck/{{ t.id }}"><b>{{ t.brand }} {{ t.model }}</b></a>{% if t.plate %} <span class="small muted">{{ t.plate }}</span>{% endif %}</td>
-    <td>{% if t.status == 'due' %}<span class="badge bad">service due</span> <span class="small muted">{{ (-t.left)|dist }} over</span>
-      {% else %}<span class="badge warn">due soon</span> <span class="small muted">in {{ t.left|dist }}{% if t.days is not none %}, about {{ [1, t.days|round|int]|max }} day{{ '' if (t.days|round|int) == 1 else 's' }} at its recent pace{% endif %}</span>{% endif %}</td>
-    <td class="num"><form method="post" action="/fleet/maintenance" class="inline">{{ csrf() }}<input type="hidden" name="truck_id" value="{{ t.id }}"><input type="hidden" name="kind" value="service">
-      <button class="btn sm" data-confirm="Log a service for {{ t.brand }} {{ t.model }} now? It's charged at the service price in Settings > Economy and resets the reminder.">Log service</button></form></td></tr>
+    <td>{% if t.km_status == 'due' %}<span class="badge bad">service due</span> <span class="small muted">{{ (-t.left)|dist }} over</span>
+      {% elif t.km_status == 'soon' %}<span class="badge warn">due soon</span> <span class="small muted">in {{ t.left|dist }}{% if t.days is not none %}, about {{ [1, t.days|round|int]|max }} day{{ '' if (t.days|round|int) == 1 else 's' }} at its recent pace{% endif %}</span>{% endif %}
+      {% if t.wear_status != 'ok' %}{% if t.km_status != 'ok' %}<br>{% endif %}<span class="badge {{ 'bad' if t.wear_status == 'due' else 'warn' }}">{{ 'repair now' if t.wear_status == 'due' else 'repair soon' }}</span>
+      <span class="small muted">{{ t.wear_part|capitalize }} {{ t.wear|pct(0) }} worn. Repair it at a service station in the game.</span>{% endif %}</td>
+    <td class="num">{% if t.km_status != 'ok' %}<form method="post" action="/fleet/maintenance" class="inline">{{ csrf() }}<input type="hidden" name="truck_id" value="{{ t.id }}"><input type="hidden" name="kind" value="service">
+      <button class="btn sm" data-confirm="Log a service for {{ t.brand }} {{ t.model }} now? It's charged at the service price in Settings > Economy and resets the reminder.">Log service</button></form>{% endif %}</td></tr>
   {% endfor %}</tbody></table></div>
 </div>
 {% endif %}

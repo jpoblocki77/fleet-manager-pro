@@ -23,7 +23,7 @@ import time
 import zipfile
 import zlib
 
-from . import savegame
+from . import db, savegame
 
 GAMES = ("ats", "ets2")
 MOD_FILE = "fleet_manager_pro_insurance.scs"
@@ -127,6 +127,25 @@ def clean_policy(deductible, share_pct, adjust):
     if not 0 <= share <= 1:
         raise InsuranceError("Your share of the bill must be between 0% and 100%.")
     return ded, round(share, 4), bool(adjust)
+
+
+def active(game):
+    """Is the company's insurance mod in force for that game (installed here, not removed since)?"""
+    return game in GAMES and bool(db.setting(f"insurance_{game}", "")) and db.setting(f"insurance_{game}_off", "") != "1"
+
+
+def claim(game, bill):
+    """A repair bill under the company's policy for that game, as the game works it out: you pay the deductible plus
+    your share of the bill, never more than the bill. Returns (company pays, insurance covers). With no policy saved
+    (the mod was never installed, or was removed) the company pays it all."""
+    bill = round(max(float(bill or 0), 0.0), 2)
+    raw = (db.setting(f"insurance_{game}", "") or "").split("|") if active(game) else []
+    try:
+        ded, share = float(raw[0]), float(raw[1])
+    except (IndexError, ValueError):
+        return bill, 0.0
+    pays = round(min(bill, ded + share * bill), 2)
+    return pays, round(bill - pays, 2)
 
 
 def insurance_values(ded, share, adjust, original=None):

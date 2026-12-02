@@ -1576,15 +1576,41 @@ def main():
           "with the game not running here, the quicksave is left alone and the page says to load it by hand")
     live_ = {"game": "ats", "game_time_abs": 43240 + 3, "speed": 0, "paused": 0}
     compliance_views._live_values = lambda _uid: live_
+    prep_ = []
+    _prep = _rsv._prepare
+    _rsv._prepare = lambda *a: prep_.append(a)
     r = post("/compliance/simulate", {"kind": "sleeper", "game": "ats", "save": "1", "autoload": "1"}, follow_redirects=True)
     rs2_ = db.one("SELECT * FROM rest_saves WHERE user_id=? ORDER BY id DESC LIMIT 1", (me,))
     if sys.platform == "win32":
-        check(db.val("SELECT status FROM rest_saves WHERE id=?", (rs1_["id"],)) == "replaced" and rs2_["status"] == "pending"
-              and rs2_["slot"] == slot_, "a newer rest replaces the older pending one, in the same slot")
-        check(len(started_) == 1 and "loads the rest save there by itself" in r.get_data(as_text=True)
-              and rs2_["quick_backup"] and os.path.isfile(os.path.join(rs2_["quick_backup"], "game.sii"))
+        check(db.val("SELECT status FROM rest_saves WHERE id=?", (rs1_["id"],)) == "replaced"
+              and rs2_["status"] == "preparing" and rs2_["slot"] == "" and len(prep_) == 1
+              and "quick-saves there" in r.get_data(as_text=True) and open(rq_, "rb").read() == rq_bytes_,
+              "with the game running here, the rest waits for a quick save in the game (replacing the older one)")
+        # the quick save: Fleet Manager Pro presses Quick save, the game writes the quicksave where the truck is now
+        keys_ = []
+        rnow_ = rgame_.replace(" game_time: 43210", " game_time: 43243")
+
+        def r_press(k_):
+            keys_.append(k_)
+            if k_ == "f5":
+                open(rq_, "w", encoding="utf-8", newline="").write(rnow_)
+        _rd, _pr = _rsv._ready, _rsv.press
+        _rsv._ready, _rsv.press = (lambda u, g: True), r_press
+        rbk_ = tempfile.mkdtemp(prefix="fmp-restbk-")
+        try:
+            a_ = prep_[0]
+            _prep(*a_[:7], rbk_)
+        finally:
+            _rsv._ready, _rsv.press = _rd, _pr
+        rs2_ = db.one("SELECT * FROM rest_saves WHERE id=?", (rs2_["id"],))
+        rl_ = a_[4]
+        check(keys_ == ["f5"] and rs2_["status"] == "pending" and rs2_["target"] == 43243 + rl_ and rs2_["slot"] == slot_
+              and rs2_["source"] == "quicksave" and len(started_) == 1,
+              f"Quick save (F5) is pressed and the rest save is made from it, then loaded ({dict(rs2_)})")
+        check(rs2_["quick_backup"] and open(os.path.join(rs2_["quick_backup"], "game.sii"), "rb").read() == rq_bytes_
+              and f" game_time: {43243 + rl_}" in open(rq_, encoding="utf-8").read()
               and _rsv.TITLE in open(os.path.join(os.path.dirname(rq_), "info.sii"), encoding="utf-8").read(),
-              "with the game running here, the rest save goes into the quicksave (the player's own one kept aside)")
+              "the rest save goes into the quicksave, with the player's own quicksave kept aside")
         # the game loads it: the game clock jumps to the end of the rest
         rline_ = db.one("SELECT * FROM hos_logs WHERE id=?", (rs2_["log_id"],))
         tr_ = HosTracker(me)
@@ -1603,15 +1629,49 @@ def main():
               "once loaded, the player's own quicksave is put back")
         check(rs2_["target"] + 1 + compliance.log_offset(me, "ats") >= rline2_["end_min"],
               "the logbook carries on from the end of the rest, not before it")
-        # an old save: not loaded by itself
+        # Quick save didn't work and the newest save is far behind: the slot is made, not loaded, and the driver told
         live_["game_time_abs"] = 43210 + 200
-        r = post("/compliance/simulate", {"kind": "break", "game": "ats", "save": "1", "autoload": "1"}, follow_redirects=True)
-        check(len(started_) == 1 and "3h 20m of game time behind" in r.get_data(as_text=True),
-              "a save far behind the game isn't loaded by itself, and the page says how far behind")
+        post("/compliance/simulate", {"kind": "break", "game": "ats", "save": "1", "autoload": "1"})
+        rs3_ = db.one("SELECT * FROM rest_saves WHERE user_id=? ORDER BY id DESC LIMIT 1", (me,))
+        n0_ = db.val("SELECT COUNT(*) FROM notifications WHERE user_id=?", (me,))
+        keys_.clear()
+        _qw = _rsv.QUICKSAVE_WAIT
+        _rsv._ready, _rsv.press, _rsv.QUICKSAVE_WAIT = (lambda u, g: True), keys_.append, 1
+        try:
+            _prep(*prep_[-1][:7], rbk_)
+        finally:
+            _rsv._ready, _rsv.press, _rsv.QUICKSAVE_WAIT = _rd, _pr, _qw
+        rs3_ = db.one("SELECT * FROM rest_saves WHERE id=?", (rs3_["id"],))
+        check(keys_ == ["f5"] and rs3_["status"] == "pending" and rs3_["target"] == 43210 + 30 and len(started_) == 1
+              and db.val("SELECT COUNT(*) FROM notifications WHERE user_id=?", (me,)) == n0_ + 1
+              and open(rq_, "rb").read() == rq_bytes_,
+              f"no quick save and an old newest save: the rest save is made but not loaded, and the driver told ({dict(rs3_)})")
+        # the driver never switches back to the game: the slot is made from the newest save for the Load menu
+        live_["game_time_abs"] = 43243
+        post("/compliance/simulate", {"kind": "break", "game": "ats", "save": "1", "autoload": "1"})
+        rs4_ = db.one("SELECT * FROM rest_saves WHERE user_id=? ORDER BY id DESC LIMIT 1", (me,))
+        _wt = _rsv.WAIT
+        _rsv._ready, _rsv.WAIT = (lambda u, g: False), 1
+        try:
+            _prep(*prep_[-1][:7], rbk_)
+        finally:
+            _rsv._ready, _rsv.WAIT = _rd, _wt
+        rs4_ = db.one("SELECT * FROM rest_saves WHERE id=?", (rs4_["id"],))
+        check(rs4_["status"] == "pending" and rs4_["slot"] == slot_ and len(started_) == 1
+              and db.val("SELECT status FROM rest_saves WHERE id=?", (rs3_["id"],)) == "replaced"
+              and "Load menu" in (db.val("SELECT text FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 1", (me,)) or ""),
+              "when the driver doesn't go back to the game, the rest save waits in the Load menu and they're told")
+        shutil.rmtree(rbk_, ignore_errors=True)
+        # autoload off and an old save: the page says how far behind or ahead it is
+        live_["game_time_abs"] = 43210 + 200
+        r = post("/compliance/simulate", {"kind": "break", "game": "ats", "save": "1"}, follow_redirects=True)
+        check(len(prep_) == 3 and "3h 20m of game time behind" in r.get_data(as_text=True),
+              "a save far behind the game: the page says how far behind")
         live_["game_time_abs"] = 43210 - 90
-        r = post("/compliance/simulate", {"kind": "break", "game": "ats", "save": "1", "autoload": "1"}, follow_redirects=True)
-        check(len(started_) == 1 and "1h 30m of game time ahead of" in r.get_data(as_text=True),
-              "a save ahead of the game (another profile) isn't loaded by itself either")
+        r = post("/compliance/simulate", {"kind": "break", "game": "ats", "save": "1"}, follow_redirects=True)
+        check(len(prep_) == 3 and "1h 30m of game time ahead of" in r.get_data(as_text=True),
+              "a save ahead of the game (another profile): the page says so too")
+    _rsv._prepare = _prep
     # the auto-load itself: waits for the game in front, presses Quick load, gives up when the clock doesn't jump
     _rsv._autoload = _al
     pressed_, front_ = [], [False]
@@ -1640,6 +1700,11 @@ def main():
                  "}", "}", ""]))
     check(_rsv.quickload_key(rprof_) == "f5" and _rsv.quickload_key(rdocs_) == "f9",
           "Quick load is the key the player bound, F9 when there's none")
+    open(os.path.join(rprof_, "controls.sii"), "w", encoding="utf-8").write(
+        NL.join(["SiiNunit", "{", "input_config : .config {", ' config_lines[0]: "mix quicksave `keyboard.f6?0`"',
+                 "}", "}", ""]))
+    check(_rsv.control_key(rprof_, "quicksave") == "f6" and _rsv.control_key(rdocs_, "quicksave") == "f5",
+          "Quick save is the key the player bound, F5 when there's none")
     check(_rsv.matches({"target": 1000}, 1000, 400) and not _rsv.matches({"target": 1000}, 1002, 999)
           and not _rsv.matches({"target": 1000}, 1100, 400) and _rsv.matches({"target": 1000}, 1005, None)
           and not _rsv.matches({"target": 1000}, 1020, None), "only a jump to the end of the rest counts as it loading")
@@ -4797,10 +4862,33 @@ def main():
         check(dcl_.post("/insurance/remove", data={"game": "ats", "csrf": dtok_}).status_code == 403
               and os.path.isfile(modp_) and c.get("/insurance/download/nope").status_code == 404,
               "only the Owner installs or removes the mod")
+        # claims: the policy now in force is 300 deductible + 2%
+        check(_ins.claim("ats", 10000) == (500.0, 9500.0) and _ins.claim("ats", 200) == (200.0, 0.0)
+              and _ins.claim("ets2", 1000) == (1000.0, 0.0) and _ins.claim("nope", 50) == (50.0, 0.0)
+              and _ins.claim("ats", -5) == (0.0, 0.0),
+              "a claim: the company pays the deductible plus its share, never more than the bill; no policy pays nothing")
+        ctk_ = db.insert("trucks", brand="Peterbilt", model="579", plate="INS 1", status="active", game="ats",
+                         wear_engine=0.20, wear_transmission=0.05, wear_cabin=0.0, wear_chassis=0.0, wear_wheels=0.0,
+                         created_at=__import__("time").time())
+        cbal_ = economy.balance()
+        post("/fleet/maintenance", {"truck_id": str(ctk_), "kind": "repair"})
+        crow_ = db.one("SELECT bill, insured, cost FROM maintenance WHERE truck_id=? ORDER BY id DESC LIMIT 1", (ctk_,))
+        cbill_ = round(25 * db.setting_f("repair_cost_per_pct", 40), 2)
+        check(crow_ == {"bill": cbill_, "insured": round(cbill_ - min(cbill_, 300 + 0.02 * cbill_), 2),
+                        "cost": round(min(cbill_, 300 + 0.02 * cbill_), 2)}
+              and abs(economy.balance() - (cbal_ - crow_["cost"])) < 0.01,
+              f"a repair under the policy: the bill, the insurance's part, and only the company's part on the books ({crow_})")
+        cpage_ = c.get("/insurance").get_data(as_text=True)
+        check('id="claims"' in cpage_ and "Peterbilt 579" in cpage_ and "Per driver" in cpage_
+              and "No policy is installed yet" not in cpage_, "the Insurance page lists the claim and the per-driver totals")
         r_ = post("/insurance/remove", {"game": "ats"}, follow_redirects=True)
         check(not os.path.exists(modp_) and "Removed the insurance mod" in r_.get_data(as_text=True), "Remove takes the mod out again")
         r_ = post("/insurance/remove", {"game": "ats"}, follow_redirects=True)
         check("wasn&#39;t installed" in r_.get_data(as_text=True), "removing twice just says it wasn't installed")
+        check(_ins.claim("ats", 10000) == (10000.0, 0.0) and "No policy is installed yet" in c.get("/insurance").get_data(as_text=True),
+              "with the mod removed the company pays every repair in full again")
+        db.ex("DELETE FROM maintenance WHERE truck_id=?", (ctk_,))
+        db.ex("DELETE FROM trucks WHERE id=?", (ctk_,))
         shutil.rmtree(idocs_, ignore_errors=True)
     finally:
         _ins.game_dirs = _gd
@@ -5030,6 +5118,39 @@ def main():
     check(_fp.service_outlook(truck_id=tk_p_)[0]["status"] == "ok" and "Freightliner Cascadia" not in
           (re.search(r'id="service-due".*?</table>', c.get("/").get_data(as_text=True), re.S) or [""])[0],
           "Log service resets the reminder")
+    # repair reminders from the truck's real wear (the game's own numbers)
+    def _wear_n(kind_):
+        return db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE ?",
+                      (owner_id_, f"Repair {kind_}: Freightliner Cascadia (PNL 1)%"), 0)
+    db.update("trucks", tk_p_, wear_chassis=0.12, wear_engine=0.04)
+    sv_ = _fp.service_outlook(truck_id=tk_p_)[0]
+    check(sv_["km_status"] == "ok" and sv_["wear_status"] == "soon" and sv_["status"] == "soon"
+          and sv_["wear_part"] == "chassis" and abs(sv_["wear"] - 0.12) < 1e-9,
+          "a part 12% worn: repair soon, whatever the service interval says")
+    _fp.check_service(tk_p_)
+    _fp.check_service(tk_p_)
+    check(_wear_n("soon") == 1 and _svc_n("soon") == 1 and "chassis is 12% worn" in
+          (db.val("SELECT text FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 1", (owner_id_,)) or ""),
+          "the Owner is told once which part to repair")
+    db.update("trucks", tk_p_, wear_chassis=0.30)
+    _fp.check_service(tk_p_)
+    _fp.check_service(tk_p_)
+    dash_ = c.get("/").get_data(as_text=True)
+    svc_html_ = (re.search(r'id="service-due".*?</table>', dash_, re.S) or [""])[0]
+    svc_html_ = (re.search(r'<tr>(?:(?!</tr>).)*PNL 1.*?</tr>', svc_html_, re.S) or [""])[0]   # this truck's row
+    check(_wear_n("now") == 1 and "repair now" in svc_html_ and "Chassis 30% worn" in svc_html_ and "Log service" not in svc_html_,
+          "at 25% it's repair now: told once more, and the Dashboard shows it (no Log service: it's the game's repair)")
+    check("Chassis 30% worn" in c.get(f"/fleet/truck/{tk_p_}").get_data(as_text=True), "the truck page says it too")
+    db.update("trucks", tk_p_, wear_chassis=0.0, wear_engine=0.0)     # repaired in the game
+    _fp.check_service(tk_p_)
+    db.update("trucks", tk_p_, wear_wheels=0.11)
+    _fp.check_service(tk_p_)
+    check(_wear_n("soon") == 2, "after a repair, wearing down again gets a new reminder")
+    post("/settings", {"section": "economy", "wear_soon_pct": "15"})
+    check(db.setting_f("wear_soon_pct") == 15 and _fp.service_outlook(truck_id=tk_p_)[0]["wear_status"] == "ok",
+          "the reminder's wear level is set in Settings")
+    db.set_setting("wear_soon_pct", "10")
+    db.update("trucks", tk_p_, wear_wheels=0.0)
     # weekly Discord recap
     sent_ = []
     wh_was_ = _eco.webhook

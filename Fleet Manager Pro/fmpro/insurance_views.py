@@ -50,7 +50,23 @@ def page():
         games.append({"id": g, "name": NAMES[g], "ded": ded, "share": share, "adjust": adj,
                       "installed": insurance.installed(g, _bases()), "has_docs": bool(insurance.mod_dirs(g, _bases())),
                       "saves": saves})
-    return render_template("insurance.html", games=games, presets=insurance.PRESETS)
+    return render_template("insurance.html", games=games, presets=insurance.PRESETS, **claims())
+
+
+def claims():
+    """The claims log: every repair since claims were kept (its bill, what the policy paid, what the company paid),
+    and the totals per driver."""
+    rows = db.q("""SELECT m.id, m.created_at, m.bill, m.insured, m.cost, m.auto, t.brand, t.model, t.plate,
+                          COALESCE(t.game, '') game, u.display_name FROM maintenance m
+                   LEFT JOIN trucks t ON t.id=m.truck_id LEFT JOIN users u ON u.id=m.user_id
+                   WHERE m.kind='repair' AND m.bill IS NOT NULL ORDER BY m.created_at DESC, m.id DESC LIMIT 100""")
+    drivers = db.q("""SELECT COALESCE(u.display_name, '-') name, COUNT(*) n, SUM(m.bill) bill, SUM(m.insured) insured,
+                             SUM(m.cost) paid FROM maintenance m LEFT JOIN users u ON u.id=m.user_id
+                      WHERE m.kind='repair' AND m.bill IS NOT NULL GROUP BY m.user_id ORDER BY SUM(m.bill) DESC""")
+    total = {"n": sum(d["n"] for d in drivers), "bill": sum(d["bill"] or 0 for d in drivers),
+             "insured": sum(d["insured"] or 0 for d in drivers), "paid": sum(d["paid"] or 0 for d in drivers)}
+    return {"claims": rows, "claim_drivers": drivers, "claim_total": total,
+            "has_policy": any(insurance.active(g) for g in insurance.GAMES)}
 
 
 def _form_policy():
@@ -75,6 +91,7 @@ def install():
         data, _values = insurance.build_mod(game, ded, share, adj, db.setting("company_name", "") or "")
         paths = insurance.install(game, data, _bases())
         db.set_setting(f"insurance_{game}", f"{ded}|{share}|{int(adj)}")    # once it's in the game
+        db.set_setting(f"insurance_{game}_off", "")
     except insurance.InsuranceError as e:
         flash(str(e), "error")
         return back
@@ -98,6 +115,7 @@ def remove():
     except OSError as e:
         flash(f"Couldn't remove the mod ({e.strerror or e}).", "error")
         return redirect(url_for("insurance.page") + f"#{game}")
+    db.set_setting(f"insurance_{game}_off", "1")         # repairs go back to the company paying all of them
     if gone:
         db.audit(user()["id"], "insurance", f"{game} mod removed")
         flash(f"Removed the insurance mod from {NAMES[game]}. The game goes back to its own insurance rules.", "success")
