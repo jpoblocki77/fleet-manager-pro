@@ -1512,6 +1512,141 @@ def main():
     cl = compliance.clocks(me, row["end_min"] + 501, "ats")
     check(cl["break"]["used"] <= 1, "an old zero-length simulated break still resets the break clock")
     check(post("/compliance/simulate", {"kind": "nap", "game": "ats"}).status_code == 400, "unknown simulate kind is refused")
+
+    print("Rest saves: a simulated rest moves the game's own clock on too")
+    from fmpro import restsave as _rsv
+    rdocs_ = tempfile.mkdtemp(prefix="fmp-restdocs-")
+    dirs_was_r_ = app.config.get("SAVE_DIRS")
+    app.config["SAVE_DIRS"] = [rdocs_]
+    rprof_ = os.path.join(rdocs_, "American Truck Simulator", "profiles", "52657374")
+    rgame_ = NL.join(["SiiNunit", "{", "economy : _nameless.e1 {", " game_time: 43210", " game_time_secs: &4a1e2a40", "}", "",
+                      "player : _nameless.p1 {", " current_job: _nameless.j1", " driving_time: 480",
+                      " last_sleep_time: 900", " time_since_mandatory_break: 470", " on_break_time: 12", "}", "",
+                      "player_job : _nameless.j1 {", " time_lower_limit: 43000", " time_upper_limit: 43900",
+                      " planned_distance_km: 300", "}", "", "}", ""])
+
+    import time as _tr
+    from fmpro import savemoney as _rsm
+
+    def r_slot(slot_, name_, text_=rgame_, age_=0):
+        d_ = os.path.join(rprof_, "save", slot_)
+        os.makedirs(d_, exist_ok=True)
+        open(os.path.join(d_, "game.sii"), "w", encoding="utf-8", newline="").write(text_)
+        open(os.path.join(d_, "info.sii"), "w", encoding="utf-8", newline="").write(
+            NL.join(["SiiNunit", "{", "save_container : _nameless.9 {", f' name: "{name_}"', " file_time: 1", "}", "}", ""]))
+        t_ = _tr.time() - age_
+        os.utime(os.path.join(d_, "game.sii"), (t_, t_))
+        return d_
+
+    r_slot("1", "Older save", age_=600)
+    rq_ = os.path.join(r_slot("quicksave", "", age_=5), "game.sii")
+    rq_bytes_ = open(rq_, "rb").read()
+    t_, b_ = _rsv.advance(rgame_, 600, "sleeper")
+    check(b_ == 43210 and " game_time: 43810" in t_ and " game_time_secs: &4a1e2a40" in t_
+          and " driving_time: 0" in t_ and " last_sleep_time: 600" in t_ and " time_since_mandatory_break: 0" in t_
+          and " on_break_time: 0" in t_ and " time_lower_limit: 43600" in t_ and " time_upper_limit: 44500" in t_
+          and " planned_distance_km: 300" in t_, "a sleeper-berth rest moves the clock and the deadline on and rests the driver")
+    t_, _ = _rsv.advance(rgame_, 30, "break")
+    check(" game_time: 43240" in t_ and " driving_time: 480" in t_ and " time_since_mandatory_break: 0" in t_
+          and " last_sleep_time: 900" in t_, "a 30-min break only clears the break clock")
+    try:
+        _rsv.advance("SiiNunit\r\n{\r\n}\r\n", 30, "break")
+        check(False, "a save without a game clock is refused")
+    except _rsv.RestError:
+        check(True, "a save without a game clock is refused")
+    r = post("/compliance/simulate", {"kind": "break", "game": "ats"}, follow_redirects=True)
+    check("Link your game profile" in r.get_data(as_text=True) and not db.val("SELECT COUNT(*) FROM rest_saves"),
+          "without a linked profile the rest stays in the logbook only, and says how to link one")
+    db.ex("INSERT OR REPLACE INTO save_links (user_id, game, profile_dir, created_at) VALUES (?,?,?,?)",
+          (me, "ats", rprof_, 1))
+    tuid_was_ = db.setting("telemetry_user_id", "")
+    db.set_setting("telemetry_user_id", str(me))
+    started_ = []
+    _al, _rsv._autoload = _rsv._autoload, lambda *a: started_.append(a)
+    r = post("/compliance/simulate", {"kind": "break", "game": "ats", "save": "1"}, follow_redirects=True)
+    rs1_ = db.one("SELECT * FROM rest_saves WHERE user_id=? ORDER BY id DESC LIMIT 1", (me,))
+    slot_ = os.path.join(rprof_, "save", "2")
+    check(rs1_ and rs1_["status"] == "pending" and rs1_["target"] == 43240 and rs1_["slot"] == slot_,
+          f"the rest save goes into a new numbered slot, made from the newest save ({dict(rs1_) if rs1_ else None})")
+    check(_rsm.newest_save(rprof_)["slot"] == "quicksave", "the rest slot isn't taken as the player's newest save")
+    check(" game_time: 43240" in open(os.path.join(slot_, "game.sii"), encoding="utf-8").read()
+          and _rsv.TITLE in open(os.path.join(slot_, "info.sii"), encoding="utf-8").read(),
+          "the rest slot has the clock moved on and is named for the Load menu")
+    check(open(rq_, "rb").read() == rq_bytes_ and not started_ and "from the game&#39;s Load menu" in r.get_data(as_text=True),
+          "with the game not running here, the quicksave is left alone and the page says to load it by hand")
+    live_ = {"game": "ats", "game_time_abs": 43240 + 3, "speed": 0, "paused": 0}
+    compliance_views._live_values = lambda _uid: live_
+    r = post("/compliance/simulate", {"kind": "sleeper", "game": "ats", "save": "1", "autoload": "1"}, follow_redirects=True)
+    rs2_ = db.one("SELECT * FROM rest_saves WHERE user_id=? ORDER BY id DESC LIMIT 1", (me,))
+    if sys.platform == "win32":
+        check(db.val("SELECT status FROM rest_saves WHERE id=?", (rs1_["id"],)) == "replaced" and rs2_["status"] == "pending"
+              and rs2_["slot"] == slot_, "a newer rest replaces the older pending one, in the same slot")
+        check(len(started_) == 1 and "loads the rest save there by itself" in r.get_data(as_text=True)
+              and rs2_["quick_backup"] and os.path.isfile(os.path.join(rs2_["quick_backup"], "game.sii"))
+              and _rsv.TITLE in open(os.path.join(os.path.dirname(rq_), "info.sii"), encoding="utf-8").read(),
+              "with the game running here, the rest save goes into the quicksave (the player's own one kept aside)")
+        # the game loads it: the game clock jumps to the end of the rest
+        rline_ = db.one("SELECT * FROM hos_logs WHERE id=?", (rs2_["log_id"],))
+        tr_ = HosTracker(me)
+        tr_.feed(dict(base, speed=0, engine_enabled=0, game_time_abs=43243))
+        tr_.feed(dict(base, speed=0, engine_enabled=0, game_time_abs=43244))
+        check(db.val("SELECT status FROM rest_saves WHERE id=?", (rs2_["id"],)) == "pending",
+              "time just passing in the game isn't taken as the rest save being loaded")
+        others_ = compliance.log_offset(me, "ats") - rline_["sim_rest"]
+        tr_.feed(dict(base, speed=0, engine_enabled=0, game_time_abs=rs2_["target"] + 1))
+        rline2_ = db.one("SELECT * FROM hos_logs WHERE id=?", (rs2_["log_id"],))
+        check(db.val("SELECT status FROM rest_saves WHERE id=?", (rs2_["id"],)) == "loaded"
+              and "(loaded in the game)" in rline2_["note"]
+              and rline2_["sim_rest"] == max(0, rline2_["end_min"] - (rs2_["target"] + 1 + others_)),
+              f"the game clock jumping to the end of the rest settles it ({dict(rline2_)})")
+        check(open(rq_, "rb").read() == rq_bytes_ and not os.path.exists(rs2_["quick_backup"]),
+              "once loaded, the player's own quicksave is put back")
+        check(rs2_["target"] + 1 + compliance.log_offset(me, "ats") >= rline2_["end_min"],
+              "the logbook carries on from the end of the rest, not before it")
+        # an old save: not loaded by itself
+        live_["game_time_abs"] = 43210 + 200
+        r = post("/compliance/simulate", {"kind": "break", "game": "ats", "save": "1", "autoload": "1"}, follow_redirects=True)
+        check(len(started_) == 1 and "3h 20m of game time behind" in r.get_data(as_text=True),
+              "a save far behind the game isn't loaded by itself, and the page says how far behind")
+        live_["game_time_abs"] = 43210 - 90
+        r = post("/compliance/simulate", {"kind": "break", "game": "ats", "save": "1", "autoload": "1"}, follow_redirects=True)
+        check(len(started_) == 1 and "1h 30m of game time ahead of" in r.get_data(as_text=True),
+              "a save ahead of the game (another profile) isn't loaded by itself either")
+    # the auto-load itself: waits for the game in front, presses Quick load, gives up when the clock doesn't jump
+    _rsv._autoload = _al
+    pressed_, front_ = [], [False]
+    _pr, _gf, _wait, _lw = _rsv.press, _rsv.game_in_front, _rsv.WAIT, _rsv.LOAD_WAIT
+    _rsv.press, _rsv.game_in_front, _rsv.WAIT, _rsv.LOAD_WAIT = pressed_.append, lambda g: front_[0], 3, 1
+    from fmpro.telemetry.service import HUB as _hub
+    _hget = _hub.get
+    _hub.get = lambda u: {"frame": {"values": {"game": "ats", "paused": 0}}} if u == me else None
+    try:
+        rid_ = db.insert("rest_saves", user_id=me, game="ats", log_id=None, target=1, slot=slot_, source="x",
+                         status="pending", created_at=1)
+        _rsv._autoload(rid_, me, "ats", rprof_)
+        check(not pressed_ and db.val("SELECT status FROM rest_saves WHERE id=?", (rid_,)) == "pending",
+              "no key is pressed while the game isn't the window in front")
+        front_[0] = True
+        n0_ = db.val("SELECT COUNT(*) FROM notifications WHERE user_id=?", (me,))
+        _rsv._autoload(rid_, me, "ats", rprof_)
+        check(pressed_ == ["f9"] and db.val("SELECT COUNT(*) FROM notifications WHERE user_id=?", (me,)) == n0_ + 1,
+              "with the game in front Quick load (F9) is pressed once, and the driver is told when nothing loaded")
+        db.update("rest_saves", rid_, status="replaced")
+    finally:
+        _rsv.press, _rsv.game_in_front, _rsv.WAIT, _rsv.LOAD_WAIT = _pr, _gf, _wait, _lw
+        _hub.get = _hget
+    open(os.path.join(rprof_, "controls.sii"), "w", encoding="utf-8").write(
+        NL.join(["SiiNunit", "{", "input_config : .config {", ' config_lines[0]: "mix quickload `keyboard.f5?0 | joy.b7?0`"',
+                 "}", "}", ""]))
+    check(_rsv.quickload_key(rprof_) == "f5" and _rsv.quickload_key(rdocs_) == "f9",
+          "Quick load is the key the player bound, F9 when there's none")
+    check(_rsv.matches({"target": 1000}, 1000, 400) and not _rsv.matches({"target": 1000}, 1002, 999)
+          and not _rsv.matches({"target": 1000}, 1100, 400) and _rsv.matches({"target": 1000}, 1005, None)
+          and not _rsv.matches({"target": 1000}, 1020, None), "only a jump to the end of the rest counts as it loading")
+    db.ex("DELETE FROM save_links WHERE user_id=?", (me,))
+    db.set_setting("telemetry_user_id", tuid_was_)
+    app.config["SAVE_DIRS"] = dirs_was_r_
+    shutil.rmtree(rdocs_, ignore_errors=True)
     compliance_views._live_values = _live
 
     # Insights, Route Planner, System & Backups
@@ -4612,6 +4747,63 @@ def main():
     post("/savegame/company", {"off": "1"})
     post("/savegame/driver", {"user_id": str(d_uid_), "profile": ""})
     check(not _sm.links(), "links can be removed again")
+
+    print("Insurance: the company's repair insurance as a game mod")
+    import io as _iio
+    from fmpro import insurance as _ins
+    _gd = _ins.game_dirs
+    _ins.game_dirs = lambda g: []                                 # the games' own files aren't read in tests
+    try:
+        idocs_ = tempfile.mkdtemp(prefix="fmp-insdocs-")
+        app.config["SAVE_DIRS"] = [idocs_]
+        page_ = c.get("/insurance").get_data(as_text=True)
+        check("American Truck Simulator" in page_ and "Euro Truck Simulator 2" in page_, "the Insurance page lists both games")
+        r_ = post("/insurance/install", {"game": "ats", "preset": "low"}, follow_redirects=True)
+        check("Start the game once" in r_.get_data(as_text=True) and db.setting("insurance_ats") is None,
+              "without the game's Documents folder nothing is installed or saved")
+        os.makedirs(os.path.join(idocs_, "American Truck Simulator"))
+        r_ = post("/insurance/install", {"game": "ats", "deductible": "750", "share": "4", "adjust": "1"}, follow_redirects=True)
+        modp_ = os.path.join(idocs_, "American Truck Simulator", "mod", _ins.MOD_FILE)
+        check(os.path.isfile(modp_) and "Installed the insurance mod" in r_.get_data(as_text=True)
+              and db.setting("insurance_ats") == "750|0.04|1", "Install mod writes the mod into the game's mod folder")
+        with zipfile.ZipFile(modp_) as z_:
+            bank_ = z_.read("def/bank_data.sii").decode()
+            man_ = z_.read("manifest.sii").decode()
+        vals_ = _ins.original_values(bank_)
+        check(vals_["fixed_base"] == 750 and vals_["ratio_base"] == 0.04 and vals_["fixed_inc"] == 500
+              and vals_["fixed_min"] == 200 and vals_["fixed_max"] == 10000 and "loan_offers[]: bank.data.loan4" in bank_
+              and "mod_package" in man_, "the mod keeps the game's bank file and sets the insurance, with the game's steps")
+        check(_ins.installed("ats", [idocs_])["values"]["fixed_base"] == 750 and "750" in c.get("/insurance").get_data(as_text=True),
+              "the page reads the installed mod back")
+        post("/insurance/install", {"game": "ats", "deductible": "300", "share": "2"})
+        with zipfile.ZipFile(modp_) as z_:
+            vals_ = _ins.original_values(z_.read("def/bank_data.sii").decode())
+        check(vals_["fixed_min"] == vals_["fixed_max"] == 300 and vals_["fixed_inc"] == 0 and vals_["ratio_max"] == 0.02,
+              "a fixed policy can't be changed by the game's driving record")
+        e_bank_ = _ins.patched_bank(_ins._FALLBACK["ets2"], _ins.insurance_values(0, 0.0, False))
+        check("insurance_data: .insurance" in e_bank_ and _ins.original_values(e_bank_)["fixed_base"] == 0
+              and e_bank_.count("bank_data :") == 1, "ETS2's bank file, which has no insurance block, gets one added")
+        for bad_ in ({"deductible": "-5", "share": "4"}, {"deductible": "500", "share": "140"}, {"deductible": "x", "share": "1"}):
+            r_ = post("/insurance/install", dict(bad_, game="ets2"), follow_redirects=True)
+            check(db.setting("insurance_ets2") is None and r_.status_code == 200, f"a bad policy is refused ({bad_})")
+        check(post("/insurance/install", {"game": "nfs", "preset": "low"}).status_code == 400
+              and post("/insurance/install", {"game": "ats", "preset": "evil"}).status_code == 400, "odd games and presets are refused")
+        d_ = dcl_.get("/insurance/download/ats")
+        check(d_.status_code == 200 and d_.headers["Content-Disposition"].endswith(f'"{_ins.MOD_FILE}"')
+              and _ins.original_values(zipfile.ZipFile(_iio.BytesIO(d_.data)).read("def/bank_data.sii").decode())["fixed_base"] == 300,
+              "a driver can download the company's mod for their own PC")
+        with dcl_.session_transaction() as s_:
+            dtok_ = s_.get("csrf")
+        check(dcl_.post("/insurance/remove", data={"game": "ats", "csrf": dtok_}).status_code == 403
+              and os.path.isfile(modp_) and c.get("/insurance/download/nope").status_code == 404,
+              "only the Owner installs or removes the mod")
+        r_ = post("/insurance/remove", {"game": "ats"}, follow_redirects=True)
+        check(not os.path.exists(modp_) and "Removed the insurance mod" in r_.get_data(as_text=True), "Remove takes the mod out again")
+        r_ = post("/insurance/remove", {"game": "ats"}, follow_redirects=True)
+        check("wasn&#39;t installed" in r_.get_data(as_text=True), "removing twice just says it wasn't installed")
+        shutil.rmtree(idocs_, ignore_errors=True)
+    finally:
+        _ins.game_dirs = _gd
     app.config.pop("SAVE_DIRS", None)
 
     print("Reports: monthly report, exports, budgets, targets, digest, year in review")

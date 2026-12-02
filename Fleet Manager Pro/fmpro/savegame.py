@@ -23,6 +23,7 @@ MAP_SCALE = {"ats": 20.0, "ets2": 19.0}         # game world metres x scale = re
 ROAD_FACTOR = 1.26                              # game route km / straight-line real km (measured on a real save)
 SLOT_PREFIX = "fmp_contract_"          # 0.01 builds: the game's Load menu ignores these folders
 TITLE_PREFIX = "Fleet Manager Pro - Contract #"
+REST_TITLE = "Fleet Manager Pro - Rest"       # a simulated rest (restsave.py)
 
 
 class SaveError(Exception):
@@ -114,7 +115,7 @@ def list_profiles(game, base_dirs=None):
                         g = os.path.join(sdir, s, "game.sii")
                         if os.path.isfile(g) and not s.startswith(SLOT_PREFIX) and not s.endswith(".tmp"):
                             name = _slot_name(os.path.join(sdir, s))
-                            if not name.startswith(TITLE_PREFIX):          # this app's own slots aren't starting points
+                            if not name.startswith(TITLE_PREFIX) and name != REST_TITLE:   # this app's own slots aren't starting points
                                 saves.append({"dir": os.path.join(sdir, s), "slot": s, "name": name,
                                               "time": os.path.getmtime(g)})
                 saves.sort(key=lambda x: -x["time"])
@@ -313,7 +314,7 @@ def write_slot(profile_dir, source_save_dir, contract_id, new_game_text, title):
     The game's Load menu only lists numbered slots (save/1, save/2 ...), so the contract gets the next free number;
     sending the same contract again reuses the slot that still carries its name."""
     sdir = os.path.join(profile_dir, "save")
-    if _slot_name(source_save_dir).startswith(TITLE_PREFIX):
+    if _slot_name(source_save_dir).startswith(TITLE_PREFIX) or _slot_name(source_save_dir) == REST_TITLE:
         raise SaveError("Choose one of your own saves as the starting point, not a Fleet Manager Pro slot.")
     for old in os.listdir(sdir):                              # 0.01's hidden slots: ours, never shown by the game
         if old.startswith(SLOT_PREFIX) and os.path.isdir(os.path.join(sdir, old)):

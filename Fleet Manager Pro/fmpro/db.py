@@ -203,6 +203,11 @@ CREATE TABLE IF NOT EXISTS save_sync (
 CREATE TABLE IF NOT EXISTS save_fee_slots (
     id INTEGER PRIMARY KEY, key TEXT NOT NULL, amount REAL NOT NULL, bank_before REAL, game_time INTEGER,
     source TEXT, slot TEXT, status TEXT NOT NULL DEFAULT 'pending', created_at REAL NOT NULL, settled_at REAL);
+-- 2.1.1: a simulated rest written into the game (restsave.py): pending until the game loads it
+CREATE TABLE IF NOT EXISTS rest_saves (
+    id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, game TEXT NOT NULL, log_id INTEGER, target INTEGER NOT NULL,
+    slot TEXT, source TEXT, quick_backup TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'pending',
+    created_at REAL NOT NULL, loaded_at REAL);
 -- 2.1: marks against the company's credit score (an instalment that left the company account overdrawn)
 CREATE TABLE IF NOT EXISTS credit_marks (
     id INTEGER PRIMARY KEY, kind TEXT NOT NULL, loan_id INTEGER, amount REAL, created_at REAL NOT NULL);

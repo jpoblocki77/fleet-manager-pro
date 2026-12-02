@@ -225,6 +225,7 @@ def details(text):
                            "worn": round(gone[part] * 100, 1), "worn_part": part})  # permanent, the most-worn part
     return {"balance": num(bank.get("money_account")), "game_time": num(econ.get("game_time"), None),
             "loans": loans, "loan_total": sum(x["amount"] for x in loans), "deductible": num(bank.get("coinsurance_fixed")),
+            "coinsurance": sii_float(bank.get("coinsurance_ratio")),
             "drivers": drivers, "you": {"jobs": sum(1 for e in you if e["revenue"] > 0),
                                          "revenue": sum(e["revenue"] for e in you),
                                          "repairs": sum(e["maintenance"] for e in you),
@@ -306,7 +307,7 @@ def newest_save(profile_dir):
             pass
     for mtime, s, g in sorted(found, reverse=True):
         name = _slot_name(os.path.join(sdir, s))
-        if not name.startswith(savegame.TITLE_PREFIX) and name != FEES_TITLE:
+        if not name.startswith(savegame.TITLE_PREFIX) and name not in (FEES_TITLE, savegame.REST_TITLE):
             return {"path": g, "slot": s, "name": name, "mtime": mtime}
     return None
 

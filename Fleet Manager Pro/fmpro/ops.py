@@ -271,7 +271,9 @@ def compliance_reset():
                 db.update("trucks", tid, status="active")
                 released += 1
     if "logbook" in parts:
-        compliance.logbook_changed()                      # simulated rest went with the lines: re-read the clock
+        db.ex(f"UPDATE rest_saves SET status='cleared' WHERE status='pending' AND user_id IN ({marks})"  # nosec B608  # only ? placeholders are built
+              + gcond.replace("COALESCE(game,'ats')", "game"), tuple(uids) + gargs)
+        compliance.logbook_changed()                     # simulated rest went with the lines: re-read the clock
         for uid in uids:                                  # the live tracker starts a fresh log line
             h = HUB.tracker(uid).hos
             h.row = h.status = h.last_min = None

@@ -86,6 +86,9 @@
 "(leave empty if you've forgotten it: the code says whose it is)": [
 "templates/forgot.html"
 ],
+"(loaded in the game)": [
+"restsave.py"
+],
 "(logged manually)": [
 "templates/job_detail.html"
 ],
@@ -198,6 +201,9 @@
 ", once. Other PCs then open": [
 "templates/settings.html"
 ],
+", open": [
+"templates/insurance.html"
+],
 ", or press": [
 "templates/truck.html"
 ],
@@ -222,6 +228,9 @@
 ],
 ", with no revenue in 90 days": [
 "templates/finance.html"
+],
+", your share": [
+"templates/insurance.html"
 ],
 ". Approve to pay it out.": [
 "templates/job_detail.html"
@@ -1104,6 +1113,9 @@
 "Advanced": [
 "templates/tablet.html"
 ],
+"After": [
+"templates/insurance.html"
+],
 "After installing, start the game and click": [
 "templates/settings.html"
 ],
@@ -1206,6 +1218,7 @@
 "auth.py (label)",
 "discord_bot.py (label)",
 "gamestart.py (label)",
+"insurance_views.py (label)",
 "pages.py (label)",
 "savegame.py (label)",
 "templates/settings.html",
@@ -2019,6 +2032,9 @@
 "Company news. Posts are also sent to Discord when a webhook is set.": [
 "templates/announcements.html"
 ],
+"Company policy: deductible": [
+"templates/insurance.html"
+],
 "Company totals: loads, distance, revenue and profit": [
 "discord_bot.py"
 ],
@@ -2180,6 +2196,9 @@
 "Couldn't read the save: {0}": [
 "nextload.py"
 ],
+"Couldn't remove the mod ({0}).": [
+"insurance_views.py"
+],
 "Couldn't turn auto start on: {0}": [
 "pages.py"
 ],
@@ -2194,6 +2213,12 @@
 ],
 "Couldn't write the file to the Desktop: {0}": [
 "pages.py"
+],
+"Couldn't write the mod ({0}).": [
+"insurance_views.py"
+],
+"Couldn't write the rest save ({0}).": [
+"compliance_views.py"
 ],
 "Couldn't write the save: {0}": [
 "pages.py",
@@ -2372,6 +2397,15 @@
 ],
 "Decline": [
 "templates/customers.html"
+],
+"Deductible": [
+"templates/insurance.html"
+],
+"Deductible ({0})": [
+"templates/insurance.html"
+],
+"Deductible {0}, share {1}%{2}": [
+"templates/insurance.html"
 ],
 "Default 0 (free) - set a price if upgrades should cost money.": [
 "templates/settings.html"
@@ -2859,6 +2893,9 @@
 "Drivers of the year": [
 "templates/year_review.html"
 ],
+"Drivers on other PCs can download the company's mod here and add it to their own game.": [
+"templates/insurance.html"
+],
 "Drivers on the road": [
 "discord_bot.py",
 "templates/dashboard.html"
@@ -2994,6 +3031,9 @@
 "EU 561/2006": [
 "templates/settings.html"
 ],
+"Each profile keeps its own numbers in its save. With the mod enabled the game moves them to the policy as you deliver.": [
+"templates/insurance.html"
+],
 "Each tank shows the price where the truck is and what filling it up would cost.": [
 "howto.py",
 "howto.py (label)"
@@ -3099,6 +3139,9 @@
 ],
 "Enough fuel, no fuel warning": [
 "cdl_test.py (label)"
+],
+"Enter a deductible and a share as numbers.": [
+"insurance.py"
 ],
 "Enter an amount greater than zero.": [
 "ops.py",
@@ -3430,6 +3473,9 @@
 "savemoney.py (label)",
 "templates/savegame.html"
 ],
+"Fleet Manager Pro - Rest": [
+"savegame.py (label)"
+],
 "Fleet Manager Pro Auto Start": [
 "autostart.py (label)"
 ],
@@ -3450,6 +3496,9 @@
 ],
 "Fleet Manager Pro needs no licence key and works fully offline. The server is only used for updates, your online Apply page, the Global Leaderboard and the VTC Finder. The company ID is how the server knows your company; it lives in your company's data, so it moves with it.": [
 "templates/settings.html"
+],
+"Fleet Manager Pro never changes your saves or the game's own files. Remove mod deletes only its own file.": [
+"templates/insurance.html"
 ],
 "Fleet Manager Pro reads the bundled": [
 "templates/settings.html"
@@ -3783,6 +3832,9 @@
 "Go back to the original navy blue and crimson red?": [
 "templates/settings.html"
 ],
+"Good to know": [
+"templates/insurance.html"
+],
 "Great-load alert": [
 "templates/next_load.html"
 ],
@@ -4047,6 +4099,9 @@
 "Install here": [
 "templates/settings.html"
 ],
+"Install mod": [
+"templates/insurance.html"
+],
 "Install new versions automatically? Fleet Manager Pro will close and reopen by itself when an update arrives, but only while nobody is driving.": [
 "templates/updates.html"
 ],
@@ -4059,6 +4114,9 @@
 "Installed": [
 "templates/updates.html"
 ],
+"Installed the insurance mod for {0} ({1}). In the game open Mod Manager, enable \"Insurance\" and confirm. Start a new delivery for the change to show in the game.": [
+"insurance_views.py"
+],
 "Installing the game plugin only works from a browser on the PC that runs Fleet Manager Pro.": [
 "pages.py"
 ],
@@ -4067,6 +4125,9 @@
 ],
 "Instalments that left the account overdrawn, last year: {0}": [
 "templates/finance.html"
+],
+"Insurance": [
+"templates/insurance.html"
 ],
 "Interest rate": [
 "templates/lease.html",
@@ -4440,6 +4501,9 @@
 "Link the company's game profile on the": [
 "templates/insights.html"
 ],
+"Link your game profile on the Save game page and the rest goes into your save too.": [
+"restsave.py"
+],
 "Links": [
 "templates/vtc_profile.html"
 ],
@@ -4470,6 +4534,9 @@
 ],
 "Load game": [
 "templates/dispatch.html"
+],
+"Load it in the game for me: when you switch back to the game, Fleet Manager Pro presses Quick load (your quicksave is kept and put back after).": [
+"templates/compliance.html"
 ],
 "Loaded": [
 "templates/next_load.html"
@@ -4749,6 +4816,12 @@
 ],
 "Missing pre-trip fine": [
 "templates/settings.html"
+],
+"Mod Manager": [
+"templates/insurance.html"
+],
+"Mod installed": [
+"templates/insurance.html"
 ],
 "Model": [
 "templates/truck.html"
@@ -5207,6 +5280,9 @@
 "No saves found in this profile yet.": [
 "savemoney.py"
 ],
+"No saves found in your game profile yet.": [
+"restsave.py"
+],
 "No sessions yet. Start the game with Fleet Manager Pro running and each time you drive shows up here.": [
 "templates/sessions.html"
 ],
@@ -5262,6 +5338,9 @@
 ],
 "Not enough money to pay off loan #{0}: it takes {1}{2} and the company account has {3}{4} ({5}{6} short).": [
 "pages.py"
+],
+"Not installed on this PC. The game uses its own insurance rules.": [
+"templates/insurance.html"
 ],
 "Not linked": [
 "templates/savegame.html"
@@ -6051,6 +6130,7 @@
 "templates/tablet.html"
 ],
 "Profile": [
+"templates/insurance.html",
 "templates/next_load.html"
 ],
 "Profile saved.": [
@@ -6129,6 +6209,9 @@
 "Put the downloaded file into that Fleet Manager Pro folder and double-click it (or run the line above there). Leave its window open.": [
 "templates/drivers_connect.html"
 ],
+"Put the file in Documents\\{0}\\mod, then enable it in the game's Mod Manager.": [
+"templates/insurance.html"
+],
 "Put the tablet on the": [
 "templates/tablet.html"
 ],
@@ -6150,6 +6233,12 @@
 ],
 "Quick jobs start with the truck already on the road. A pre-trip report filed this many game minutes after the load starts still counts. 0 = it must be filed before the load.": [
 "templates/settings.html"
+],
+"Quick load didn't load your rest save. Load \"{0}\" from the game's Load menu to move the game's clock on too.": [
+"restsave.py"
+],
+"Quick policies:": [
+"templates/insurance.html"
 ],
 "RESET": [
 "templates/compliance.html"
@@ -6269,6 +6358,9 @@
 "Remote telemetry gives a token so this driver can send live data from their own PC (New token makes a fresh one).": [
 "howto.py"
 ],
+"Remove mod": [
+"templates/insurance.html"
+],
 "Remove sold and returned trucks and trailers from the lists": [
 "templates/fleet.html"
 ],
@@ -6277,6 +6369,12 @@
 ],
 "Remove the bot token? The bot goes offline and stops answering.": [
 "templates/settings.html"
+],
+"Remove the insurance mod from {0}? The game goes back to its own insurance rules.": [
+"templates/insurance.html"
+],
+"Removed the insurance mod from {0}. The game goes back to its own insurance rules.": [
+"insurance_views.py"
 ],
 "Renew": [
 "templates/lease.html",
@@ -6518,6 +6616,9 @@
 "SPEED": [
 "templates/live.html"
 ],
+"Safe driving lowers it and accidents raise it (the game's own rule). Unticked, the game keeps exactly this policy.": [
+"templates/insurance.html"
+],
 "Safe miles, on time.": [
 "templates/settings.html",
 "templates/setup.html"
@@ -6734,7 +6835,8 @@
 "templates/cdl.html"
 ],
 "Share": [
-"templates/insights.html"
+"templates/insights.html",
+"templates/insurance.html"
 ],
 "Share this link on Discord, TruckersMP, your website or socials. It works from anywhere, even when this PC is off — applications wait online and arrive here within about 10 minutes of Fleet Manager Pro running (or press": [
 "templates/recruitment.html"
@@ -6977,6 +7079,9 @@
 "Start the game and drive. Jobs show up here under": [
 "templates/drivers_connect.html"
 ],
+"Start the game once first": [
+"templates/insurance.html"
+],
 "Start the new VTC": [
 "templates/settings.html"
 ],
@@ -7094,6 +7199,9 @@
 "Swap the navy blue and crimson red for your company's colours. Everyone in the company sees them, on every page and the sign-in screen. Backgrounds stay dark (or light, in the light theme) so text stays readable.": [
 "templates/settings.html"
 ],
+"Switch back to the game: Fleet Manager Pro loads the rest save there by itself (Quick load), and the game's clock moves on {0}h {1}m. If nothing happens, load \"{2}\" from the game's Load menu.": [
+"compliance_views.py"
+],
 "System": [
 "templates/system.html"
 ],
@@ -7130,7 +7238,7 @@
 "templates/bank.html",
 "templates/finance.html"
 ],
-"Take a rest right now without waiting it out in the game. It goes into your logbook as off-duty or sleeper-berth time (green on the graph), and your logbook clock moves on by the same amount, so what you drive next comes after it.": [
+"Take a rest right now without waiting it out in the game. It goes into your logbook as off-duty or sleeper-berth time (green on the graph), and your logbook clock moves on by the same amount, so what you drive next comes after it. With your game profile linked on the Save game page, the rest goes into a save too: the game's clock moves on, your delivery deadline with it, and your driver wakes up rested. Quick-save in the game right before, so the rest starts where you are.": [
 "templates/compliance.html"
 ],
 "Take a train while on a job.": [
@@ -7233,6 +7341,9 @@
 ],
 "That member hasn't put their Discord username on their Fleet Manager Pro profile.": [
 "discord_bot.py"
+],
+"That move file wasn't made by Fleet Manager Pro (its database has extra code in it).": [
+"move.py"
 ],
 "That page doesn't exist.": [
 "auth.py"
@@ -7348,6 +7459,9 @@
 "The dealer's offer is filled in. Selling to someone else? Type what they pay.": [
 "templates/truck.html"
 ],
+"The deductible must be between 0 and {0}.": [
+"insurance.py"
+],
 "The demo simulator drives a Kenworth W900 between real ATS cities, with tolls, fines, refuels and deliveries — every job and transaction it creates is real data in your logbook.": [
 "templates/settings.html"
 ],
@@ -7409,8 +7523,17 @@
 "templates/finance.html",
 "templates/savegame.html"
 ],
+"The game's bank_data.sii has an unexpected layout.": [
+"insurance.py"
+],
+"The game's own clock didn't move: {0}": [
+"compliance_views.py"
+],
 "The game's own save is the truth about money. Link a profile, and every time the game saves (autosaves too) the account is matched to the bank balance in that save, with the difference booked as a": [
 "templates/savegame.html"
+],
+"The games have repair insurance built in: when you repair, you pay a": [
+"templates/insurance.html"
 ],
 "The global board hasn't been fetched yet — press Update now.": [
 "templates/leaderboard_global.html"
@@ -7420,6 +7543,9 @@
 ],
 "The graph below still shows their earlier readings.": [
 "templates/fluids.html"
+],
+"The insurance mod wasn't installed.": [
+"insurance_views.py"
 ],
 "The job slot has an unexpected layout.": [
 "savegame.py"
@@ -7449,6 +7575,9 @@
 "howto.py",
 "howto.py (label)"
 ],
+"The mod replaces the game's": [
+"templates/insurance.html"
+],
 "The money goes straight into your bank account. Fixed instalments are taken from it automatically every Friday, right after payday. Pay off early any time, no penalty. Max {0} active loans.": [
 "templates/bank.html"
 ],
@@ -7476,6 +7605,12 @@
 "The pickup and delivery company are the same.": [
 "savegame.py"
 ],
+"The rest save is made from \"{0}\", {1}h {2}m of game time ahead of where you are, so it isn't loaded by itself. To use it anyway, load \"{3}\" from the game's Load menu.": [
+"compliance_views.py"
+],
+"The rest save is made from \"{0}\", {1}h {2}m of game time behind where you are, so it isn't loaded by itself. To use it anyway, load \"{3}\" from the game's Load menu. Next time, quick-save in the game right before you simulate.": [
+"compliance_views.py"
+],
 "The router no longer forwards the port to this PC.": [
 "pages.py"
 ],
@@ -7494,11 +7629,17 @@
 "The save has no game clock - is it a real save?": [
 "savegame.py"
 ],
+"The save has no game clock.": [
+"restsave.py"
+],
 "The save is in the game's binary format and couldn't be read ({0}). In the game console type g_save_format 2 then save again.": [
 "savegame.py"
 ],
 "The save's bank balance has a layout Fleet Manager Pro doesn't know.": [
 "savemoney.py"
+],
+"The save's game clock has a layout Fleet Manager Pro doesn't know.": [
+"restsave.py"
 ],
 "The second load is the best job on offer where the first one delivers that won't have expired by the time you get there. Offers change as the game goes on, so look again when you deliver the first one.": [
 "templates/next_load.html"
@@ -7722,6 +7863,9 @@
 ],
 "To log jobs from {0} own PC, run this there in the Fleet Manager Pro folder (installed on or copied to that PC):": [
 "templates/driver.html"
+],
+"To move the game's clock on too, load \"{0}\" from the game's Load menu (made from \"{1}\").": [
+"compliance_views.py"
 ],
 "To start it, open": [
 "templates/stopped.html"
@@ -8379,6 +8523,9 @@
 "What your save says": [
 "templates/savegame.html"
 ],
+"What your saves have now": [
+"templates/insurance.html"
+],
 "What's new": [
 "templates/updates.html"
 ],
@@ -8737,11 +8884,20 @@
 "Your recovery codes": [
 "templates/recovery_codes.html"
 ],
+"Your rest save wasn't loaded. Load \"{0}\" from the game's Load menu to move the game's clock on too.": [
+"restsave.py"
+],
 "Your router blocks the internet by default. Press": [
 "templates/drivers_connect.html"
 ],
 "Your router reports {0}; your saved host name was kept.": [
 "pages.py"
+],
+"Your share of the bill (%)": [
+"templates/insurance.html"
+],
+"Your share of the bill must be between 0% and 100%.": [
+"insurance.py"
 ],
 "Your trailer": [
 "templates/trailer_leasing.html"
@@ -8798,6 +8954,9 @@
 ],
 "and Fleet Manager Pro asks your router; it then keeps it up to date each time it starts. Or type a free dynamic-DNS name (No-IP, Duck DNS and others), which keeps working when your internet provider changes your IP.": [
 "templates/drivers_connect.html"
+],
+"and a": [
+"templates/insurance.html"
 ],
 "and add:": [
 "templates/drivers_connect.html"
@@ -8960,6 +9119,12 @@
 ],
 "declined": [
 "templates/_macros.html (status)"
+],
+"deductible": [
+"templates/insurance.html"
+],
+"def/bank_data.sii": [
+"templates/insurance.html"
 ],
 "delivered": [
 "templates/_macros.html (status)"
@@ -9128,6 +9293,9 @@
 "in the game to hide or show it.": [
 "templates/overlay_setup.html"
 ],
+"in the game, enable \"Insurance\", and confirm. Updating the policy replaces the same file, so it stays enabled.": [
+"templates/insurance.html"
+],
 "in your Discord server, straight from the company's data. It's online while Fleet Manager Pro is running on this PC.": [
 "templates/settings.html"
 ],
@@ -9279,6 +9447,9 @@
 ],
 "of revenue kept after costs": [
 "templates/insights.html"
+],
+"of the bill. Choose the company's policy here and": [
+"templates/insurance.html"
 ],
 "of {0}": [
 "templates/reports.html"
@@ -9435,6 +9606,9 @@
 "public page": [
 "templates/leaderboard_global.html"
 ],
+"puts it into the game as a small mod. The mod applies to every profile of that game on this PC while it's enabled in the game's Mod Manager.": [
+"templates/insurance.html"
+],
 "quick job": [
 "templates/fleet.html",
 "templates/truck.html"
@@ -9512,6 +9686,9 @@
 ],
 "set it up and copy your link": [
 "templates/driver.html"
+],
+"share": [
+"templates/insurance.html"
 ],
 "shared with {0}'s My Bank since {1}": [
 "templates/finance.html"
@@ -9655,6 +9832,9 @@
 ],
 "windowed": [
 "templates/overlay_setup.html"
+],
+"with the game's own file plus your policy. Another mod that changes that file conflicts with it: put the one you want higher in the Mod Manager list.": [
+"templates/insurance.html"
 ],
 "without encryption": [
 "templates/drivers_connect.html"
@@ -9809,6 +9989,9 @@
 ],
 "{0} has no depot in {1}. Pick one of the companies listed for that city.": [
 "pages.py"
+],
+"{0} has no folder in Documents yet. Start the game once, then try again.": [
+"insurance.py"
 ],
 "{0} has no job slots at that company in this save. Pick another From company.": [
 "savegame.py"
@@ -10115,6 +10298,9 @@
 "{0}/{1} loads": [
 "templates/insights.html"
 ],
+"{0}: deductible {1}, your share {2}% of the bill, {3}.": [
+"templates/insurance.html"
+],
 "{0}: maintenance, repairs and Fleet Manager Pro's fines. Take them out of the save, then load the Fees paid slot in the game (save in the game first).": [
 "templates/dashboard.html"
 ],
@@ -10156,11 +10342,17 @@
 "{0}Download": [
 "templates/settings.html"
 ],
+"{0}Download .scs": [
+"templates/insurance.html"
+],
 "{0}Download all logs": [
 "templates/system.html"
 ],
 "{0}Download file": [
 "templates/drivers_connect.html"
+],
+"{0}Download the company's mod": [
+"templates/insurance.html"
 ],
 "{0}Download the move file": [
 "templates/system.html"
@@ -10349,6 +10541,12 @@
 "§'s bank": [
 "templates/dashboard.html",
 "templates/savegame.html"
+],
+"§, changes with driving record": [
+"templates/insurance.html"
+],
+"§, fixed": [
+"templates/insurance.html"
 ],
 "§1 · Pre-trip": [
 "templates/cdl_panel.html"
@@ -10708,8 +10906,14 @@
 "§Fuel &amp; AdBlue": [
 "templates/base.html"
 ],
+"§Full cover": [
+"templates/insurance.html"
+],
 "§Game fines, Hours of Service, inspection report and roadside inspection fines come out of the driver's bank account. Off: the company pays them.": [
 "templates/settings.html"
+],
+"§Game's default": [
+"templates/insurance.html"
 ],
 "§Hauled by your company (": [
 "templates/dispatch.html"
@@ -10741,6 +10945,12 @@
 ],
 "§Install": [
 "templates/settings.html"
+],
+"§Install mod": [
+"templates/insurance.html"
+],
+"§Insurance": [
+"templates/base.html"
 ],
 "§Keep an electronic logbook and enforce Hours of Service": [
 "templates/settings.html"
@@ -10788,6 +10998,9 @@
 ],
 "§Logbook": [
 "templates/base.html"
+],
+"§Low deductible": [
+"templates/insurance.html"
 ],
 "§Low fuel / AdBlue alerts": [
 "templates/settings.html"
@@ -11054,6 +11267,9 @@
 "§Spent on trailer leasing": [
 "templates/trailer_leasing.html"
 ],
+"§Standard": [
+"templates/insurance.html"
+],
 "§Stop": [
 "templates/map.html"
 ],
@@ -11152,6 +11368,9 @@
 "§Unknown cargo": [
 "templates/job_detail.html"
 ],
+"§Update mod": [
+"templates/insurance.html"
+],
 "§Updates": [
 "templates/base.html"
 ],
@@ -11222,6 +11441,9 @@
 ],
 "§average over the period": [
 "templates/expenses.html"
+],
+"§changes with your driving record": [
+"templates/insurance.html"
 ],
 "§costs more than it earns over the last 90 days": [
 "templates/insights.html"

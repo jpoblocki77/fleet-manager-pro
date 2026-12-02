@@ -248,6 +248,7 @@ class HosTracker:
         self.cand, self.cand_since = None, None
         self.last_write = 0
         self.last_check = 0
+        self.last_raw = self.raw_game = None   # the game's own clock at the last frame (rest saves, restsave.py)
 
     @staticmethod
     def derive(v):
@@ -257,13 +258,24 @@ class HosTracker:
             return "on"
         return "off"
 
-    def _open(self, status, start, v, auto=1, truck_id=None):
+    def _open(self, status, start, v, auto=1, truck_id=None, note=""):
         if self.row:
             db.update("hos_logs", self.row, end_min=start)
         loc = v.get("destination_city") if status == "driving" and v.get("on_job") else ""
         self.row = db.insert("hos_logs", user_id=self.uid, status=status, start_min=start, end_min=start,
-                             truck_id=truck_id, location=loc or "", auto=auto, created_at=time.time(), game=self.game)
+                             truck_id=truck_id, location=loc or "", auto=auto, created_at=time.time(), game=self.game,
+                             note=note)
         self.status = status
+
+    def _rest_loaded(self, game, raw):
+        """A rest save (restsave.py) waiting to be loaded, and this game minute is it being loaded: settle it."""
+        from . import restsave
+        if getattr(self, "pend_key", None) != (EPOCH[0], game):
+            self.pend_key, self.pend = (EPOCH[0], game), restsave.pending(self.uid, game)
+        last = self.last_raw if getattr(self, "raw_game", None) == game else None
+        if self.pend and restsave.matches(self.pend, raw, last):
+            restsave.loaded(self.pend, raw)                      # bumps EPOCH: the logbook clock is re-read below
+            self.pend = None
 
     def feed(self, v, truck_id=None, job_id=None):
         if db.setting("hos_enabled") != "1":
@@ -271,6 +283,8 @@ class HosTracker:
         gm = v["game_time_abs"]
         if not gm or v["paused"] or v.get("game") not in ("ats", "ets2"):
             return
+        self._rest_loaded(v["game"], gm)
+        self.last_raw, self.raw_game = gm, v["game"]             # the game's own clock, before the logbook's offset
         if v["game"] != getattr(self, "game", None) or getattr(self, "epoch", None) != EPOCH[0]:
             # switched game (that game's own logbook and clock), or a simulated rest / reset changed the logbook
             self.game = v["game"]
@@ -292,7 +306,9 @@ class HosTracker:
         want = self.derive(v)
         if self.last_min is not None and gm - self.last_min >= 30 and want != "driving":
             # time jumped while stopped: the driver slept (ATS/ETS2 sleep skips hours)
-            self._open("sleeper", self.last_min, v, truck_id=truck_id)
+            slept = gm - self.last_min
+            self._open("sleeper", self.last_min, v, truck_id=truck_id,
+                       note=f"Slept in the game ({slept // 60}h {slept % 60:02d}m)")
             db.update("hos_logs", self.row, end_min=gm)
             self._open(want, gm, v, truck_id=truck_id)
             self.cand = None

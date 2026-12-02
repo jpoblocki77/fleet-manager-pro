@@ -127,6 +127,8 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     from . import bank_views, cdl_views, reports, savemoney_views
     app.register_blueprint(bank_views.bp)
     app.register_blueprint(savemoney_views.bp)
+    from . import insurance_views
+    app.register_blueprint(insurance_views.bp)
     app.register_blueprint(reports.bp)
     app.register_blueprint(_sessions.bp)
     app.register_blueprint(cdl_views.bp)

@@ -1,0 +1,257 @@
+"""Company insurance as a game mod: the Owner picks a policy, and Install mod writes a small mod into the game's
+mod folder that sets the game's own repair insurance to it.
+
+Both games already have repair insurance. Each profile's save stores two numbers in its bank (coinsurance_fixed: a
+fixed amount, and coinsurance_ratio: your share of the bill), and the game moves them over time: safe deliveries
+lower them, accidents raise them. The limits for that are in the game file def/bank_data.sii (its insurance_data
+block: base, min, max and the step up/down). The mod replaces that file with the original plus the policy:
+  - "Fixed policy": base = min = max and no steps, so the game keeps the policy whatever happens;
+  - "Driving record": the policy is the starting point and the game's own steps still apply, within limits that
+    include the policy.
+The original file is read from the installed game's def.scs (HashFS v2, read-only), so the mod keeps the game's own
+loan offers; a copy of the original ships here in case the game isn't found. ETS2's file has no insurance block (the
+game uses built-in defaults), so the mod adds one. The mod is global: every profile of that game gets it.
+
+Nothing here touches a save or the game's own files: the mod is one new file, fleet_manager_pro_insurance.scs, in
+Documents\\<game>\\mod, and Remove deletes only that file. The player enables it in the game's Mod Manager.
+"""
+import io
+import os
+import re
+import struct
+import time
+import zipfile
+import zlib
+
+from . import savegame
+
+GAMES = ("ats", "ets2")
+MOD_FILE = "fleet_manager_pro_insurance.scs"
+BANK_HASH = 0xdb6507b90c06f96a           # CityHash64 of "def/bank_data.sii", the key in def.scs (both games)
+DEFAULTS = {"fixed_base": 1000, "fixed_min": 200, "fixed_max": 10000, "fixed_inc": 500, "fixed_dec": 100,
+            "ratio_base": 0.1, "ratio_min": 0.02, "ratio_max": 1.0, "ratio_inc": 0.05, "ratio_dec": 0.01}
+PRESETS = {                               # deductible, share of the bill (%), the game may change it
+    "game": (1000, 10.0, True),
+    "standard": (500, 5.0, True),
+    "low": (250, 2.0, False),
+    "full": (0, 0.0, False),
+}
+MAX_DEDUCTIBLE = 100000
+
+# The games' def/bank_data.sii (1.5x), used only when the installed game can't be read.
+_FALLBACK = {
+    "ats": "SiiNunit\n{\n\nbank_data : bank.data.storage\n{\n\tmin_after_loan_repay:\t0\n\n"
+           "\tloan_offers[]: bank.data.loan1\n\tloan_offers[]: bank.data.loan2\n\tloan_offers[]: bank.data.loan3\n"
+           "\tloan_offers[]: bank.data.loan4\n\n\toverdraft_duration:\t5\n\toverdraft_warn_day:\t2\n\n"
+           "\tinsurance_data: .insurance\n\n}\n\ninsurance_data : .insurance\n{\n}\n\n"
+           "bank_loan_data: bank.data.loan1\n{\n\tamount: 10000\n\tinterest_rate: 0.23\n\tduration: 4\n}\n\n"
+           "bank_loan_data: bank.data.loan2\n{\n\tamount: 50000\n\tinterest_rate: 0.20\n\tduration: 6\n}\n\n"
+           "bank_loan_data: bank.data.loan3\n{\n\tamount: 100000\n\tinterest_rate: 0.18\n\tduration: 8\n}\n\n"
+           "bank_loan_data: bank.data.loan4\n{\n\tamount: 400000\n\tinterest_rate: 0.12\n\tduration: 10\n}\n\n}\n",
+    "ets2": "SiiNunit\n{\n\nbank_data : bank.data.storage\n{\n\tmin_after_loan_repay:\t0\n\n"
+            "\tloan_offers[]: bank.data.loan1\n\tloan_offers[]: bank.data.loan2\n\tloan_offers[]: bank.data.loan3\n"
+            "\tloan_offers[]: bank.data.loan4\n\n\toverdraft_duration:\t5\n\toverdraft_warn_day:\t2\n\n}\n\n"
+            "bank_loan_data: bank.data.loan1\n{\n\tamount: 10000\n\tinterest_rate: 0.23\n\tduration: 5\n}\n\n"
+            "bank_loan_data: bank.data.loan2\n{\n\tamount: 50000\n\tinterest_rate: 0.2\n\tduration: 5\n}\n\n"
+            "bank_loan_data: bank.data.loan3\n{\n\tamount: 100000\n\tinterest_rate: 0.18\n\tduration: 5\n}\n\n"
+            "bank_loan_data: bank.data.loan4\n{\n\tamount: 400000\n\tinterest_rate: 0.12\n\tduration: 10\n}\n\n}\n",
+}
+
+
+class InsuranceError(Exception):
+    """A problem the Owner can act on (shown as-is)."""
+
+
+# ------------------------------------------------------------------------------------- the game's original file
+def read_hashfs(path, file_hash):
+    """One file's bytes from a HashFS v2 .scs archive (the format of the games' def.scs), or None. Read-only."""
+    with open(path, "rb") as f:
+        head = f.read(64)
+        if len(head) < 52 or head[:4] != b"SCS#" or struct.unpack_from("<H", head, 4)[0] != 2:
+            return None
+        n_entries, et_size, _n_meta, mt_size, et_start, mt_start = struct.unpack_from("<IIIIQQ", head, 12)
+        if not (0 < n_entries < 10 ** 7 and 0 < et_size < 1 << 28 and 0 < mt_size < 1 << 28):
+            return None
+        f.seek(et_start)
+        et = zlib.decompress(f.read(et_size))
+        f.seek(mt_start)
+        mt = zlib.decompress(f.read(mt_size))
+        for i in range(min(n_entries, len(et) // 16)):
+            h, mi, mc, _fl = struct.unpack_from("<QIHH", et, i * 16)
+            if h != file_hash:
+                continue
+            for k in range(mc):
+                word = struct.unpack_from("<I", mt, (mi + k) * 4)[0]
+                if word >> 24 != 0x80:                       # 0x80: a plain file (images and folders differ)
+                    continue
+                csz, size, _zero, off = struct.unpack_from("<IIII", mt, (word & 0xFFFFFF) * 4)
+                comp, csz, size = csz >> 28, csz & 0xFFFFFFF, size & 0xFFFFFFF
+                if csz > 1 << 26:
+                    return None
+                f.seek(off * 16)
+                raw = f.read(csz)
+                return zlib.decompress(raw) if comp else raw
+    return None
+
+
+def original_bank(game, game_dirs=()):
+    """(text of the game's def/bank_data.sii, where it came from). game_dirs: the games' install folders."""
+    for d in game_dirs:
+        p = os.path.join(d, "def.scs")
+        try:
+            raw = read_hashfs(p, BANK_HASH) if os.path.isfile(p) else None
+        except (OSError, zlib.error, struct.error):
+            raw = None
+        if raw and raw.startswith(b"SiiNunit") and b"bank_data" in raw:
+            return raw.decode("utf-8", "replace"), p
+    return _FALLBACK[game], None
+
+
+def game_dirs(game):
+    """The game's install folders found on this PC (Steam libraries and any folders added on the Plugin page)."""
+    from . import pages
+    want = savegame.GAME_FOLDERS[game].lower()
+    return [d for _gid, name, d in pages._game_dirs() if name.lower() == want]
+
+
+# ------------------------------------------------------------------------------------------------ the policy
+def clean_policy(deductible, share_pct, adjust):
+    """A valid policy from form input: (deductible, share 0..1, adjust). Raises InsuranceError."""
+    try:
+        ded = int(round(float(deductible)))
+        share = float(share_pct) / 100.0
+    except (TypeError, ValueError):
+        raise InsuranceError("Enter a deductible and a share as numbers.")
+    if not 0 <= ded <= MAX_DEDUCTIBLE:
+        raise InsuranceError(f"The deductible must be between 0 and {MAX_DEDUCTIBLE:,}.")
+    if not 0 <= share <= 1:
+        raise InsuranceError("Your share of the bill must be between 0% and 100%.")
+    return ded, round(share, 4), bool(adjust)
+
+
+def insurance_values(ded, share, adjust, original=None):
+    """The insurance_data fields for a policy. Fixed: base = min = max, no steps. Driving record: the game's own
+    limits and steps (from the original file), widened so the policy itself is within them."""
+    o = dict(DEFAULTS, **(original or {}))
+    if not adjust:
+        return {"fixed_base": ded, "fixed_min": ded, "fixed_max": ded, "fixed_inc": 0, "fixed_dec": 0,
+                "ratio_base": share, "ratio_min": share, "ratio_max": share, "ratio_inc": 0, "ratio_dec": 0}
+    return {"fixed_base": ded, "fixed_min": min(o["fixed_min"], ded), "fixed_max": max(o["fixed_max"], ded),
+            "fixed_inc": o["fixed_inc"], "fixed_dec": o["fixed_dec"],
+            "ratio_base": share, "ratio_min": min(o["ratio_min"], share), "ratio_max": max(o["ratio_max"], share),
+            "ratio_inc": o["ratio_inc"], "ratio_dec": o["ratio_dec"]}
+
+
+_INS_RX = re.compile(r"(insurance_data\s*:\s*\.insurance\s*\{)(.*?)(\})", re.S)
+_FIELD_RX = re.compile(r"coinsurance_(fixed|ratio)_(base|min|max|inc|dec)\s*:\s*([-\d.eE]+)")
+
+
+def original_values(text):
+    """The insurance_data numbers in a bank_data.sii text ({} when it has none)."""
+    m = _INS_RX.search(text)
+    out = {}
+    for kind, what, v in _FIELD_RX.findall(m.group(2) if m else ""):
+        try:
+            out[f"{kind}_{what}"] = float(v) if kind == "ratio" else int(float(v))
+        except ValueError:
+            pass
+    return out
+
+
+def _fmt(k, v):
+    return f"{v:.4f}".rstrip("0").rstrip(".") if k.startswith("ratio") and v not in (0, 1) else str(int(v) if float(v).is_integer() else v)
+
+
+def patched_bank(text, values):
+    """The bank_data.sii text with its insurance_data block set to values (added when the file has none)."""
+    body = "".join(f"\tcoinsurance_{k} : {_fmt(k, values[k])}\n" for k in
+                   ("fixed_base", "fixed_min", "fixed_max", "fixed_inc", "fixed_dec") if k in values) + "\n" + \
+           "".join(f"\tcoinsurance_{k} : {_fmt(k, values[k])}\n" for k in
+                   ("ratio_base", "ratio_min", "ratio_max", "ratio_inc", "ratio_dec") if k in values)
+    block = "insurance_data : .insurance\n{\n" + body + "}"
+    if _INS_RX.search(text):
+        return _INS_RX.sub(lambda m: block, text, count=1)
+    at = text.find("bank_data :")
+    end = text.find("\n}", at) if at >= 0 else -1
+    if end < 0:
+        raise InsuranceError("The game's bank_data.sii has an unexpected layout.")
+    text = text[:end] + "\n\tinsurance_data: .insurance\n" + text[end:]
+    end = text.find("\n}", text.find("bank_data :")) + 2
+    return text[:end] + "\n\n" + block + "\n" + text[end:]
+
+
+def build_mod(game, ded, share, adjust, company="", game_dirs_=None):
+    """The mod's .scs (a zip) as bytes, and the values it sets."""
+    text, _src = original_bank(game, game_dirs(game) if game_dirs_ is None else game_dirs_)
+    values = insurance_values(ded, share, adjust, original_values(text))
+    bank = patched_bank(text, values)
+    what = (f"Repairs: deductible {ded:,}, your share {share * 100:g}% of the bill. "
+            + ("Safe driving lowers it and accidents raise it (the game's own rule)." if adjust else
+               "Fixed: the game doesn't change it."))
+    name = ("Insurance - " + (company or "Fleet Manager Pro")).replace('"', "'").replace("\\", "")[:60]
+    manifest = ("SiiNunit\n{\nmod_package : .package_name\n{\n\tpackage_version: \"" + time.strftime("%Y.%m.%d") + "\"\n"
+                f"\tdisplay_name: \"{name}\"\n\tauthor: \"Fleet Manager Pro\"\n\tcategory[]: \"other\"\n"
+                "\tdescription_file: \"description.txt\"\n}\n}\n")
+    desc = (f"{name}\n\n{what}\n\nMade by Fleet Manager Pro. It replaces def/bank_data.sii, so it applies to every "
+            "profile of this game while it is enabled.\n")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("manifest.sii", manifest)
+        z.writestr("description.txt", desc)
+        z.writestr("def/bank_data.sii", bank)
+    return buf.getvalue(), values
+
+
+# ------------------------------------------------------------------------------------- installing in the game
+def mod_dirs(game, base_dirs=None):
+    """Documents\\<game>\\mod folders on this PC (only where the game has made its Documents folder)."""
+    out = []
+    for docs in base_dirs or savegame.documents_dirs():
+        root = os.path.join(docs, savegame.GAME_FOLDERS[game])
+        if os.path.isdir(root):
+            out.append(os.path.join(root, "mod"))
+    return out
+
+
+def install(game, data, base_dirs=None):
+    """Write the mod into each of the game's mod folders; returns the files written. Replaces only our own file."""
+    dirs = mod_dirs(game, base_dirs)
+    if not dirs:
+        raise InsuranceError(f"{savegame.GAME_FOLDERS[game]} has no folder in Documents yet. Start the game once, "
+                             "then try again.")
+    done = []
+    for d in dirs:
+        os.makedirs(d, exist_ok=True)
+        path = os.path.join(d, MOD_FILE)
+        tmp = path + ".tmp"
+        with open(tmp, "wb") as f:
+            f.write(data)
+        os.replace(tmp, path)
+        done.append(path)
+    return done
+
+
+def remove(game, base_dirs=None):
+    """Delete our mod file from the game's mod folders; returns the files removed."""
+    gone = []
+    for d in mod_dirs(game, base_dirs):
+        path = os.path.join(d, MOD_FILE)
+        if os.path.isfile(path):
+            os.remove(path)
+            gone.append(path)
+    return gone
+
+
+def installed(game, base_dirs=None):
+    """The installed mod: {"path", "mtime", "values"} or None (values read back from the file itself)."""
+    for d in mod_dirs(game, base_dirs):
+        path = os.path.join(d, MOD_FILE)
+        if not os.path.isfile(path):
+            continue
+        try:
+            with zipfile.ZipFile(path) as z:
+                values = original_values(z.read("def/bank_data.sii").decode("utf-8", "replace"))
+        except (OSError, KeyError, zipfile.BadZipFile):
+            values = {}
+        return {"path": path, "mtime": os.path.getmtime(path), "values": values}
+    return None

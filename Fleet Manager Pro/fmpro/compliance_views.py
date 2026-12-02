@@ -174,7 +174,44 @@ def simulate():
               + {"restart": " Driving, window and cycle clocks are reset.",
                  "sleeper": " Your driving and on-duty window clocks are reset, and so is the break clock."}.get(
                   kind, " The break clock is reset."), "success")
+        _rest_into_game(uid, game, kind, length, v)
     return redirect(url_for("comp.page", tab="logbook", game=request.form.get("game") or None))
+
+
+def _rest_into_game(uid, game, kind, length, v):
+    """Write the simulated rest into the game's save too (restsave.py), and load it there when the game runs here."""
+    from flask import current_app
+    from . import restsave, savegame
+    if request.form.get("save", "1") != "1":
+        return
+    log_id = db.val("SELECT MAX(id) FROM hos_logs WHERE user_id=? AND COALESCE(game,'ats')=? AND sim_rest > 0",
+                    (uid, game))
+    live = v["game_time_abs"] if v and v["game"] == game and v.get("game_time_abs") else None
+    try:
+        r = restsave.write(uid, game, log_id, length, kind, live, current_app.config.get("DATA_DIR"),
+                           autoload=request.form.get("autoload") == "1")
+    except (restsave.RestError, savegame.SaveError) as e:
+        flash(f"The game's own clock didn't move: {e}", "info")
+        return
+    except OSError as e:
+        flash(f"Couldn't write the rest save ({e.strerror or e}).", "error")
+        return
+    t, src = restsave.TITLE, r["source"]
+    if r["auto"]:
+        msg = ("Switch back to the game: Fleet Manager Pro loads the rest save there by itself (Quick load), and the "
+               f"game's clock moves on {length // 60}h {length % 60:02d}m. If nothing happens, load \"{t}\" from the "
+               "game's Load menu.")
+    elif r["reason"] == "behind" and r["behind"] > 0:
+        msg = (f"The rest save is made from \"{src}\", {r['behind'] // 60}h {r['behind'] % 60:02d}m of game time "
+               f"behind where you are, so it isn't loaded by itself. To use it anyway, load \"{t}\" from the game's "
+               "Load menu. Next time, quick-save in the game right before you simulate.")
+    elif r["reason"] == "behind":
+        msg = (f"The rest save is made from \"{src}\", {-r['behind'] // 60}h {-r['behind'] % 60:02d}m of game time "
+               f"ahead of where you are, so it isn't loaded by itself. To use it anyway, load \"{t}\" from the "
+               "game's Load menu.")
+    else:
+        msg = f"To move the game's clock on too, load \"{t}\" from the game's Load menu (made from \"{src}\")."
+    flash(msg, "success" if r["auto"] else "info")
 
 
 @bp.route("/compliance/dvir", methods=["POST"])

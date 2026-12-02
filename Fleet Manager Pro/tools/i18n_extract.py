@@ -116,7 +116,7 @@ def _fstring_key(node):
 
 
 ERR_NAMES = {"error", "err", "msg", "message", "problem", "reason", "detail", "note", "hint"}
-ERRORS = {"ValueError", "SaveError", "RuntimeError", "PermissionError"}
+ERRORS = {"ValueError", "SaveError", "RuntimeError", "PermissionError", "RestError", "InsuranceError"}
 
 
 def from_python(out):

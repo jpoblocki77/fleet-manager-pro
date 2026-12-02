@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf %}
+{% block title %}Insurance{% endblock %}
+{% set PRESET_NAMES = {'game': "Game's default", 'standard': 'Standard', 'low': 'Low deductible', 'full': 'Full cover'} %}
+{% block content %}
+<div class="page-head"><div><h1>Insurance</h1>
+  <p>The games have repair insurance built in: when you repair, you pay a <b>deductible</b> and a <b>share</b> of the
+    bill. Choose the company's policy here and <b>Install mod</b> puts it into the game as a small mod. The mod applies
+    to every profile of that game on this PC while it's enabled in the game's Mod Manager.</p></div></div>
+
+<div class="grid g2">
+{% for g in games %}
+<div class="card" id="{{ g.id }}"><h2>{{ g.name }}</h2>
+  {% if g.installed %}
+    {% set v = g.installed['values'] %}
+    <div class="flash success small" style="margin:6px 0">{{ icon('shield') }}<b>Mod installed</b> {{ g.installed.mtime|ago }}:
+      deductible {{ (v.fixed_base or 0)|money }}, your share {{ '%g'|format((v.ratio_base or 0) * 100) }}% of the bill,
+      {{ 'changes with your driving record' if v.fixed_inc or v.ratio_inc else 'fixed' }}.
+      <div class="muted">{{ g.installed.path }}</div></div>
+  {% else %}
+    <p class="small muted">Not installed on this PC. The game uses its own insurance rules.</p>
+  {% endif %}
+
+  {% if can('owner') %}
+  <form method="post" action="/insurance/install" class="stack" style="margin-top:10px">{{ csrf() }}
+    <input type="hidden" name="game" value="{{ g.id }}">
+    <div class="grid g2">
+      <label>Deductible ({{ S.currency or '$' }})<input type="number" name="deductible" min="0" max="100000" step="50" value="{{ g.ded }}" required></label>
+      <label>Your share of the bill (%)<input type="number" name="share" min="0" max="100" step="0.5" value="{{ '%g'|format(g.share * 100) }}" required></label>
+    </div>
+    <label class="row" style="gap:6px;align-items:center"><input type="checkbox" name="adjust" value="1"{% if g.adjust %} checked{% endif %}>
+      Safe driving lowers it and accidents raise it (the game's own rule). Unticked, the game keeps exactly this policy.</label>
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      <button class="btn" {% if not g.has_docs %}disabled title="Start the game once first"{% endif %}>{{ icon('download') }}{{ 'Update mod' if g.installed else 'Install mod' }}</button>
+      <a class="btn ghost" href="/insurance/download/{{ g.id }}">{{ icon('download') }}Download .scs</a>
+    </div>
+  </form>
+  <div class="small muted" style="margin-top:10px">Quick policies:</div>
+  <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px">
+    {% for key, p in presets.items() %}
+    <form method="post" action="/insurance/install" class="inline">{{ csrf() }}<input type="hidden" name="game" value="{{ g.id }}"><input type="hidden" name="preset" value="{{ key }}">
+      <button class="btn sm ghost" {% if not g.has_docs %}disabled{% endif %} title="Deductible {{ p[0] }}, share {{ p[1] }}%{{ ', changes with driving record' if p[2] else ', fixed' }}">{{ PRESET_NAMES[key] }} ({{ p[0]|money }} / {{ '%g'|format(p[1]) }}%)</button></form>
+    {% endfor %}
+  </div>
+  {% if g.installed %}
+  <form method="post" action="/insurance/remove" style="margin-top:10px">{{ csrf() }}<input type="hidden" name="game" value="{{ g.id }}">
+    <button class="btn sm ghost" data-confirm="Remove the insurance mod from {{ g.name }}? The game goes back to its own insurance rules.">Remove mod</button></form>
+  {% endif %}
+  {% else %}
+  <p class="small">Company policy: deductible <b>{{ g.ded|money }}</b>, your share <b>{{ '%g'|format(g.share * 100) }}%</b>.</p>
+  <a class="btn" href="/insurance/download/{{ g.id }}">{{ icon('download') }}Download the company's mod</a>
+  <p class="small muted">Put the file in Documents\{{ g.name }}\mod, then enable it in the game's Mod Manager.</p>
+  {% endif %}
+
+  {% if g.saves %}
+  <h3 style="margin-top:14px">What your saves have now</h3>
+  <table><thead><tr><th>Profile</th><th>Deductible</th><th>Share</th></tr></thead><tbody>
+    {% for s in g.saves %}<tr><td>{{ s.label }} <span class="muted small">({{ s.slot }})</span></td><td class="num">{{ (s.deductible or 0)|money }}</td>
+      <td class="num">{{ '%.1f%%'|format((s.share or 0) * 100) if s.share is not none else '-' }}</td></tr>{% endfor %}
+  </tbody></table>
+  <p class="small muted">Each profile keeps its own numbers in its save. With the mod enabled the game moves them to the policy as you deliver.</p>
+  {% endif %}
+</div>
+{% endfor %}
+</div>
+
+<div class="card" style="margin-top:16px"><h2>Good to know</h2>
+  <ul class="small">
+    <li>After <b>Install mod</b>, open <b>Mod Manager</b> in the game, enable "Insurance", and confirm. Updating the policy replaces the same file, so it stays enabled.</li>
+    <li>The mod replaces the game's <code>def/bank_data.sii</code> with the game's own file plus your policy. Another mod that changes that file conflicts with it: put the one you want higher in the Mod Manager list.</li>
+    <li>Drivers on other PCs can download the company's mod here and add it to their own game.</li>
+    <li>Fleet Manager Pro never changes your saves or the game's own files. Remove mod deletes only its own file.</li>
+  </ul>
+</div>
+{% endblock %}
