@@ -2104,6 +2104,26 @@ def updates():
     return render_template("updates.html")
 
 
+@bp.route("/whats-new")
+@login_required
+def whats_new():
+    """Every version's release notes, newest first."""
+    from . import whatsnew
+    return render_template("whats_new.html", log=whatsnew.changelog())
+
+
+@bp.route("/whats-new/seen", methods=["POST"])
+@login_required
+def whats_new_seen():
+    """The member closed the What's new window: don't show it again until the next update."""
+    from . import whatsnew
+    from .auth import safe_next
+    whatsnew.seen(user()["id"])
+    if request.headers.get("X-CSRF"):
+        return "", 204
+    return redirect(safe_next(request.form.get("next"), url_for("pages.dashboard")))
+
+
 @bp.route("/settings/webhook-test", methods=["POST"])
 @login_required(role="admin")
 def webhook_test():

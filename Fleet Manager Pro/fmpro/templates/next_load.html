@@ -14,8 +14,12 @@
   <div class="field" style="margin:0"><label>Starting from</label>
     <input name="from" list="nl-cities" value="{{ here|title if here else '' }}" placeholder="Pick a city" autocomplete="off">
     <datalist id="nl-cities">{% for c in cities %}<option value="{{ c }}">{% endfor %}</datalist></div>
+  <div class="field" style="margin:0"><label for="nl-max">Max distance ({{ unit }})</label>
+    <input id="nl-max" name="max" type="number" min="1" max="100000" step="1" inputmode="numeric" value="{{ max_dist or '' }}"
+      placeholder="Any" style="width:110px" title="The most you want to drive for one load: the empty drive to the pickup plus the loaded drive"></div>
   <button class="btn primary">{{ icon('refresh') }}Rank the jobs</button>
   <span class="small muted" style="margin-left:auto">{% if here %}From <b>{{ here|title }}</b> ({{ {'live': 'where your truck is now', 'last delivery': 'where your last load was delivered', 'chosen': 'chosen'}[how] }}){% else %}No starting point: empty miles are left out{% endif %}
+    {% if max_dist %}<br>Jobs up to {{ max_dist }} {{ unit }}, empty drive included{% endif %}
     {% if save %}<br>Save: {{ save.name }}, {{ save.mtime|ago }}{% endif %}</span>
 </form>
 
@@ -62,7 +66,8 @@
   repairs and driver pay; the empty drive is measured on the map{% if rows|selectattr('rough')|list %} (<b>~</b> = a city that isn't on the
   bundled map, placed from the road distances in your save, so the empty drive is rougher){% endif %}. Expiry is in game hours at the time of the save.
   Take a job in the game's freight market at the pickup company.
-  {% if skipped.unknown or skipped['too far'] %}Left out: {% if skipped.unknown %}{{ skipped.unknown }} at pickups that couldn't be placed on the map yet (drive there once and they will be){% endif %}{% if skipped.unknown and skipped['too far'] %}, {% endif %}{% if skipped['too far'] %}{{ skipped['too far'] }} that would expire before you could reach them{% endif %}.{% endif %}</p>
+  {% if skipped.unknown or skipped['too far'] %}Left out: {% if skipped.unknown %}{{ skipped.unknown }} at pickups that couldn't be placed on the map yet (drive there once and they will be){% endif %}{% if skipped.unknown and skipped['too far'] %}, {% endif %}{% if skipped['too far'] %}{{ skipped['too far'] }} that would expire before you could reach them{% endif %}.{% endif %}
+  {% if skipped.get('long') %}{{ skipped.long }} longer than {{ max_dist }} {{ unit }} left out.{% endif %}</p>
 {% endif %}
 {% if local %}<form method="post" action="/next-load/alert" class="card row" id="nl-alert" style="gap:12px;align-items:center;margin-top:14px">{{ csrf() }}
   <div style="flex:1"><b>Great-load alert</b> <span class="badge {{ 'ok' if alert_on else '' }}">{{ 'on' if alert_on else 'off' }}</span>

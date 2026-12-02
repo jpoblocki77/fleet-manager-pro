@@ -6,7 +6,7 @@
 {% set auto_up = S.get('auto_update') == '1' %}
 <div class="page-head">
   <div><h1>Updates</h1><p>New versions of Fleet Manager Pro come from the Fleet Manager server. Your <code>data</code> folder is never touched by an update.</p></div>
-  <div class="actions"><form method="post" action="/settings/update">{{ csrf() }}<button class="btn" name="action" value="check">{{ icon('download') }}Check for updates</button></form></div>
+  <div class="actions"><a class="btn ghost" href="/whats-new">What's new</a><form method="post" action="/settings/update">{{ csrf() }}<button class="btn" name="action" value="check">{{ icon('download') }}Check for updates</button></form></div>
 </div>
 
 <div class="grid g4" style="margin-bottom:16px">

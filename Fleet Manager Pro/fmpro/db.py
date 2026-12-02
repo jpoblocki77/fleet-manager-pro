@@ -278,6 +278,7 @@ def init(path):
     # columns added after a database was first created
     for table, col, decl in (("users", "game_pref", "TEXT DEFAULT 'both'"), ("trucks", "game", "TEXT"),
                              ("users", "lang", "TEXT DEFAULT ''"),          # 2.1: a member's language ('' = the company's)
+                             ("users", "seen_version", "TEXT DEFAULT ''"),  # 2.1.1: the version whose What's new they closed
                              # 2.0.11: a truck the game lends for a quick job (not the company's: no repairs, no sale)
                              ("trucks", "quick_job", "INTEGER DEFAULT 0"),
                              # 2.1.1: a repair's whole bill and the part the company's insurance paid (cost: the rest)

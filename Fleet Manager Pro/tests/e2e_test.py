@@ -5251,6 +5251,88 @@ def main():
           "the page says how many hired drivers' loads the estimate uses")
     check('id="next-load"' in nlp_ and nlp_.index("Dodge City") < nlp_.index("Los Angeles") and "couldn't be placed on the map" in nlp_
           and "From <b>Amarillo</b>" in nlp_, "the Best next load page ranks the save's jobs from the chosen city")
+    # max distance: jobs whose empty plus loaded drive is longer are left out
+    with app.test_request_context():
+        skm_ = {"unknown": 0, "too far": 0}
+        cap_ = rk_[0]["empty_km"] + rk_[0]["loaded_km"]
+        rkm_ = _nl.rank("ats", offs_, "amarillo", {"cargo": {"glass": (10.0, 5)}, "avg": 8.0, "fuel": 0.5, "wear": 0.1, "pay": 0.4,
+                                                   "loads": 5}, skipped=skm_, max_km=cap_)
+    check([r_["from_city"] for r_ in rkm_] == ["Dodge City"] and skm_.get("long") == 1,
+          f"a max distance keeps the jobs within it and counts the rest ({[r_['from_city'] for r_ in rkm_]}, {skm_})")
+    from fmpro.reports import KM_PER_MI as _kpm
+    un_ = "mi" if "Max distance (mi)" in nlp_ else "km"
+    capmi_ = int(cap_ / (_kpm if un_ == "mi" else 1.0)) + 1
+    nlm_ = c.get("/next-load", query_string={"game": "ats", "profile": nlprof_, "from": "Amarillo", "max": str(capmi_)}).get_data(as_text=True)
+    tbl_ = (re.search(r'id="next-load".*?</table>', nlm_, re.S) or [""])[0]
+    check('name="max"' in nlm_ and f'value="{capmi_}"' in nlm_ and "Dodge City" in tbl_ and "Los Angeles" not in tbl_
+          and f"1 longer than {capmi_} {un_} left out" in nlm_ and f"Jobs up to {capmi_} {un_}" in nlm_,
+          "the page's Max distance box filters the jobs and says how many it left out")
+    nln_ = c.get("/next-load", query_string={"game": "ats", "profile": nlprof_, "from": "Amarillo", "max": "1"}).get_data(as_text=True)
+    check("No job fits in that distance" in nln_ and 'id="next-load"' not in nln_, "too short a max distance says so")
+    nlx_ = c.get("/next-load", query_string={"game": "ats", "profile": nlprof_, "from": "Amarillo", "max": "abc"}).get_data(as_text=True)
+    check("Los Angeles" in (re.search(r'id="next-load".*?</table>', nlx_, re.S) or [""])[0] and "Jobs up to" not in nlx_,
+          "a max distance that isn't a number is ignored")
+    check(all(c.get("/next-load", query_string={"game": "ats", "profile": nlprof_, "max": v_}).status_code == 200
+              for v_ in ("inf", "-inf", "nan", "1e999", "-5", "0", "100001", " 12 ")),
+          "odd max distances (inf, nan, negative, huge) don't break the page")
+    # What's new: after an update each member sees, once, what changed in every version since the one they had
+    from fmpro import whatsnew as _wn, VERSION as _ver
+    import time as _wnt
+    check(db.setting("app_version") == _ver and not db.setting("whats_new_at")
+          and 'id="dlg-whats-new"' not in c.get("/").get_data(as_text=True), "a new company isn't shown What's new")
+    db.set_setting("app_version", "2.0.14")          # as if the company last ran 2.0.14
+    _wn.note_start()
+    want_ = [v_ for v_, _n in _wn.changelog() if _wn.vtuple("2.0.14") < _wn.vtuple(v_) <= _wn.vtuple(_ver)]
+    wn_ = c.get("/").get_data(as_text=True)
+    check(db.setting("app_version") == _ver and db.setting("whats_new_from") == "2.0.14" and want_
+          and 'id="dlg-whats-new"' in wn_ and all(f"Version {v_}<" in wn_ for v_ in want_)
+          and "Version 2.0.14<" not in wn_ and "Version 2.0.13<" not in wn_ and "showModal" in wn_,
+          f"after an update the window lists every version since ({want_})")
+    check(f"What&#39;s new in Fleet Manager Pro {_ver}" in wn_ or f"What's new in Fleet Manager Pro {_ver}" in wn_,
+          "the window says which version is installed")
+    wnp_ = c.get("/whats-new")
+    check(wnp_.status_code == 200 and 'id="dlg-whats-new"' not in wnp_.get_data(as_text=True)
+          and all(f"Version {v_}" in wnp_.get_data(as_text=True) for v_, _n in _wn.changelog()),
+          "the What's new page lists every version (and doesn't open the window over itself)")
+    check(c.post("/whats-new/seen").status_code in (400, 403) and not db.val("SELECT seen_version FROM users WHERE username='boss'"),
+          "closing it needs the page's CSRF token")
+    r_ = c.post("/whats-new/seen", data={"csrf": token()}, headers={"X-CSRF": token()})
+    check(r_.status_code == 204 and db.val("SELECT seen_version FROM users WHERE username='boss'") == _ver
+          and 'id="dlg-whats-new"' not in c.get("/").get_data(as_text=True)
+          and 'id="dlg-whats-new"' not in other_.get("/", environ_base={"REMOTE_ADDR": "192.168.1.50"}).get_data(as_text=True),
+          "closing it shows it no more (in every browser of that member)")
+    others_ = db.q("SELECT * FROM users WHERE username != 'boss' AND status != 'removed' AND created_at < ?",
+                   (float(db.setting("whats_new_at")),))
+    check(not others_ or all(_wn.for_user(u_) for u_ in others_), "other members still see it until they close it")
+    check(_wn.for_user({"seen_version": "", "created_at": _wnt.time() + 5}) == [], "someone who joined after the update isn't shown it")
+    db.ex("UPDATE users SET seen_version='' WHERE username='boss'")
+    r_ = post("/whats-new/seen", {"next": "/finance"})
+    check(r_.status_code == 302 and r_.headers["Location"].endswith("/finance"), "without JavaScript, Got it goes back to the page")
+    db.ex("UPDATE users SET seen_version='' WHERE username='boss'")
+    r_ = post("/whats-new/seen", {"next": "//evil.example/x"})
+    check(r_.status_code == 302 and "evil.example" not in r_.headers["Location"], "and never to another site")
+    db.ex("DELETE FROM settings WHERE key='app_version'")   # a company updating from a version before this window
+    _wn.note_start()
+    db.ex("UPDATE users SET seen_version='' WHERE username='boss'")
+    check(db.setting("whats_new_from") == "" and [v_ for v_, _n in _wn.for_user(db.one("SELECT * FROM users WHERE username='boss'"))]
+          == [v_ for v_, _n in _wn.changelog() if v_ == _ver], "updating from before the window shows this version's notes")
+    from_ = db.setting("whats_new_from")
+    db.set_setting("app_version", "99.0")             # an older version put back: nothing new
+    _wn.note_start()
+    check(db.setting("app_version") == _ver and db.setting("whats_new_from") == from_, "going back to an older version shows nothing new")
+    here_ = _wn.HERE
+    bad_ = tempfile.mkdtemp(prefix="fmp-wn-")
+    try:
+        open(os.path.join(bad_, "changelog.json"), "w", encoding="utf-8").write("{not json")
+        _wn.HERE = bad_
+        _wn.changelog.cache_clear()
+        check(_wn.changelog() == [] and c.get("/").status_code == 200 and c.get("/whats-new").status_code == 200,
+              "a broken changelog shows no window and breaks nothing")
+    finally:
+        _wn.HERE = here_
+        _wn.changelog.cache_clear()
+        shutil.rmtree(bad_, ignore_errors=True)
+    _wn.seen(db.val("SELECT id FROM users WHERE username='boss'"))
     far_ = other_.get("/next-load", environ_base={"REMOTE_ADDR": "192.168.1.50"}).get_data(as_text=True)
     check("only works in a browser on the PC where the game is installed" in far_, "another PC can't read this PC's saves")
     # two loads ahead: each top load gets the best reachable follow-up from where it delivers

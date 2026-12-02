@@ -120,6 +120,7 @@ def main():
            "--include-data-dir=" + os.path.join(stage, "fmpro", "lang") + "=fmpro/lang",      # German, Polish
            "--include-data-files=" + os.path.join(stage, "fmpro", "cargo_list.json") + "=fmpro/cargo_list.json",
            "--include-data-files=" + os.path.join(stage, "fmpro", "EULA.txt") + "=fmpro/EULA.txt",
+           "--include-data-files=" + os.path.join(stage, "fmpro", "changelog.json") + "=fmpro/changelog.json",  # What's new
            "--include-data-files=" + os.path.join(stage, "VERSION") + "=VERSION",
            f"--product-name={NAME}", f"--file-version={numver}", f"--product-version={numver}",
            f"--file-description={NAME} - virtual trucking company manager",

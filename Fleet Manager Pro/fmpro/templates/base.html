@@ -175,6 +175,29 @@
           <a class="btn sm primary" href="/recruitment">Review</a></span>
       </div>
       {% endif %}
+      {% if WHATS_NEW and request.endpoint != 'pages.whats_new' %}
+      <dialog id="dlg-whats-new" aria-labelledby="wn-title"><form method="post" action="/whats-new/seen" id="wn-form">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}">
+        <div class="dhead"><h2 id="wn-title">What's new in Fleet Manager Pro {{ VERSION }}</h2><button class="btn ghost sm" aria-label="Close">✕</button></div>
+        <div class="dbody">
+          <p class="muted">Fleet Manager Pro was updated. Here's what changed:</p>
+          {% for v, notes in WHATS_NEW %}<h3 style="margin:14px 0 4px">Version {{ v }}</h3><p style="margin:0">{{ notes }}</p>{% endfor %}
+          <p class="small" style="margin-top:16px"><a href="/whats-new" id="wn-all">Changes in every version</a></p></div>
+        <div class="dfoot"><button class="btn primary">Got it</button></div></form></dialog>
+      <script>(function () {
+        var d = document.getElementById("dlg-whats-new"), f = document.getElementById("wn-form"), sent = false;
+        function done() {               // remember it was seen, even when they press Esc or follow the link
+          if (sent) return; sent = true;
+          try { fetch(f.action, { method: "POST", body: new FormData(f), credentials: "same-origin", keepalive: true,
+                                  headers: { "X-CSRF": f.elements.csrf.value } }).catch(function () {}); } catch (e) {}
+        }
+        f.addEventListener("submit", function (e) { e.preventDefault(); done(); d.close(); });
+        d.addEventListener("close", done);
+        document.getElementById("wn-all").addEventListener("click", done);
+        if (d.showModal) d.showModal(); else d.setAttribute("open", "");
+      })();</script>
+      {% endif %}
       {% set guide = howto() %}{% if guide %}
       <details class="howto" data-howto="{{ request.endpoint }}" open>
         <summary>{{ icon('help') }}<span>{{ HOWTO_TITLE }}</span><span class="howto-hint"><span class="h-open">Hide</span><span class="h-closed">Show</span></span></summary>

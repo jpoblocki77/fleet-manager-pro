@@ -267,11 +267,13 @@ def _solve(anchors):
     return x, z
 
 
-def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, placed=(), start_h=0.0, exclude=()):
+def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, placed=(), start_h=0.0, exclude=(),
+         max_km=None):
     """Score each offer: estimated pay, empty km to the pickup, costs, profit and profit per km. With a starting
     point, offers whose pickup isn't on the map, or that would expire before you could get there, are left out
     (counted in skipped: {"unknown": n, "too far": n}). start_h: game hours from the save until you set off from
-    `here` (a second load: after the first one); exclude: offer keys already taken."""
+    `here` (a second load: after the first one); exclude: offer keys already taken; max_km: leave out jobs whose
+    empty drive plus loaded drive is longer (counted in skipped["long"])."""
     cities, companies, cargos, known = _names(game)
     xy = known if xy is None else xy
     r = r or rates(game)
@@ -325,6 +327,9 @@ def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, place
             if empty:
                 skipped["too far"] += 1
             continue
+        if max_km and loaded + empty > max_km:
+            skipped["long"] = skipped.get("long", 0) + 1
+            continue
         out.append({"from_company": companies.get(src_co) or nice(src_co), "from_city": src_name,
                     "to_company": companies.get(dst_co) or nice(dst_co), "to_city": dst_name, "cargo": cargo,
                     "loaded_km": loaded, "empty_km": empty, "pay": round(pay, 2), "cost": round(cost, 2),
@@ -335,13 +340,13 @@ def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, place
     return out[:limit]
 
 
-def chain(game, offers, rows, r, xy=None, placed=()):
+def chain(game, offers, rows, r, xy=None, placed=(), max_km=None):
     """Two loads ahead: give each row its best follow-up from where it delivers ("then", None when nothing on offer
     there can still be reached), with "pair_profit" / "pair_per_km" for both together. Returns the best pairs."""
     for row in rows:
         set_off = (row["empty_km"] + row["loaded_km"]) / EMPTY_KMH + HANDLING
         nxt = rank(game, offers, row["to_city"].lower(), r, limit=1, xy=xy, placed=placed, start_h=set_off,
-                   exclude={row["key"]})
+                   exclude={row["key"]}, max_km=max_km)
         row["then"] = nxt[0] if nxt else None
         if row["then"]:
             km = row["empty_km"] + row["loaded_km"] + row["then"]["empty_km"] + row["then"]["loaded_km"]
@@ -362,8 +367,9 @@ def _route(xy, names):
         n.title().replace("|", " ").replace("&", " ") for n, _p in pts)
 
 
-def compute(u, game, pdir="", pick="", limit=15):
-    """Everything the page and the Dashboard card show: {rows, err, save, here, how, skipped, rt, profiles, pdir}."""
+def compute(u, game, pdir="", pick="", limit=15, max_km=None):
+    """Everything the page and the Dashboard card show: {rows, err, save, here, how, skipped, rt, profiles, pdir}.
+    max_km: only jobs whose empty plus loaded drive is no longer than this (each load, for two loads ahead)."""
     from . import savemoney
     profiles = savegame.list_profiles(game, current_app.config.get("SAVE_DIRS"))
     pdir = _pick_profile(u, game, profiles, pdir)
@@ -384,17 +390,20 @@ def compute(u, game, pdir="", pick="", limit=15):
         rt = out["rt"] = rates(game, hired=savemoney.hired_loads(text))
         offers = offers_from_text(text)
         xy, placed = place_cities(game, offers)
-        rows = out["rows"] = rank(game, offers, here, rt, limit=limit, skipped=out["skipped"], xy=xy, placed=placed)
+        rows = out["rows"] = rank(game, offers, here, rt, limit=limit, skipped=out["skipped"], xy=xy, placed=placed,
+                                  max_km=max_km)
         for r in rows:
             r["route"] = _route(xy, [here if here and here != r["from_city"].lower() else None,
                                      r["from_city"].lower(), r["to_city"].lower()])
-        out["pairs"] = chain(game, offers, rows, rt, xy=xy, placed=placed)
+        out["pairs"] = chain(game, offers, rows, rt, xy=xy, placed=placed, max_km=max_km)
         for r in out["pairs"]:
             r["pair_route"] = _route(xy, [here, r["from_city"].lower(), r["to_city"].lower(),
                                           r["then"]["from_city"].lower(), r["then"]["to_city"].lower()])
         if not rt["avg"]:
             out["err"] = ("Deliver a few loads first, or hire drivers in the game: the pay estimate comes from what "
                           "your loads and your hired drivers' loads have paid.")
+        elif not rows and out["skipped"].get("long"):
+            out["err"] = "No job fits in that distance. Raise the max distance, or clear it to see every job."
         elif not rows:
             out["err"] = "No open job offers were found in that save. Save the game near some companies and look again."
     except (savegame.SaveError, OSError, ValueError) as e:
@@ -435,15 +444,20 @@ def page():
     cities = sorted({c["name"] for c in _lists()[0].get("cities", {}).get(game, [])})
     pick = (request.args.get("from") or "").strip()
     pick = pick if pick and pick.lower() in {c.lower() for c in cities} else ""
+    from .reports import _units
+    unit, per = _units()
+    try:                                           # the most you want to drive, empty drive included (in miles or km)
+        max_dist = round(float(request.args.get("max") or 0))
+    except (ValueError, OverflowError):            # not a number, nan, inf
+        max_dist = 0
+    max_dist = max_dist if 0 < max_dist <= 100000 else 0
     if _is_local():
-        d = compute(u, game, request.args.get("profile", ""), pick)
+        d = compute(u, game, request.args.get("profile", ""), pick, max_km=max_dist * per if max_dist else None)
     else:
         here, how = where_am_i(game, u["id"])
         d = {"rows": [], "pairs": [], "err": LOCAL_ONLY, "save": None, "here": pick.lower() or here, "how": "chosen" if pick else how,
              "skipped": {"unknown": 0, "too far": 0}, "rt": None, "profiles": [], "pdir": ""}
-    from .reports import _units
-    unit, per = _units()
-    return render_template("next_load.html", game=game, games=games, cities=cities, unit=unit, per=per,
+    return render_template("next_load.html", game=game, games=games, cities=cities, unit=unit, per=per, max_dist=max_dist,
                            local=_is_local(), alert_on=db.setting("nl_alert", "1") == "1", great=round((GREAT - 1) * 100), **d)
 
 

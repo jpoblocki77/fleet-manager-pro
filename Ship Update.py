@@ -50,6 +50,27 @@ def version():
         return fh.read().strip()
 
 
+CHANGELOG = os.path.join(DEV, "Fleet Manager Pro", "fmpro", "changelog.json")
+
+
+def write_changelog(ver, notes):
+    """Put this version's notes into fmpro/changelog.json before the build, so the app's What's new window (shown
+    once after an update) has them. Commit the file with the release notes."""
+    import json
+    try:
+        with open(CHANGELOG, encoding="utf-8") as fh:
+            log = json.load(fh)
+    except (OSError, ValueError):
+        log = {}
+    log[ver] = " ".join(notes.split())
+
+    def key(v):
+        return tuple(int("".join(c for c in p if c.isdigit()) or 0) for p in v.split("."))
+    with open(CHANGELOG, "w", encoding="utf-8", newline="\n") as fh:
+        json.dump({v: log[v] for v in sorted(log, key=key, reverse=True)}, fh, ensure_ascii=False, indent=1)
+        fh.write("\n")
+
+
 def buyers_from_csv():
     """Unique purchase keys of the older buyer copies (the private ledger of copies built before 1.5.29)."""
     keys = []
@@ -193,6 +214,12 @@ def main():
         print("Cancelled.")
         return
 
+    if a.notes:
+        write_changelog(ver, a.notes)
+        print(f"  What's new for {ver} written to fmpro/changelog.json")
+    else:
+        print(f"  No --notes: the app's What's new window won't show anything new for {ver}")
+
     print("\n[1] Build the public copy")
     if run([sys.executable, BUILD_SCRIPT], DEV) != 0 or not os.path.isfile(os.path.join(BUILD_OUTPUT, PUBLIC_ZIP)):
         sys.exit("Nothing was published: the build failed (see above).")
@@ -250,7 +277,8 @@ def main():
     if setup_ok:
         print(f"   *. Send the new Setup to Microsoft so Defender doesn't flag it: {WDSI}")
         print(f"      (choose 'Software developer', then 'Incorrectly detected'; file: {SETUP})")
-    print("   3. Commit the release notes (Fleet Manager License Host\\updates\\...\\notes-*.txt), push, and make the")
+    print("   3. Commit the release notes (Fleet Manager License Host\\updates\\...\\notes-*.txt and")
+    print("      Fleet Manager Pro\\fmpro\\changelog.json), push, and make the")
     print("      GitHub release with the Setup and the zip: the website's Download button always takes the latest one.")
     if failed or setup_ok is False:
         sys.exit(1)

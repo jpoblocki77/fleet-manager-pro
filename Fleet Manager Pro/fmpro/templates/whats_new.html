@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}What's new{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>What's new</h1><p>What changed in each version of Fleet Manager Pro, newest first. You have {{ VERSION }}.</p></div>
+  {% if can('admin') %}<div class="actions"><a class="btn" href="/updates">Updates</a></div>{% endif %}
+</div>
+<div class="card">
+  {% for v, notes in log %}
+  <h2 style="margin:{{ '0' if loop.first else '18px' }} 0 4px">Version {{ v }}{% if v == VERSION %} <span class="badge ok">installed</span>{% endif %}</h2>
+  <p style="margin:0">{{ notes }}</p>
+  {% else %}
+  <p class="muted">No release notes in this copy.</p>
+  {% endfor %}
+</div>
+{% endblock %}
