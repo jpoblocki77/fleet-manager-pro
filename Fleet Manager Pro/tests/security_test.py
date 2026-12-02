@@ -105,13 +105,40 @@ def main():
     posts = sorted({str(r) for r in app.url_map.iter_rules() if "POST" in r.methods and "<" not in str(r)})
     open_posts = []
     for url in posts:
-        if url in ("/login", "/apply", "/setup", "/agree", "/activate", "/api/agent/frame", "/logout", "/forgot", "/forgot/this-pc"):
+        if url in ("/login", "/apply", "/setup", "/setup/restore", "/agree", "/activate", "/api/agent/frame", "/logout", "/forgot",
+                   "/forgot/this-pc"):
             continue
         anon.get("/login")
         r = anon.post(url, {})
         if not (r.status_code in (401, 403) or (r.status_code == 302 and "/login" in r.headers.get("Location", ""))):
             open_posts.append(f"{url}->{r.status_code}")
     check(not open_posts, f"all {len(posts)} form actions need a login ({open_posts or 'none open'})")
+    # Restore a move file is on the first screen (no one exists yet to sign in), so it must refuse once a company exists
+    import io
+    import zipfile
+    users_before = db.val("SELECT COUNT(*) FROM users")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z_:
+        z_.writestr("move.json", json.dumps({"kind": "Fleet Manager Pro move"}))
+        z_.writestr("fleet.db", b"not a database")
+    anon.get("/login")
+    r = anon.c.post("/setup/restore", data={"csrf": anon.token(), "move": (io.BytesIO(buf.getvalue()), "move.zip")},
+                    content_type="multipart/form-data")
+    check(r.status_code == 302 and "/setup" not in r.headers.get("Location", "") and db.setting("initialized") == "1"
+          and db.setting("company_name") == "SecCo" and db.val("SELECT COUNT(*) FROM users") == users_before,
+          "Restore a move file refuses to run over an existing company (no sign-in needed, nothing changes)")
+
+    print("Translations: hostile text can't slow pages down")
+    from fmpro import i18n
+    i18n.tr("warm up", "de")
+    slowest = 0.0
+    for text in ("loads · " * 700, "{0} " * 1500, ("1 matched to your save game: " + "$" * 50 + " (bank $") * 40,
+                 "No driver called “" + "“x" * 3000, "a" * 20000):
+        for lang in ("de", "pl"):
+            t0 = time.perf_counter()
+            i18n.tr(text, lang)
+            slowest = max(slowest, time.perf_counter() - t0)
+    check(slowest < 0.1, f"translating long text built to look like a sentence stays fast ({slowest * 1000:.1f} ms)")
 
     print("Role checks (driver must not reach manager functions)")
     drv.get("/bank")                 # opens the bank accounts (once)

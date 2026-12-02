@@ -498,7 +498,7 @@ def start_new_company(owner_id, name, tag="", motto="", game="ats", units=None, 
               "discord_webhook": "", "webhook_applications": "", "vtc_listed": "0", "vtc_profile": "",
               "recruitment_open": "1", "recruitment_text": db.DEFAULT_SETTINGS.get("recruitment_text", ""),
               "global_board": db.DEFAULT_SETTINGS.get("global_board", "1"), "global_board_drivers": "0",
-              "online_company_id": "", "online_secret": "", "online_claimed": "1",   # a new ID; the old one stays the old VTC's
+              "online_company_id": "", "online_secret": "", "online_claimed": "1",   # nosec B105  # cleared, not a password: a new ID; the old one stays the old VTC's
               "company_dissolved": ""}
     if units in ("imperial", "metric"):
         values["units"] = units

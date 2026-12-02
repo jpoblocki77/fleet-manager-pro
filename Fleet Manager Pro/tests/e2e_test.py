@@ -6041,6 +6041,22 @@ def main():
             z_.writestr("move.json", json.dumps({"kind": "Fleet Manager Pro move"}))
         r_ = post2("/setup/restore", {"move": (_mio.BytesIO(bad_.getvalue()), "move.zip")}, content_type="multipart/form-data")
         check(r_.status_code == 400 and "damaged" in r_.get_data(as_text=True), "a damaged database is refused")
+        trg_dir_ = tempfile.mkdtemp(prefix="fmp-trg-")
+        with zipfile.ZipFile(_mio.BytesIO(move_)) as z_:
+            z_.extractall(trg_dir_)
+        import sqlite3 as _sq
+        tc_ = _sq.connect(os.path.join(trg_dir_, "fleet.db"))
+        tc_.execute("CREATE TRIGGER planted AFTER UPDATE ON settings BEGIN UPDATE users SET role='owner'; END")
+        tc_.commit()
+        tc_.close()
+        trg_ = _mio.BytesIO()
+        with zipfile.ZipFile(trg_, "w") as z_:
+            for n_ in ("fleet.db", "move.json"):
+                z_.write(os.path.join(trg_dir_, n_), n_)
+        shutil.rmtree(trg_dir_, ignore_errors=True)
+        r_ = post2("/setup/restore", {"move": (_mio.BytesIO(trg_.getvalue()), "move.zip")}, content_type="multipart/form-data")
+        check(r_.status_code == 400 and "extra code" in r_.get_data(as_text=True) and db.setting("initialized") != "1",
+              "a move file with a planted trigger is refused, nothing changes")
         r_ = post2("/setup/restore", {"move": (_mio.BytesIO(move_), "Fleet Manager Pro move.zip")}, content_type="multipart/form-data")
         check(r_.status_code == 302 and r_.headers["Location"].endswith("/login") and db.setting("company_name") == co_
               and db.val("SELECT COUNT(*) FROM jobs") == jobs_n_ and online_id.company_id() == cid_n_,

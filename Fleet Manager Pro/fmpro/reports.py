@@ -13,7 +13,7 @@ import io
 import json
 import time
 import zipfile
-from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape  # nosec B406  # writes the Excel file's XML; nothing untrusted is parsed
 
 from flask import Blueprint, Response, abort, flash, redirect, render_template, request, url_for
 
@@ -127,12 +127,12 @@ def market_split(start, end):
 def top(start, end, what, n=5):
     if what == "drivers":
         sql = ("SELECT u.display_name name, COUNT(*) loads, SUM(j.profit) profit, SUM(" + KM.replace("driven_km", "j.driven_km")
-               .replace("planned_km", "j.planned_km") + ") km FROM jobs j JOIN users u ON u.id=j.user_id ")
+               .replace("planned_km", "j.planned_km") + ") km FROM jobs j JOIN users u ON u.id=j.user_id ")  # nosec B608  # fixed SQL fragments
         group = "u.id"
     elif what == "trucks":
         sql = ("SELECT t.brand || ' ' || t.model || CASE WHEN t.plate!='' THEN ' (' || t.plate || ')' ELSE '' END name, "
                "COUNT(*) loads, SUM(j.profit) profit, SUM(" + KM.replace("driven_km", "j.driven_km")
-               .replace("planned_km", "j.planned_km") + ") km FROM jobs j JOIN trucks t ON t.id=j.truck_id ")
+               .replace("planned_km", "j.planned_km") + ") km FROM jobs j JOIN trucks t ON t.id=j.truck_id ")  # nosec B608  # fixed SQL fragments
         group = "t.id"
     elif what == "cargo":
         sql = "SELECT j.cargo name, COUNT(*) loads, SUM(j.profit) profit, SUM(j.revenue) km FROM jobs j "

@@ -20,6 +20,8 @@ from markupsafe import Markup
 
 LANGS = {"en": "English", "de": "Deutsch", "pl": "Polski"}
 HTML_LANG = {"en": "en", "de": "de", "pl": "pl"}
+PATTERN_MAX = 500      # longer text skips the sentences-with-values search: no UI sentence is that long, and the search
+                       # slows down sharply on long text built to look like one ("loads · loads · ...")
 HERE = os.path.dirname(os.path.abspath(__file__))
 _cats, _pats = {}, {}
 _lock = threading.Lock()
@@ -53,34 +55,55 @@ def fits(key, tx):
     return set(_placeholders(tx)) <= set(_placeholders(key))
 
 
+class _Shape:
+    """A key with values in it ("{0} loads · {1} {2}"), matched by finding its fixed pieces in order: one pass over
+    the text, so no text can make it slow (a regex with several .*? backtracks through every way of splitting)."""
+    __slots__ = ("lits", "slots", "kept")
+
+    def __init__(self, key, tx):
+        parts = re.split(r"(\{\d+\})", key)
+        self.lits, self.slots, self.kept = parts[0::2], parts[1::2], set(_placeholders(tx))
+
+    def match(self, text):
+        """{"{0}": value, ...} or None. Values are as short as they can be, left to right (adjacent values: the
+        earlier ones empty); a value the translation leaves out may only be a plural ending ("s", "es")."""
+        head, tail = self.lits[0], self.lits[-1]
+        end = len(text) - len(tail)
+        if not text.startswith(head) or not text.endswith(tail) or end < len(head):
+            return None
+        pos, vals = len(head), {}
+        for i, slot in enumerate(self.slots):
+            nxt = self.lits[i + 1]
+            if i == len(self.slots) - 1:
+                val, pos = text[pos:end], end
+            elif not nxt:
+                val = ""
+            else:
+                j = text.find(nxt, pos, end)
+                if j < 0:
+                    return None
+                val, pos = text[pos:j], j + len(nxt)
+            if (slot in vals and vals[slot] != val) or (slot not in self.kept and not _ENDING.fullmatch(val)):
+                return None
+            vals[slot] = val
+        return vals
+
+
+_ENDING = re.compile(r"[^\W\d_]{0,3}")
+
+
 def _patterns(lang):
-    """Keys with values in them, as regexes, indexed by their first word (so only a few are tried per string)."""
+    """Keys with values in them, indexed by their first word (so only a few are tried per string)."""
     if lang not in _pats:
         idx = {}
         for k, v in catalog(lang).items():
             if "{0}" not in k or k.startswith("§") or not fits(k, v):
                 continue
-            seen, rx, kept = set(), "", set(_placeholders(v))
-            for p in re.split(r"(\{\d+\})", k):
-                if not re.fullmatch(r"\{\d+\}", p):
-                    rx += re.escape(p)
-                elif p in seen:                                # the same value twice: it must match the same text
-                    rx += f"(?P=p{p[1:-1]})"
-                elif p not in kept:                            # left out of the translation: only a plural ending ("s")
-                    seen.add(p)
-                    rx += rf"(?P<p{p[1:-1]}>[^\W\d_]{{0,3}})"
-                else:
-                    seen.add(p)
-                    rx += f"(?P<p{p[1:-1]}>.*?)"
-            try:
-                rc = re.compile(rf"^{rx}$", re.S)
-            except re.error:
-                continue
             first = (re.match(r"[^\W\d_]+", k) or [""])[0]
-            idx.setdefault(first, []).append((len(re.sub(r"\{\d+\}", "", k)), rc, v))
+            idx.setdefault(first, []).append((len(re.sub(r"\{\d+\}", "", k)), _Shape(k, v), v))
         for rows in idx.values():        # the most specific key first: "{0} {1} loaded" before "{0} load{1}"
             rows.sort(key=lambda r: -r[0])
-        _pats[lang] = {first: [(rc, v) for _, rc, v in rows] for first, rows in idx.items()}
+        _pats[lang] = {first: [(shape, v) for _, shape, v in rows] for first, rows in idx.items()}
     return _pats[lang]
 
 
@@ -100,15 +123,14 @@ def tr(text, lang=None):
     hit = cat.get(key)
     if hit is not None:
         return hit
-    if len(key) < 6 or not re.search(r"[A-Za-z]{2}", key):
-        return text
+    if len(key) < 6 or len(key) > PATTERN_MAX or not re.search(r"[A-Za-z]{2}", key):
+        return text                              # long text (a member's post, a bio) is never a sentence with values
     first = (re.match(r"[^\W\d_]+", key) or [""])[0]
     idx = _patterns(lang)
-    for rc, v in [*idx.get(first, ()), *(idx.get("", ()) if first else ())]:   # and keys that start with a value
-        m = rc.match(key)
-        if m:
-            vals = m.groupdict()
-            return re.sub(r"\{(\d+)\}", lambda x: cat.get(norm(vals.get(f"p{x.group(1)}", "")), vals.get(f"p{x.group(1)}", "")), v)
+    for shape, v in [*idx.get(first, ()), *(idx.get("", ()) if first else ())]:   # and keys that start with a value
+        vals = shape.match(key)
+        if vals is not None:
+            return re.sub(r"\{\d+\}", lambda x: cat.get(norm(vals.get(x.group(0), "")), vals.get(x.group(0), "")), v)
     return text
 
 
@@ -338,6 +360,6 @@ def install(app):
                 resp.headers["Cache-Control"] = "no-cache"
                 resp.headers["Vary"] = "Cookie"
                 resp.headers.pop("ETag", None)
-        except Exception:  # noqa: BLE001  # the English script is better than none
+        except Exception:  # noqa: BLE001  # nosec B110  # the English script is better than none
             pass
         return resp

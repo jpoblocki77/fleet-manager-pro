@@ -80,11 +80,15 @@ def check_file(stream):
         c = sqlite3.connect(path)
         ok = c.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
         tables = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        code = c.execute("SELECT COUNT(*) FROM sqlite_master WHERE type IN ('trigger','view')").fetchone()[0]
         init = c.execute("SELECT value FROM settings WHERE key='initialized'").fetchone() if "settings" in tables else None
         owners = c.execute("SELECT COUNT(*) FROM users WHERE role='owner'").fetchone()[0] if "users" in tables else 0
         c.close()
     except sqlite3.Error:
-        ok, tables, init, owners = False, set(), None, 0
+        ok, tables, init, owners, code = False, set(), None, 0, 0
+    if code:        # Fleet Manager Pro makes no triggers or views: SQL that would run by itself isn't from a move file
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise ValueError("That move file wasn't made by Fleet Manager Pro (its database has extra code in it).")
     if not ok or not set(NEEDED) <= tables:
         shutil.rmtree(tmp, ignore_errors=True)
         raise ValueError("The company database in the move file is damaged. Make a new move file on the old PC.")
