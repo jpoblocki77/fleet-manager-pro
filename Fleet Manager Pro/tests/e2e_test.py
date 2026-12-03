@@ -5424,6 +5424,16 @@ def main():
     check(all(c.get("/next-load", query_string={"game": "ats", "profile": nlprof_, "max": v_}).status_code == 200
               for v_ in ("inf", "-inf", "nan", "1e999", "-5", "0", "100001", " 12 ")),
           "odd max distances (inf, nan, negative, huge) don't break the page")
+    with app.test_request_context():
+        rks_ = _nl.rank("ats", offs_, "amarillo", {"cargo": {"glass": (10.0, 5)}, "avg": 8.0, "fuel": 0.5, "wear": 0.1, "pay": 0.4,
+                                                   "loads": 5}, max_loaded=600)
+        rkn_ = _nl.rank("ats", offs_, "amarillo", {"cargo": {"glass": (10.0, 5)}, "avg": 8.0, "fuel": 0.5, "wear": 0.1, "pay": 0.4,
+                                                   "loads": 5}, max_loaded=500)
+        sk_lim_ = _nl.short_km()
+    check(len(rks_) == 2 and rkn_ == [] and (abs(sk_lim_[0] - 500 * _kpm) < 0.01 and sk_lim_[1] == "500 mi"
+                                            or sk_lim_ == (800.0, "800 km")),
+          f"short loads: only a loaded drive under the limit counts (500 mi or 800 km) ({sk_lim_})")
+    check('id="short-loads"' not in nlp_, "no short-load list when every load on the list is already short")
     # What's new: after an update each member sees, once, what changed in every version since the one they had
     from fmpro import whatsnew as _wn, VERSION as _ver
     import time as _wnt
@@ -5534,7 +5544,35 @@ def main():
     check('id="two-loads"' in nlp2_ and "Two loads ahead" in nlp2_ and "Amarillo → Los Angeles" in nlp2_
           and 'class="small muted nl-then"' in nlp2_ and "route=" in nlp2_.split('id="two-loads"')[1].split("</table>")[0],
           "the page shows two-load plans with a map link for both, and each load says what to take next")
+    shl_ = (nlp2_.split('id="short-loads"')[1].split("</table>")[0] if 'id="short-loads"' in nlp2_ else "")
+    check("Best short loads" in nlp2_ and ("loaded drive under 500 mi" in nlp2_ or "loaded drive under 800 km" in nlp2_)
+          and "Dodge City" in shl_ and "Amarillo" in shl_ and "Los Angeles" not in shl_,
+          "the page lists the best short loads apart, without the long ones")
     shutil.rmtree(nlprof2_)                       # the newest profile would otherwise be read by the tests below
+    # the Dashboard card adds the best short load when the top 3 are all long
+    sii3_ = ("SiiNunit\n{\neconomy : _nameless.e1 {\n game_time: 1000\n}\n"
+             "company : company.volatile.wal_food.amarillo {\n job_offer: 4\n job_offer[0]: _nameless.b1\n job_offer[1]: _nameless.b2\n"
+             " job_offer[2]: _nameless.b3\n job_offer[3]: _nameless.b4\n}\n"
+             "company : company.volatile.wal_food.dodge_city {\n job_offer: 1\n job_offer[0]: _nameless.b5\n}\n"
+             + offer_("b1", "wal_food.los_angeles", 9000, 1800) + offer_("b2", "wal_food.san_diego", 9000, 1900)
+             + offer_("b3", "wal_food.las_vegas", 9000, 1500) + offer_("b4", "wal_food.los_angeles", 9000, 1850)
+             + offer_("b5", "wal_food.amarillo", 9000, 500) + "}\n")
+    nlprof3_ = os.path.join(nldocs_, "American Truck Simulator", "profiles", "4e4f")
+    os.makedirs(os.path.join(nlprof3_, "save", "autosave"))
+    open(os.path.join(nlprof3_, "save", "autosave", "game.sii"), "w", encoding="utf-8").write(sii3_)
+    _nl._top.clear()
+    wai3_ = _nl.where_am_i
+    _nl.where_am_i = lambda g_, u_: ("amarillo", "last")
+    try:
+        tj3_ = c.get("/next-load/top?game=ats").get_json()
+    finally:
+        _nl.where_am_i = wai3_
+        _nl._top.clear()
+        shutil.rmtree(nlprof3_)
+    check(tj3_.get("rows") and len(tj3_["rows"]) == 3 and all(r_["from"] == "Amarillo" for r_ in tj3_["rows"])
+          and (tj3_.get("short") or {}).get("from") == "Dodge City" and tj3_["short"]["to"] == "Amarillo"
+          and tj3_.get("short_label") in ("500 mi", "800 km"),
+          f"the Dashboard card adds the best short load when the top 3 are long ({tj3_.get('short')})")
     check('href="/next-load"' in nlp_, "Best Next Load is in the Driving menu")
     check(_nl._route({"a": (1.4, 2.6), "b town": (3, 4)}, [None, "a", "b town"]) == "route=1,3;3,4&names=A|B Town"
           and _nl._route({"a": (1, 2)}, ["a", "nowhere"]) == "", "a job's map link lists the placed cities, or nothing")
@@ -5549,6 +5587,8 @@ def main():
           {"from", "to", "cargo", "profit", "per", "empty", "loaded", "route"} <= set(r_) for r_ in tj_["rows"]),
           f"the Dashboard's best next load answer: at most 3 jobs ({[(r_['from'], r_['to']) for r_ in tj_['rows']]})")
     check(c.get("/next-load/top?game=ats").get_json() == tj_ and _nl._top, "the Dashboard answer is kept while the save doesn't change")
+    check(tj_.get("short") is None, "the Dashboard card adds no short load when one is already in the top 3")
+    check('id="nl-short"' in c.get("/").get_data(as_text=True), "the Dashboard card can show the best short load")
     _nl.where_am_i = wai_was_
     check(other_.get("/next-load/top", environ_base={"REMOTE_ADDR": "192.168.1.50"}).get_json() == {"show": False},
           "another PC gets no Dashboard card")

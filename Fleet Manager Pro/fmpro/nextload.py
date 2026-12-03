@@ -24,6 +24,9 @@ Two loads ahead (chain): for each of the best loads, the best job on offer from 
 won't have expired by the time you get there (both drives at EMPTY_KMH, plus HANDLING hours at each end). The pairs
 are ranked by what both loads earn per km together, empty drives included, so a short first load that ends next to
 a great second one can beat the single best load.
+
+Short loads: the ranking favours long loads (the empty drive weighs less on them), so the best loads whose loaded
+drive is under SHORT (500 mi, or 800 km) get a list of their own.
 """
 import logging
 import math
@@ -42,6 +45,8 @@ URGENCY = {0: 1.0, 1: 1.05, 2: 1.1}           # the game pays a bit more for imp
 EMPTY_KMH = 75                                 # average speed driving empty to a pickup, for "can I get there in time"
 HANDLING = 1.0                                 # hours to load and unload one job, for when the second pickup is reached
 PAIRS = 5                                      # two-load plans shown
+SHORT = {"mi": 500, "km": 800}                 # a short load's loaded drive is under this (in the user's unit)
+SHORT_ROWS = 5                                 # short loads shown
 HISTORY_DAYS = 180
 SAVE_UNITS = {"economy", "company", "job_offer_data"} | {"player", "driver_ai", "profit_log", "profit_log_entry"}
 _static = {}
@@ -268,12 +273,13 @@ def _solve(anchors):
 
 
 def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, placed=(), start_h=0.0, exclude=(),
-         max_km=None):
+         max_km=None, max_loaded=None):
     """Score each offer: estimated pay, empty km to the pickup, costs, profit and profit per km. With a starting
     point, offers whose pickup isn't on the map, or that would expire before you could get there, are left out
     (counted in skipped: {"unknown": n, "too far": n}). start_h: game hours from the save until you set off from
     `here` (a second load: after the first one); exclude: offer keys already taken; max_km: leave out jobs whose
-    empty drive plus loaded drive is longer (counted in skipped["long"])."""
+    empty drive plus loaded drive is longer (counted in skipped["long"]); max_loaded: only jobs whose loaded drive
+    is shorter than this (short loads)."""
     cities, companies, cargos, known = _names(game)
     xy = known if xy is None else xy
     r = r or rates(game)
@@ -290,7 +296,7 @@ def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, place
             loaded = int(o.get("shortest_distance_km", "0"))
         except ValueError:
             loaded = 0
-        if loaded <= 0 or not dst_city:
+        if loaded <= 0 or not dst_city or (max_loaded and loaded >= max_loaded):
             continue
         cargo_id = (o.get("cargo") or "").replace("cargo.", "", 1)
         cargo = cargos.get(cargo_id) or nice(cargo_id)
@@ -367,16 +373,24 @@ def _route(xy, names):
         n.title().replace("|", " ").replace("&", " ") for n, _p in pts)
 
 
+def short_km():
+    """The loaded drive (km) a short load stays under, and how it reads: (804.67, "500 mi")."""
+    from .reports import _units
+    unit, per = _units()
+    return SHORT[unit] * per, f"{SHORT[unit]} {unit}"
+
+
 def compute(u, game, pdir="", pick="", limit=15, max_km=None):
-    """Everything the page and the Dashboard card show: {rows, err, save, here, how, skipped, rt, profiles, pdir}.
-    max_km: only jobs whose empty plus loaded drive is no longer than this (each load, for two loads ahead)."""
+    """Everything the page and the Dashboard card show: {rows, pairs, short, short_label, err, save, here, how,
+    skipped, rt, profiles, pdir}. max_km: only jobs whose empty plus loaded drive is no longer than this (each load,
+    for two loads ahead). short: the best loads under short_km(), when the list has longer ones."""
     from . import savemoney
     profiles = savegame.list_profiles(game, current_app.config.get("SAVE_DIRS"))
     pdir = _pick_profile(u, game, profiles, pdir)
     here, how = where_am_i(game, u["id"])
     if pick:
         here, how = pick.lower(), "chosen"
-    out = {"rows": [], "pairs": [], "err": None, "save": None, "here": here, "how": how,
+    out = {"rows": [], "pairs": [], "short": [], "short_label": short_km()[1], "err": None, "save": None, "here": here, "how": how,
            "skipped": {"unknown": 0, "too far": 0}, "rt": None, "profiles": profiles, "pdir": pdir}
     if not pdir:
         out["err"] = f"No {game.upper()} profiles with a save were found on this PC."
@@ -392,7 +406,11 @@ def compute(u, game, pdir="", pick="", limit=15, max_km=None):
         xy, placed = place_cities(game, offers)
         rows = out["rows"] = rank(game, offers, here, rt, limit=limit, skipped=out["skipped"], xy=xy, placed=placed,
                                   max_km=max_km)
-        for r in rows:
+        cap = short_km()[0]
+        if any(r["loaded_km"] >= cap for r in rows):
+            out["short"] = rank(game, offers, here, rt, limit=SHORT_ROWS, xy=xy, placed=placed, max_km=max_km,
+                                max_loaded=cap)
+        for r in rows + out["short"]:
             r["route"] = _route(xy, [here if here and here != r["from_city"].lower() else None,
                                      r["from_city"].lower(), r["to_city"].lower()])
         out["pairs"] = chain(game, offers, rows, rt, xy=xy, placed=placed, max_km=max_km)
@@ -455,7 +473,7 @@ def page():
         d = compute(u, game, request.args.get("profile", ""), pick, max_km=max_dist * per if max_dist else None)
     else:
         here, how = where_am_i(game, u["id"])
-        d = {"rows": [], "pairs": [], "err": LOCAL_ONLY, "save": None, "here": pick.lower() or here, "how": "chosen" if pick else how,
+        d = {"rows": [], "pairs": [], "short": [], "short_label": short_km()[1], "err": LOCAL_ONLY, "save": None, "here": pick.lower() or here, "how": "chosen" if pick else how,
              "skipped": {"unknown": 0, "too far": 0}, "rt": None, "profiles": [], "pdir": ""}
     return render_template("next_load.html", game=game, games=games, cities=cities, unit=unit, per=per, max_dist=max_dist,
                            local=_is_local(), alert_on=db.setting("nl_alert", "1") == "1", great=round((GREAT - 1) * 100), **d)
@@ -504,13 +522,19 @@ def top():
     if d is None:
         c = compute(u, game, limit=3)
         unit, per = _units()
+
+        def card(r):
+            return {"from": r["from_city"], "to": r["to_city"], "cargo": r["cargo"], "pay": round(r["pay"]),
+                    "profit": round(r["profit"]), "per": round(r["per_km"] * per, 2), "empty": round(r["empty_km"] / per),
+                    "loaded": round(r["loaded_km"] / per), "rough": r["rough"], "urgency": r["urgency"],
+                    "route": r.get("route", "")}
+        best_short = c["short"][0] if c["short"] else None       # only when none of the 3 is a short load
+        if best_short and best_short["key"] in {r["key"] for r in c["rows"]}:
+            best_short = None
         d = {"show": True, "game": game, "err": c["err"] if not c["rows"] else None,
              "from": (c["here"] or "").title(), "how": c["how"], "unit": unit,
-             "save": c["save"]["name"] if c["save"] else None,
-             "rows": [{"from": r["from_city"], "to": r["to_city"], "cargo": r["cargo"], "pay": round(r["pay"]),
-                       "profit": round(r["profit"]), "per": round(r["per_km"] * per, 2), "empty": round(r["empty_km"] / per),
-                       "loaded": round(r["loaded_km"] / per), "rough": r["rough"], "urgency": r["urgency"],
-                       "route": r.get("route", "")} for r in c["rows"]]}
+             "save": c["save"]["name"] if c["save"] else None, "rows": [card(r) for r in c["rows"]],
+             "short": card(best_short) if best_short else None, "short_label": c["short_label"]}
         if c["save"]:
             _top[key] = (c["pdir"], c["save"]["path"], c["save"]["mtime"], here, time.time(), d)
     return d

@@ -1528,6 +1528,9 @@
 "Best paying cargo": [
 "templates/insights.html"
 ],
+"Best short loads": [
+"templates/next_load.html"
+],
 "Best week": [
 "templates/year_review.html"
 ],
@@ -4717,6 +4720,9 @@
 ],
 "Long Term": [
 "trailer_leasing.py (label)"
+],
+"Long loads rank higher because the empty drive to the pickup counts for less on them. These are the best jobs on offer with a loaded drive under {0}, for a shorter trip.": [
+"templates/next_load.html"
 ],
 "Longest": [
 "templates/insights.html"
@@ -9535,6 +9541,9 @@
 "live from your truck": [
 "templates/overlay_setup.html"
 ],
+"loaded drive under {0}": [
+"templates/next_load.html"
+],
 "losing money": [
 "templates/insights.html"
 ],
@@ -10825,6 +10834,9 @@
 ],
 "§Best lanes": [
 "templates/reports.html"
+],
+"§Best short load": [
+"templates/dashboard.html"
 ],
 "§Biggest category": [
 "templates/expenses.html"

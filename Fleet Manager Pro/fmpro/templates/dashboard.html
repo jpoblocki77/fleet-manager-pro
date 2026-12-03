@@ -179,12 +179,15 @@
     if (d.err) { body.textContent = d.err; return; }
     if (!d.rows.length) { body.textContent = "No open jobs in your newest save."; return; }
     const u = d.unit;
-    body.className = "table-wrap";
-    body.innerHTML = "<table><tbody>" + d.rows.map((r, i) => `<tr>
-      <td><b>${i + 1}. ${FMP.esc(r.from)} → ${FMP.esc(r.to)}</b><div class="small muted">${FMP.esc(r.cargo)}${r.urgency ? ' <span class="badge warn">' + (r.urgency === 2 ? "urgent" : "important") + "</span>" : ""}</div></td>
+    const row = (r, n) => `<tr>
+      <td><b>${n} ${FMP.esc(r.from)} → ${FMP.esc(r.to)}</b><div class="small muted">${FMP.esc(r.cargo)}${r.urgency ? ' <span class="badge warn">' + (r.urgency === 2 ? "urgent" : "important") + "</span>" : ""}</div></td>
       <td class="num small">${r.rough ? "~" : ""}${r.empty.toLocaleString()} ${u} empty<div class="faint">${r.loaded.toLocaleString()} ${u} loaded</div></td>
       <td class="num"><b class="${r.profit < 0 ? "neg" : "pos"}">${FMP.money(r.profit)}</b><div class="small faint">${FMP.cur}${r.per.toFixed(2)} / ${u}</div></td>
-      <td class="num">${r.route ? `<a class="btn sm ghost" href="/map?game=${d.game}&${r.route}">Map</a>` : ""}</td></tr>`).join("") + "</tbody></table>";
+      <td class="num">${r.route ? `<a class="btn sm ghost" href="/map?game=${d.game}&${r.route}">Map</a>` : ""}</td></tr>`;
+    body.className = "table-wrap";
+    body.innerHTML = "<table><tbody>" + d.rows.map((r, i) => row(r, (i + 1) + ".")).join("")
+      + (d.short ? `<tr id="nl-short"><td colspan="4" class="small muted">${"Best short load"}</td></tr>` + row(d.short, "") : "")
+      + "</tbody></table>";
   }).catch(() => {});
 })();
 const ACCENT = getComputedStyle(document.documentElement).getPropertyValue("--crimson").trim() || "#c8102e";
