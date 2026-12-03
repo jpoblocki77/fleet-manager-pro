@@ -10,7 +10,7 @@ import time
 from flask import Blueprint, current_app, abort, flash, make_response, redirect, render_template, request, url_for
 
 from . import RES, bank, db, economy, fleetplus, licensing, online_id, updater
-from .auth import PASSWORD_RULE, ROLES, game_scope, game_sql, can, create_user, login_required, role_level, user, valid_password
+from .auth import PASSWORD_RULE, ROLES, game_scope, game_sql, can, create_user, login_required, role_level, units_for, user, valid_password
 from .telemetry import layout
 from .telemetry.reader import field_count
 from .telemetry.service import HUB, local_user
@@ -647,10 +647,18 @@ def dispatch_to_game(cid):
         flash("Pick one of your saves from the list.", "error")
         return redirect(url_for("pages.dispatch"))
     profile, save = choices[wanted]
+    market = "cargo" if request.form.get("market") == "cargo" else "freight"
     lists, xy = savegame.load_static(RES)
     title = f"Fleet Manager Pro - Contract #{cid}"
+    unit_kg = None
+    if market == "cargo":
+        # weight per unit from the fleet's own deliveries of this cargo; the save writer estimates if unknown
+        row = db.one("SELECT AVG(cargo_mass * 1.0 / unit_count) AS kg FROM jobs "
+                     "WHERE cargo_id=? AND cargo_mass>0 AND unit_count>0", (c["cargo_id"] or "",))
+        unit_kg = row["kg"] if row and row["kg"] else None
     try:
-        r = savegame.send_contract(c["game"], profile["dir"], save["dir"], c, lists, xy.get(c["game"], {}), title)
+        r = savegame.send_contract(c["game"], profile["dir"], save["dir"], c, lists, xy.get(c["game"], {}), title,
+                                   market, unit_kg, _installed(c["game"]) if market == "cargo" else ())
     except savegame.SaveError as e:
         flash(f"Couldn't put contract #{cid} into the game: {e}", "error")
         return redirect(url_for("pages.dispatch"))
@@ -665,11 +673,26 @@ def dispatch_to_game(cid):
               source_company=c["source_company"] or "", destination_company=c["destination_company"] or "")
     if c["status"] == "open" and not can("dispatcher"):
         db.update("contracts", cid, status="assigned", assigned_user_id=u["id"])
-    db.audit(u["id"], "contract sent to game", f"#{cid} -> {profile['name']}")
+    db.audit(u["id"], "contract sent to game", f"#{cid} -> {profile['name']}" + (" (Cargo Market)" if market == "cargo" else ""))
+    imp = units_for(c["game"]) == "imperial"         # the contract's game: ATS in miles and pounds, ETS2 metric
+    dist = f"{r['km'] * 0.621371:,.0f} mi" if imp else f"{r['km']:,} km"
+    if market == "cargo":
+        body = (r.get("body") or "your").replace("_", " ")
+        kg = r.get("kg")
+        weight = (f"{kg * 2.20462:,.0f} lb" if imp else f"{kg / 1000:,.1f} t") if kg else None
+        flash(f"Contract #{cid} is in {c['game'].upper()} profile \"{profile['name']}\" as the save \"{title}\". "
+              f"In the game: Load game, pick that save. The Cargo Market job is already running with the cargo loaded "
+              f"on your own trailer: {r['units']} units of {r['cargo'].replace('_', ' ')}"
+              + (f" ({weight})" if weight else " (weight estimated: this fleet hasn't hauled that cargo yet)")
+              + f", from {names.get(src[0], src[0])} in {cities.get(src[1], src[1])} to {names.get(dst[0], dst[0])}, "
+              f"{cities.get(dst[1], dst[1])} ({dist}). Drive straight to the delivery. Your other saves were not changed."
+              + (f" Note: none of this save's jobs for that cargo use a {body} trailer like yours." if r.get("fits") is False else ""),
+              "success")
+        return redirect(url_for("pages.dispatch"))
     flash(f"Contract #{cid} is in {c['game'].upper()} profile \"{profile['name']}\" as the save \"{title}\". "
           f"In the game: Load game, pick that save, then open the freight market at "
           f"{names.get(src[0], src[0])} in {cities.get(src[1], src[1])}: the job to "
-          f"{names.get(dst[0], dst[0])}, {cities.get(dst[1], dst[1])} ({r['km']} km) is waiting there. "
+          f"{names.get(dst[0], dst[0])}, {cities.get(dst[1], dst[1])} ({dist}) is waiting there. "
           f"Take it within about {r['hours_to_take']} in-game hours"
           + (f" (it takes the place of the {r['replaces'].replace('_', ' ')} job there). " if r.get("replaces") else ". ")
           +
@@ -2107,9 +2130,11 @@ def updates():
 @bp.route("/whats-new")
 @login_required
 def whats_new():
-    """Every version's release notes, newest first."""
+    """The release notes, newest first. Right after an update the browser opens here, and the versions this member
+    hasn't seen yet are shown first as what's new in the update."""
     from . import whatsnew
-    return render_template("whats_new.html", log=whatsnew.changelog())
+    new = [v for v, _n in whatsnew.for_user(user())]
+    return render_template("whats_new.html", log=whatsnew.released(), new=new)
 
 
 @bp.route("/whats-new/seen", methods=["POST"])
@@ -2173,6 +2198,13 @@ def _steam_libraries():
 def _md5(path):
     with open(path, "rb") as f:
         return hashlib.md5(f.read(), usedforsecurity=False).hexdigest()
+
+
+def _installed(game):
+    """The install folders of one game found on this PC."""
+    from .savegame import GAME_FOLDERS
+    want = GAME_FOLDERS.get(game, "").lower()
+    return [d for _gid, name, d in _game_dirs() if name.lower() == want]
 
 
 def _game_dirs():

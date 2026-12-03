@@ -42,6 +42,12 @@ def _running(app, url):
         db.NOTIFY_HOOKS.append(tray.on_notify)       # notifications for this PC's driver also pop up by the clock
 
 
+def start_page(url):
+    """Where the browser opens: the release notes right after an update, otherwise the app itself."""
+    from fmpro import whatsnew
+    return url.rstrip("/") + "/whats-new" if whatsnew.UPDATED else url
+
+
 def main():
     ap = argparse.ArgumentParser(description="Fleet Manager Pro")
     ap.add_argument("mode", nargs="?", default="serve", choices=["serve", "agent", "overlay", "watch"])
@@ -122,7 +128,7 @@ def main():
         print("  Press Ctrl+C to stop.\n")
         _running(app, url)
         if not a.no_browser:
-            threading.Timer(1.2, lambda: webbrowser.open(url)).start()
+            threading.Timer(1.2, webbrowser.open, args=(start_page(url),)).start()
         serve(app, host="127.0.0.1", port=a.port, **kw)
         return
 
@@ -142,7 +148,7 @@ def main():
         print("  Press Ctrl+C to stop.\n")
         _running(app, url)
         if not a.no_browser:
-            threading.Timer(1.2, lambda: webbrowser.open(url)).start()
+            threading.Timer(1.2, webbrowser.open, args=(start_page(url),)).start()
         serve(app, host="0.0.0.0", port=a.port, **kw)  # nosec B104  # listens on the network on purpose so other PCs can connect; admin is LAN-only + token
         return
 
@@ -164,6 +170,6 @@ def main():
     print("  Press Ctrl+C to stop.\n")
     _running(app, url)
     if not a.no_browser:
-        threading.Timer(1.2, lambda: webbrowser.open(url)).start()
+        threading.Timer(1.2, webbrowser.open, args=(start_page(url),)).start()
     serve(app, host="127.0.0.1", port=backend, **kw)
 

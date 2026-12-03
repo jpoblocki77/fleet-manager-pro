@@ -1,16 +1,36 @@
 {% extends "base.html" %}
-{% block title %}What's new{% endblock %}
+{% block title %}Release notes{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>What's new</h1><p>What changed in each version of Fleet Manager Pro, newest first. You have {{ VERSION }}.</p></div>
-  {% if can('admin') %}<div class="actions"><a class="btn" href="/updates">Updates</a></div>{% endif %}
+  <div><h1>Release notes</h1>
+    <p>{% if new %}Fleet Manager Pro was updated to {{ VERSION }}. Here's what changed.{% else %}What changed in each version of Fleet Manager Pro, newest first. You have {{ VERSION }}.{% endif %}</p></div>
+  <div class="actions">
+    {% if new %}<a class="btn primary" href="/">Continue to Fleet Manager Pro</a>{% endif %}
+    {% if can('admin') %}<a class="btn ghost" href="/updates">Updates</a>{% endif %}
+  </div>
 </div>
-<div class="card">
-  {% for v, notes in log %}
-  <h2 style="margin:{{ '0' if loop.first else '18px' }} 0 4px">Version {{ v }}{% if v == VERSION %} <span class="badge ok">installed</span>{% endif %}</h2>
+{% if new %}
+<div class="card" id="rn-new" style="border-left:4px solid var(--crimson)">
+  <h2 style="margin:0 0 4px">New in this update</h2>
+  {% for v, notes in log if v in new %}
+  <h3 style="margin:14px 0 4px">Version {{ v }}{% if v == VERSION %} <span class="badge ok">installed</span>{% endif %}</h3>
+  <p style="margin:0">{{ notes }}</p>
+  {% endfor %}
+</div>
+<form method="post" action="/whats-new/seen" id="rn-seen"><input type="hidden" name="csrf" value="{{ csrf_token() }}"></form>
+<script>(function () {             // reading this page counts as seeing the update's notes: no window over the next page
+  var f = document.getElementById("rn-seen");
+  try { fetch(f.action, { method: "POST", body: new FormData(f), credentials: "same-origin", keepalive: true,
+                          headers: { "X-CSRF": f.elements.csrf.value } }).catch(function () {}); } catch (e) {}
+})();</script>
+{% endif %}
+<div class="card"{% if new %} style="margin-top:16px"{% endif %}>
+  {% if new %}<h2 style="margin:0 0 4px">Earlier versions</h2>{% endif %}
+  {% for v, notes in log if v not in new %}
+  <h3 style="margin:{{ '0' if loop.first and not new else '14px' }} 0 4px">Version {{ v }}{% if v == VERSION %} <span class="badge ok">installed</span>{% endif %}</h3>
   <p style="margin:0">{{ notes }}</p>
   {% else %}
-  <p class="muted">No release notes in this copy.</p>
+  <p class="muted">{% if new %}None in this copy.{% else %}No release notes in this copy.{% endif %}</p>
   {% endfor %}
 </div>
 {% endblock %}

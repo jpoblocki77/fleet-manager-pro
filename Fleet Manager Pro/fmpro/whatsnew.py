@@ -16,6 +16,7 @@ from . import VERSION, db
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SHOW_MAX = 6                     # versions in the window at most (someone who skipped many updates): the rest on /whats-new
+UPDATED = False                  # this run is the first since an update: the browser opens on the release notes page
 
 
 def vtuple(s):
@@ -40,6 +41,12 @@ def changelog():
     return sorted(out, key=lambda e: vtuple(e[0]), reverse=True)
 
 
+def released():
+    """[(version, notes)] of this version and older, newest first: notes written ahead for the next release stay hidden."""
+    cur = vtuple(VERSION)
+    return [e for e in changelog() if vtuple(e[0]) <= cur]
+
+
 def note_start():
     """At start-up: when this copy runs a newer version than last time (an update), remember the version it came from.
     A brand-new company (no members yet) has nothing new to see."""
@@ -53,6 +60,8 @@ def note_start():
         return                    # an older version put back: nothing new
     db.set_setting("whats_new_from", prev or "")      # '' = from a version before this window existed
     db.set_setting("whats_new_at", time.time())
+    global UPDATED
+    UPDATED = True
 
 
 def for_user(u):

@@ -172,13 +172,19 @@
   <div class="dhead"><h2>Send contract <span id="togame-id"></span> to the game</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
   <div class="dbody">
     <p class="muted">Fleet Manager Pro copies the save you pick into a <b>new</b> save slot named
-      "Fleet Manager Pro - Contract #…" with this job added to the pickup company's freight market.
+      "Fleet Manager Pro - Contract #…" with this job added: to the pickup company's freight market, or
+      as a Cargo Market job already running, with the cargo loaded on your own trailer.
       The save you pick, and all your other saves, are not changed.</p>
     <div class="field"><label>Start from this save</label><select name="save" id="togame-save" required></select></div>
+    <div class="field"><label>Put the job in</label>
+      <label class="small"><input type="radio" name="market" value="freight" checked> <b>Freight market</b> (a company truck and trailer, taken at the pickup)</label><br>
+      <label class="small"><input type="radio" name="market" value="cargo"> <b>Cargo Market</b> (your own trailer: the cargo is already loaded, drive straight to the delivery)</label></div>
     <ol class="small muted" style="padding-left:18px">
       <li>Save your game first (or use the latest autosave), then click <b>Send</b>.</li>
       <li>In the game: <b>Load game</b> → pick <b>Fleet Manager Pro - Contract #…</b>.</li>
-      <li>Drive to the pickup company and take the job from its freight market. Delivering it completes the contract.</li>
+      <li>Freight market: drive to the pickup company and take the job from its freight market.
+        Cargo Market: the job is already running with the cargo on your own trailer, so drive straight to the delivery.
+        Delivering it completes the contract.</li>
       <li>The job stays in the freight market for about a game day, the same as the game's own jobs.</li>
     </ol>
     <p class="hint">Single-player only (TruckersMP doesn't use your saves). If the game is open, load the new save from its menu.</p>

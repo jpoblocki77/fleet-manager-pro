@@ -7,10 +7,12 @@ import math
 import os
 import re
 import shutil
+import struct
 import sys
 import tempfile
 import types
 import zipfile
+import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -817,6 +819,141 @@ def main():
         check(False, "ambiguous city without a company is explained")
     except savegame.SaveError as e:
         check("Kansas City, Kansas or Kansas City, Missouri" in str(e), f"ambiguous city without a company is explained ({e})")
+
+    print("Send contract to the game as a Cargo Market job")
+    own = NL.join([
+        "player : _nameless.p.1 {", " current_job: null", " selected_job: null", " current_bus_job: null",
+        " current_car_job: null", " my_trailer: null", " assigned_trailer: null", " trailers: 1",
+        " trailers[0]: _nameless.t.1", " my_trailer_attached: true", "}", "",
+        "trailer : _nameless.t.1 {", " trailer_definition: _nameless.td.1", " cargo_mass: 0", " accessories: 1",
+        " accessories[0]: _nameless.a.1", "}", "",
+        "vehicle_paint_job_accessory : _nameless.a.1 {", ' data_path: "/def/vehicle/trailer/paint.sii"', "}", "",
+        "trailer_def : _nameless.td.1 {", " body_type: flatbed_drop", "}", "",
+        "registry : _nameless.r.1 {", " data: 3", " data[0]: 7", " data[1]: 0", " data[2]: 1",
+        " keys: 3", " keys[0]: 1", " keys[1]: 2", " keys[2]: 3", "}", ""])
+    cm_txt = game_txt.replace(" game_time: 5000", " game_time: 5000" + NL + " registry: _nameless.r.1").replace(
+        "company : company.volatile.gld_frm.dodge_city {", own + NL + "company : company.volatile.gld_frm.dodge_city {")
+    slot3 = os.path.join(prof, "save", "3")
+    os.makedirs(slot3)
+    open(os.path.join(slot3, "game.sii"), "wb").write(scsc(cm_txt))
+    open(os.path.join(slot3, "info.sii"), "wb").write(scsc(info_txt.replace("My own save", "Own trailer save")))
+    before3 = open(os.path.join(slot3, "game.sii"), "rb").read()
+    # the game's map files: a tiny HashFS v2 archive with one sector, one company and its spots, read back
+    from fmpro import mapspots
+    mdir = tempfile.mkdtemp()
+
+    def u64s(*v):
+        return b"".join(struct.pack("<Q", x) for x in v)
+    spots_in = [(0x65e25a4a35053752, 0xf1, (-6420.484375, 10.1484375, 8197.74609375), (-1.0, 0.0, -5.682273922502645e-07, 0.0)),
+                (0x65e25a4a15053753, 0x63, (-6369.515625, 10.1484375, 8215.078125), (0.707106351852417, 0.0, 0.7071071863174438, 0.0)),
+                (0x65e25a48d685374d, 0x62, (-6386.359375, 10.1484375, 8176.48046875), (1.0, 0.0, 0.0, 0.0)),
+                (0x65e25a48f8053754, 0xf5, (-6348.796875, 10.26953125, 8138.203125), (0.707106351852417, 0.0, 0.7071071863174438, 0.0)),
+                (0x65e25a4a9a05374e, 0x65, (-6386.15234375, 10.26953125, 8166.7578125), (1.0, 0.0, 0.0, 0.0))]
+    sector = (b"\x8b\x03\x00\x00" + b"\x00" * 40 + u64s(mapspots.token("wichita"), 0x4a6b8910724b0001, mapspots.token("ent_whs"),
+              0x65e25a488005374b) + struct.pack("<I", len(spots_in)) + u64s(*[s[0] for s in spots_in])
+              + b"".join(struct.pack("<I", s[1]) for s in spots_in) + struct.pack("<I", len(spots_in))
+              + b"".join(struct.pack("<Q3i4fQQI", s[0], *[round(v * 256) for v in s[2]], *s[3], 0, 0, 0) for s in spots_in)
+              + b"\x00" * 4)
+
+    def listing(names):
+        return struct.pack("<I", len(names)) + bytes(len(n) for n in names) + "".join(names).encode()
+    files = [("", listing(["/map"]), 0x81), ("map", listing(["/usa"]), 0x81),
+             ("map/usa", listing(["sec-0002+0002.base"]), 0x81), ("map/usa/sec-0002+0002.base", sector, 0x80)]
+    blob, ents, meta = bytearray(b"\x00" * 64), b"", b""
+    for k, (path, data, kind) in enumerate(files):
+        while len(blob) % 16:
+            blob += b"\x00"
+        off = len(blob)
+        blob += data
+        ents += struct.pack("<QIHH", mapspots.cityhash64(path.encode()), 5 * k, 1, 0)
+        meta += struct.pack("<IIIII", (kind << 24) | (5 * k + 1), len(data), len(data), 0, off // 16)
+    et, mt = zlib.compress(ents), zlib.compress(meta)
+    ent_at = len(blob)
+    blob += et + mt
+    blob[:44] = b"SCS#" + struct.pack("<HH", 2, 0) + b"CITY" + struct.pack("<IIIIQQ", len(files), len(et), len(meta) // 4,
+                                                                             len(mt), ent_at, ent_at + len(et))
+    open(os.path.join(mdir, "base_map.scs"), "wb").write(bytes(blob))
+    got = mapspots.company_spots("ats", [os.path.join(mdir, "nope"), mdir], [("ent_whs", "wichita"), ("mod_co", "wichita")])
+    rows = got.get(("ent_whs", "wichita"), [])
+    check(mapspots.cityhash64(b"") == 0x9ae16a3b2f90404f and len(rows) == 5 and got.get(("mod_co", "wichita")) == [],
+          f"the map reader finds a company's spots in the game's archive, and not a company that isn't there ({rows[:1]})")
+    pl = mapspots.job_placements(rows, rows)
+    check(pl == {"target_placement": "(&c5c8a3e0, &41226000, &460016fc) (-1; 0, &b518884a, 0)",
+                 "target_placement_hard": "(&c5c70c20, &41226000, &46005c50) (&3f3504ec; 0, &3f3504fa, 0)",
+                 "source_placement": "(&c5c66660, &41245000, &45fe51a0) (&3f3504ec; 0, &3f3504fa, 0)"},
+          f"spots become the placements the game writes: easy and hard parking, the pickup that takes any trailer ({pl})")
+    check(mapspots.job_placements([], rows) is None and mapspots.company_spots("ats", [], [("a", "b")]) == {},
+          "no pickup spot, or no game folder, gives no placements")
+    shutil.rmtree(mdir, ignore_errors=True)
+    # the dispatch below runs without the real game installed: its map gives these spots
+    real_company_spots = mapspots.company_spots
+    fake_map = {("gld_frm", "dodge_city"): [("pickup", 0xf5, (100.5, 10.0, -200.25), (1.0, 0.0, 0.0, 0.0))],
+                ("vp_epw_sit", "denver"): [("easy", 0xf1, (-34890.40234375, 95.56640625, -6614.46484375), (0.0, 0.0, 1.0, 0.0)),
+                                           ("hard", 0xf3, (-34904.5, 99.0, -6554.5), (1.0, 0.0, 0.0, 0.0))]}
+    mapspots.company_spots = lambda game, dirs, pairs: {p: fake_map.get(p, []) for p in pairs}
+    page = c.get("/dispatch").get_data(as_text=True)
+    check('name="market" value="cargo"' in page, "the Send to game dialog offers the Cargo Market")
+    post("/dispatch/new", {"title": "Tractors on my trailer", "game": "ats", "source_city_pick": "dodge_city|Dodge City",
+                           "destination_city_pick": "denver|Denver", "cargo_pick": "tractors|Tractor", "priority": "urgent"})
+    cm = db.one("SELECT * FROM contracts WHERE title='Tractors on my trailer'")
+    post(f"/dispatch/{cm['id']}/to-game", {"save": slot3, "market": "cargo"})
+    flashed = c.get("/dispatch").get_data(as_text=True)
+    ok = "Drive straight to the delivery" in flashed and " mi)" in flashed and "weight estimated" in flashed
+    check(ok, "the dispatcher is told the cargo is already loaded, in miles, with the weight estimated"
+          + ("" if ok else " -- " + " ".join(re.findall(r"class=\"flash[^>]*>([^<]{0,400})", flashed))))
+    check(sorted(os.listdir(os.path.join(prof, "save"))) == ["1", "2", "3", "4"], "the contract gets its own new numbered slot")
+    out = savegame.read_sii(os.path.join(prof, "save", "4", "game.sii"))
+    pl = re.search(r"^player : \S+ \{\r?\n(.*?)\r?\n\}", out, re.S | re.M).group(1)
+    jn = re.search(r"^ current_job: (\S+?)\r?$", pl, re.M).group(1)
+    ji = savegame._unit(out, jn)
+    check(ji is not None and ji[0] == "player_job" and "is_cargo_market_job: true" in ji[1]
+          and "is_trailer_loaded: true" in ji[1]
+          and "source_company: company.volatile.gld_frm.dodge_city" in ji[1]
+          and "target_company: company.volatile.vp_epw_sit.denver" in ji[1] and "cargo: cargo.tractors" in ji[1]
+          and "units_count: 2" in ji[1] and "urgency: 2" in ji[1], f"the running job is in the save ({ji})")
+    fm = {k: mapspots.placement(*rows[0][2:4]) for k, rows in fake_map.items()}
+    check(ji is not None and f" source_placement: {fm[('gld_frm', 'dodge_city')]}" in ji[1]
+          and f" target_placement: {fm[('vp_epw_sit', 'denver')]}" in ji[1]
+          and f" target_placement_hard: {mapspots.placement(*fake_map[('vp_epw_sit', 'denver')][1][2:4])}" in ji[1]
+          and " target_placement_medium: (0, &60ad78ec, 0) (1; 0, 0, 0)" in ji[1], "the job has the map's pickup and parking spots")
+    check(out.find(f"player_job : {jn} {{") < out.find("player : _nameless.p.1 {") and " selected_job: null" in pl,
+          "the job sits right before the player, who is driving it")
+    tr = savegame._unit(out, "_nameless.t.1")[1]
+    an = re.search(r"^ accessories\[1\]: (\S+?)\r?$", tr, re.M)
+    acc = savegame._unit(out, an.group(1)) if an else None
+    check(f" cargo_mass: {savegame._hexf(17000)}" in tr and " accessories: 2" in tr and " accessories[0]: _nameless.a.1" in tr
+          and acc is not None and acc[0] == "vehicle_cargo_accessory" and "cargo_data: cargo.tractors" in acc[1],
+          f"the own trailer is loaded: weight, plus the cargo accessory after its own ({acc})")
+    check(out.find("vehicle_paint_job_accessory : _nameless.a.1 {") < out.find(f"vehicle_cargo_accessory : {an.group(1) if an else '?'} {{"),
+          "the cargo accessory goes after the trailer's last accessory")
+    check(savegame._job_registry(out) == ("_nameless.r.1", "1", "1") and " data[0]: 7" in out and " data[2]: 1" in out,
+          "only the job state in the economy registry changes (0 -> 1 = job running, cargo loaded)")
+    check(savegame.Save(out).offers.get("_nameless.1.2.a", {}).get("cargo") == "cargo.tractors",
+          "the freight market is left as the game wrote it")
+    check(open(os.path.join(slot3, "game.sii"), "rb").read() == before3, "the driver's own save is untouched")
+    con = dict(db.one("SELECT * FROM contracts WHERE id=?", (cm["id"],)))
+    cl, cxy = savegame.load_static(os.path.join(os.path.dirname(__file__), ".."))
+
+    def refused(text, words, what):
+        try:
+            savegame.plan_offer(savegame.Save(text), "ats", con, cl, cxy["ats"], "cargo")
+            check(False, what)
+        except savegame.SaveError as e:
+            check(words in str(e), f"{what} ({e})")
+    refused(cm_txt.replace(" current_job: null", " current_job: _nameless.j.1"), "already has a job running", "a save with a job running is refused")
+    refused(cm_txt.replace(" data[1]: 0", " data[1]: 2"), "already has a job running", "a save with a Cargo Market job taken is refused")
+    refused(cm_txt.replace(" trailers[0]: _nameless.t.1", " trailers[0]: null"), "on your own trailer", "a save without an own trailer is refused")
+    refused(cm_txt.replace(" cargo_mass: 0", " cargo_mass: &4686c180"), "still has cargo on it", "a loaded trailer is refused")
+    refused(cm_txt.replace(" registry: _nameless.r.1", ""), "isn't the one Fleet Manager Pro knows", "an unknown save layout is refused")
+    del fake_map[("vp_epw_sit", "denver")]
+    refused(cm_txt, "unloads trailers (a mod company?)", "a delivery company the map doesn't know is refused")
+    mapspots.company_spots = lambda game, dirs, pairs: {}
+    refused(cm_txt, "install folder wasn't found", "without the game's install folder the Cargo Market is refused")
+    mapspots.company_spots = real_company_spots
+    post(f"/dispatch/{cm['id']}/to-game", {"save": slot0, "market": "cargo"})
+    page = c.get("/dispatch").get_data(as_text=True)
+    check(f"put contract #{cm['id']} into the game" in page and sorted(os.listdir(os.path.join(prof, "save"))) == ["1", "2", "3", "4"],
+          "a save the Cargo Market can't use is explained in the app, nothing written")
     shutil.rmtree(docs, ignore_errors=True)
 
     print("Forms")
@@ -5290,10 +5427,26 @@ def main():
           f"after an update the window lists every version since ({want_})")
     check(f"What&#39;s new in Fleet Manager Pro {_ver}" in wn_ or f"What's new in Fleet Manager Pro {_ver}" in wn_,
           "the window says which version is installed")
+    check(_wn.UPDATED, "an update is noted for the browser to open on")
+    import fmpro.launcher as _fl
+    check(_fl.start_page("http://127.0.0.1:8760") == "http://127.0.0.1:8760/whats-new"
+          and _fl.start_page("https://192.168.1.5:8760/") == "https://192.168.1.5:8760/whats-new",
+          "right after an update the browser opens on the release notes page")
+    _wn.UPDATED = False
+    check(_fl.start_page("http://127.0.0.1:8760") == "http://127.0.0.1:8760", "otherwise it opens on the app")
     wnp_ = c.get("/whats-new")
-    check(wnp_.status_code == 200 and 'id="dlg-whats-new"' not in wnp_.get_data(as_text=True)
-          and all(f"Version {v_}" in wnp_.get_data(as_text=True) for v_, _n in _wn.changelog()),
-          "the What's new page lists every version (and doesn't open the window over itself)")
+    wnt_ = wnp_.get_data(as_text=True)
+    newbox_ = (re.search(r'id="rn-new".*?</div>', wnt_, re.S) or [""])[0]
+    check(wnp_.status_code == 200 and 'id="dlg-whats-new"' not in wnt_
+          and all(f"Version {v_}" in wnt_ for v_, _n in _wn.released()),
+          "the release notes page lists every version (and doesn't open the window over itself)")
+    check(f"was updated to {_ver}" in wnt_ and all(re.search("Version " + re.escape(v_) + "[ <]", newbox_) for v_ in want_)
+          and "Version 2.0.14<" not in newbox_ and 'action="/whats-new/seen"' in wnt_ and "Continue to Fleet Manager Pro" in wnt_,
+          "after an update the page shows what's new in it first, and reading it counts as seen")
+    nxt_ = [v_ for v_, _n in _wn.changelog() if _wn.vtuple(v_) > _wn.vtuple(_ver)]
+    check(all(f"Version {v_}<" not in wnt_ for v_ in nxt_) and all(v_ not in [w_ for w_, _n in _wn.for_user(
+          db.one("SELECT * FROM users WHERE username='boss'"))] for v_ in nxt_),
+          f"notes written ahead for the next version stay hidden ({nxt_})")
     check(c.post("/whats-new/seen").status_code in (400, 403) and not db.val("SELECT seen_version FROM users WHERE username='boss'"),
           "closing it needs the page's CSRF token")
     r_ = c.post("/whats-new/seen", data={"csrf": token()}, headers={"X-CSRF": token()})
@@ -5301,6 +5454,9 @@ def main():
           and 'id="dlg-whats-new"' not in c.get("/").get_data(as_text=True)
           and 'id="dlg-whats-new"' not in other_.get("/", environ_base={"REMOTE_ADDR": "192.168.1.50"}).get_data(as_text=True),
           "closing it shows it no more (in every browser of that member)")
+    wns_ = c.get("/whats-new").get_data(as_text=True)
+    check("was updated to" not in wns_ and 'id="rn-new"' not in wns_ and all(re.search("Version " + re.escape(v_) + "[ <]", wns_) for v_ in want_),
+          "once seen, the page is the plain list of every version")
     others_ = db.q("SELECT * FROM users WHERE username != 'boss' AND status != 'removed' AND created_at < ?",
                    (float(db.setting("whats_new_at")),))
     check(not others_ or all(_wn.for_user(u_) for u_ in others_), "other members still see it until they close it")

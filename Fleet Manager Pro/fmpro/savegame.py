@@ -7,16 +7,26 @@ How it works (the same idea as Virtual Speditor and the save editors, nothing is
   3. write everything as a NEW save slot named "Fleet Manager Pro - Contract #N" (plain text, which the game
      loads). The driver's own saves are never modified.
 The driver loads that slot, picks the job up at the pickup company, and the delivery completes the contract.
+
+Cargo Market (own trailer): instead of a freight-market offer, the slot gets the job already LOADED on the
+driver's own trailer and running, exactly as the game stores one: a `player_job` unit and the player's
+`current_job` pointing at it, the trailer's cargo mass and cargo accessory, and the economy registry's job state
+(key 2) at 1 = "job running". The driver loads the slot and drives straight to the delivery. The job also needs
+the real pickup and parking spots, or the game drops it: they come from the game's map files (fmpro/mapspots.py). (A job only TAKEN
+from the Cargo Market - `selected_job` and state 2 - is dropped by the game when the slot loads: tested in game.)
 Single-player only: TruckersMP does not use the player's saves.
 """
 import json
 import math
 import os
 import re
+import secrets
 import shutil
 import struct
 import time
 import zlib
+
+from . import mapspots
 
 GAME_FOLDERS = {"ats": "American Truck Simulator", "ets2": "Euro Truck Simulator 2"}
 MAP_SCALE = {"ats": 20.0, "ets2": 19.0}         # game world metres x scale = real metres
@@ -128,9 +138,10 @@ def list_profiles(game, base_dirs=None):
 
 def _slot_name(save_dir):
     try:
-        m = re.search(r'\bname: "((?:[^"\\]|\\.)*)"', read_sii(os.path.join(save_dir, "info.sii"), binary=True))
-        if m and m.group(1):
-            return m.group(1)
+        # the game quotes a name only when it needs to: `name: "My save"` but `name: Youtube`
+        m = re.search(r'\bname: (?:"((?:[^"\\]|\\.)*)"|([^\s"]+))', read_sii(os.path.join(save_dir, "info.sii"), binary=True))
+        if m and (m.group(1) or m.group(2)):
+            return m.group(1) or m.group(2)
     except (OSError, SaveError):
         pass
     s = os.path.basename(save_dir)
@@ -174,8 +185,9 @@ def _game_km(game, a, b, cities_xy):
     return int(round(straight_real_km * ROAD_FACTOR))
 
 
-def plan_offer(save, game, contract, lists, cities_xy):
-    """Work out the offer to add. Returns a dict, or raises SaveError with what the dispatcher should change."""
+def plan_offer(save, game, contract, lists, cities_xy, market="freight", game_dirs=()):
+    """Work out the offer to add (market "cargo": the Cargo Market job to write instead, see plan_cargo_job).
+    Returns a dict, or raises SaveError with what the dispatcher should change."""
     city_names = {c["id"]: c["name"] for c in lists.get("cities", {}).get(game, [])}
     company_ids = {}
     for c in lists.get("companies", {}).get(game, []):
@@ -255,6 +267,8 @@ def plan_offer(save, game, contract, lists, cities_xy):
     if km is None:
         km = _game_km(game, city_names.get(src_city, ""), city_names.get(dst_city, ""), cities_xy) or 0
     urgency = {"urgent": "2", "high": "1"}.get(contract.get("priority"), "0")
+    if market == "cargo":
+        return plan_cargo_job(save, src, dst, with_cargo, km, urgency, game, game_dirs, city_names)
     # Every depot has a fixed set of job slots. A job added as an extra slot loads, but the game trims the list
     # back at its next market update and the extra job is gone. So the contract takes over one of the depot's own
     # slots: the live job with the most time left, keeping the expiry (and trailer spot) the game gave that slot.
@@ -283,6 +297,173 @@ def plan_offer(save, game, contract, lists, cities_xy):
             "replaces": "" if replaced.get("cargo", "null") == "null" else replaced["cargo"].split(".", 1)[-1],
             "hours_to_take": max(1, (expires - save.game_time) // 60),
             "source_ships_cargo": bool(ships), "cargo": tpl["cargo"].split(".", 1)[-1]}
+
+
+# ------------------------------------------------------------------------------------------- a Cargo Market job
+_BOX_BODY = {"reefer": "refrigerated", "dryvan": "dryvan", "insulated": "insulated", "curtain": "curtainside"}
+_JOB_STATE_KEY = "2"            # economy registry: 0 = no job, 2 = Cargo Market job taken, 1 = its cargo loaded
+_NO_PLACE = "(0, &60ad78ec, 0) (1; 0, 0, 0)"   # the game's "no placement" (y = 1e20)
+_DEFAULT_LOAD_KG = 17000        # a load's weight when the job history has never seen this cargo
+_REEFER_INDICATOR = '"/def/vehicle/cargo/shared/accessory_cooling_unit_indicator.sii"'
+
+
+def _hexf(x):
+    """A float the way the game's text saves write it (&xxxxxxxx = the IEEE-754 bits)."""
+    return "&" + struct.pack(">f", float(x)).hex()
+
+
+def _unit(text, name):
+    """(kind, body) of the unit called name, or None."""
+    m = re.search(r"^(\w+) : " + re.escape(name) + r" \{\r?\n(.*?)\r?\n\}", text, re.S | re.M)
+    return m.groups() if m else None
+
+
+def _offer_body(trailer_definition):
+    """The body type an offer's trailer has, when its name says so (the game's own box trailers), else None."""
+    p = trailer_definition.split(".")
+    if len(p) >= 4 and p[1] == "scs" and p[2] == "box":
+        return _BOX_BODY.get(p[-1])
+    if len(p) >= 3 and p[1] in _BOX_BODY.values():                 # trailer_def.refrigerated.scs_ref53f ...
+        return p[1]
+    return None
+
+
+def _job_registry(text):
+    """(registry unit name, index of the job state in its data list, the state) - or raises SaveError."""
+    eco = re.search(r"^economy : \S+ \{\r?\n(.*?)\r?\n\}", text, re.S | re.M)
+    reg = eco and re.search(r"^ registry: (\S+?)\r?$", eco.group(1), re.M)
+    unit = reg and _unit(text, reg.group(1))
+    if not unit:
+        raise SaveError("This save's layout isn't the one Fleet Manager Pro knows (game version?). "
+                        "Send the contract to the freight market instead.")
+    keys = [i for i, k in re.findall(r"^ keys\[(\d+)\]: (\d+)\r?$", unit[1], re.M) if k == _JOB_STATE_KEY]
+    state = keys and re.search(r"^ data\[" + keys[0] + r"\]: (\d+)\r?$", unit[1], re.M)
+    if not state:
+        raise SaveError("This save's layout isn't the one Fleet Manager Pro knows (game version?). "
+                        "Send the contract to the freight market instead.")
+    return reg.group(1), keys[0], state.group(1)
+
+
+def plan_cargo_job(save, src, dst, with_cargo, km, urgency, game="ats", game_dirs=(), city_names=None):
+    """The Cargo Market job for the player's own trailer. Raises SaveError when the save can't take one.
+    game_dirs: the game's install folders, to read where the companies load and unload from its map files."""
+    t = save.text
+    pm = re.search(r"^player : (\S+) \{\r?\n(.*?)\r?\n\}", t, re.S | re.M)
+    if not pm:
+        raise SaveError("The save has no player - is it a real save?")
+    player = _fields(pm.group(2))
+    if any(player.get(k, "null") != "null" for k in ("current_job", "selected_job", "current_bus_job", "current_car_job")):
+        raise SaveError("This save already has a job running. Deliver or cancel it in the game, save, and send again.")
+    names = [player.get("my_trailer"), player.get("assigned_trailer")]
+    names += re.findall(r"^ trailers\[\d+\]: (\S+?)\r?$", pm.group(2), re.M)
+    trailer = next((n for n in names if n and n != "null" and _unit(t, n)), None)
+    if not trailer:
+        raise SaveError("Cargo Market jobs go on your own trailer, and this save has none. "
+                        "Buy a trailer, or send the contract to the freight market.")
+    tr = _fields(_unit(t, trailer)[1])
+    if tr.get("cargo_mass", "0") != "0":
+        raise SaveError("Your trailer still has cargo on it in this save. Unload it, save, and send again.")
+    tdef = _unit(t, tr.get("trailer_definition", ""))
+    body = _fields(tdef[1]).get("body_type", "") if tdef else ""
+    _, _, state = _job_registry(t)
+    if state != "0":
+        raise SaveError("This save already has a job running. Deliver or cancel it in the game, save, and send again.")
+    # where the trailer was picked up and where it parks at the delivery: the game drops a job without them
+    spots = mapspots.company_spots(game, game_dirs, [tuple(src), tuple(dst)])
+    if not spots:
+        raise SaveError("Cargo Market jobs need the game's map files, and the game's install folder wasn't found. "
+                        "Add it in Settings, Game plugin (Other game folder), or send the contract to the freight market.")
+    place = mapspots.job_placements(spots.get(tuple(src), []), spots.get(tuple(dst), []))
+    if not place:
+        where = (city_names or {}).get
+        miss = src if not any(r[0] == "pickup" for r in spots.get(tuple(src), [])) else dst
+        name, city = miss[0], where(miss[1], miss[1])
+        if miss == src:
+            raise SaveError(f"The game's map doesn't show where {name} in {city} loads trailers (a mod company?). "
+                            "Pick another company, or send the contract to the freight market.")
+        raise SaveError(f"The game's map doesn't show where {name} in {city} unloads trailers (a mod company?). "
+                        "Pick another company, or send the contract to the freight market.")
+    # the load size: from the game's own offers for this cargo on the same kind of trailer, the pickup's first
+    known = {n: _offer_body(o.get("trailer_definition", "")) for n, o in with_cargo.items()}
+    same = [n for n, b in known.items() if b == body] or list(with_cargo)
+    tpl = with_cargo[next((n for n in same if save.owner.get(n) == src), same[0])]
+    fits = True if any(b == body for b in known.values()) else (False if any(known.values()) else None)
+    units = int(tpl.get("units_count", "1"))
+    gt = save.game_time
+    seed = str(gt + secrets.randbelow(1000))
+    lower = gt + max(60, round(km * 1.62))                      # the game's own job: 1321 min for 817 km
+    job = [("company_truck", "null"), ("company_trailer", "null"),
+           ("target_placement", place["target_placement"]), ("target_placement_medium", _NO_PLACE),
+           ("target_placement_hard", place.get("target_placement_hard", _NO_PLACE)),
+           ("target_placement_rigid", _NO_PLACE), ("source_placement", place["source_placement"]),
+           ("selected_target", "0"),
+           ("time_lower_limit", str(lower)), ("time_upper_limit", str(lower + 250)),
+           ("job_distance", "0"), ("fuel_consumed", "0"), ("last_reported_fuel", "0"), ("total_fines", "0"),
+           ("is_trailer_loaded", "true"), ("online_job_id", "nil"), ("online_job_trailer_model", "null"),
+           ("autoload_used", "false"),
+           ("cargo", tpl["cargo"]), ("source_company", f"company.volatile.{src[0]}.{src[1]}"),
+           ("target_company", f"company.volatile.{dst[0]}.{dst[1]}"),
+           ("cargo_model_index", seed), ("is_articulated", "false"),
+           ("is_cargo_market_job", "true"), ("start_time", str(gt)), ("planned_distance_km", str(km)),
+           ("ferry_time", "0"), ("ferry_price", "0"), ("urgency", urgency), ("special", "null"), ("car", "null"),
+           ("units_count", str(units)), ("fill_ratio", tpl.get("fill_ratio", "1"))]
+    acc = [("cargo_data", tpl["cargo"]), ("model_seed", seed), ("loading_method", "auxiliary_only"),
+           ("lashing_method", "none"), ("lashing_gear_type", "none"),
+           ("lashing_hook_angle_constraints", "(90, 90, 90)"), ("units_to_visualize", str(units)),
+           ("models_count", str(units)), ("model_dimensions", "(&3c23d70a, &3c23d70a, &3c23d70a)"),
+           ("data_path", _REEFER_INDICATOR if body == "refrigerated" else '""'), ("refund", "0")]
+    return {"market": "cargo", "source": src, "target": dst, "km": km, "cargo": tpl["cargo"].split(".", 1)[-1],
+            "job": job, "accessory": acc, "units": units, "body": body, "fits": fits,
+            "trailer": trailer, "source_ships_cargo": any(save.owner.get(n) == src for n in with_cargo)}
+
+
+def add_cargo_job(save, plan, unit_kg=None):
+    """Text of the save with the planned Cargo Market job loaded on the player's own trailer and running (the
+    original text is not changed). unit_kg: the cargo's weight per unit (from the job history), else an estimate."""
+    t, nl = save.text, save.nl
+
+    def free(n=1):
+        while f"_nameless.f17.c0de.{n:04x}" in t:
+            n += 1
+        return n
+    n = free()
+    name, acc_name = f"_nameless.f17.c0de.{n:04x}", f"_nameless.f17.c0de.{free(n + 1):04x}"
+    kg = round(unit_kg * plan["units"]) if unit_kg else _DEFAULT_LOAD_KG
+
+    def unit_text(kind, uname, fields):
+        return nl.join([f"{kind} : {uname} {{"] + [f" {a}: {b}" for a, b in fields] + ["}"])
+
+    def sub1(body, rx, new):
+        out, k = re.subn(rx, lambda m: new + m.group(1), body, count=1, flags=re.M)
+        if k != 1:
+            raise SaveError("This save's layout isn't the one Fleet Manager Pro knows (game version?).")
+        return out
+
+    # the player: current_job -> the new job, which goes right before the player unit
+    pm = re.search(r"^player : (\S+) \{\r?\n(.*?)\r?\n\}", t, re.S | re.M)
+    body = sub1(pm.group(2), r"^ current_job: null(\r?)$", f" current_job: {name}")
+    t = t[:pm.start()] + unit_text("player_job", name, plan["job"]) + nl + nl + t[pm.start():pm.start(2)] + body + t[pm.end(2):]
+
+    # the trailer: loaded (its cargo mass, plus the cargo accessory the game hangs on a loaded trailer)
+    tm = re.search(r"^trailer : " + re.escape(plan["trailer"]) + r" \{\r?\n(.*?)\r?\n\}", t, re.S | re.M)
+    tb = sub1(tm.group(1), r"^ cargo_mass: 0(\r?)$", f" cargo_mass: {_hexf(kg)}")
+    accs = re.findall(r"^ accessories\[\d+\]: (\S+?)\r?$", tb, re.M)
+    if not accs:
+        raise SaveError("This save's layout isn't the one Fleet Manager Pro knows (game version?).")
+    tb = sub1(tb, r"^ accessories: " + str(len(accs)) + r"(\r?)$", f" accessories: {len(accs) + 1}")
+    last = re.search(r"^ accessories\[" + str(len(accs) - 1) + r"\]: \S+?\r?$", tb, re.M)
+    tb = tb[:last.end()] + f"{nl} accessories[{len(accs)}]: {acc_name}" + tb[last.end():]
+    t = t[:tm.start(1)] + tb + t[tm.end(1):]
+    am = re.search(r"^\w+ : " + re.escape(accs[-1]) + r" \{\r?\n.*?\r?\n\}", t, re.S | re.M)
+    if not am:
+        raise SaveError("This save's layout isn't the one Fleet Manager Pro knows (game version?).")
+    t = t[:am.end()] + nl + nl + unit_text("vehicle_cargo_accessory", acc_name, plan["accessory"]) + t[am.end():]
+
+    # the economy registry: job state -> 1 = a job running with its cargo loaded
+    reg, i, _ = _job_registry(t)
+    um = re.search(r"^\w+ : " + re.escape(reg) + r" \{\r?\n(.*?)\r?\n\}", t, re.S | re.M)
+    rbody = sub1(um.group(1), r"^ data\[" + i + r"\]: 0(\r?)$", f" data[{i}]: 1")
+    return t[:um.start(1)] + rbody + t[um.end(1):], name
 
 
 def _offer_block(name, offer, nl):
@@ -334,7 +515,7 @@ def write_slot(profile_dir, source_save_dir, contract_id, new_game_text, title):
     else:
         info = 'SiiNunit\n{\nsave_container : _nameless.1 {\n name: ""\n file_time: 0\n}\n}\n'
     safe = title.replace("\\", "").replace('"', "'")[:60]
-    info = re.sub(r'\bname: "(?:[^"\\]|\\.)*"', f'name: "{safe}"', info, count=1)
+    info = re.sub(r'\bname: (?:"(?:[^"\\]|\\.)*"|[^\s"]+)', lambda m: f'name: "{safe}"', info, count=1)
     info = re.sub(r"\bfile_time: \d+", f"file_time: {int(time.time())}", info, count=1)
     with open(os.path.join(tmp, "info.sii"), "w", encoding="utf-8", newline="") as f:
         f.write(info)
@@ -346,11 +527,18 @@ def write_slot(profile_dir, source_save_dir, contract_id, new_game_text, title):
     return slot
 
 
-def send_contract(game, profile_dir, source_save_dir, contract, lists, cities_xy, title):
+def send_contract(game, profile_dir, source_save_dir, contract, lists, cities_xy, title, market="freight", unit_kg=None,
+                  game_dirs=()):
     """Everything in one go. Returns a summary dict for the dispatcher."""
     save = Save(read_sii(os.path.join(source_save_dir, "game.sii")))
-    plan = plan_offer(save, game, contract, lists, cities_xy)
-    text, name = add_offer(save, plan, int(contract["id"]))
+    plan = plan_offer(save, game, contract, lists, cities_xy, market, game_dirs)
+    if market == "cargo":
+        text, name = add_cargo_job(save, plan, unit_kg)
+        plan["kg"] = round(unit_kg * plan["units"]) if unit_kg else None
+        if _job_registry(text)[2] != "1" or not _unit(text, name):
+            raise SaveError("Couldn't write the job into the save.")
+    else:
+        text, name = add_offer(save, plan, int(contract["id"]))
     Save(text)                                                   # re-read: the result must still parse
     slot = write_slot(profile_dir, source_save_dir, contract["id"], text, title)
     return dict(plan, slot=slot, offer_name=name, game_time=save.game_time)

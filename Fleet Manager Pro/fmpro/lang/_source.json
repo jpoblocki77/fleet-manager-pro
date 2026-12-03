@@ -50,6 +50,9 @@
 "(New token).": [
 "templates/overlay_setup.html"
 ],
+"(a company truck and trailer, taken at the pickup)": [
+"templates/dispatch.html"
+],
 "(a roadside inspection puts it out of service from 25%)": [
 "templates/truck.html"
 ],
@@ -136,6 +139,9 @@
 ],
 "(you, on another PC)": [
 "templates/drivers_connect.html"
+],
+"(your own trailer: the cargo is already loaded, drive straight to the delivery)": [
+"templates/dispatch.html"
 ],
 "({0} MB)": [
 "templates/updates.html"
@@ -1738,6 +1744,15 @@
 "Cargo Damage": [
 "labels"
 ],
+"Cargo Market": [
+"templates/dispatch.html"
+],
+"Cargo Market jobs go on your own trailer, and this save has none. Buy a trailer, or send the contract to the freight market.": [
+"savegame.py"
+],
+"Cargo Market jobs need the game's map files, and the game's install folder wasn't found. Add it in Settings, Game plugin (Other game folder), or send the contract to the freight market.": [
+"savegame.py"
+],
 "Cargo damage": [
 "overlay_fields.py (label)",
 "templates/job_detail.html",
@@ -2118,11 +2133,17 @@
 "Contact (email or Discord) *": [
 "templates/apply.html"
 ],
+"Continue to Fleet Manager Pro": [
+"templates/whats_new.html"
+],
 "Contract": [
 "templates/dispatch.html",
 "templates/job_detail.html"
 ],
-"Contract #{0} is in {1} profile \"{2}\" as the save \"{3}\". In the game: Load game, pick that save, then open the freight market at {4} in {5}: the job to {6}, {7} ({8} km) is waiting there. Take it within about {9} in-game hours Your other saves were not changed.": [
+"Contract #{0} is in {1} profile \"{2}\" as the save \"{3}\". In the game: Load game, pick that save, then open the freight market at {4} in {5}: the job to {6}, {7} ({8}) is waiting there. Take it within about {9} in-game hours Your other saves were not changed.": [
+"pages.py"
+],
+"Contract #{0} is in {1} profile \"{2}\" as the save \"{3}\". In the game: Load game, pick that save. The Cargo Market job is already running with the cargo loaded on your own trailer: {4} units of {5} , from {0} in {1} to {2}, {3} ({4}). Drive straight to the delivery. Your other saves were not changed.": [
 "pages.py"
 ],
 "Contract ended. Ending early cost {0}{1}.": [
@@ -2241,6 +2262,9 @@
 ],
 "Couldn't write the file to the Desktop: {0}": [
 "pages.py"
+],
+"Couldn't write the job into the save.": [
+"savegame.py"
 ],
 "Couldn't write the mod ({0}).": [
 "insurance_views.py"
@@ -2823,9 +2847,6 @@
 "Drive time to go": [
 "overlay_fields.py (label)"
 ],
-"Drive to the pickup company and take the job from its freight market. Delivering it completes the contract.": [
-"templates/dispatch.html"
-],
 "Drive with the game running and the tank bars and graph fill in on their own.": [
 "howto.py",
 "howto.py (label)"
@@ -3069,6 +3090,9 @@
 "Each tank shows the price where the truck is and what filling it up would cost.": [
 "howto.py",
 "howto.py (label)"
+],
+"Earlier versions": [
+"templates/whats_new.html"
 ],
 "Early end fee": [
 "templates/leasing.html",
@@ -3547,6 +3571,9 @@
 "Fleet Manager Pro stopped": [
 "templates/stopped.html"
 ],
+"Fleet Manager Pro was updated to {0}. Here's what changed.": [
+"templates/whats_new.html"
+],
 "Fleet Manager Pro was updated. Here's what changed:": [
 "templates/base.html"
 ],
@@ -3640,7 +3667,11 @@
 "economy.py (label)"
 ],
 "Freight market": [
-"analysis.py (label)"
+"analysis.py (label)",
+"templates/dispatch.html"
+],
+"Freight market: drive to the pickup company and take the job from its freight market. Cargo Market: the job is already running with the cargo on your own trailer, so drive straight to the delivery. Delivering it completes the contract.": [
+"templates/dispatch.html"
 ],
 "Freight revenue": [
 "templates/reports.html",
@@ -5019,6 +5050,9 @@
 "New event: {0}": [
 "pages.py"
 ],
+"New in this update": [
+"templates/whats_new.html"
+],
 "New lease plan": [
 "templates/leasing.html"
 ],
@@ -5386,6 +5420,9 @@
 ],
 "Nobody outranks the Owner, so nobody can make you a reset code. If you forget your password, a recovery code gets you back in from any PC.": [
 "templates/dashboard.html"
+],
+"None in this copy.": [
+"templates/whats_new.html"
 ],
 "None yet.": [
 "templates/customers.html",
@@ -6277,6 +6314,9 @@
 "Put the file in Documents\\{0}\\mod, then enable it in the game's Mod Manager.": [
 "templates/insurance.html"
 ],
+"Put the job in": [
+"templates/dispatch.html"
+],
 "Put the tablet on the": [
 "templates/tablet.html"
 ],
@@ -6407,6 +6447,9 @@
 ],
 "Release": [
 "templates/dispatch.html"
+],
+"Release notes": [
+"templates/whats_new.html"
 ],
 "Remember my username": [
 "templates/login.html"
@@ -7602,6 +7645,12 @@
 "The game's bank_data.sii has an unexpected layout.": [
 "insurance.py"
 ],
+"The game's map doesn't show where {0} in {1} loads trailers (a mod company?). Pick another company, or send the contract to the freight market.": [
+"savegame.py"
+],
+"The game's map doesn't show where {0} in {1} unloads trailers (a mod company?). Pick another company, or send the contract to the freight market.": [
+"savegame.py"
+],
 "The game's own clock didn't move: {0}": [
 "compliance_views.py",
 "restsave.py"
@@ -7711,6 +7760,9 @@
 ],
 "The save has no game clock.": [
 "restsave.py"
+],
+"The save has no player - is it a real save?": [
+"savegame.py"
 ],
 "The save is in the game's binary format and couldn't be read ({0}). In the game console type g_save_format 2 then save again.": [
 "savegame.py"
@@ -7853,10 +7905,19 @@
 "This removes everything listed on the page for every member. A backup is saved first, but the app itself can't undo it.": [
 "templates/settings.html"
 ],
+"This save already has a job running. Deliver or cancel it in the game, save, and send again.": [
+"savegame.py"
+],
 "This save has no {0} jobs anywhere, so the trailer it needs is unknown. Pick a different cargo, or drive a little and save again.": [
 "savegame.py"
 ],
 "This save is in the game's binary format. In the game console type g_save_format 2 then save again (or set it in config.cfg).": [
+"savegame.py"
+],
+"This save's layout isn't the one Fleet Manager Pro knows (game version?).": [
+"savegame.py"
+],
+"This save's layout isn't the one Fleet Manager Pro knows (game version?). Send the contract to the freight market instead.": [
 "savegame.py"
 ],
 "This truck is leased: buy it out or return it from its lease page instead of selling it.": [
@@ -8616,8 +8677,7 @@
 "templates/insurance.html"
 ],
 "What's new": [
-"templates/updates.html",
-"templates/whats_new.html"
+"templates/updates.html"
 ],
 "What's new in Fleet Manager Pro {0}": [
 "templates/base.html"
@@ -9007,6 +9067,9 @@
 ],
 "Your trailer leases shows what you are paying now; click a lease to buy it out, end it or renew it.": [
 "howto.py"
+],
+"Your trailer still has cargo on it in this save. Unload it, save, and send again.": [
+"savegame.py"
 ],
 "Your truck": [
 "templates/leasing.html"
@@ -9763,7 +9826,7 @@
 "save game": [
 "templates/savegame.html"
 ],
-"save slot named \"Fleet Manager Pro - Contract #…\" with this job added to the pickup company's freight market. The save you pick, and all your other saves, are not changed.": [
+"save slot named \"Fleet Manager Pro - Contract #…\" with this job added: to the pickup company's freight market, or as a Cargo Market job already running, with the cargo loaded on your own trailer. The save you pick, and all your other saves, are not changed.": [
 "templates/dispatch.html"
 ],
 "scheduled": [
