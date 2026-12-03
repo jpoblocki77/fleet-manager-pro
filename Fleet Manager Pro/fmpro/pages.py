@@ -776,7 +776,8 @@ def dispatch_new():
         db.notify(assignee, f"New dispatch: {dest} — check Dispatch.", "/dispatch", "info")
     economy.webhook("event", f"📋 New contract #{cid}: **{cargo_name or 'any cargo'}** → **{dest}** "
                              f"(bonus {db.setting('currency', '$')}{num('bonus', 0, 1e7):,.0f})")
-    flash("Contract posted.", "success")
+    flash("Contract posted. Click Send to game on its row to put it into your game, in the freight market or as a "
+          "Cargo Market job." if _is_local() else "Contract posted.", "success")
     return redirect(url_for("pages.dispatch"))
 
 

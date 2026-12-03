@@ -893,8 +893,20 @@ def main():
     mapspots.company_spots = lambda game, dirs, pairs: {p: fake_map.get(p, []) for p in pairs}
     page = c.get("/dispatch").get_data(as_text=True)
     check('name="market" value="cargo"' in page, "the Send to game dialog offers the Cargo Market")
+    check('id="togame-help"' in page and "or the Cargo Market (the cargo is already loaded" in page,
+          "the Dispatch page says how to send a contract to the game as a Cargo Market job")
+    open_ids_ = [(r["id"], r["status"]) for r in db.q("SELECT id, status FROM contracts WHERE status IN ('open','assigned')")]
+    db.ex("UPDATE contracts SET status='completed' WHERE status IN ('open','assigned')")
+    noopen_ = c.get("/dispatch").get_data(as_text=True)
+    help_ = noopen_.split('id="togame-help"', 1)[-1].split('<div class="card flush"', 1)[0] if 'id="togame-help"' in noopen_ else ""
+    check("no open contracts yet" in help_ and 'data-open="new-contract"' in help_,
+          "with no open contracts, the box says to post one first and has the New contract button")
+    for id_, st_ in open_ids_:
+        db.ex("UPDATE contracts SET status=? WHERE id=?", (st_, id_))
     post("/dispatch/new", {"title": "Tractors on my trailer", "game": "ats", "source_city_pick": "dodge_city|Dodge City",
                            "destination_city_pick": "denver|Denver", "cargo_pick": "tractors|Tractor", "priority": "urgent"})
+    check("Click Send to game on its row" in c.get("/dispatch").get_data(as_text=True),
+          "after posting a contract, the message points to Send to game")
     cm = db.one("SELECT * FROM contracts WHERE title='Tractors on my trailer'")
     post(f"/dispatch/{cm['id']}/to-game", {"save": slot3, "market": "cargo"})
     flashed = c.get("/dispatch").get_data(as_text=True)

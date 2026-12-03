@@ -1943,6 +1943,9 @@
 "Clears records so the clocks start fresh — for example after testing, or at the start of a new season.": [
 "templates/compliance.html"
 ],
+"Click Send to game on an open contract, then pick the freight market (the job is taken at the pickup company) or the Cargo Market (the cargo is already loaded on your own trailer, so you drive straight to the delivery).": [
+"templates/dispatch.html"
+],
 "Click a driver to see each load with its deadline and arrival time.": [
 "templates/performance.html"
 ],
@@ -2150,6 +2153,9 @@
 "customers.py"
 ],
 "Contract posted.": [
+"pages.py"
+],
+"Contract posted. Click Send to game on its row to put it into your game, in the freight market or as a Cargo Market job.": [
 "pages.py"
 ],
 "Contract with {0} signed. Its first week starts now.": [
@@ -6320,7 +6326,7 @@
 "Put the tablet on the": [
 "templates/tablet.html"
 ],
-"Put this job into your game's freight market": [
+"Put this job into your game: the freight market or the Cargo Market": [
 "templates/dispatch.html"
 ],
 "Putting the file on the Desktop only works from a browser on the PC that runs Fleet Manager Pro. Use Download instead.": [
@@ -6853,6 +6859,9 @@
 "Send": [
 "templates/dispatch.html",
 "templates/messages.html"
+],
+"Send a contract to your game": [
+"templates/dispatch.html"
 ],
 "Send application": [
 "templates/apply.html"
@@ -8877,6 +8886,9 @@
 ],
 "You have": [
 "templates/driver.html"
+],
+"You have no open contracts yet: post a new contract first.": [
+"templates/dispatch.html"
 ],
 "You have none yet": [
 "templates/driver.html"

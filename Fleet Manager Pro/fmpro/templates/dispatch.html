@@ -115,7 +115,16 @@
   <div><h1>Dispatch Board</h1><p>Contracts with bonuses and deadlines. Pick up a matching load in-game and it's linked and completed automatically on delivery.</p></div>
   <div class="actions"><a class="btn" href="/customers">Customer contracts</a>{% if can('dispatcher') %}<button class="btn primary" data-open="new-contract">{{ icon('plus') }}New contract</button>{% endif %}</div>
 </div>
-<div class="card flush"><div class="table-wrap"><table>
+{% if profiles.get('ats') or profiles.get('ets2') %}{% set open_ = rows|selectattr('status', 'in', ('open', 'assigned'))|list %}
+<div class="card" id="togame-help" style="border-left:4px solid var(--navy-600);display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+  <div><b>Send a contract to your game</b>
+    <div class="small muted">Click Send to game on an open contract, then pick the freight market (the job is taken at the pickup company)
+      or the Cargo Market (the cargo is already loaded on your own trailer, so you drive straight to the delivery).
+      {% if not open_ %}You have no open contracts yet: post a new contract first.{% endif %}</div></div>
+  {% if not open_ and can('dispatcher') %}<button class="btn primary" data-open="new-contract">{{ icon('plus') }}New contract</button>{% endif %}
+</div>
+{% endif %}
+<div class="card flush"{% if profiles.get('ats') or profiles.get('ets2') %} style="margin-top:16px"{% endif %}><div class="table-wrap"><table>
   <thead><tr><th>#</th><th>Contract</th><th>Route</th><th>Cargo</th><th class="num">Bonus</th><th>Priority</th><th>Deadline</th><th>Driver</th><th>Status</th><th></th></tr></thead>
   <tbody>{% for c in rows %}
   <tr>
@@ -130,7 +139,7 @@
     <td>{{ status(c.status) }}{% if c.game_slot %} <span class="badge info" title="Sent {{ c.sent_at|ago }}">in game</span>{% endif %}{% if c.job_id %} <a class="small" href="/jobs/{{ c.job_id }}">job #{{ c.job_id }}</a>{% endif %}</td>
     <td class="right"><form method="post" class="row" style="justify-content:flex-end" action="">{{ csrf() }}
       {% if c.status in ('open', 'assigned') and (profiles.get(c.game) or []) and (can('dispatcher') or c.assigned_user_id == current_user().id) %}
-        <button type="button" class="btn sm navy" data-togame="{{ c.id }}" data-game="{{ c.game }}" title="Put this job into your game's freight market">Send to game</button>{% endif %}
+        <button type="button" class="btn sm navy" data-togame="{{ c.id }}" data-game="{{ c.game }}" title="Put this job into your game: the freight market or the Cargo Market">Send to game</button>{% endif %}
       {% if c.status == 'open' %}<button class="btn sm primary" formaction="/dispatch/{{ c.id }}/claim">Claim</button>{% endif %}
       {% if c.status == 'assigned' and c.assigned_user_id == current_user().id %}<button class="btn sm" formaction="/dispatch/{{ c.id }}/release">Release</button>{% endif %}
       {% if can('dispatcher') %}
