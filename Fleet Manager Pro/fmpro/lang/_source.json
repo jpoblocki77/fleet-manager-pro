@@ -1998,8 +1998,14 @@
 "Close it": [
 "templates/drivers_connect.html"
 ],
+"Close load #{0} as not delivered? It isn't paid.": [
+"templates/job_detail.html"
+],
 "Close the overlay": [
 "templates/overlay_setup.html"
+],
+"Closed by {0}: not delivered": [
+"job_finish.py"
 ],
 "Code": [
 "templates/forgot.html"
@@ -2278,6 +2284,9 @@
 ],
 "Couldn't remove the mod ({0}).": [
 "insurance_views.py"
+],
+"Couldn't tell which state or country you're in: every job is listed": [
+"templates/next_load.html"
 ],
 "Couldn't turn auto start on: {0}": [
 "pages.py"
@@ -2641,6 +2650,9 @@
 "Delivered": [
 "templates/performance.html"
 ],
+"Delivered in the game, but still in progress here?": [
+"templates/job_detail.html"
+],
 "Delivered to": [
 "templates/insights.html"
 ],
@@ -2790,6 +2802,7 @@
 "templates/year_review.html"
 ],
 "Distance ({0})": [
+"templates/job_detail.html",
 "templates/reports.html"
 ],
 "Distance a week ({0})": [
@@ -3694,6 +3707,9 @@
 "Forgotten password? Make a reset code and send it to them: they choose the new password themselves.": [
 "howto.py"
 ],
+"Found in the save: it paid": [
+"templates/job_detail.html"
+],
 "Free roam": [
 "templates/overlay.html"
 ],
@@ -4113,6 +4129,9 @@
 "howto.py",
 "howto.py (label)"
 ],
+"If the app missed the delivery (closed on the results screen, the game connection dropped...), finish the load here.": [
+"templates/job_detail.html"
+],
 "If you end it today": [
 "templates/lease.html",
 "templates/trailer_lease.html"
@@ -4280,8 +4299,14 @@
 "It isn't the company's: its repairs and maintenance cost you nothing and it can't be sold. It leaves the fleet by itself when the quick job ends": [
 "templates/truck.html"
 ],
+"It paid": [
+"templates/job_detail.html"
+],
 "It runs in the background (icon by the clock), so every delivery is logged even when you forget to open it.": [
 "templates/dashboard.html"
+],
+"It wasn't delivered": [
+"templates/job_detail.html"
 ],
 "It will install by itself as soon as nobody is driving.": [
 "templates/base.html"
@@ -4653,6 +4678,18 @@
 "templates/cdl.html",
 "templates/insights.html"
 ],
+"Load #{0} by {1} was marked delivered by hand and is waiting for approval.": [
+"job_finish.py"
+],
+"Load #{0} closed as not delivered.": [
+"pages.py"
+],
+"Load #{0} delivered and paid.": [
+"pages.py"
+],
+"Load #{0} marked delivered: a manager approves it before it's paid.": [
+"pages.py"
+],
 "Load game": [
 "templates/dispatch.html"
 ],
@@ -4770,6 +4807,9 @@
 "Look": [
 "templates/overlay_setup.html"
 ],
+"Look in the save": [
+"templates/job_detail.html"
+],
 "Lost {0} on its loads in the last 90 days": [
 "templates/truck.html"
 ],
@@ -4856,6 +4896,18 @@
 ],
 "Mark all read": [
 "templates/base.html"
+],
+"Mark delivered": [
+"templates/job_detail.html"
+],
+"Mark delivered with these": [
+"templates/job_detail.html"
+],
+"Marked delivered by {0}": [
+"job_finish.py"
+],
+"Marked delivered by {0} (pay from the save)": [
+"job_finish.py"
 ],
 "Marked repaired; the truck is back in service.": [
 "compliance_views.py"
@@ -5334,6 +5386,12 @@
 "No job fits in the driving time you have left today. Untick Only loads that fit my hours to see every job.": [
 "nextload.py"
 ],
+"No job is picked up in {0}. Untick Only jobs in my country to see every job.": [
+"nextload.py"
+],
+"No job is picked up in {0}. Untick Only jobs in my state to see every job.": [
+"nextload.py"
+],
 "No jobs match.": [
 "templates/jobs.html"
 ],
@@ -5421,6 +5479,9 @@
 ],
 "No roadside inspections yet.": [
 "templates/compliance.html"
+],
+"No save was found for this driver: type in what it paid.": [
+"templates/job_detail.html"
 ],
 "No saves found in this profile yet.": [
 "savemoney.py"
@@ -5698,6 +5759,18 @@
 ],
 "Only expenses entered by hand can be deleted; expenses from the game stay in the books.": [
 "ops.py"
+],
+"Only jobs in my country": [
+"templates/next_load.html"
+],
+"Only jobs in my state": [
+"templates/next_load.html"
+],
+"Only jobs picked up in": [
+"templates/next_load.html"
+],
+"Only jobs picked up in the state or country you're in, wherever they go. Kept until you untick it.": [
+"templates/next_load.html"
 ],
 "Only let other PCs in when started with --lan": [
 "templates/drivers_connect.html"
@@ -7693,6 +7766,10 @@
 "The fleet": [
 "templates/year_review.html"
 ],
+"The game is running this load right now: deliver it there and it's recorded by itself.": [
+"pages.py",
+"templates/job_detail.html"
+],
 "The game lent this truck for a quick job.": [
 "templates/truck.html"
 ],
@@ -7809,6 +7886,9 @@
 ],
 "The panels use your company colour from Settings, Company tab.": [
 "templates/overlay_setup.html"
+],
+"The pay and distance come from the game's own log.": [
+"templates/job_detail.html"
 ],
 "The pay estimates are adjusted to what your loads from the list really paid.": [
 "nextload.py"
@@ -7942,6 +8022,12 @@
 "This copy wasn't started by the Fleet Manager Pro launcher, so it can't stop itself. Close its window.": [
 "pages.py"
 ],
+"This delivery isn't in the newest save ({0}). Save the game after delivering and look again, or type in what it paid.": [
+"templates/job_detail.html"
+],
+"This delivery isn't in the save. Save the game after delivering, or type in what it paid.": [
+"pages.py"
+],
 "This driver isn't driving right now. The levels show here as soon as their game sends telemetry.": [
 "templates/fluids.html"
 ],
@@ -7971,6 +8057,9 @@
 ],
 "This link signs in by itself with your personal key, so OBS doesn't need your password. Keep it private: anyone with it can see your live truck data. If it leaks, make a new key on": [
 "templates/overlay_setup.html"
+],
+"This load isn't in progress any more.": [
+"pages.py"
 ],
 "This member's profile: recent jobs, favourite cargo, top destinations, achievements and records.": [
 "howto.py"
@@ -8427,6 +8516,9 @@
 ],
 "Type {0} exactly to confirm firing them.": [
 "cleanup.py"
+],
+"Typed in by hand, it's paid once a manager approves it.": [
+"templates/job_detail.html"
 ],
 "Tyres": [
 "templates/fleet.html"
@@ -9092,6 +9184,9 @@
 ],
 "Your live truck data on top of the game while you drive, and a see-through panel for OBS, a second screen or a tablet.": [
 "templates/overlay_setup.html"
+],
+"Your load #{0} was marked delivered by {1}.": [
+"job_finish.py"
 ],
 "Your online Apply page is being set up": [
 "templates/recruitment.html"
@@ -10424,6 +10519,9 @@
 ],
 "{0} per {1} · {2} loads": [
 "templates/insights.html"
+],
+"{0} picked up outside {1} left out.": [
+"templates/next_load.html"
 ],
 "{0} plan · {1} · started {2} · {3}": [
 "templates/lease.html"
@@ -11804,6 +11902,9 @@
 ],
 "§only for the driver and dispatchers": [
 "templates/job_detail.html"
+],
+"§only jobs picked up in": [
+"templates/dashboard.html"
 ],
 "§out of 100": [
 "templates/dashboard.html"

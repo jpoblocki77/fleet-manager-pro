@@ -175,7 +175,7 @@
     if (!d.show) return;
     card.style.display = "";
     const body = document.getElementById("nl-body");
-    if (d.from) document.getElementById("nl-from").textContent = "from " + d.from + (d.home ? " · " + `${"heading home to"}` + " " + d.home : "") + (d.save ? " · " + d.save : "");
+    if (d.from) document.getElementById("nl-from").textContent = "from " + d.from + (d.home ? " · " + `${"heading home to"}` + " " + d.home : "") + (d.state ? " · " + `${"only jobs picked up in"}` + " " + d.state : "") + (d.save ? " · " + d.save : "");
     if (d.err) { body.textContent = d.err; return; }
     if (!d.rows.length) { body.textContent = "No open jobs in your newest save."; return; }
     const u = d.unit;

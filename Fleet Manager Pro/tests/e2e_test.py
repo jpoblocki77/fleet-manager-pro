@@ -5439,13 +5439,16 @@ def main():
     import time as _wnt
     check(db.setting("app_version") == _ver and not db.setting("whats_new_at")
           and 'id="dlg-whats-new"' not in c.get("/").get_data(as_text=True), "a new company isn't shown What's new")
-    db.set_setting("app_version", "2.0.14")          # as if the company last ran 2.0.14
+    # as if the company last ran the version 4 releases back (the window shows SHOW_MAX versions at most)
+    rel_ = [v_ for v_, _n in _wn.released()]
+    wfrom_, wolder_ = rel_[4], rel_[5]
+    db.set_setting("app_version", wfrom_)
     _wn.note_start()
-    want_ = [v_ for v_, _n in _wn.changelog() if _wn.vtuple("2.0.14") < _wn.vtuple(v_) <= _wn.vtuple(_ver)]
+    want_ = [v_ for v_, _n in _wn.changelog() if _wn.vtuple(wfrom_) < _wn.vtuple(v_) <= _wn.vtuple(_ver)]
     wn_ = c.get("/").get_data(as_text=True)
-    check(db.setting("app_version") == _ver and db.setting("whats_new_from") == "2.0.14" and want_
+    check(db.setting("app_version") == _ver and db.setting("whats_new_from") == wfrom_ and want_
           and 'id="dlg-whats-new"' in wn_ and all(f"Version {v_}<" in wn_ for v_ in want_)
-          and "Version 2.0.14<" not in wn_ and "Version 2.0.13<" not in wn_ and "showModal" in wn_,
+          and f"Version {wfrom_}<" not in wn_ and f"Version {wolder_}<" not in wn_ and "showModal" in wn_,
           f"after an update the window lists every version since ({want_})")
     check(f"What&#39;s new in Fleet Manager Pro {_ver}" in wn_ or f"What's new in Fleet Manager Pro {_ver}" in wn_,
           "the window says which version is installed")
@@ -5463,7 +5466,7 @@ def main():
           and all(f"Version {v_}" in wnt_ for v_, _n in _wn.released()),
           "the release notes page lists every version (and doesn't open the window over itself)")
     check(f"was updated to {_ver}" in wnt_ and all(re.search("Version " + re.escape(v_) + "[ <]", newbox_) for v_ in want_)
-          and "Version 2.0.14<" not in newbox_ and 'action="/whats-new/seen"' in wnt_ and "Continue to Fleet Manager Pro" in wnt_,
+          and f"Version {wfrom_}<" not in newbox_ and 'action="/whats-new/seen"' in wnt_ and "Continue to Fleet Manager Pro" in wnt_,
           "after an update the page shows what's new in it first, and reading it counts as seen")
     nxt_ = [v_ for v_, _n in _wn.changelog() if _wn.vtuple(v_) > _wn.vtuple(_ver)]
     check(all(f"Version {v_}<" not in wnt_ for v_ in nxt_) and all(v_ not in [w_ for w_, _n in _wn.for_user(
@@ -5685,7 +5688,150 @@ def main():
             db.ex("DELETE FROM jobs WHERE id=?", (j_,))
         db.set_setting("nl_calibrate", "0")
         _nl._top.clear()
+    # 2.1.6: only jobs picked up in the state you're in, going anywhere
+    with app.test_request_context():
+        sks_ = {"unknown": 0, "too far": 0}
+        rks_ = _nl.rank("ats", offs2_, "dodge city", rt2_, states={"Kansas"}, skipped=sks_)
+        rtx_ = _nl.rank("ats", offs2_, "amarillo", rt2_, states={"Texas"})
+        st_dc_ = _nl.my_state("ats", boss_id_, "dodge city", "last")
+        st_kc_ = _nl.my_state("ats", boss_id_, "kansas city", "chosen")
+        st_no_ = _nl.my_state("ats", boss_id_, "nowhere ville", "chosen")
+    check(rks_ and all(r_["from_city"] == "Dodge City" for r_ in rks_) and any(r_["to_city"] == "Amarillo" for r_ in rks_)
+          and sks_.get("state", 0) >= 1,
+          f"only jobs picked up in Kansas, and they can go to another state ({[(r_['from_city'], r_['to_city']) for r_ in rks_]}, {sks_})")
+    check(rtx_ and all(r_["from_city"] == "Amarillo" for r_ in rtx_) and any(r_["to_city"] == "Los Angeles" for r_ in rtx_),
+          "only jobs picked up in Texas: Amarillo to Los Angeles stays in")
+    check(st_dc_ == {"Kansas"} and st_kc_ == {"Kansas", "Missouri"} and st_no_ == set(),
+          f"the state you're in comes from the city: two for a name two states share, none for one it doesn't know ({st_dc_}, {st_kc_}, {st_no_})")
+    try:
+        nls_ = c.get("/next-load", query_string=[("game", "ats"), ("profile", nlprof2_), ("from", "Dodge City"), ("st", "0"), ("st", "1")]).get_data(as_text=True)
+        tbls_ = re.sub(r'<div class="small muted nl-then">.*?</div>', "", (re.search(r'id="next-load".*?</table>', nls_, re.S) or [""])[0], flags=re.S)
+        check(db.setting(f"nl_instate_{boss_id_}_ats") == "1" and "Only jobs picked up in <b>Kansas</b>" in nls_
+              and "Dodge City" in tbls_ and "Amarillo" in tbls_ and "Los Angeles" not in tbls_ and "picked up outside Kansas left out" in nls_
+              and re.search(r'name="st" value="1"\s+checked', nls_) and "Only jobs in my state" in nls_,
+              "the page lists only jobs picked up in your state, says so, and keeps the box ticked")
+        nlsk_ = c.get("/next-load", query_string={"game": "ats", "profile": nlprof2_, "from": "Dodge City"}).get_data(as_text=True)
+        check("Only jobs picked up in <b>Kansas</b>" in nlsk_ and re.search(r'name="st" value="1"\s+checked', nlsk_),
+              "the box stays ticked until it's unticked")
+        nlsd_ = c.get("/next-load", query_string={"game": "ats", "profile": nlprof2_, "from": "Denver"}).get_data(as_text=True)
+        check("No job is picked up in Colorado. Untick Only jobs in my state to see every job." in nlsd_,
+              "nothing picked up in your state: the page says how to see every job")
+        _nl._top.clear()
+        wai5_ = _nl.where_am_i
+        _nl.where_am_i = lambda g_, u_: ("dodge city", "last")
+        try:
+            tjs_ = c.get("/next-load/top?game=ats").get_json()
+        finally:
+            _nl.where_am_i = wai5_
+            _nl._top.clear()
+        check(tjs_.get("state") == "Kansas" and tjs_["rows"] and all(r_["from"] == "Dodge City" for r_ in tjs_["rows"]),
+              f"the Dashboard card follows the box ({tjs_.get('state')}, {tjs_.get('rows')})")
+        check("only jobs picked up in" in c.get("/").get_data(as_text=True), "the Dashboard card can say so")
+        nlso_ = c.get("/next-load", query_string=[("game", "ats"), ("profile", nlprof2_), ("from", "Dodge City"), ("st", "0")]).get_data(as_text=True)
+        tblso_ = re.sub(r'<div class="small muted nl-then">.*?</div>', "", (re.search(r'id="next-load".*?</table>', nlso_, re.S) or [""])[0], flags=re.S)
+        check(db.setting(f"nl_instate_{boss_id_}_ats") == "0" and "Only jobs picked up in <b>" not in nlso_ and "Amarillo" in tblso_
+              and not re.search(r'name="st" value="1"\s+checked', nlso_), "unticked: every job is listed again")
+    finally:
+        db.set_setting(f"nl_instate_{boss_id_}_ats", "0")
+        _nl._top.clear()
     shutil.rmtree(nlprof2_)                       # the newest profile would otherwise be read by the tests below
+    # 2.1.6: a load delivered in the game that the app still shows in progress can be finished by hand
+    from fmpro import job_finish as _jf
+    from fmpro.telemetry.service import HUB as _hub
+    pent_ = lambda n_, rev_, km_, day_, to_="amarillo": (  # noqa: E731
+        f"profit_log_entry : _nameless.s{n_} {{\n revenue: {rev_}\n distance: {km_}\n distance_on_job: true\n"
+        f" cargo: cargo.glass\n source_city: dodge_city\n destination_city: {to_}\n timestamp_day: {day_}\n}}\n")
+    sii4_ = ("SiiNunit\n{\neconomy : _nameless.e1 {\n game_time: 9000\n player: _nameless.p1\n}\n"
+             "player : _nameless.p1 {\n drivers: 1\n drivers[0]: _nameless.d1\n}\n"
+             "driver_player : _nameless.d1 {\n profit_log: _nameless.l1\n}\n"
+             "profit_log : _nameless.l1 {\n stats_data: 4\n stats_data[0]: _nameless.s0\n stats_data[1]: _nameless.s1\n"
+             " stats_data[2]: _nameless.s2\n stats_data[3]: _nameless.s3\n}\n"
+             + pent_(0, 5000, 400, 1)                 # the same run delivered before this job started: not this one
+             + pent_(1, 0, 300, 3) + pent_(2, 8123, 210, 4)    # this one: the distance over two days, then the pay
+             + pent_(3, 9999, 500, 4, "el_paso")      # another destination
+             + "}\n")
+    fprof_ = os.path.join(nldocs_, "American Truck Simulator", "profiles", "5f5f")
+    os.makedirs(os.path.join(fprof_, "save", "autosave"))
+    open(os.path.join(fprof_, "save", "autosave", "game.sii"), "w", encoding="utf-8").write(sii4_)
+    link_was_ = (db.setting("save_company_game", ""), db.setting("save_company_profile", ""))
+    db.set_setting("save_company_game", "ats")
+    db.set_setting("save_company_profile", fprof_)
+    live_was_ = _hub.live.pop(boss_id_, None)
+    rid_ = db.val("SELECT id FROM users WHERE username='rookie'")
+    import time as _ft
+
+    def fjob_(uid_, day_=3, **kw_):
+        return db.insert("jobs", **({"user_id": uid_, "game": "ats", "source": "telemetry", "status": "in_progress",
+                                     "source_city": "Dodge City", "destination_city": "Amarillo", "cargo": "Glass",
+                                     "cargo_id": "glass", "income": 8000, "planned_km": 500,
+                                     "game_time_start": day_ * 1440 + 100, "started_at": _ft.time() - 3600} | kw_))
+    try:
+        with app.test_request_context():
+            plog_ = _jf.player_log(sii4_)
+            m_ = _jf.match(db.one("SELECT * FROM jobs WHERE id=?", (fjob_(boss_id_),)), plog_)
+            m6_ = _jf.match(db.one("SELECT * FROM jobs WHERE id=?", (fjob_(boss_id_, 6),)), plog_)
+        check(len(plog_) == 4 and m_ == {"revenue": 8123.0, "km": 510.0, "day": 4} and m6_ is None,
+              f"the save's log gives this job's pay and distance, not an older run of it or another destination ({m_}, {m6_})")
+        db.ex("DELETE FROM jobs WHERE user_id=? AND status='in_progress' AND cargo_id='glass'", (boss_id_,))
+        fct_ = db.insert("contracts", title="Glass run", game="ats", source_city="Dodge City", destination_city="Amarillo",
+                         status="assigned", created_at=_ft.time())
+        fj1_ = fjob_(boss_id_, contract_id=fct_)
+        db.update("contracts", fct_, job_id=fj1_)
+        _hub.tracker(boss_id_).job_id = fj1_
+        fp_ = c.get(f"/jobs/{fj1_}").get_data(as_text=True)
+        check("Delivered in the game, but still in progress here?" in fp_ and f"/jobs/{fj1_}?save=1" in fp_
+              and 'value="drop"' in fp_, "an in-progress load's page offers to finish it by hand")
+        fps_ = c.get(f"/jobs/{fj1_}?save=1").get_data(as_text=True)
+        check("Found in the save" in fps_ and "8,123" in fps_ and 'value="save"' in fps_,
+              "Look in the save finds the delivery and shows what it paid")
+        post(f"/jobs/{fj1_}/finish", {"how": "save"})
+        post(f"/jobs/{fj1_}/finish", {"how": "save"})           # a double click
+        fr_ = db.one("SELECT * FROM jobs WHERE id=?", (fj1_,))
+        check(fr_["status"] == "delivered" and fr_["revenue"] == 8123 and fr_["driven_km"] == 510 and fr_["finished_at"]
+              and db.val("SELECT COUNT(*) FROM ledger WHERE job_id=? AND category='freight'", (fj1_,)) == 1
+              and db.val("SELECT status FROM contracts WHERE id=?", (fct_,)) == "completed"
+              and "pay from the save" in (db.val("SELECT detail FROM job_events WHERE job_id=? AND kind='delivered'", (fj1_,)) or ""),
+              f"marked delivered from the save: paid once, with the save's pay and distance, its contract completed ({dict(fr_)})")
+        check(_hub.tracker(boss_id_).job_id is None, "the tracker lets go of it, so a late result can't book it again")
+        check('id="finish"' not in c.get(f"/jobs/{fj1_}").get_data(as_text=True), "a finished load doesn't offer it any more")
+        fj2_ = fjob_(boss_id_)
+        post(f"/jobs/{fj2_}/finish", {"how": "typed", "revenue": "7000", "driven_km": "400", "units": "metric"})
+        fr2_ = db.one("SELECT * FROM jobs WHERE id=?", (fj2_,))
+        check(fr2_["status"] == "delivered" and fr2_["revenue"] == 7000 and abs(fr2_["driven_km"] - 400) < 0.01
+              and db.val("SELECT COUNT(*) FROM ledger WHERE job_id=? AND category='freight'", (fj2_,)) == 1,
+              "a manager typing in the pay is paid at once")
+        fj3_ = fjob_(rid_)
+        bossn_ = db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '%marked delivered by hand%'", (boss_id_,))
+        with app.test_request_context():
+            fres_ = _jf.deliver(fj3_, rid_, False, 9000, None, False)
+        fr3_ = db.one("SELECT * FROM jobs WHERE id=?", (fj3_,))
+        check(fres_ == "held" and fr3_["status"] == "pending_review" and fr3_["driven_km"] == 500
+              and not db.val("SELECT COUNT(*) FROM ledger WHERE job_id=?", (fj3_,))
+              and db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '%marked delivered by hand%'",
+                         (boss_id_,)) == bossn_ + 1,
+              "a driver typing in the pay waits for a manager's approval, and the managers are told")
+        fj4_ = fjob_(boss_id_, contract_id=fct_)
+        _hub.live[boss_id_] = {"frame": {"values": {"on_job": True, "game": "ats", "job_starting_time": 3 * 1440 + 100}},
+                               "t": _ft.time(), "source": "local"}
+        frun_ = c.get(f"/jobs/{fj4_}").get_data(as_text=True)
+        post(f"/jobs/{fj4_}/finish", {"how": "typed", "revenue": "7000"})
+        check("The game is running this load right now" in frun_ and 'value="typed"' not in frun_
+              and db.val("SELECT status FROM jobs WHERE id=?", (fj4_,)) == "in_progress",
+              "a load the game is still running can't be finished by hand")
+        _hub.live.pop(boss_id_, None)
+        db.update("contracts", fct_, status="assigned", job_id=fj4_)
+        post(f"/jobs/{fj4_}/finish", {"how": "drop"})
+        check(db.val("SELECT status FROM jobs WHERE id=?", (fj4_,)) == "abandoned"
+              and not db.val("SELECT COUNT(*) FROM ledger WHERE job_id=?", (fj4_,))
+              and db.val("SELECT status FROM contracts WHERE id=?", (fct_,)) == "open",
+              "It wasn't delivered closes it unpaid and opens its contract again")
+    finally:
+        _hub.live.pop(boss_id_, None)
+        if live_was_:
+            _hub.live[boss_id_] = live_was_
+        db.set_setting("save_company_game", link_was_[0])
+        db.set_setting("save_company_profile", link_was_[1])
+        shutil.rmtree(fprof_)
     # the Dashboard card adds the best short load when the top 3 are all long
     sii3_ = ("SiiNunit\n{\neconomy : _nameless.e1 {\n game_time: 1000\n}\n"
              "company : company.volatile.wal_food.amarillo {\n job_offer: 4\n job_offer[0]: _nameless.b1\n job_offer[1]: _nameless.b2\n"

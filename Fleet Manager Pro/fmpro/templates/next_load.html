@@ -34,12 +34,14 @@
   <div class="field" style="margin:0"><label for="nl-home">Heading home to</label>
     <input id="nl-home" name="home" list="nl-cities" value="{{ home|title if home else '' }}" placeholder="Anywhere" autocomplete="off"
       title="Loads that end closer to this city rank higher: the drive home counts. Kept until you clear it."></div>
+  <input type="hidden" name="st" value="0"><label class="row small" style="gap:6px;align-items:center;margin-bottom:8px" title="Only jobs picked up in the state or country you're in, wherever they go. Kept until you untick it."><input type="checkbox" name="st" value="1" {{ 'checked' if only_state }}> {% if game == 'ats' %}Only jobs in my state{% else %}Only jobs in my country{% endif %}</label>
   {% if hos %}<label class="row small" style="gap:6px;align-items:center;margin-bottom:8px"><input type="checkbox" name="fit" value="1" {{ 'checked' if fit_asked }}> Only loads that fit my hours</label>{% endif %}
   <button class="btn primary">{{ icon('refresh') }}Rank the jobs</button>
   <span class="small muted" style="margin-left:auto">{% if here %}From <b>{{ here|title }}</b> ({{ {'live': 'where your truck is now', 'last delivery': 'where your last load was delivered', 'chosen': 'chosen'}[how] }}){% else %}No starting point: empty miles are left out{% endif %}
     {% if max_dist %}<br>Jobs up to {{ max_dist }} {{ unit }}, empty drive included{% endif %}
     {% if hos %}<br><span id="nl-hours">{% if hos.left %}{{ hos.left // 60 }} h {{ '%02d'|format(hos.left % 60) }} min of driving left ({{ hos.label }}){% else %}Out of driving time: take your rest first ({{ hos.label }}){% endif %}</span>{% endif %}
     {% if home_bad %}<br><span class="neg">{{ home_bad }} isn't a city in the game: home not changed</span>{% elif home and home_err %}<br><span class="neg">{{ home|title }} isn't on the map yet: ranked as usual</span>{% elif home %}<br>Heading home to <b>{{ home|title }}</b>{% endif %}
+    {% if state_err %}<br><span class="neg">Couldn't tell which state or country you're in: every job is listed</span>{% elif state %}<br>Only jobs picked up in <b>{{ state }}</b>{% endif %}
     {% if save %}<br>Save: {{ save.name }}, {{ save.mtime|ago }}{% endif %}</span>
 </form>
 
@@ -86,6 +88,7 @@
   Take a job in the game's freight market at the pickup company.
   {% if skipped.unknown or skipped['too far'] %}Left out: {% if skipped.unknown %}{{ skipped.unknown }} at pickups that couldn't be placed on the map yet (drive there once and they will be){% endif %}{% if skipped.unknown and skipped['too far'] %}, {% endif %}{% if skipped['too far'] %}{{ skipped['too far'] }} that would expire before you could reach them{% endif %}.{% endif %}
   {% if skipped.get('long') %}{{ skipped.long }} longer than {{ max_dist }} {{ unit }} left out.{% endif %}
+  {% if skipped.get('state') %}{{ skipped.state }} picked up outside {{ state }} left out.{% endif %}
   {% if skipped.get('hours') %}{{ skipped.hours }} that won't fit in the driving time you have left today left out.{% endif %}
   {% if hos %}Driving time assumes about {{ (kmh / per)|round|int }} {{ unit }}/h on average.{% endif %}</p>
 {% endif %}

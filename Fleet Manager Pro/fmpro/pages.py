@@ -523,7 +523,58 @@ def job_detail(jid):
         abort(404)
     events = db.q("SELECT * FROM job_events WHERE job_id=? ORDER BY created_at", (jid,))
     points = db.q("SELECT t, x, z, speed FROM job_points WHERE job_id=? ORDER BY t", (jid,))
-    return render_template("job_detail.html", j=j, events=events, points=points)
+    fin = None
+    if j["status"] == "in_progress" and (j["user_id"] == user()["id"] or can("dispatcher")):
+        from . import job_finish
+        fin = {"running": job_finish.still_running(j), "looked": False}
+        if request.args.get("save") and not fin["running"]:
+            found, save = job_finish.lookup(j, _is_local() and j["user_id"] == user()["id"])
+            fin |= {"looked": True, "match": found, "save": save}
+    return render_template("job_detail.html", j=j, events=events, points=points, fin=fin)
+
+
+@bp.route("/jobs/<int:jid>/finish", methods=["POST"])
+@login_required
+def job_finish(jid):
+    """A load delivered in the game that the app still shows in progress: mark it delivered (pay from the save, or
+    typed in), or close it as not delivered."""
+    from . import job_finish as jf
+    j = db.one("SELECT * FROM jobs WHERE id=?", (jid,))
+    if not j:
+        abort(404)
+    u = user()
+    if j["user_id"] != u["id"] and not can("dispatcher"):
+        abort(403)
+    back = redirect(url_for("pages.job_detail", jid=jid))
+    if j["status"] != "in_progress":
+        flash("This load isn't in progress any more.", "error")
+        return back
+    if jf.still_running(j):
+        flash("The game is running this load right now: deliver it there and it's recorded by itself.", "error")
+        return back
+    how = request.form.get("how")
+    if how == "drop":
+        if jf.drop(jid, u["id"]):
+            flash(f"Load #{jid} closed as not delivered.", "success")
+        return back
+    if how == "save":
+        found, _save = jf.lookup(j, _is_local() and j["user_id"] == u["id"])
+        if not found:
+            flash("This delivery isn't in the save. Save the game after delivering, or type in what it paid.", "error")
+            return back
+        res = jf.deliver(jid, u["id"], can("admin"), found["revenue"], found["km"], True)
+    elif how == "typed":
+        res = jf.deliver(jid, u["id"], can("admin"), num("revenue", 0, 1e7),
+                         unit_num("driven_km", "dist", 0, 20000, None), False)
+    else:
+        abort(400)
+    if res == "paid":
+        flash(f"Load #{jid} delivered and paid.", "success")
+    elif res == "held":
+        flash(f"Load #{jid} marked delivered: a manager approves it before it's paid.", "success")
+    else:
+        flash("This load isn't in progress any more.", "error")
+    return back
 
 
 @bp.route("/jobs/new", methods=["GET", "POST"])

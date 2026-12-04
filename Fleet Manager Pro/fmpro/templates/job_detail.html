@@ -20,6 +20,33 @@
   </form></div>
 </div>{% endif %}
 
+{% if fin %}
+<div class="card" id="finish" style="margin-bottom:16px">
+  <div class="card-head"><h2>Delivered in the game, but still in progress here?</h2></div>
+  {% if fin.running %}<p class="muted">The game is running this load right now: deliver it there and it's recorded by itself.</p>
+  {% else %}
+  <p class="small muted">If the app missed the delivery (closed on the results screen, the game connection dropped...), finish the load here.</p>
+  {% if fin.looked and fin.match %}
+  <form method="post" action="/jobs/{{ j.id }}/finish" class="row" style="margin:10px 0">{{ csrf() }}<input type="hidden" name="how" value="save">
+    <span>Found in the save: it paid <b>{{ fin.match.revenue|money }}</b>{% if fin.match.km %} (<b>{{ fin.match.km|dist }}</b>){% endif %}.</span>
+    <button class="btn primary">Mark delivered with these</button></form>
+  {% elif fin.looked %}
+  <p class="small" style="margin:10px 0">{% if fin.save %}This delivery isn't in the newest save ({{ fin.save.name }}). Save the game after delivering and look again, or type in what it paid.{% else %}No save was found for this driver: type in what it paid.{% endif %}</p>
+  {% else %}
+  <p style="margin:10px 0"><a class="btn sm" href="/jobs/{{ j.id }}?save=1#finish">Look in the save</a> <span class="small muted">The pay and distance come from the game's own log.</span></p>
+  {% endif %}
+  {% set imp = current_units() == 'imperial' %}
+  <form method="post" action="/jobs/{{ j.id }}/finish" class="row" style="align-items:flex-end">{{ csrf() }}<input type="hidden" name="how" value="typed"><input type="hidden" name="units" value="{{ current_units() }}">
+    <div class="field"><label>It paid</label><input name="revenue" type="number" step="1" min="0" required value="{{ (j.income or 0)|round|int }}"></div>
+    <div class="field"><label>Distance ({{ 'mi' if imp else 'km' }})</label><input name="driven_km" type="number" step="1" min="0" value="{{ ((j.driven_km or j.planned_km or 0) * (0.621371 if imp else 1))|round|int }}"></div>
+    <button class="btn">Mark delivered</button>
+  </form>
+  {% if not can('admin') %}<p class="small muted">Typed in by hand, it's paid once a manager approves it.</p>{% endif %}
+  <form method="post" action="/jobs/{{ j.id }}/finish" style="margin-top:10px">{{ csrf() }}<input type="hidden" name="how" value="drop">
+    <button class="btn danger sm" data-confirm="Close load #{{ j.id }} as not delivered? It isn't paid.">It wasn't delivered</button></form>
+  {% endif %}
+</div>{% endif %}
+
 <div class="grid g4" style="margin-bottom:16px">
   {% if money %}{{ stat('Revenue', (j.revenue or j.income)|money, ('Offered ' ~ (j.income|money) ~ ' − ' ~ (j.deduction|money) ~ ' ' ~ j.deduction_reason) if j.deduction else 'Offered ' ~ (j.income|money)) }}
   {{ stat('Profit', j.profit|money, 'after costs & driver pay') }}
