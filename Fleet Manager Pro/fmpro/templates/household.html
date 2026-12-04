@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf %}
+{% block title %}Household{% endblock %}
+{% block head %}<style>
+.hh-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:10px}
+.hh-opt{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer;position:relative}
+.hh-opt input{position:absolute;opacity:0;pointer-events:none}
+.hh-opt:has(input:checked){border-color:var(--accent,var(--navy-600));box-shadow:0 0 0 2px var(--accent,var(--navy-600)) inset}
+.hh-opt:has(input:focus-visible){outline:2px solid var(--accent,var(--navy-600));outline-offset:2px}
+.hh-opt:has(input:disabled){cursor:default}
+.hh-cost{font-weight:700;font-variant-numeric:tabular-nums;margin-top:auto}
+.hh-sum{position:sticky;top:64px;z-index:2}
+.hh-sum .big{font-size:26px;font-weight:750;font-variant-numeric:tabular-nums}
+</style>{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ 'Household' if mine else who.display_name ~ ': household' }}</h1>
+  <p>Where you live, your insurance, your food and your car. Each bill comes out of your own bank account every Friday, right after payday.</p></div>
+  <div class="actions"><a class="btn" href="/bank{{ '' if mine else '?driver=' ~ who.id }}">{{ icon('money') }} Bank</a></div></div>
+{% if not on %}<div class="flash info" id="hh-off" style="margin-bottom:16px">Household bills are off in this company: nothing is charged. You can still pick what you'd have.{% if can('owner') %} <a href="/settings?tab=economy">Turn them on in Settings, Economy</a>{% endif %}</div>{% endif %}
+{% if not mine %}<div class="flash info" style="margin-bottom:16px">You're looking at {{ who.display_name }}'s choices. Only they can change them.</div>{% endif %}
+<form method="post" action="/household" id="hh-form">{{ csrf() }}
+<div class="card hh-sum" style="margin-bottom:16px"><div class="grid g3">
+  <div><div class="small muted">Bills a week</div><div class="big" id="hh-total">{{ total|money(2) }}</div></div>
+  <div><div class="small muted">Average pay a week (last 4 weeks)</div><div class="big">{{ pay|money(2) }}</div></div>
+  <div><div class="small muted">Left over a week</div><div class="big {{ 'neg' if pay - total < 0 }}" id="hh-left">{{ (pay - total)|money(2) }}</div></div>
+</div>
+<div class="between" style="margin-top:10px;flex-wrap:wrap;gap:8px"><span class="small muted">{% if on %}Next bills: {{ due|dt('%A, %b %d') }}. Bank balance {{ balance|money(2) }}. Changes count from the next Friday.{% else %}Until you pick, you're on the cheapest of each.{% endif %}</span>
+{% if mine %}<button class="btn primary">Save</button>{% endif %}</div></div>
+<div class="card" id="hh-home" style="margin-bottom:16px"><h2>Home</h2><p class="small muted">Where you live.</p>
+<div class="hh-opts" role="radiogroup" aria-label="Home">
+<label class="hh-opt"><input type="radio" name="home" value="room" data-cost="{{ C.home.room }}"{% if P.home == 'room' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Room in a shared house</b><span class="small muted">A room of your own, the kitchen and bathroom shared.</span><span class="hh-cost">{{ C.home.room|money(2) }} a week</span></label>
+<label class="hh-opt"><input type="radio" name="home" value="apartment" data-cost="{{ C.home.apartment }}"{% if P.home == 'apartment' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Apartment</b><span class="small muted">One bedroom in town, close to the yard.</span><span class="hh-cost">{{ C.home.apartment|money(2) }} a week</span></label>
+<label class="hh-opt"><input type="radio" name="home" value="condo" data-cost="{{ C.home.condo }}"{% if P.home == 'condo' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Condo</b><span class="small muted">Two bedrooms, a balcony and a parking space.</span><span class="hh-cost">{{ C.home.condo|money(2) }} a week</span></label>
+<label class="hh-opt"><input type="radio" name="home" value="house" data-cost="{{ C.home.house }}"{% if P.home == 'house' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>House</b><span class="small muted">A house with a yard and a driveway for the pickup.</span><span class="hh-cost">{{ C.home.house|money(2) }} a week</span></label>
+</div></div>
+<div class="card" id="hh-home_insurance" style="margin-bottom:16px"><h2>Home insurance</h2><p class="small muted">Covers your things and your home.</p>
+<div class="hh-opts" role="radiogroup" aria-label="Home insurance">
+<label class="hh-opt"><input type="radio" name="home_insurance" value="basic" data-cost="{{ C.home_insurance.basic }}"{% if P.home_insurance == 'basic' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Basic</b><span class="small muted">Fire and theft, with a high deductible.</span><span class="hh-cost">{{ C.home_insurance.basic|money(2) }} a week</span></label>
+<label class="hh-opt"><input type="radio" name="home_insurance" value="standard" data-cost="{{ C.home_insurance.standard }}"{% if P.home_insurance == 'standard' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Standard</b><span class="small muted">Fire, theft and water damage.</span><span class="hh-cost">{{ C.home_insurance.standard|money(2) }} a week</span></label>
+<label class="hh-opt"><input type="radio" name="home_insurance" value="full" data-cost="{{ C.home_insurance.full }}"{% if P.home_insurance == 'full' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Full</b><span class="small muted">Everything, with a low deductible.</span><span class="hh-cost">{{ C.home_insurance.full|money(2) }} a week</span></label>
+<label class="hh-opt"><input type="radio" name="home_insurance" value="premium" data-cost="{{ C.home_insurance.premium }}"{% if P.home_insurance == 'premium' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Premium</b><span class="small muted">Everything, no deductible, a hotel while it's fixed.</span><span class="hh-cost">{{ C.home_insurance.premium|money(2) }} a week</span></label>
+</div></div>
+<div class="card" id="hh-medical" style="margin-bottom:16px"><h2>Medical insurance</h2><p class="small muted">Doctors, hospital and prescriptions.</p>
+<div class="hh-opts" role="radiogroup" aria-label="Medical insurance">
+<label class="hh-opt"><input type="radio" name="medical" value="catastrophic" data-cost="{{ C.medical.catastrophic }}"{% if P.medical == 'catastrophic' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Catastrophic</b><span class="small muted">Only the big things. You pay the doctor yourself.</span><span class="hh-cost">{{ C.medical.catastrophic|money(2) }} a week</span></label>
+<label class="hh-opt"><input type="radio" name="medical" value="bronze" data-cost="{{ C.medical.bronze }}"{% if P.medical == 'bronze' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Bronze</b><span class="small muted">The basics, with a high deductible.</span><span class="hh-cost">{{ C.medical.bronze|money(2) }} a week</span></label>
+<label class="hh-opt"><input type="radio" name="medical" value="silver" data-cost="{{ C.medical.silver }}"{% if P.medical == 'silver' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Silver</b><span class="small muted">Most things covered, a fair deductible.</span><span class="hh-cost">{{ C.medical.silver|money(2) }} a week</span></label>
+<label class="hh-opt"><input type="radio" name="medical" value="gold" data-cost="{{ C.medical.gold }}"{% if P.medical == 'gold' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Gold</b><span class="small muted">Nearly everything covered, a low deductible.</span><span class="hh-cost">{{ C.medical.gold|money(2) }} a week</span></label>
+</div></div>
+<div class="card" id="hh-food" style="margin-bottom:16px"><h2>Food</h2><p class="small muted">A week of groceries and meals.</p>
+<div class="hh-opts" role="radiogroup" aria-label="Food">
+<label class="hh-opt"><input type="radio" name="food" value="budget" data-cost="{{ C.food.budget }}"{% if P.food == 'budget' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Budget</b><span class="small muted">Rice, beans and gas station coffee.</span><span class="hh-cost">{{ C.food.budget|money(2) }} a week</span></label>
+<label class="hh-opt"><input type="radio" name="food" value="home_cooking" data-cost="{{ C.food.home_cooking }}"{% if P.food == 'home_cooking' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Home cooking</b><span class="small muted">Groceries for good meals at home.</span><span class="hh-cost">{{ C.food.home_cooking|money(2) }} a week</span></label>
+<label class="hh-opt"><input type="radio" name="food" value="eat_out" data-cost="{{ C.food.eat_out }}"{% if P.food == 'eat_out' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Eat out sometimes</b><span class="small muted">Home cooking, and a few meals at truck stops.</span><span class="hh-cost">{{ C.food.eat_out|money(2) }} a week</span></label>
+<label class="hh-opt"><input type="radio" name="food" value="diners" data-cost="{{ C.food.diners }}"{% if P.food == 'diners' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Diners every day</b><span class="small muted">Every meal at a diner or a restaurant.</span><span class="hh-cost">{{ C.food.diners|money(2) }} a week</span></label>
+</div></div>
+<div class="card" id="hh-car" style="margin-bottom:16px"><h2>Car</h2><p class="small muted">Getting around when you're off duty.</p>
+<div class="hh-opts" role="radiogroup" aria-label="Car">
+<label class="hh-opt"><input type="radio" name="car" value="bus" data-cost="{{ C.car.bus }}"{% if P.car == 'bus' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Bus pass</b><span class="small muted">No car: buses and a ride from a friend.</span><span class="hh-cost">{{ C.car.bus|money(2) }} a week</span></label>
+<label class="hh-opt"><input type="radio" name="car" value="used" data-cost="{{ C.car.used }}"{% if P.car == 'used' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Used compact</b><span class="small muted">An older small car, paid off but needing repairs.</span><span class="hh-cost">{{ C.car.used|money(2) }} a week</span></label>
+<label class="hh-opt"><input type="radio" name="car" value="sedan" data-cost="{{ C.car.sedan }}"{% if P.car == 'sedan' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>New sedan</b><span class="small muted">Monthly payments on a new car.</span><span class="hh-cost">{{ C.car.sedan|money(2) }} a week</span></label>
+<label class="hh-opt"><input type="radio" name="car" value="pickup" data-cost="{{ C.car.pickup }}"{% if P.car == 'pickup' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Pickup truck</b><span class="small muted">Payments and the fuel for a full-size pickup.</span><span class="hh-cost">{{ C.car.pickup|money(2) }} a week</span></label>
+</div></div>
+<div class="card" id="hh-car_insurance" style="margin-bottom:16px"><h2>Car insurance</h2><p class="small muted">What your car insurance covers.</p>
+<div class="hh-opts" role="radiogroup" aria-label="Car insurance">
+<label class="hh-opt"><input type="radio" name="car_insurance" value="liability" data-cost="{{ C.car_insurance.liability }}"{% if P.car_insurance == 'liability' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Liability</b><span class="small muted">Only what you do to others.</span><span class="hh-cost">{{ C.car_insurance.liability|money(2) }} a week</span></label>
+<label class="hh-opt"><input type="radio" name="car_insurance" value="standard" data-cost="{{ C.car_insurance.standard }}"{% if P.car_insurance == 'standard' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Standard</b><span class="small muted">Liability, and theft and fire.</span><span class="hh-cost">{{ C.car_insurance.standard|money(2) }} a week</span></label>
+<label class="hh-opt"><input type="radio" name="car_insurance" value="full" data-cost="{{ C.car_insurance.full }}"{% if P.car_insurance == 'full' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Full coverage</b><span class="small muted">Your own car too, after a deductible.</span><span class="hh-cost">{{ C.car_insurance.full|money(2) }} a week</span></label>
+<label class="hh-opt"><input type="radio" name="car_insurance" value="premium" data-cost="{{ C.car_insurance.premium }}"{% if P.car_insurance == 'premium' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Premium</b><span class="small muted">Full coverage, no deductible, a rental car.</span><span class="hh-cost">{{ C.car_insurance.premium|money(2) }} a week</span></label>
+</div></div>
+<div class="card" id="hh-utilities" style="margin-bottom:16px"><h2>Utilities</h2><p class="small muted">Power, heating, water and trash.</p>
+<div class="hh-opts" role="radiogroup" aria-label="Utilities">
+<label class="hh-opt"><input type="radio" name="utilities" value="low" data-cost="{{ C.utilities.low }}"{% if P.utilities == 'low' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Careful</b><span class="small muted">Lights off, heating down.</span><span class="hh-cost">{{ C.utilities.low|money(2) }} a week</span></label>
+<label class="hh-opt"><input type="radio" name="utilities" value="normal" data-cost="{{ C.utilities.normal }}"{% if P.utilities == 'normal' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Normal</b><span class="small muted">An average home.</span><span class="hh-cost">{{ C.utilities.normal|money(2) }} a week</span></label>
+<label class="hh-opt"><input type="radio" name="utilities" value="comfy" data-cost="{{ C.utilities.comfy }}"{% if P.utilities == 'comfy' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Comfortable</b><span class="small muted">Warm in winter, cool in summer.</span><span class="hh-cost">{{ C.utilities.comfy|money(2) }} a week</span></label>
+<label class="hh-opt"><input type="radio" name="utilities" value="high" data-cost="{{ C.utilities.high }}"{% if P.utilities == 'high' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Never think about it</b><span class="small muted">Air conditioning all day, a hot tub.</span><span class="hh-cost">{{ C.utilities.high|money(2) }} a week</span></label>
+</div></div>
+<div class="card" id="hh-phone" style="margin-bottom:16px"><h2>Phone and internet</h2><p class="small muted">Keeping in touch on the road and at home.</p>
+<div class="hh-opts" role="radiogroup" aria-label="Phone and internet">
+<label class="hh-opt"><input type="radio" name="phone" value="prepaid" data-cost="{{ C.phone.prepaid }}"{% if P.phone == 'prepaid' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Prepaid phone</b><span class="small muted">Calls and texts, a little data.</span><span class="hh-cost">{{ C.phone.prepaid|money(2) }} a week</span></label>
+<label class="hh-opt"><input type="radio" name="phone" value="basic" data-cost="{{ C.phone.basic }}"{% if P.phone == 'basic' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Phone and basic internet</b><span class="small muted">A phone plan and slow internet at home.</span><span class="hh-cost">{{ C.phone.basic|money(2) }} a week</span></label>
+<label class="hh-opt"><input type="radio" name="phone" value="fast" data-cost="{{ C.phone.fast }}"{% if P.phone == 'fast' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Unlimited phone and fast internet</b><span class="small muted">Unlimited calls and data, fast internet at home.</span><span class="hh-cost">{{ C.phone.fast|money(2) }} a week</span></label>
+<label class="hh-opt"><input type="radio" name="phone" value="max" data-cost="{{ C.phone.max }}"{% if P.phone == 'max' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Everything unlimited</b><span class="small muted">The newest phone, fiber and every streaming service.</span><span class="hh-cost">{{ C.phone.max|money(2) }} a week</span></label>
+</div></div>
+{% if mine %}<div style="margin-bottom:16px"><button class="btn primary">Save</button></div>{% endif %}
+</form>
+<script>
+(function(){var f=document.getElementById("hh-form"),t=document.getElementById("hh-total"),l=document.getElementById("hh-left"),pay={{ pay|tojson }},cur={{ S.currency|default('$')|tojson }};
+function m(v){return (v<0?"-":"")+cur+Math.abs(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}
+function up(){var s=0;f.querySelectorAll("input[type=radio]:checked").forEach(function(i){s+=+i.dataset.cost});s=Math.round(s*100)/100;
+t.textContent=m(s);l.textContent=m(pay-s);l.classList.toggle("neg",pay-s<0)}
+f.addEventListener("change",up)})();
+</script>
+{% endblock %}

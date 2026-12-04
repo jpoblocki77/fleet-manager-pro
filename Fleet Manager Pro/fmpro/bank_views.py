@@ -38,7 +38,37 @@ def page():
     return render_template("bank.html", who=who, shared=shared if shared and shared["uid"] == uid else None, mine=uid == me["id"], number=bank.number(uid), balance=bank.balance(uid),
                            pending=bank.pending(uid), waiting=bank.waiting(uid), payday=bank.next_payday(),
                            rows=bank.statement(uid), stubs=bank.stubs(uid), people=people,
-                           loans=personal_loans.loans(uid), lending=personal_loans.enabled(), PL=personal_loans)
+                           loans=personal_loans.loans(uid), lending=personal_loans.enabled(), PL=personal_loans,
+                           hh=_household(uid))
+
+
+def _household(uid):
+    from . import household
+    return {"total": household.bills(uid)[1], "on": household.enabled(), "due": household.next_due(uid)}
+
+
+@bp.route("/household", methods=["GET", "POST"])
+@login_required
+def household_page():
+    """Household bills: a member picks 4-option home, insurance, food, car... A Manager may look, read only."""
+    from . import household
+    me = user()
+    if request.method == "POST":
+        n = household.choose(me["id"], request.form)
+        flash("Saved. Your next household bills use these." if n else "Nothing changed.", "success" if n else "info")
+        return redirect(url_for("bank.household_page"))
+    bank.process()
+    who, pick = me, request.args.get("driver", "")
+    if pick.isdecimal() and int(pick[:9]) != me["id"]:
+        who = db.one("SELECT id, display_name, role FROM users WHERE id=? AND status!='removed'", (int(pick[:9]),)) or abort(404)
+        if not may_see(who):
+            abort(403)
+    uid, s = who["id"], household.scale()
+    _, total = household.bills(uid)
+    cost = {k: {o[0]: round(o[2] * s, 2) for o in opts} for k, _, opts in household.ITEMS}
+    return render_template("household.html", who=who, mine=uid == me["id"], P=household.picks(uid), C=cost,
+                           total=total, pay=household.weekly_pay(uid), on=household.enabled(),
+                           due=household.next_due(uid), balance=bank.balance(uid))
 
 
 def _done(ok, text):

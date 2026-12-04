@@ -64,6 +64,14 @@
     <a class="btn sm primary" href="/profile#recovery">Make them</a></span>
 </div>
 {% endif %}
+{% if stuck %}
+<div class="update-banner app-banner" id="stuck-load" role="status">
+  <span class="ub-tag">{{ icon('route') }}Load in progress</span>
+  <span class="ub-text"><b>Still in progress here. Delivered in the game?</b>
+    {% for j in stuck %}<span class="small muted" style="display:block">#{{ j.id }} {{ j.cargo or j.title }}: {{ j.source_city }} → {{ j.destination_city }}, started {{ j.started_at|ago }}. <a href="/jobs/{{ j.id }}?save=1#finish">Finish it</a></span>{% endfor %}
+    <span class="small muted">The app finds a delivery in your next save by itself. Or finish it now from the save, or close it if it wasn't delivered.</span></span>
+</div>
+{% endif %}
 {% if nl_card %}
 <div class="card" id="next-load-card" style="margin-bottom:16px;display:none">
   <div class="card-head"><h2>{{ icon('route') }} Best next load</h2><span class="small muted" id="nl-from" style="margin-left:8px"></span><a class="right small" href="/next-load">All jobs →</a></div>
@@ -175,7 +183,7 @@
     if (!d.show) return;
     card.style.display = "";
     const body = document.getElementById("nl-body");
-    if (d.from) document.getElementById("nl-from").textContent = "from " + d.from + (d.home ? " · " + `${"heading home to"}` + " " + d.home : "") + (d.state ? " · " + `${"only jobs picked up in"}` + " " + d.state : "") + (d.save ? " · " + d.save : "");
+    if (d.from) document.getElementById("nl-from").textContent = "from " + d.from + (d.home ? " · " + `${"heading home to"}` + " " + d.home : "") + (d.state ? " · " + (d.stay ? `${"only jobs that stay in"}` : `${"only jobs picked up in"}`) + " " + d.state : "") + (d.save ? " · " + d.save : "");
     if (d.err) { body.textContent = d.err; return; }
     if (!d.rows.length) { body.textContent = "No open jobs in your newest save."; return; }
     const u = d.unit;

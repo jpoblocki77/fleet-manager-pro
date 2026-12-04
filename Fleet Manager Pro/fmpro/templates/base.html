@@ -44,6 +44,7 @@
         ('/finance', ep == 'pages.finance', 'money', 'Finance', true, ''),
         ('/expenses', ep.startswith('ops.expense'), 'download', 'Expenses', true, ''),
         ('/bank', ep == 'bank.page', 'money', 'My Bank', true, ''),
+        ('/household', ep == 'bank.household_page', 'home', 'Household', true, ''),
         ('/savegame', ep.startswith('saves.'), 'data', 'Save game', admin, ''),
         ('/insurance', ep.startswith('insurance.'), 'shield', 'Insurance', true, ''),
       ]),

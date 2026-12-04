@@ -192,7 +192,17 @@ def dashboard():
                            prog=economy.progress(u["xp"]), autostart_prompt=_autostart_prompt(), fee_reminders=_fee_reminders(),
                            service=[t for t in fleetplus.service_outlook() if t["status"] != "ok"][:5] if can("admin") else [],
                            nl_card=_is_local(), recovery_prompt=_recovery_prompt(u),
-                           lan_failure=_lan_failure())
+                           lan_failure=_lan_failure(), stuck=_stuck(u))
+
+
+def _stuck(u):
+    """Dashboard: the driver's own loads in progress for over an hour that the game isn't running."""
+    from . import job_finish
+    try:
+        return job_finish.stuck(u["id"])[:3]
+    except Exception:  # noqa: BLE001  # never break the Dashboard
+        current_app.logger.exception("stuck loads")
+        return []
 
 
 def _lan_failure():
@@ -1987,7 +1997,7 @@ SETTING_FIELDS = {
     "maint_price_inspection": ("num", (0, 1e6)), "maint_price_upgrade": ("num", (0, 1e6)), "maint_price_wash": ("num", (0, 1e6)),
     "dvir_repair_per_defect": ("num", (0, 1e6)),
     "auto_create_trucks": ("bool", None), "auto_charge_repairs": ("bool", None),
-    "personal_loans": ("bool", None), "bank_opening": ("num", (0, 1e6)), "drivers_pay_fines": ("bool", None), "require_manual_approval": ("bool", None), "agent_jobs_need_approval": ("bool", None), "telemetry_mode": ("choice", ("auto", "demo", "off")),
+    "personal_loans": ("bool", None), "bank_opening": ("num", (0, 1e6)), "drivers_pay_fines": ("bool", None), "household_bills": ("bool", None), "household_scale": ("num", (0, 10)), "require_manual_approval": ("bool", None), "agent_jobs_need_approval": ("bool", None), "telemetry_mode": ("choice", ("auto", "demo", "off")),
     "discord_webhook": ("url", 300), "webhook_on_delivery": ("bool", None), "webhook_on_event": ("bool", None),
     "webhook_applications": ("url", 300), "webhook_on_application": ("bool", None),
     "weekly_recap": ("bool", None), "weekly_recap_day": ("choice", ("0", "1", "2", "3", "4", "5", "6")),

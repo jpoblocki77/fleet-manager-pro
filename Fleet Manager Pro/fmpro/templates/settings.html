@@ -86,6 +86,8 @@
   {{ check('personal_loans', 'Drivers can take personal loans', "The money goes into the driver's own bank account and is paid back from it every Friday. Loans already taken carry on when you turn this off.") }}
   {{ check('auto_charge_repairs', 'Charge in-game repairs to the company account') }}
   {{ check('drivers_pay_fines', 'Drivers pay their own fines', "Game fines, Hours of Service, inspection report and roadside inspection fines come out of the driver's bank account. Off: the company pays them.") }}
+  {{ check('household_bills', 'Drivers pay household bills', 'Every Friday after payday, the home, insurance, food, car and other bills each member picks on their Household page come out of their own bank account. Off: nobody pays them.') }}
+  <div class="fields"><div class="field"><label>Household costs ×</label><input name="household_scale" type="number" min="0" max="10" step="0.05" value="{{ S.household_scale }}"><div class="hint">Multiplies every household bill. 1 is the normal price, 0.5 half, 2 double.</div></div></div>
   {{ check('require_manual_approval', 'Manual jobs from drivers need manager approval') }}
   <button class="btn primary">Save</button></form>
 

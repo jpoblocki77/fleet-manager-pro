@@ -273,6 +273,8 @@ DEFAULT_SETTINGS = {
     "personal_loans": "1",                               # drivers may borrow (personal_loans.py)
     "bank_opening": "3000",                              # what a driver's bank account starts with
     "drivers_pay_fines": "1",                            # fines come out of the driver's bank account
+    "household_bills": "0",                              # drivers pay their household bills on Fridays (household.py)
+    "household_scale": "1",                              # household costs x this
 }
 
 
@@ -326,11 +328,12 @@ def init(path):
     c.commit()
     backfill_map()
     backfill_deductions()
-    from . import cdl, fuel_prices, leasing, personal_loans, trailer_leasing
+    from . import cdl, fuel_prices, household, leasing, personal_loans, trailer_leasing
     leasing.init()
     trailer_leasing.init()
     cdl.init()
     personal_loans.init()
+    household.init()
     fuel_prices.init()
     if setting("repair_cost_lowered") != "1":            # 0.02: 180 per 1% wear made repairs cost far too much
         if setting("repair_cost_per_pct") == "180":

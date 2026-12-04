@@ -4331,6 +4331,62 @@ def main():
     check(f"Loan #{ml[0]['id']} paid off" in card_, "the result shows on the loans card")
     check(pl.loans(uid)[0]["status"] == "paid" and "Personal loans" in c.get("/bank").get_data(as_text=True), "and paid off on the page")
 
+    print("Household bills: 8 expenses, 4 choices each, from the driver's own account every Friday")
+    from fmpro import cdl as _hcdl, household as hh
+    _cu2("hhuser", "Home User", "hhuser1234", role="driver")
+    _cu2("hhsim", "Home Sim", "hhsim12345", role="driver")
+    hu, hs = (db.val("SELECT id FROM users WHERE username=?", (n_,)) for n_ in ("hhuser", "hhsim"))
+    bank.process()
+    hcount_ = lambda u_: db.val("SELECT COUNT(*) FROM ledger WHERE account='driver' AND user_id=? AND category='household'", (u_,))
+    check(len(hh.ITEMS) == 8 and all(len(o_) == 4 and [x[2] for x in o_] == sorted(x[2] for x in o_) for _, _, o_ in hh.ITEMS),
+          "eight expenses, four choices each, cheapest first")
+    check(hh.bills(hu)[1] == 338, f"a member who hasn't picked is on the cheapest of each ({hh.bills(hu)[1]})")
+    check(hh.choose(hu, {"home": "house", "food": "budget", "car": "nope", "bogus": "x"}) == 1 and hh.picks(hu)["home"] == "house"
+          and hh.picks(hu)["car"] == "bus" and hh.bills(hu)[1] == 868, "a pick is saved; unknown items and options are ignored")
+    hp_ = c.get("/household").get_data(as_text=True)
+    check('id="hh-off"' in hp_ and "Room in a shared house" in hp_ and hp_.count('type="radio"') == 32, "the Household page, off to start")
+    post("/household", {"home": "condo", "phone": "max"})
+    check(hh.picks(uid)["home"] == "condo" and hh.picks(uid)["phone"] == "max", "picked on the page")
+    hv_ = c.get(f"/household?driver={hu}").get_data(as_text=True)
+    check('name="home" value="house" data-cost="650.0" checked disabled' in hv_ and c.get("/household?driver=999999").status_code == 404,
+          "a manager sees a driver's choices, read only")
+    check('id="household"' in c.get(f"/bank?driver={hu}").get_data(as_text=True) and "/household" in c.get("/").get_data(as_text=True),
+          "a Household card on the Bank page, and in the menu")
+    hb0_ = bank.balance(hu)
+    bank.process(bank.next_payday() + 3600)
+    check(hcount_(hu) == 0 and bank.balance(hu) == hb0_, "off: nothing is charged")
+    db.set_setting("household_bills", "1")
+    _hcdl.SIMULATED.add(hs)
+    try:
+        bank.process()
+        db.ex("UPDATE household_bills SET next_due=? WHERE user_id NOT IN (?,?)", (1e12, hu, hs))   # leave the others alone
+        hfri_ = hh.next_due(hu)
+        check(_dt.datetime.fromtimestamp(hfri_).strftime("%a %H:%M") == "Fri 12:00", "bills fall on payday")
+        bank.process(hfri_ - 1)
+        check(hcount_(hu) == 0, "nothing before Friday noon")
+        hb0_ = bank.balance(hu)
+        bank.process(hfri_)
+        bank.process(hfri_ + 60)
+        check(hcount_(hu) == 8 and abs(hb0_ - bank.balance(hu) - 868) < 0.01
+              and db.val("SELECT COUNT(*) FROM ledger WHERE user_id=? AND category='household' AND description LIKE 'Home: House (week of %'", (hu,)) == 1,
+              f"Friday: each bill is its own line on the statement, taken once ({hcount_(hu)})")
+        check(hcount_(hs) == 0, "a driver on the simulator isn't charged")
+        bank.process(hfri_ + 2 * 7 * 86400 + 7200)
+        check(hcount_(hu) == 24, "Fridays missed while the program was closed are made up")
+        check(db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE 'Your household bills took%'", (hu,)) == 0, "no warning while there's money")
+        bank.process(hfri_ + 3 * 7 * 86400 + 7200)
+        check(bank.balance(hu) < 0 and db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE 'Your household bills took%'", (hu,)) == 1,
+              "bills can overdraw the account, and the member is told")
+        db.set_setting("household_bills", "0")
+        bank.process(hfri_ + 4 * 7 * 86400 + 7200)
+        db.set_setting("household_bills", "1")
+        bank.process(hfri_ + 4 * 7 * 86400 + 7300)
+        check(hcount_(hu) == 32 and hh.next_due(hu) > hfri_ + 4 * 7 * 86400 + 7300, "turned off and on again: the weeks it was off aren't charged")
+    finally:
+        _hcdl.SIMULATED.discard(hs)
+        db.set_setting("household_bills", "0")
+        bank.process()
+
     print("EU reduced daily rest and roadside inspection fines")
     _cu2("eurest", "EU Rest", "eurest1234", role="driver")
     eu = db.val("SELECT id FROM users WHERE username='eurest'")
@@ -5703,18 +5759,33 @@ def main():
           "only jobs picked up in Texas: Amarillo to Los Angeles stays in")
     check(st_dc_ == {"Kansas"} and st_kc_ == {"Kansas", "Missouri"} and st_no_ == set(),
           f"the state you're in comes from the city: two for a name two states share, none for one it doesn't know ({st_dc_}, {st_kc_}, {st_no_})")
+    # 2.1.7: or only jobs that stay in it, picked up and delivered there, two loads ahead too
+    siik_ = ("SiiNunit\n{\neconomy : _nameless.e1 {\n game_time: 1000\n}\n"
+             "company : company.volatile.wal_food.dodge_city {\n job_offer: 2\n job_offer[0]: _nameless.b1\n job_offer[1]: _nameless.b2\n}\n"
+             + offer_("b1", "wal_food.amarillo", 9000, 500) + offer_("b2", "wal_food.wichita", 9000, 250) + "}\n")
+    with app.test_request_context():
+        sks3_ = {"unknown": 0, "too far": 0}
+        rst_ = _nl.rank("ats", _nl.offers_from_text(siik_), "dodge city", rt2_, states={"Kansas"}, stay=True, skipped=sks3_)
+        rpk_ = _nl.rank("ats", _nl.offers_from_text(siik_), "dodge city", rt2_, states={"Kansas"})
+        rch_ = _nl.rank("ats", offs2_, "dodge city", rt2_, states={"Kansas"})
+        _nl.chain("ats", offs2_, rch_, rt2_, states={"Kansas"})
+    check([(r_["from_city"], r_["to_city"]) for r_ in rst_] == [("Dodge City", "Wichita")] and sks3_.get("leaves") == 1
+          and {r_["to_city"] for r_ in rpk_} == {"Wichita", "Amarillo"},
+          f"Stay in my state: only Dodge City -> Wichita, the load to Texas left out ({rst_}, {sks3_})")
+    check(rch_ and all(r_["then"] is None for r_ in rch_),
+          "Stay in my state: no follow-up that's picked up in another state")
     try:
         nls_ = c.get("/next-load", query_string=[("game", "ats"), ("profile", nlprof2_), ("from", "Dodge City"), ("st", "0"), ("st", "1")]).get_data(as_text=True)
         tbls_ = re.sub(r'<div class="small muted nl-then">.*?</div>', "", (re.search(r'id="next-load".*?</table>', nls_, re.S) or [""])[0], flags=re.S)
         check(db.setting(f"nl_instate_{boss_id_}_ats") == "1" and "Only jobs picked up in <b>Kansas</b>" in nls_
               and "Dodge City" in tbls_ and "Amarillo" in tbls_ and "Los Angeles" not in tbls_ and "picked up outside Kansas left out" in nls_
-              and re.search(r'name="st" value="1"\s+checked', nls_) and "Only jobs in my state" in nls_,
-              "the page lists only jobs picked up in your state, says so, and keeps the box ticked")
+              and '<option value="1" selected>Picked up in my state' in nls_,
+              "the page lists only jobs picked up in your state, says so, and keeps the choice (an old st=0&st=1 link too)")
         nlsk_ = c.get("/next-load", query_string={"game": "ats", "profile": nlprof2_, "from": "Dodge City"}).get_data(as_text=True)
-        check("Only jobs picked up in <b>Kansas</b>" in nlsk_ and re.search(r'name="st" value="1"\s+checked', nlsk_),
-              "the box stays ticked until it's unticked")
+        check("Only jobs picked up in <b>Kansas</b>" in nlsk_ and '<option value="1" selected>' in nlsk_,
+              "the choice is kept until it's changed")
         nlsd_ = c.get("/next-load", query_string={"game": "ats", "profile": nlprof2_, "from": "Denver"}).get_data(as_text=True)
-        check("No job is picked up in Colorado. Untick Only jobs in my state to see every job." in nlsd_,
+        check("No job is picked up in Colorado. Choose All jobs to see every job." in nlsd_,
               "nothing picked up in your state: the page says how to see every job")
         _nl._top.clear()
         wai5_ = _nl.where_am_i
@@ -5726,11 +5797,16 @@ def main():
             _nl._top.clear()
         check(tjs_.get("state") == "Kansas" and tjs_["rows"] and all(r_["from"] == "Dodge City" for r_ in tjs_["rows"]),
               f"the Dashboard card follows the box ({tjs_.get('state')}, {tjs_.get('rows')})")
-        check("only jobs picked up in" in c.get("/").get_data(as_text=True), "the Dashboard card can say so")
+        check("only jobs picked up in" in c.get("/").get_data(as_text=True)
+              and "only jobs that stay in" in c.get("/").get_data(as_text=True), "the Dashboard card can say so")
+        nlst_ = c.get("/next-load", query_string={"game": "ats", "profile": nlprof2_, "from": "Dodge City", "st": "2"}).get_data(as_text=True)
+        check(db.setting(f"nl_instate_{boss_id_}_ats") == "2" and '<option value="2" selected>Stay in my state' in nlst_
+              and "No job stays in Kansas. Choose Picked up in my state or All jobs to see more." in nlst_,
+              "Stay in my state on the page: kept, and nothing staying in Kansas says how to see more")
         nlso_ = c.get("/next-load", query_string=[("game", "ats"), ("profile", nlprof2_), ("from", "Dodge City"), ("st", "0")]).get_data(as_text=True)
         tblso_ = re.sub(r'<div class="small muted nl-then">.*?</div>', "", (re.search(r'id="next-load".*?</table>', nlso_, re.S) or [""])[0], flags=re.S)
         check(db.setting(f"nl_instate_{boss_id_}_ats") == "0" and "Only jobs picked up in <b>" not in nlso_ and "Amarillo" in tblso_
-              and not re.search(r'name="st" value="1"\s+checked', nlso_), "unticked: every job is listed again")
+              and '<option value="0" selected>All jobs' in nlso_, "All jobs: every job is listed again")
     finally:
         db.set_setting(f"nl_instate_{boss_id_}_ats", "0")
         _nl._top.clear()
@@ -5770,7 +5846,7 @@ def main():
             plog_ = _jf.player_log(sii4_)
             m_ = _jf.match(db.one("SELECT * FROM jobs WHERE id=?", (fjob_(boss_id_),)), plog_)
             m6_ = _jf.match(db.one("SELECT * FROM jobs WHERE id=?", (fjob_(boss_id_, 6),)), plog_)
-        check(len(plog_) == 4 and m_ == {"revenue": 8123.0, "km": 510.0, "day": 4} and m6_ is None,
+        check(len(plog_) == 4 and m_ == {"revenue": 8123.0, "km": 510.0, "day": 4, "n": 1} and m6_ is None,
               f"the save's log gives this job's pay and distance, not an older run of it or another destination ({m_}, {m6_})")
         db.ex("DELETE FROM jobs WHERE user_id=? AND status='in_progress' AND cargo_id='glass'", (boss_id_,))
         fct_ = db.insert("contracts", title="Glass run", game="ats", source_city="Dodge City", destination_city="Amarillo",
@@ -5825,6 +5901,39 @@ def main():
               and not db.val("SELECT COUNT(*) FROM ledger WHERE job_id=?", (fj4_,))
               and db.val("SELECT status FROM contracts WHERE id=?", (fct_,)) == "open",
               "It wasn't delivered closes it unpaid and opens its contract again")
+        # 2.1.7: the app finishes it from the save by itself, and the Dashboard asks about it
+        fj5_ = fjob_(boss_id_, started_at=_ft.time() - 7200)
+        fd_ = c.get("/").get_data(as_text=True)
+        check('id="stuck-load"' in fd_ and f"/jobs/{fj5_}?save=1#finish" in fd_,
+              "the Dashboard asks about a load still in progress after an hour")
+        _jf._auto["seen"].clear()
+        fw1_ = _jf.watch(force=True)
+        check(fj5_ not in fw1_ and db.val("SELECT status FROM jobs WHERE id=?", (fj5_,)) == "in_progress",
+              "a pay in the save that the driver's other loads of the same run already account for doesn't finish it")
+        db.ex("UPDATE jobs SET game_time_end=1500 WHERE id IN (?,?)", (fj1_, fj2_))
+        _jf._auto["seen"].clear()
+        _hub.live[boss_id_] = {"frame": {"values": {"on_job": True, "game": "ats", "job_starting_time": 3 * 1440 + 100}},
+                               "t": _ft.time(), "source": "local"}
+        fw2_ = _jf.watch(force=True)
+        check(fj5_ not in fw2_ and db.val("SELECT status FROM jobs WHERE id=?", (fj5_,)) == "in_progress"
+              and 'id="stuck-load"' not in c.get("/").get_data(as_text=True),
+              "a load the game is running right now isn't finished from the save, or asked about")
+        _hub.live.pop(boss_id_, None)
+        appr_was_ = db.setting("require_manual_approval", "0")
+        db.set_setting("require_manual_approval", "0")
+        try:
+            fw3_ = _jf.watch(force=True)
+        finally:
+            db.set_setting("require_manual_approval", appr_was_)
+        fr5_ = db.one("SELECT * FROM jobs WHERE id=?", (fj5_,))
+        check(fw3_ == [fj5_] and fr5_["status"] == "delivered" and fr5_["revenue"] == 8123 and fr5_["driven_km"] == 510
+              and db.val("SELECT COUNT(*) FROM ledger WHERE job_id=? AND category='freight'", (fj5_,)) == 1
+              and "Found delivered in the save" in (db.val("SELECT detail FROM job_events WHERE job_id=? AND kind='delivered'", (fj5_,)) or "")
+              and db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE ?",
+                         (boss_id_, f"Load #{fj5_} was delivered while the app wasn't watching%")) == 1,
+              f"a load the app missed is found in the save and paid by itself ({fw3_}, {dict(fr5_)})")
+        check(_jf.watch(force=True) == [] and f"/jobs/{fj5_}?save=1#finish" not in c.get("/").get_data(as_text=True),
+              "it's paid once, and the Dashboard stops asking")
     finally:
         _hub.live.pop(boss_id_, None)
         if live_was_:

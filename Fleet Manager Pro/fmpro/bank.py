@@ -107,8 +107,9 @@ def process(now=None):
     for r in due:
         db.notify(r["user_id"], f"Payday: {cur}{r['due']:,.2f} was deposited into your bank account.", "/bank", "success")
         log.info("payday %s: driver #%s paid %.2f", when, r["user_id"], r["due"])
-    from . import personal_loans
+    from . import household, personal_loans
     personal_loans.process(now)                     # loan payments come after the pay is in
+    household.process(now)                          # then the week's household bills
     return paid
 
 

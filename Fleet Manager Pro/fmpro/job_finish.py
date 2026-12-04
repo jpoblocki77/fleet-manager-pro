@@ -81,7 +81,7 @@ def match(job, entries):
     pay = [e for e in paid if e["day"] == pay["day"]][-1]
     km = sum(e["distance"] for e in entries if same(e) and e["on_job"] and e["distance"] > 0
              and (start is None or start <= e["day"]) and e["day"] <= pay["day"])
-    return {"revenue": float(pay["revenue"]), "km": float(km) or None, "day": int(pay["day"])}
+    return {"revenue": float(pay["revenue"]), "km": float(km) or None, "day": int(pay["day"]), "n": len(paid)}
 
 
 def save_for(job, local):
@@ -97,13 +97,24 @@ def save_for(job, local):
     return savemoney.newest_save(pdir) if pdir else None
 
 
+def _read_log(s, cache=None):
+    """The player's profit log in save s (cached by path and time when a cache dict is given)."""
+    key = (s["path"], s["mtime"])
+    if cache is not None and key in cache:
+        return cache[key]
+    entries = player_log(savegame.read_sii(s["path"], binary=True, units=LOG_UNITS))
+    if cache is not None:
+        cache[key] = entries
+    return entries
+
+
 def lookup(job, local):
     """(match or None, the save looked at or None). A save that can't be read counts as no match."""
     s = save_for(job, local)
     if not s:
         return None, None
     try:
-        return match(job, player_log(savegame.read_sii(s["path"], binary=True, units=LOG_UNITS))), s
+        return match(job, _read_log(s)), s
     except Exception:  # noqa: BLE001  # a damaged or locked save just means typing the pay in
         log.info("finish by hand: couldn't read %s", s["path"], exc_info=True)
         return None, s
@@ -135,10 +146,11 @@ def _hand_back(job, now):
         db.update("trucks", job["truck_id"], status="returned", assigned_user_id=None, last_seen=now)
 
 
-def deliver(jid, by, manager, revenue, km, from_save):
+def deliver(jid, by, manager, revenue, km, from_save, auto=False):
     """Mark an in-progress load delivered. revenue/km: what it paid and how far it went (km None keeps what the
     tracker saw, else the planned distance). Paid at once when a manager does it or the pay came from the save
     (unless every job needs approval, or the pay is far above the offer); otherwise held for a manager.
+    auto: the app found it in the save by itself (by is None then).
     Returns "paid", "held", or None when the load isn't in progress (any more)."""
     from . import bank
     j = db.one("SELECT * FROM jobs WHERE id=?", (jid,))
@@ -154,9 +166,12 @@ def deliver(jid, by, manager, revenue, km, from_save):
         db.update("jobs", jid, status="delivered", revenue=round(revenue, 2), driven_km=round(km, 2),
                   finished_at=now, reviewed_by=by if manager else None)
         who = economy.user_name(by)
+        if auto:
+            detail = "Found delivered in the save (the app missed the delivery)"
+        else:
+            detail = f"Marked delivered by {who} (pay from the save)" if from_save else f"Marked delivered by {who}"
         db.insert("job_events", job_id=jid, user_id=j["user_id"], kind="delivered", amount=round(revenue, 2),
-                  detail=f"Marked delivered by {who} (pay from the save)" if from_save else f"Marked delivered by {who}",
-                  created_at=now)
+                  detail=detail, created_at=now)
         if j["contract_id"]:
             db.update("contracts", j["contract_id"], status="completed", completed_at=now, job_id=jid)
         too_much = bool(j["income"]) and revenue > j["income"] * 2 + 1000
@@ -167,13 +182,18 @@ def deliver(jid, by, manager, revenue, km, from_save):
         else:
             economy.settle_job(jid)
     _hand_back(j, now)
-    db.audit(by, "mark job delivered", f"#{jid}" + (" from the save" if from_save else ""))
+    db.audit(by, "mark job delivered", f"#{jid}" + (" found in the save" if auto else " from the save" if from_save else ""))
     if hold:
+        name = economy.user_name(j["user_id"])
         for m in db.q("SELECT id FROM users WHERE role IN ('admin','owner') AND status!='removed'"):
-            db.notify(m["id"], f"Load #{jid} by {economy.user_name(j['user_id'])} was marked delivered by hand and is "
-                               f"waiting for approval.", f"/jobs/{jid}", "warning")
+            db.notify(m["id"], f"Load #{jid} by {name} was found delivered in the save and is waiting for approval."
+                      if auto else f"Load #{jid} by {name} was marked delivered by hand and is waiting for approval.",
+                      f"/jobs/{jid}", "warning")
         return "held"
-    if by != j["user_id"]:
+    if auto:
+        db.notify(j["user_id"], f"Load #{jid} was delivered while the app wasn't watching: it's paid from your save.",
+                  f"/jobs/{jid}", "success")
+    elif by != j["user_id"]:
         db.notify(j["user_id"], f"Your load #{jid} was marked delivered by {who}.", f"/jobs/{jid}", "success")
     return "paid"
 
@@ -197,3 +217,69 @@ def drop(jid, by):
     _hand_back(j, now)
     db.audit(by, "close job not delivered", f"#{jid}")
     return True
+
+
+# ---------------------------------------------------------------------------------- by itself, and the Dashboard
+AUTO_EVERY = 60          # seconds between looks
+AUTO_AFTER = 120         # a load started this recently isn't looked for yet
+STUCK_AFTER = 3600       # the Dashboard asks about a load in progress this long (that the game isn't running now)
+_auto = {"t": 0.0, "seen": {}}
+
+
+def _taken(job):
+    """How many of this driver's other loads of the same cargo on the same route ended on or after the day this one
+    started: the game's log holds their pay too, so a match has to have more pays than these."""
+    if not job["game_time_start"]:
+        return 0
+    since = (int(job["game_time_start"]) // 1440 - 1) * 1440
+    return db.val("SELECT COUNT(*) FROM jobs WHERE user_id=? AND id!=? AND COALESCE(game,'ats')=? "
+                  "AND status NOT IN ('in_progress','cancelled','abandoned') AND source_city=? AND destination_city=? "
+                  "AND COALESCE(cargo_id,'')=? AND COALESCE(game_time_end, game_time_start, 0)>=?",
+                  (job["user_id"], job["id"], job["game"] or "ats", job["source_city"], job["destination_city"],
+                   job["cargo_id"] or "", since), 0)
+
+
+def watch(force=False):
+    """The telemetry loop calls this every few seconds: a load still in progress here that the game isn't running,
+    whose delivery is in a save written after it started, is finished from the save (as Look in the save would).
+    Once per load and save. Returns the ids finished. Never raises."""
+    if not force and time.time() - _auto["t"] < AUTO_EVERY:
+        return []
+    _auto["t"] = time.time()
+    done = []
+    try:
+        from .nextload import _APP
+        from .telemetry.service import local_user
+        if not _APP:
+            return []
+        with _APP[-1].app_context():
+            here, now, cache = local_user(), time.time(), {}
+            for j in db.q("SELECT * FROM jobs WHERE status='in_progress' AND started_at<? ORDER BY id",
+                          (now - AUTO_AFTER,)):
+                if still_running(j):
+                    continue
+                s = save_for(j, j["user_id"] == here)
+                if not s or s["mtime"] <= j["started_at"] or _auto["seen"].get(j["id"]) == (s["path"], s["mtime"]):
+                    continue
+                _auto["seen"][j["id"]] = (s["path"], s["mtime"])
+                try:
+                    m = match(j, _read_log(s, cache))
+                except Exception:  # noqa: BLE001  # a locked or damaged save: try the next one
+                    log.info("finish from the save: couldn't read %s", s["path"], exc_info=True)
+                    continue
+                if not m or m["n"] <= _taken(j):
+                    continue
+                r = deliver(j["id"], None, False, m["revenue"], m["km"], True, auto=True)
+                if r:
+                    log.info("load #%s found delivered in %s: %s", j["id"], s["path"], r)
+                    done.append(j["id"])
+    except Exception:  # noqa: BLE001  # the telemetry loop must keep going
+        log.exception("finishing loads from the save failed")
+    return done
+
+
+def stuck(uid):
+    """The driver's loads in progress for over STUCK_AFTER that the game isn't running right now (oldest first)."""
+    rows = db.q("SELECT * FROM jobs WHERE user_id=? AND status='in_progress' AND started_at<? ORDER BY started_at",
+                (uid, time.time() - STUCK_AFTER))
+    return [j for j in rows if not still_running(j)]

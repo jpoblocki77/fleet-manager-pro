@@ -327,7 +327,7 @@ def _solve(anchors):
 
 
 def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, placed=(), start_h=0.0, exclude=(),
-         max_km=None, max_loaded=None, home=None, fit_km=None, states=None):
+         max_km=None, max_loaded=None, home=None, fit_km=None, states=None, stay=False):
     """Score each offer: estimated pay, empty km to the pickup, costs, profit and profit per km. With a starting
     point, offers whose pickup isn't on the map, or that would expire before you could get there, are left out
     (counted in skipped: {"unknown": n, "too far": n}). start_h: game hours from the save until you set off from
@@ -337,7 +337,8 @@ def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, place
     drive home from its delivery, None when that city isn't placed) and the list is ranked by home_per_km, what it
     earns per km with that drive counted; fit_km: leave out jobs whose two drives are longer (counted in
     skipped["hours"]: what your Hours of Service leave you today); states: only jobs picked up in one of these states
-    (ETS2: countries), wherever they go (the rest counted in skipped["state"])."""
+    (ETS2: countries), wherever they go (the rest counted in skipped["state"]); stay: and delivered in one of them too
+    (the ones that leave counted in skipped["leaves"])."""
     cities, companies, cargos, known = _names(game)
     xy = known if xy is None else xy
     r = r or rates(game)
@@ -347,7 +348,20 @@ def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, place
     out = []
     if states:
         st_ids, st_names = city_states(game)
-        at = None
+        at = [None]
+
+        def state_of(city_id, name):
+            st = st_ids.get(city_id)
+            if not st:                             # a city the bundled list doesn't have: by its name, else its position
+                both = st_names.get(name.lower()) or set()
+                st = next(iter(both)) if len(both) == 1 else None
+                p = xy.get(name.lower())
+                if not st and p:
+                    if at[0] is None:
+                        from . import fuel_prices
+                        at[0] = fuel_prices.finder(game)
+                    st = at[0](p[0], p[1])
+            return st
     for o, src_co, src_city in offers:
         key = (src_co, src_city, o.get("target"), o.get("cargo"))
         if key in exclude:
@@ -363,18 +377,11 @@ def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, place
         cargo = cargos.get(cargo_id) or nice(cargo_id)
         src_name, dst_name = cities.get(src_city) or nice(src_city), cities.get(dst_city) or nice(dst_city)
         if states:
-            st = st_ids.get(src_city)
-            if not st:                             # a city the bundled list doesn't have: by its name, else its position
-                both = st_names.get(src_name.lower()) or set()
-                st = next(iter(both)) if len(both) == 1 else None
-                p = xy.get(src_name.lower())
-                if not st and p:
-                    if at is None:
-                        from . import fuel_prices
-                        at = fuel_prices.finder(game)
-                    st = at(p[0], p[1])
-            if st not in states:
+            if state_of(src_city, src_name) not in states:
                 skipped["state"] = skipped.get("state", 0) + 1
+                continue
+            if stay and state_of(dst_city, dst_name) not in states:
+                skipped["leaves"] = skipped.get("leaves", 0) + 1
                 continue
         empty = 0
         rough = bool(placed) and bool(here) and (here in placed or src_name.lower() in placed)
@@ -436,13 +443,14 @@ def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, place
     return out[:limit]
 
 
-def chain(game, offers, rows, r, xy=None, placed=(), max_km=None):
+def chain(game, offers, rows, r, xy=None, placed=(), max_km=None, states=None):
     """Two loads ahead: give each row its best follow-up from where it delivers ("then", None when nothing on offer
-    there can still be reached), with "pair_profit" / "pair_per_km" for both together. Returns the best pairs."""
+    there can still be reached), with "pair_profit" / "pair_per_km" for both together. Returns the best pairs.
+    states: the follow-up stays in these states (countries) too (Stays in my state)."""
     for row in rows:
         set_off = (row["empty_km"] + row["loaded_km"]) / EMPTY_KMH + HANDLING
         nxt = rank(game, offers, row["to_city"].lower(), r, limit=1, xy=xy, placed=placed, start_h=set_off,
-                   exclude={row["key"]}, max_km=max_km)
+                   exclude={row["key"]}, max_km=max_km, states=states, stay=bool(states))
         row["then"] = nxt[0] if nxt else None
         if row["then"]:
             km = row["empty_km"] + row["loaded_km"] + row["then"]["empty_km"] + row["then"]["loaded_km"]
@@ -479,9 +487,14 @@ def home_city(uid, game):
     return (db.setting(f"nl_home_{int(uid)}_{game}", "") or "").strip().lower()
 
 
+STATE_ALL, STATE_PICKUP, STATE_STAY = 0, 1, 2
+
+
 def in_state(uid, game):
-    """Only jobs picked up in the state (country) you're in: kept for this driver and game until unticked."""
-    return db.setting(f"nl_instate_{int(uid)}_{game}", "0") == "1"
+    """Which jobs, by the state (country) you're in: STATE_ALL, STATE_PICKUP (picked up in it, going anywhere) or
+    STATE_STAY (picked up and delivered in it). Kept for this driver and game until changed."""
+    v = db.setting(f"nl_instate_{int(uid)}_{game}", "0")
+    return int(v) if v in ("1", "2") else STATE_ALL
 
 
 def hours_left(uid, game):
@@ -611,8 +624,9 @@ def compute(u, game, pdir="", pick="", limit=15, max_km=None, home="", fit=False
     home: rank for ending up near this city (no two loads ahead then). hos: what your Hours of Service leave you
     (each row gets "hos"); fit: leave out the jobs that don't fit in it. fuel: each row gets "fuel", the cheapest
     diesel on its route. acc: the estimate check; the estimates are adjusted when nl_calibrate is on. in_state: only
-    jobs picked up in the state (ETS2: country) you're in, wherever they go ("state": its name; "state_err" when it
-    can't be told, and then every job is listed)."""
+    jobs picked up in the state (ETS2: country) you're in, wherever they go (STATE_PICKUP), or that stay in it as well
+    (STATE_STAY, two loads ahead too) ("state": its name, "stay"; "state_err" when it can't be told, and then every
+    job is listed)."""
     from . import savemoney
     profiles = savegame.list_profiles(game, current_app.config.get("SAVE_DIRS"))
     pdir = _pick_profile(u, game, profiles, pdir)
@@ -622,7 +636,8 @@ def compute(u, game, pdir="", pick="", limit=15, max_km=None, home="", fit=False
     home = (home or "").strip().lower()
     out = {"rows": [], "pairs": [], "short": [], "short_label": short_km()[1], "err": None, "save": None, "here": here, "how": how,
            "skipped": {"unknown": 0, "too far": 0}, "rt": None, "profiles": profiles, "pdir": pdir, "home": home,
-           "hos": hours_left(u["id"], game), "fit": False, "acc": None, "state": "", "state_err": False}
+           "hos": hours_left(u["id"], game), "fit": False, "acc": None, "state": "", "state_err": False,
+           "stay": in_state == STATE_STAY}
     hos = out["hos"]
     states = my_state(game, u["id"], here, how) if in_state else set()
     out["state"] = " / ".join(sorted(states))
@@ -648,11 +663,11 @@ def compute(u, game, pdir="", pick="", limit=15, max_km=None, home="", fit=False
             out["home_err"] = True                 # not on the map: rank as usual
             home = ""
         rows = out["rows"] = rank(game, offers, here, rt, limit=limit, skipped=out["skipped"], xy=xy, placed=placed,
-                                  max_km=max_km, home=home or None, fit_km=fit_km, states=states)
+                                  max_km=max_km, home=home or None, fit_km=fit_km, states=states, stay=out["stay"])
         cap = short_km()[0]
         if any(r["loaded_km"] >= cap for r in rows):
             out["short"] = rank(game, offers, here, rt, limit=SHORT_ROWS, xy=xy, placed=placed, max_km=max_km,
-                                max_loaded=cap, home=home or None, fit_km=fit_km, states=states)
+                                max_loaded=cap, home=home or None, fit_km=fit_km, states=states, stay=out["stay"])
         at = None
         if fuel:
             from . import fuel_prices
@@ -665,7 +680,8 @@ def compute(u, game, pdir="", pick="", limit=15, max_km=None, home="", fit=False
         if hos:
             fit_hours(rows + out["short"], hos)
         if not home:
-            out["pairs"] = chain(game, offers, rows, rt, xy=xy, placed=placed, max_km=max_km)
+            out["pairs"] = chain(game, offers, rows, rt, xy=xy, placed=placed, max_km=max_km,
+                                 states=states if out["stay"] else None)
         for r in out["pairs"]:
             r["pair_route"] = _route(xy, [here, r["from_city"].lower(), r["to_city"].lower(),
                                           r["then"]["from_city"].lower(), r["then"]["to_city"].lower()])
@@ -675,10 +691,12 @@ def compute(u, game, pdir="", pick="", limit=15, max_km=None, home="", fit=False
                           "your loads and your hired drivers' loads have paid.")
         elif not rows and out["skipped"].get("long"):
             out["err"] = "No job fits in that distance. Raise the max distance, or clear it to see every job."
-        elif not rows and out["skipped"].get("state"):
-            out["err"] = (f"No job is picked up in {out['state']}. Untick Only jobs in my state to see every job."
+        elif not rows and out["stay"] and out["skipped"].get("leaves"):
+            out["err"] = (f"No job stays in {out['state']}. Choose Picked up in my state or All jobs to see more."
                           if game == "ats" else
-                          f"No job is picked up in {out['state']}. Untick Only jobs in my country to see every job.")
+                          f"No job stays in {out['state']}. Choose Picked up in my country or All jobs to see more.")
+        elif not rows and out["skipped"].get("state"):
+            out["err"] = f"No job is picked up in {out['state']}. Choose All jobs to see every job."
         elif not rows and out["skipped"].get("hours"):
             out["err"] = "No job fits in the driving time you have left today. Untick Only loads that fit my hours to see every job."
         elif not rows:
@@ -739,11 +757,11 @@ def page():
         else:
             home_bad = h
     fit = request.args.get("fit") == "1"
-    # only jobs from my state: a hidden "0" comes with the box, so an unticked box is told apart from no form at all
+    # jobs by my state: 0 all, 1 picked up in it, 2 staying in it; the last st counts (an old link has st=0&st=1)
     st, only_state = request.args.getlist("st"), in_state(u["id"], game)
-    if st and ("1" in st) != only_state:
-        only_state = "1" in st
-        db.set_setting(f"nl_instate_{int(u['id'])}_{game}", "1" if only_state else "0")
+    if st and st[-1] in ("0", "1", "2") and int(st[-1]) != only_state:
+        only_state = int(st[-1])
+        db.set_setting(f"nl_instate_{int(u['id'])}_{game}", str(only_state))
         _top.pop((u["id"], game), None)
     if _is_local():
         d = compute(u, game, request.args.get("profile", ""), pick, max_km=max_dist * per if max_dist else None,
@@ -752,7 +770,7 @@ def page():
         here, how = where_am_i(game, u["id"])
         d = {"rows": [], "pairs": [], "short": [], "short_label": short_km()[1], "err": LOCAL_ONLY, "save": None, "here": pick.lower() or here, "how": "chosen" if pick else how,
              "skipped": {"unknown": 0, "too far": 0}, "rt": None, "profiles": [], "pdir": "", "home": home, "hos": None,
-             "fit": False, "acc": None, "state": "", "state_err": False}
+             "fit": False, "acc": None, "state": "", "state_err": False, "stay": False}
     return render_template("next_load.html", game=game, games=games, cities=cities, unit=unit, per=per, max_dist=max_dist,
                            local=_is_local(), alert_on=db.setting("nl_alert", "1") == "1", great=round((GREAT - 1) * 100),
                            home_bad=home_bad, fit_asked=fit, only_state=only_state, calib_on=db.setting("nl_calibrate", "0") == "1",
@@ -834,7 +852,7 @@ def top():
              "save": c["save"]["name"] if c["save"] else None, "rows": [card(r) for r in c["rows"]],
              "short": card(best_short) if best_short else None, "short_label": c["short_label"],
              "home": home.title() if home and not c.get("home_err") else "",
-             "state": c["state"] if only_state else ""}
+             "state": c["state"] if only_state else "", "stay": bool(only_state and c["stay"])}
         if c["save"]:
             _top[key] = (c["pdir"], c["save"]["path"], c["save"]["mtime"], (here, home, only_state), time.time(), d)
     return d

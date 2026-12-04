@@ -297,6 +297,7 @@ CLEAR_CONFIRM = "DELETE ALL DATA"
 CLEAR_TABLES = [("job_points", "route points"), ("job_events", "job events"), ("ledger", "ledger entries"),
                 ("hos_violations", "HOS violations"), ("hos_logs", "logbook lines"), ("dvirs", "DVIRs"),
                 ("inspections", "roadside inspections"), ("licence_points", "licence points"), ("licence_tests", "drivers tests"), ("personal_loans", "personal loans"),
+                ("household_choices", "household choices"), ("household_bills", "household bill dates"),
                 ("licences", "driver's licences"), ("maintenance", "maintenance records"),
                 ("leases", "truck leases"), ("trailer_leases", "trailer leases"), ("jobs", "jobs"), ("contracts", "contracts"), ("loans", "loans"), ("trucks", "trucks"),
                 ("trailers", "trailers"), ("garages", "garages"), ("event_rsvps", "event sign-ups"),

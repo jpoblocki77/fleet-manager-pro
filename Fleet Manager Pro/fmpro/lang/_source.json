@@ -2,6 +2,9 @@
 "\"{0}\" is on your Desktop. Double-click it to start Fleet Manager Pro and the game together, or paste the launch option below into Steam so Play starts both.": [
 "pages.py"
 ],
+"#{0} {1}: {2} → {3}, started {4}.": [
+"templates/dashboard.html"
+],
 "% &times; {0} per 1%": [
 "templates/fleet.html"
 ],
@@ -375,6 +378,9 @@
 "@Annual": [
 "trailer_leasing.py (label)"
 ],
+"@Apartment": [
+"household.py (label)"
+],
 "@Apr": [
 "labels"
 ],
@@ -390,11 +396,20 @@
 "@August": [
 "labels"
 ],
+"@Basic": [
+"household.py (label)"
+],
 "@Battery": [
 "overlay_fields.py (label)"
 ],
 "@Bosnia": [
 "fuel_prices.py (label)"
+],
+"@Bronze": [
+"household.py (label)"
+],
+"@Budget": [
+"household.py (label)"
 ],
 "@Bulgarian": [
 "vtc_profile.py (label)"
@@ -402,18 +417,33 @@
 "@Cancelled": [
 "cdl_test.py (label)"
 ],
+"@Car": [
+"household.py (label)"
+],
+"@Careful": [
+"household.py (label)"
+],
 "@Cargo": [
 "discord_bot.py",
 "overlay_fields.py (label)"
 ],
+"@Catastrophic": [
+"household.py (label)"
+],
 "@Chinese": [
 "vtc_profile.py (label)"
+],
+"@Comfortable": [
+"household.py (label)"
 ],
 "@Company": [
 "discord_bot.py"
 ],
 "@Competitive": [
 "vtc_profile.py (label)"
+],
+"@Condo": [
+"household.py (label)"
 ],
 "@Convoy": [
 "vtc_profile.py (label)"
@@ -513,6 +543,7 @@
 "economy.py (label)"
 ],
 "@Food": [
+"household.py (label)",
 "labels"
 ],
 "@French": [
@@ -528,6 +559,9 @@
 "labels",
 "overlay_fields.py (label)"
 ],
+"@Full": [
+"household.py (label)"
+],
 "@Gear": [
 "overlay_fields.py (label)"
 ],
@@ -536,6 +570,9 @@
 ],
 "@Germany": [
 "fuel_prices.py (label)"
+],
+"@Gold": [
+"household.py (label)"
 ],
 "@Good": [
 "credit.py (label)"
@@ -551,6 +588,12 @@
 ],
 "@Heavy": [
 "analysis.py (label)"
+],
+"@Home": [
+"household.py (label)"
+],
+"@House": [
+"household.py (label)"
 ],
 "@Hungarian": [
 "vtc_profile.py (label)"
@@ -603,6 +646,9 @@
 "@Level": [
 "discord_bot.py"
 ],
+"@Liability": [
+"household.py (label)"
+],
 "@Light": [
 "analysis.py (label)"
 ],
@@ -641,6 +687,9 @@
 ],
 "@Montenegro": [
 "fuel_prices.py (label)"
+],
+"@Normal": [
+"household.py (label)"
 ],
 "@Norwegian": [
 "vtc_profile.py (label)"
@@ -702,6 +751,9 @@
 ],
 "@Portuguese": [
 "vtc_profile.py (label)"
+],
+"@Premium": [
+"household.py (label)"
 ],
 "@Private": [
 "firewall.py (label)"
@@ -777,6 +829,9 @@
 "@Shower": [
 "labels"
 ],
+"@Silver": [
+"household.py (label)"
+],
 "@Single-player": [
 "vtc_profile.py (label)"
 ],
@@ -793,7 +848,8 @@
 "overlay_fields.py (label)"
 ],
 "@Standard": [
-"economy.py (label)"
+"economy.py (label)",
+"household.py (label)"
 ],
 "@Starter": [
 "economy.py (label)"
@@ -848,6 +904,9 @@
 ],
 "@Ukrainian": [
 "vtc_profile.py (label)"
+],
+"@Utilities": [
+"household.py (label)"
 ],
 "@Veteran": [
 "economy.py (label)"
@@ -936,6 +995,9 @@
 "A full {0}-hour rest in the sleeper berth: resets the driving and on-duty window clocks": [
 "templates/compliance.html"
 ],
+"A house with a yard and a driveway for the pickup.": [
+"templates/household.html"
+],
 "A lane beating the company's profit per {0} is worth taking again.": [
 "templates/planner.html"
 ],
@@ -976,6 +1038,9 @@
 "A new {0} {1} costs {2} at the game dealer: trading this one in covers {3} of it.": [
 "templates/truck.html"
 ],
+"A phone plan and slow internet at home.": [
+"templates/household.html"
+],
 "A quick job's truck is the game's: it costs nothing to keep, so its loads are shown apart from your own trucks'.": [
 "templates/reports.html"
 ],
@@ -988,6 +1053,9 @@
 "A reset code from a manager": [
 "templates/forgot.html"
 ],
+"A room of your own, the kitchen and bathroom shared.": [
+"templates/household.html"
+],
 "A small panel that floats over ATS or ETS2, with the values you pick below and pop-ups for logbook events: breaks due, drive time running out, duty changes, violations, roadside inspections and DVIR defects. Clicks go straight through it to the game. Press": [
 "templates/overlay_setup.html"
 ],
@@ -996,6 +1064,9 @@
 ],
 "A truck marked quick job was lent by the game for a quick job: it costs nothing to repair or maintain, can't be sold, and leaves the fleet by itself when the job ends (or press Hand back).": [
 "howto.py"
+],
+"A week of groceries and meals.": [
+"templates/household.html"
 ],
 "A {0} load burns": [
 "templates/insights.html"
@@ -1150,6 +1221,9 @@
 "Agree and continue": [
 "templates/agree.html"
 ],
+"Air conditioning all day, a hot tub.": [
+"templates/household.html"
+],
 "Air lines & glad hands": [
 "compliance.py (label)"
 ],
@@ -1182,6 +1256,9 @@
 ],
 "All hired drivers": [
 "templates/insights.html"
+],
+"All jobs": [
+"templates/next_load.html"
 ],
 "All jobs →": [
 "templates/dashboard.html"
@@ -1275,6 +1352,12 @@
 "An Empty row appears once the tracker has seen you drive with no cargo: it records that from this version on.": [
 "templates/insights.html"
 ],
+"An average home.": [
+"templates/household.html"
+],
+"An older small car, paid off but needing repairs.": [
+"templates/household.html"
+],
 "An update installs only when you click": [
 "templates/updates.html"
 ],
@@ -1308,6 +1391,9 @@
 ],
 "Anywhere": [
 "templates/next_load.html"
+],
+"Apartment": [
+"templates/household.html"
 ],
 "Application from {0} deleted.": [
 "pages.py"
@@ -1426,6 +1512,9 @@
 "Average pay": [
 "templates/planner.html"
 ],
+"Average pay a week (last 4 weeks)": [
+"templates/household.html"
+],
 "Average profit": [
 "templates/planner.html"
 ],
@@ -1504,6 +1593,9 @@
 "Bank in the save": [
 "templates/savegame.html"
 ],
+"Basic": [
+"templates/household.html"
+],
 "Before repairs": [
 "templates/truck.html"
 ],
@@ -1564,6 +1656,9 @@
 ],
 "Bills": [
 "templates/insurance.html"
+],
+"Bills a week": [
+"templates/household.html"
 ],
 "Bio": [
 "templates/driver.html"
@@ -1634,8 +1729,14 @@
 "Break in": [
 "templates/overlay.html"
 ],
+"Bronze": [
+"templates/household.html"
+],
 "Browser": [
 "templates/overlay_setup.html"
+],
+"Budget": [
+"templates/household.html"
 ],
 "Budgets": [
 "templates/reports.html"
@@ -1645,6 +1746,10 @@
 ],
 "Budgets and targets saved.": [
 "reports.py"
+],
+"Bus pass": [
+"household.py (label)",
+"templates/household.html"
 ],
 "Busiest month": [
 "templates/year_review.html"
@@ -1703,6 +1808,9 @@
 "Calendar →": [
 "templates/dashboard.html"
 ],
+"Calls and texts, a little data.": [
+"templates/household.html"
+],
 "Camera": [
 "templates/tablet.html"
 ],
@@ -1741,6 +1849,16 @@
 ],
 "Cancellation penalty": [
 "templates/job_detail.html"
+],
+"Car": [
+"templates/household.html"
+],
+"Car insurance": [
+"household.py (label)",
+"templates/household.html"
+],
+"Careful": [
+"templates/household.html"
 ],
 "Cargo": [
 "templates/customers.html",
@@ -1815,6 +1933,9 @@
 ],
 "Cash flow · 30 days": [
 "templates/finance.html"
+],
+"Catastrophic": [
+"templates/household.html"
 ],
 "Category": [
 "templates/expenses.html",
@@ -2026,6 +2147,9 @@
 "Come back to this page and turn on tablet access. If Windows asks, choose": [
 "templates/tablet.html"
 ],
+"Comfortable": [
+"templates/household.html"
+],
 "Compact (speed, trip and deadline only)": [
 "pages.py (label)"
 ],
@@ -2140,6 +2264,9 @@
 "templates/compliance.html",
 "templates/fleet.html",
 "templates/truck.html"
+],
+"Condo": [
+"templates/household.html"
 ],
 "Connect a Driver": [
 "templates/driver.html",
@@ -2325,6 +2452,9 @@
 ],
 "Couple a trailer": [
 "cdl_test.py (label)"
+],
+"Covers your things and your home.": [
+"templates/household.html"
 ],
 "Create": [
 "templates/events.html"
@@ -2720,6 +2850,10 @@
 "Diesel uses the game's own price in each state; set the AdBlue price in Settings, Economy tab.": [
 "howto.py"
 ],
+"Diners every day": [
+"household.py (label)",
+"templates/household.html"
+],
 "Discord": [
 "templates/driver.html"
 ],
@@ -2841,6 +2975,9 @@
 ],
 "Do this on the PC that runs Fleet Manager Pro: Windows asks for permission on that PC's screen.": [
 "network.py"
+],
+"Doctors, hospital and prescriptions.": [
+"templates/household.html"
 ],
 "Done": [
 "templates/dispatch.html",
@@ -3152,6 +3289,10 @@
 "Earn {0} in freight revenue.": [
 "economy.py (label)"
 ],
+"Eat out sometimes": [
+"household.py (label)",
+"templates/household.html"
+],
 "Edit": [
 "templates/event.html",
 "templates/events.html",
@@ -3347,6 +3488,9 @@
 "Every garage location in the game is listed; ones you already own are marked. Company account:": [
 "templates/fleet.html"
 ],
+"Every meal at a diner or a restaurant.": [
+"templates/household.html"
+],
 "Every member is removed for good. This can't be undone in the app.": [
 "templates/settings.html"
 ],
@@ -3377,6 +3521,16 @@
 ],
 "Everything else": [
 "templates/year_review.html"
+],
+"Everything unlimited": [
+"household.py (label)",
+"templates/household.html"
+],
+"Everything, no deductible, a hotel while it's fixed.": [
+"templates/household.html"
+],
+"Everything, with a low deductible.": [
+"templates/household.html"
 ],
 "Expected costs": [
 "templates/planner.html"
@@ -3528,15 +3682,24 @@
 "Fines paid": [
 "templates/driver.html"
 ],
+"Finish it": [
+"templates/dashboard.html"
+],
 "Finished": [
 "templates/customers.html",
 "templates/job_detail.html"
+],
+"Fire and theft, with a high deductible.": [
+"templates/household.html"
 ],
 "Fire {0}": [
 "templates/driver.html"
 ],
 "Fire {0} and delete them from the database? This can't be undone.": [
 "templates/driver.html"
+],
+"Fire, theft and water damage.": [
+"templates/household.html"
 ],
 "First Delivery": [
 "economy.py (label)"
@@ -3668,6 +3831,9 @@
 "Follows": [
 "templates/savegame.html"
 ],
+"Food": [
+"templates/household.html"
+],
 "For": [
 "templates/customers.html"
 ],
@@ -3706,6 +3872,9 @@
 ],
 "Forgotten password? Make a reset code and send it to them: they choose the new password themselves.": [
 "howto.py"
+],
+"Found delivered in the save (the app missed the delivery)": [
+"job_finish.py"
 ],
 "Found in the save: it paid": [
 "templates/job_detail.html"
@@ -3832,6 +4001,16 @@
 "Fuel vs {0}": [
 "templates/insights.html"
 ],
+"Full": [
+"templates/household.html"
+],
+"Full coverage": [
+"household.py (label)",
+"templates/household.html"
+],
+"Full coverage, no deductible, a rental car.": [
+"templates/household.html"
+],
 "Full year": [
 "templates/year_review.html"
 ],
@@ -3926,6 +4105,9 @@
 "Getting Started": [
 "economy.py (label)"
 ],
+"Getting around when you're off duty.": [
+"templates/household.html"
+],
 "Getting low": [
 "templates/fluids.html"
 ],
@@ -3951,6 +4133,9 @@
 "Go back to the original navy blue and crimson red?": [
 "templates/settings.html"
 ],
+"Gold": [
+"templates/household.html"
+],
 "Good to know": [
 "templates/insurance.html"
 ],
@@ -3965,6 +4150,9 @@
 ],
 "Great-load alerts are off.": [
 "nextload.py"
+],
+"Groceries for good meals at home.": [
+"templates/household.html"
 ],
 "HOS violations": [
 "ops.py (label)"
@@ -4034,6 +4222,23 @@
 "Hiring drivers in the game helps: a few drivers working for a few in-game weeks add dozens of loads.": [
 "howto.py"
 ],
+"Home": [
+"templates/household.html"
+],
+"Home cooking": [
+"household.py (label)",
+"templates/household.html"
+],
+"Home cooking, and a few meals at truck stops.": [
+"templates/household.html"
+],
+"Home insurance": [
+"household.py (label)",
+"templates/household.html"
+],
+"Home, insurance, food, car and other bills, taken every Friday after payday. Next: {0}.": [
+"templates/bank.html"
+],
 "Hours of Service": [
 "overlay_fields.py (label)",
 "pages.py (label)",
@@ -4057,6 +4262,22 @@
 "templates/apply.html"
 ],
 "Hours to wait after a failed test": [
+"templates/settings.html"
+],
+"House": [
+"templates/household.html"
+],
+"Household": [
+"templates/bank.html",
+"templates/household.html"
+],
+"Household bills are off in this company: nothing is charged.": [
+"templates/bank.html"
+],
+"Household bills are off in this company: nothing is charged. You can still pick what you'd have.": [
+"templates/household.html"
+],
+"Household costs ×": [
 "templates/settings.html"
 ],
 "How": [
@@ -4354,7 +4575,8 @@
 "templates/drivers.html",
 "templates/fleet.html",
 "templates/leaderboard.html",
-"templates/leaderboard_global.html"
+"templates/leaderboard_global.html",
+"templates/next_load.html"
 ],
 "Jobs awaiting approval": [
 "templates/dashboard.html"
@@ -4395,6 +4617,9 @@
 ],
 "Keep this code private: anyone who scans it in the next {0} minutes is signed in as you. Pressing": [
 "templates/tablet.html"
+],
+"Keeping in touch on the road and at home.": [
+"templates/household.html"
 ],
 "Kept in the company's data on this PC and never shown again. Anyone with the token can control the bot, so don't share it.": [
 "templates/settings.html"
@@ -4561,6 +4786,9 @@
 "Left out:": [
 "templates/next_load.html"
 ],
+"Left over a week": [
+"templates/household.html"
+],
 "Left turn signal": [
 "cdl_test.py (label)"
 ],
@@ -4621,6 +4849,12 @@
 "Level {0} roadside inspection: {1}": [
 "compliance.py"
 ],
+"Liability": [
+"templates/household.html"
+],
+"Liability, and theft and fire.": [
+"templates/household.html"
+],
 "Licence": [
 "templates/cdl.html"
 ],
@@ -4639,6 +4873,9 @@
 ],
 "Lights &amp; indicators": [
 "templates/live.html"
+],
+"Lights off, heating down.": [
+"templates/household.html"
 ],
 "Limit": [
 "templates/live.html",
@@ -4678,6 +4915,9 @@
 "templates/cdl.html",
 "templates/insights.html"
 ],
+"Load #{0} by {1} was found delivered in the save and is waiting for approval.": [
+"job_finish.py"
+],
 "Load #{0} by {1} was marked delivered by hand and is waiting for approval.": [
 "job_finish.py"
 ],
@@ -4689,6 +4929,9 @@
 ],
 "Load #{0} marked delivered: a manager approves it before it's paid.": [
 "pages.py"
+],
+"Load #{0} was delivered while the app wasn't watching: it's paid from your save.": [
+"job_finish.py"
 ],
 "Load game": [
 "templates/dispatch.html"
@@ -4931,6 +5174,10 @@
 "Max distance ({0})": [
 "templates/next_load.html"
 ],
+"Medical insurance": [
+"household.py (label)",
+"templates/household.html"
+],
 "Meet-up": [
 "templates/event.html",
 "templates/events.html"
@@ -5027,6 +5274,9 @@
 "Monthly limit": [
 "templates/reports.html"
 ],
+"Monthly payments on a new car.": [
+"templates/household.html"
+],
 "Monthly statement": [
 "templates/statement.html"
 ],
@@ -5045,6 +5295,9 @@
 "Most profitable load": [
 "templates/year_review.html"
 ],
+"Most things covered, a fair deductible.": [
+"templates/household.html"
+],
 "Motto": [
 "templates/settings.html",
 "templates/setup.html"
@@ -5062,6 +5315,9 @@
 "templates/setup.html"
 ],
 "Moving to another PC": [
+"templates/settings.html"
+],
+"Multiplies every household bill. 1 is the normal price, 0.5 half, 2 double.": [
 "templates/settings.html"
 ],
 "My Profile": [
@@ -5103,6 +5359,9 @@
 "Navigation &amp; position": [
 "templates/live.html"
 ],
+"Nearly everything covered, a low deductible.": [
+"templates/household.html"
+],
 "Needs review.": [
 "templates/job_detail.html"
 ],
@@ -5114,6 +5373,10 @@
 ],
 "Network": [
 "templates/tablet.html"
+],
+"Never think about it": [
+"household.py (label)",
+"templates/household.html"
 ],
 "New Application": [
 "templates/settings.html"
@@ -5168,6 +5431,10 @@
 "templates/fleet.html",
 "templates/truck.html"
 ],
+"New sedan": [
+"household.py (label)",
+"templates/household.html"
+],
 "New token": [
 "templates/driver.html",
 "templates/drivers_connect.html"
@@ -5193,6 +5460,9 @@
 ],
 "Newest first, last 400 lines. Passwords and tokens are hidden in every log, so you can safely send them for support.": [
 "templates/system.html"
+],
+"Next bills: {0}. Bank balance {1}. Changes count from the next Friday.": [
+"templates/household.html"
 ],
 "Next day ▶": [
 "templates/compliance.html"
@@ -5261,6 +5531,9 @@
 ],
 "No budgets or targets yet.": [
 "templates/reports.html"
+],
+"No car: buses and a ride from a friend.": [
+"templates/household.html"
 ],
 "No cargo delivered twice in the last 90 days.": [
 "templates/insights.html"
@@ -5386,10 +5659,13 @@
 "No job fits in the driving time you have left today. Untick Only loads that fit my hours to see every job.": [
 "nextload.py"
 ],
-"No job is picked up in {0}. Untick Only jobs in my country to see every job.": [
+"No job is picked up in {0}. Choose All jobs to see every job.": [
 "nextload.py"
 ],
-"No job is picked up in {0}. Untick Only jobs in my state to see every job.": [
+"No job stays in {0}. Choose Picked up in my country or All jobs to see more.": [
+"nextload.py"
+],
+"No job stays in {0}. Choose Picked up in my state or All jobs to see more.": [
 "nextload.py"
 ],
 "No jobs match.": [
@@ -5539,6 +5815,9 @@
 "templates/driver.html",
 "templates/planner.html"
 ],
+"Normal": [
+"templates/household.html"
+],
 "North America": [
 "vtc_profile.py (label)"
 ],
@@ -5582,6 +5861,7 @@
 "templates/job_new.html"
 ],
 "Nothing changed.": [
+"bank_views.py",
 "compliance_views.py",
 "pages.py"
 ],
@@ -5742,6 +6022,9 @@
 "On-time rate": [
 "templates/performance.html"
 ],
+"One bedroom in town, close to the yard.": [
+"templates/household.html"
+],
 "One of my trailers": [
 "templates/trailer_leasing.html"
 ],
@@ -5760,16 +6043,10 @@
 "Only expenses entered by hand can be deleted; expenses from the game stay in the books.": [
 "ops.py"
 ],
-"Only jobs in my country": [
-"templates/next_load.html"
-],
-"Only jobs in my state": [
-"templates/next_load.html"
-],
 "Only jobs picked up in": [
 "templates/next_load.html"
 ],
-"Only jobs picked up in the state or country you're in, wherever they go. Kept until you untick it.": [
+"Only jobs that stay in": [
 "templates/next_load.html"
 ],
 "Only let other PCs in when started with --lan": [
@@ -5799,8 +6076,14 @@
 "Only the Owner can set up the bot.": [
 "templates/settings.html"
 ],
+"Only the big things. You pay the doctor yourself.": [
+"templates/household.html"
+],
 "Only the driver and dispatchers see a job's money": [
 "templates/jobs.html"
+],
+"Only what you do to others.": [
+"templates/household.html"
 ],
 "Only your company name and its totals are shared (and, if you tick it, the names and totals of your 10 best drivers). Test drives from the simulator don't count. Unticking the first box removes your company from the board straight away.": [
 "templates/leaderboard_global.html"
@@ -6050,6 +6333,9 @@
 "templates/lease.html",
 "templates/trailer_lease.html"
 ],
+"Payments and the fuel for a full-size pickup.": [
+"templates/household.html"
+],
 "Pays per {0}": [
 "templates/insights.html",
 "templates/planner.html"
@@ -6089,6 +6375,14 @@
 ],
 "Peterbilt": [
 "templates/fleet.html"
+],
+"Phone and basic internet": [
+"household.py (label)",
+"templates/household.html"
+],
+"Phone and internet": [
+"household.py (label)",
+"templates/household.html"
 ],
 "Photo: Bhargav Panchal / Unsplash": [
 "templates/drivers.html",
@@ -6181,6 +6475,15 @@
 "Pick what to rank by (distance, revenue, deliveries, tonnage, score, XP or realism) and the period.": [
 "howto.py"
 ],
+"Picked up in my country": [
+"templates/next_load.html"
+],
+"Picked up in my state": [
+"templates/next_load.html"
+],
+"Picked up in the state or country you're in, going anywhere, or staying in it (two loads ahead too). Kept until you change it.": [
+"templates/next_load.html"
+],
 "Picking a trailer fills in its name, brand and the dealer's starting price (bigger bodies, axles and paint cost more). Company account:": [
 "templates/fleet.html"
 ],
@@ -6192,6 +6495,10 @@
 ],
 "Pickup": [
 "templates/next_load.html"
+],
+"Pickup truck": [
+"household.py (label)",
+"templates/household.html"
 ],
 "Pin to top": [
 "templates/announcements.html"
@@ -6287,6 +6594,9 @@
 "howto.py",
 "howto.py (label)"
 ],
+"Power, heating, water and trash.": [
+"templates/household.html"
+],
 "Pre-trip": [
 "templates/compliance.html"
 ],
@@ -6301,6 +6611,13 @@
 ],
 "Precision Driver": [
 "economy.py (label)"
+],
+"Premium": [
+"templates/household.html"
+],
+"Prepaid phone": [
+"household.py (label)",
+"templates/household.html"
 ],
 "Press": [
 "templates/settings.html",
@@ -6755,6 +7072,9 @@
 "Review": [
 "templates/base.html"
 ],
+"Rice, beans and gas station coffee.": [
+"templates/household.html"
+],
 "Right now Fleet Manager Pro only accepts this PC, and this copy wasn't started the usual way, so it can't open tablet access by itself.": [
 "templates/tablet.html"
 ],
@@ -6809,6 +7129,10 @@
 "templates/driver.html",
 "templates/drivers.html",
 "templates/forgot_usernames.html"
+],
+"Room in a shared house": [
+"household.py (label)",
+"templates/household.html"
 ],
 "Route": [
 "templates/customers.html",
@@ -6883,6 +7207,7 @@
 "templates/drivers_connect.html",
 "templates/find_vtc.html",
 "templates/fleet.html",
+"templates/household.html",
 "templates/leaderboard_global.html",
 "templates/overlay_setup.html",
 "templates/reports.html",
@@ -6932,6 +7257,9 @@
 ],
 "Saved. Your company is in the VTC Finder.": [
 "vtc_profile.py"
+],
+"Saved. Your next household bills use these.": [
+"bank_views.py"
 ],
 "Score": [
 "templates/driver.html",
@@ -7179,6 +7507,9 @@
 "Signed in on this device as {0}. Tip: add this page to your home screen.": [
 "tablet.py"
 ],
+"Silver": [
+"templates/household.html"
+],
 "Simulate a {0}-hour restart? Driving, window and cycle clocks start over.": [
 "templates/compliance.html"
 ],
@@ -7293,7 +7624,8 @@
 "templates/cdl.html"
 ],
 "Standard": [
-"templates/fleet.html"
+"templates/fleet.html",
+"templates/household.html"
 ],
 "Standard price today (": [
 "templates/fleet.html"
@@ -7394,6 +7726,12 @@
 "Status: {0}": [
 "templates/updates.html"
 ],
+"Stay in my country": [
+"templates/next_load.html"
+],
+"Stay in my state": [
+"templates/next_load.html"
+],
 "Steam": [
 "templates/driver.html"
 ],
@@ -7402,6 +7740,9 @@
 ],
 "Steering & suspension": [
 "compliance.py (label)"
+],
+"Still in progress here. Delivered in the game?": [
+"templates/dashboard.html"
 ],
 "Still owed": [
 "templates/statement.html"
@@ -7662,11 +8003,17 @@
 "The amount is taken from the company account and shows on Finance and here. Entries made by hand can be edited or deleted later.": [
 "templates/expenses.html"
 ],
+"The app finds a delivery in your next save by itself. Or finish it now from the save, or close it if it wasn't delivered.": [
+"templates/dashboard.html"
+],
 "The bank in your save has {0}{1}, less than the {2}{3} in fees. Earn some more in the game first.": [
 "savemoney.py"
 ],
 "The bank's score for the company, from 300 to 850. It sets the rate on a new loan and the most one loan can be; loans you already have keep their rate.": [
 "templates/finance.html"
+],
+"The basics, with a high deductible.": [
+"templates/household.html"
 ],
 "The best next loads from your save game (only you see it)": [
 "discord_bot.py",
@@ -7874,6 +8221,9 @@
 ],
 "The move file is damaged (its description can't be read).": [
 "move.py"
+],
+"The newest phone, fiber and every streaming service.": [
+"templates/household.html"
 ],
 "The overlay on this PC shows {0}'s truck (the driver set in Settings, Telemetry tab), using {1}'s field choices.": [
 "templates/overlay_setup.html"
@@ -8471,6 +8821,9 @@
 "Turn them on in": [
 "templates/cdl.html"
 ],
+"Turn them on in Settings, Economy": [
+"templates/household.html"
+],
 "Turn this on once and members can connect every time you start Fleet Manager Pro. No restart needed.": [
 "templates/drivers_connect.html"
 ],
@@ -8479,6 +8832,9 @@
 ],
 "Turned on: {0}.": [
 "compliance_views.py"
+],
+"Two bedrooms, a balcony and a parking space.": [
+"templates/household.html"
 ],
 "Two in-game hours in your own truck, marked from live telemetry. You start with 100 marks and need {0}.": [
 "templates/cdl.html"
@@ -8545,6 +8901,13 @@
 "templates/settings.html",
 "templates/setup.html"
 ],
+"Unlimited calls and data, fast internet at home.": [
+"templates/household.html"
+],
+"Unlimited phone and fast internet": [
+"household.py (label)",
+"templates/household.html"
+],
 "Unlocked ones are highlighted; each one says what you need to do to earn it.": [
 "howto.py"
 ],
@@ -8553,6 +8916,9 @@
 ],
 "Untick to turn a rule off for the whole company. Records you already have are kept.": [
 "templates/compliance.html"
+],
+"Until you pick, you're on the cheapest of each.": [
+"templates/household.html"
 ],
 "Up to {0} short lines.": [
 "templates/vtc_profile.html"
@@ -8653,6 +9019,10 @@
 "howto.py",
 "howto.py (label)"
 ],
+"Used compact": [
+"household.py (label)",
+"templates/household.html"
+],
 "Used where the game has no price of its own, or when its prices are turned off below.": [
 "templates/settings.html"
 ],
@@ -8670,6 +9040,9 @@
 ],
 "Usernames": [
 "templates/forgot_usernames.html"
+],
+"Utilities": [
+"templates/household.html"
 ],
 "VTC Finder": [
 "templates/find_vtc.html"
@@ -8736,6 +9109,9 @@
 ],
 "Want to drive for us?": [
 "templates/login.html"
+],
+"Warm in winter, cool in summer.": [
+"templates/household.html"
 ],
 "Warnings": [
 "templates/live.html"
@@ -8847,6 +9223,9 @@
 "What you send in an application goes only to the company you apply to.": [
 "templates/find_vtc.html"
 ],
+"What your car insurance covers.": [
+"templates/household.html"
+],
 "What your save says": [
 "templates/savegame.html"
 ],
@@ -8908,6 +9287,12 @@
 ],
 "Where to hire next compares your garages by profit per driver and says where the next driver should go.": [
 "howto.py"
+],
+"Where you live, your insurance, your food and your car. Each bill comes out of your own bank account every Friday, right after payday.": [
+"templates/household.html"
+],
+"Where you live.": [
+"templates/household.html"
 ],
 "Which game (default: the company's)": [
 "discord_bot.py"
@@ -9091,6 +9476,9 @@
 "You're in. To open it like an app next time:": [
 "templates/tablet.html"
 ],
+"You're looking at {0}'s choices. Only they can change them.": [
+"templates/household.html"
+],
 "You're on the latest version": [
 "templates/updates.html"
 ],
@@ -9155,6 +9543,9 @@
 "Your drivers tests": [
 "templates/cdl.html"
 ],
+"Your household bills took your bank account below zero. Your next pay covers it.": [
+"household.py"
+],
 "Your internet address": [
 "templates/drivers_connect.html"
 ],
@@ -9199,6 +9590,9 @@
 ],
 "Your own bot answers": [
 "templates/settings.html"
+],
+"Your own car too, after a deductible.": [
+"templates/household.html"
 ],
 "Your own questions": [
 "templates/vtc_profile.html"
@@ -9268,6 +9662,9 @@
 ],
 "a new set": [
 "templates/fleet.html"
+],
+"a week": [
+"templates/bank.html"
 ],
 "abandoned": [
 "templates/_macros.html (status)"
@@ -10259,6 +10656,9 @@
 "{0} AdBlue": [
 "templates/fluids.html"
 ],
+"{0} Bank": [
+"templates/household.html"
+],
 "{0} Best next load": [
 "templates/dashboard.html"
 ],
@@ -10277,6 +10677,9 @@
 ],
 "{0} Service reminders": [
 "templates/dashboard.html"
+],
+"{0} a week": [
+"templates/household.html"
 ],
 "{0} active": [
 "templates/fleet.html"
@@ -10304,6 +10707,9 @@
 ],
 "{0} damaged · {1} fined": [
 "templates/insights.html"
+],
+"{0} delivered outside {1} left out.": [
+"templates/next_load.html"
 ],
 "{0} delivered · {1} · {2} on time · {3} late": [
 "templates/performance.html"
@@ -10778,6 +11184,9 @@
 "templates/fleet.html",
 "templates/leasing.html"
 ],
+"{0}Load in progress": [
+"templates/dashboard.html"
+],
 "{0}Log a job": [
 "templates/jobs.html"
 ],
@@ -10952,6 +11361,9 @@
 "§: bank account": [
 "templates/bank.html"
 ],
+"§: household": [
+"templates/household.html"
+],
 "§About": [
 "templates/settings.html"
 ],
@@ -11075,6 +11487,9 @@
 ],
 "§Cash on hand": [
 "templates/dashboard.html"
+],
+"§Change": [
+"templates/bank.html"
 ],
 "§Charcoal & orange": [
 "templates/settings.html"
@@ -11203,6 +11618,9 @@
 "§Drivers pay a traffic ticket for every offence": [
 "templates/settings.html"
 ],
+"§Drivers pay household bills": [
+"templates/settings.html"
+],
 "§Drivers pay their own fines": [
 "templates/settings.html"
 ],
@@ -11249,6 +11667,9 @@
 ],
 "§Events &amp; Convoys": [
 "templates/base.html"
+],
+"§Every Friday after payday, the home, insurance, food, car and other bills each member picks on their Household page come out of their own bank account. Off: nobody pays them.": [
+"templates/settings.html"
 ],
 "§Expenses": [
 "templates/base.html",
@@ -11328,6 +11749,10 @@
 ],
 "§Hours left": [
 "templates/drivers.html"
+],
+"§Household": [
+"templates/base.html",
+"templates/household.html"
 ],
 "§I'm going": [
 "templates/event.html"
@@ -11784,6 +12209,9 @@
 "§Valid": [
 "templates/cdl.html"
 ],
+"§View": [
+"templates/bank.html"
+],
 "§Violations": [
 "templates/compliance.html"
 ],
@@ -11904,6 +12332,9 @@
 "templates/job_detail.html"
 ],
 "§only jobs picked up in": [
+"templates/dashboard.html"
+],
+"§only jobs that stay in": [
 "templates/dashboard.html"
 ],
 "§out of 100": [

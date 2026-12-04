@@ -32,6 +32,9 @@
   </div>
 </div>
 
+{% if hh %}<div class="card" id="household" style="margin-bottom:16px"><div class="card-head"><h2>Household</h2><a class="btn sm right" href="/household{{ '' if mine else '?driver=' ~ who.id }}">{{ 'Change' if mine else 'View' }}</a></div>
+  <div style="font-size:22px;font-weight:750">{{ hh.total|money(2) }} <span class="small muted" style="font-weight:400">a week</span></div>
+  <p class="small muted">{% if hh.on %}Home, insurance, food, car and other bills, taken every Friday after payday. Next: {{ hh.due|dt('%b %d') }}.{% else %}Household bills are off in this company: nothing is charged.{% endif %}</p></div>{% endif %}
 {% if loans or (mine and lending) %}<div class="card" id="loans" style="margin-bottom:16px;scroll-margin-top:72px"><div class="card-head"><h2>Personal loans</h2>{% if mine and lending %}<button class="btn primary sm right" data-open="dlg-loan">Take a loan</button>{% endif %}</div>{% for cat, m in get_flashed_messages(with_categories=true) if cat.startswith('loan-') %}<div class="flash {{ cat[5:] }}" role="alert" style="margin:10px 0 4px">{{ m }}</div>{% endfor %}
   {% for l in loans %}<div style="padding:8px 0;border-bottom:1px solid var(--line-soft)"><div class="between"><b>#{{ l.id }} · {{ l.principal|money }} @ {{ l.apr }}%</b>{{ status(l.status) }}</div>
     <div class="small muted">{{ l.installment|money(2) }} every Friday · {{ l.payments_made }}/{{ l.weeks }} paid · owed {{ l.balance|money(2) }}{% if l.status == 'active' %} · next {{ l.next_due|dt('%b %d') }}{% endif %}</div>
