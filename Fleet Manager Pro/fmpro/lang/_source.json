@@ -164,6 +164,9 @@
 "({0}) with 15% to spare: no need to stop": [
 "templates/_plan_tank.html"
 ],
+"({0}/{1}, {2} less than the dearest on the way)": [
+"templates/next_load.html"
+],
 "). The cost is taken from the company account:": [
 "templates/fleet.html"
 ],
@@ -199,7 +202,8 @@
 ],
 ", around {0}": [
 "templates/_plan_tank.html",
-"templates/map.html"
+"templates/map.html",
+"templates/next_load.html"
 ],
 ", but it's cheapest in {0} if you want to top up": [
 "templates/_plan_tank.html"
@@ -1028,6 +1032,12 @@
 "About the company": [
 "templates/vtc_profile.html"
 ],
+"About {0} h of driving, empty drive included": [
+"templates/next_load.html"
+],
+"About {0} h of driving, empty drive included. Daily rests on the way: {1}": [
+"templates/next_load.html"
+],
 "Accent colour": [
 "templates/settings.html"
 ],
@@ -1130,6 +1140,9 @@
 ],
 "After installing, start the game and click": [
 "templates/settings.html"
+],
+"After {0} deliveries you can have the estimates adjusted to match.": [
+"templates/next_load.html"
 ],
 "Age *": [
 "templates/apply.html"
@@ -1292,6 +1305,9 @@
 ],
 "Anything else": [
 "templates/vtc_profile.html"
+],
+"Anywhere": [
+"templates/next_load.html"
 ],
 "Application from {0} deleted.": [
 "pages.py"
@@ -1518,6 +1534,9 @@
 ],
 "Best next load": [
 "templates/next_load.html"
+],
+"Best next load lists the best loads with a loaded drive under this apart, for a shorter trip. 0 = 500 mi (800 km).": [
+"templates/settings.html"
 ],
 "Best next load reads your {0} save game on the PC running Fleet Manager Pro, and no {1} save there is linked to you. Link it on the **Save Money** page (or ask the Owner).": [
 "discord_bot.py"
@@ -1847,6 +1866,9 @@
 ],
 "Charged per defect when a manager marks a pre/post-trip report repaired. Default 250.": [
 "templates/settings.html"
+],
+"Cheapest diesel: {0}": [
+"templates/next_load.html"
 ],
 "Cheapest: fill up in": [
 "templates/map.html"
@@ -3020,6 +3042,9 @@
 "Driving time": [
 "templates/planner.html"
 ],
+"Driving time assumes about {0} {1}/h on average.": [
+"templates/next_load.html"
+],
 "Driving while tired": [
 "cdl.py (label)"
 ],
@@ -3941,6 +3966,9 @@
 "Hazard lights": [
 "cdl_test.py (label)"
 ],
+"Heading home to": [
+"templates/next_load.html"
+],
 "Headlights, marker, brake, turn signals, reflective tape": [
 "compliance.py (label)"
 ],
@@ -4018,6 +4046,9 @@
 "How": [
 "templates/leasing.html",
 "templates/trailer_leasing.html"
+],
+"How close the estimates come": [
+"templates/next_load.html"
 ],
 "How it works: turning it on adds Fleet Manager Pro to your Windows start-up list (for your Windows account only, no admin needed). A small watcher then checks every few seconds whether a game is running. If you close Fleet Manager Pro while playing, it stays closed until the next time you start a game. Turning it off removes the start-up entry and the watcher ends. You can also see the entry in Task Manager,": [
 "templates/settings.html"
@@ -4648,6 +4679,9 @@
 ],
 "Loads run": [
 "templates/planner.html"
+],
+"Loads that end closer to this city rank higher: the drive home counts. Kept until you clear it.": [
+"templates/next_load.html"
 ],
 "Loads with a fine, 90 days: {0}": [
 "templates/finance.html"
@@ -5297,6 +5331,9 @@
 "No job fits in that distance. Raise the max distance, or clear it to see every job.": [
 "nextload.py"
 ],
+"No job fits in the driving time you have left today. Untick Only loads that fit my hours to see every job.": [
+"nextload.py"
+],
 "No jobs match.": [
 "templates/jobs.html"
 ],
@@ -5602,8 +5639,14 @@
 "On pace to drive by the end": [
 "templates/lease.html"
 ],
+"On the last {0} loads you delivered from this list, the pay came to {1}% of the estimate (typically {2}% off).": [
+"templates/next_load.html"
+],
 "On the old PC, open": [
 "templates/setup.html"
+],
+"On the one load you delivered from this list so far, the pay came to {0}% of the estimate.": [
+"templates/next_load.html"
 ],
 "On the road": [
 "templates/map.html",
@@ -5658,6 +5701,9 @@
 ],
 "Only let other PCs in when started with --lan": [
 "templates/drivers_connect.html"
+],
+"Only loads that fit my hours": [
+"templates/next_load.html"
 ],
 "Only open or assigned contracts can be sent to the game.": [
 "pages.py"
@@ -5779,6 +5825,9 @@
 ],
 "Other game folder, e.g. D:\\Games\\American Truck Simulator": [
 "templates/settings.html"
+],
+"Out of driving time: take your rest first ({0})": [
+"templates/next_load.html"
 ],
 "Out of service": [
 "templates/compliance.html"
@@ -6984,6 +7033,12 @@
 "Short Term": [
 "trailer_leasing.py (label)"
 ],
+"Short load limit (km)": [
+"pages.py (label)"
+],
+"Short load limit (mi)": [
+"pages.py (label)"
+],
 "Short text": [
 "templates/vtc_profile.html"
 ],
@@ -7605,6 +7660,9 @@
 "The download didn't match its signed checksum.": [
 "updater.py"
 ],
+"The drive home after the delivery is counted too": [
+"templates/next_load.html"
+],
 "The driver had no valid driver's licence when this load started.": [
 "templates/job_detail.html"
 ],
@@ -7613,6 +7671,9 @@
 ],
 "The drivers test": [
 "templates/cdl.html"
+],
+"The estimates become {0}% of what they are now": [
+"templates/next_load.html"
 ],
 "The fine to clear all points is {0}; your": [
 "templates/cdl.html"
@@ -7659,6 +7720,9 @@
 ],
 "The game's bank_data.sii has an unexpected layout.": [
 "insurance.py"
+],
+"The game's diesel prices in the states or countries on the way": [
+"templates/next_load.html"
 ],
 "The game's map doesn't show where {0} in {1} loads trailers (a mod company?). Pick another company, or send the contract to the freight market.": [
 "savegame.py"
@@ -7745,6 +7809,12 @@
 ],
 "The panels use your company colour from Settings, Company tab.": [
 "templates/overlay_setup.html"
+],
+"The pay estimates are adjusted to what your loads from the list really paid.": [
+"nextload.py"
+],
+"The pay estimates are no longer adjusted.": [
+"nextload.py"
 ],
 "The pickup and delivery company are the same.": [
 "savegame.py"
@@ -9376,6 +9446,9 @@
 "first. Afterwards you can start a new VTC from this page.": [
 "templates/settings.html"
 ],
+"fits your hours": [
+"templates/next_load.html"
+],
 "flag": [
 "templates/jobs.html"
 ],
@@ -9444,6 +9517,9 @@
 "high": [
 "templates/dispatch.html"
 ],
+"home": [
+"templates/next_load.html"
+],
 "how far to the next load": [
 "templates/insights.html"
 ],
@@ -9488,6 +9564,9 @@
 ],
 "inactive": [
 "templates/_macros.html (status)"
+],
+"incl. home": [
+"templates/next_load.html"
 ],
 "installed": [
 "templates/_macros.html (status)",
@@ -9826,6 +9905,9 @@
 "replaced": [
 "templates/_macros.html (status)"
 ],
+"rest after ~{0}": [
+"templates/next_load.html"
+],
 "returned": [
 "templates/_macros.html (status)"
 ],
@@ -10159,9 +10241,15 @@
 "{0} every Friday · {1}/{2} paid · owed {3}": [
 "templates/bank.html"
 ],
+"{0} from home": [
+"templates/next_load.html"
+],
 "{0} going": [
 "templates/event.html",
 "templates/events.html"
+],
+"{0} h {1} min of driving left ({2})": [
+"templates/next_load.html"
 ],
 "{0} has been fired and deleted. Their deliveries and pay stay in the books as \"Former driver\".": [
 "cleanup.py"
@@ -10199,11 +10287,17 @@
 "{0} is dissolved. {1} member(s) removed; their connections stop working and close by themselves.": [
 "ops.py"
 ],
+"{0} isn't a city in the game: home not changed": [
+"templates/next_load.html"
+],
 "{0} isn't in this save (DLC not owned or not yet visited?).": [
 "savegame.py"
 ],
 "{0} isn't in this save (DLC not owned?).": [
 "savegame.py"
+],
+"{0} isn't on the map yet: ranked as usual": [
+"templates/next_load.html"
 ],
 "{0} jobs · Lv {1}": [
 "templates/leaderboard.html"
@@ -10361,6 +10455,9 @@
 ],
 "{0} still to pay": [
 "templates/leasing.html"
+],
+"{0} that won't fit in the driving time you have left today left out.": [
+"templates/next_load.html"
 ],
 "{0} that would expire before you could reach them": [
 "templates/next_load.html"
@@ -10771,6 +10868,9 @@
 ],
 "§Add trucks to the fleet automatically when first driven": [
 "templates/settings.html"
+],
+"§Adjust the estimates": [
+"templates/next_load.html"
 ],
 "§All": [
 "templates/leaderboard.html",
@@ -11470,6 +11570,9 @@
 "§Stop": [
 "templates/map.html"
 ],
+"§Stop adjusting": [
+"templates/next_load.html"
+],
 "§Suspend the licence of ": [
 "templates/cdl.html"
 ],
@@ -11660,6 +11763,9 @@
 "templates/leasing.html",
 "templates/trailer_leasing.html"
 ],
+"§heading home to": [
+"templates/dashboard.html"
+],
 "§installing — the app will reopen in a moment": [
 "templates/updates.html"
 ],
@@ -11680,6 +11786,9 @@
 ],
 "§mi, mph": [
 "templates/base.html"
+],
+"§needs a rest": [
+"templates/dashboard.html"
 ],
 "§new at the game dealer": [
 "templates/truck.html"

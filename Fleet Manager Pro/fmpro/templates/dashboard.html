@@ -175,13 +175,13 @@
     if (!d.show) return;
     card.style.display = "";
     const body = document.getElementById("nl-body");
-    if (d.from) document.getElementById("nl-from").textContent = "from " + d.from + (d.save ? " · " + d.save : "");
+    if (d.from) document.getElementById("nl-from").textContent = "from " + d.from + (d.home ? " · " + `${"heading home to"}` + " " + d.home : "") + (d.save ? " · " + d.save : "");
     if (d.err) { body.textContent = d.err; return; }
     if (!d.rows.length) { body.textContent = "No open jobs in your newest save."; return; }
     const u = d.unit;
     const row = (r, n) => `<tr>
-      <td><b>${n} ${FMP.esc(r.from)} → ${FMP.esc(r.to)}</b><div class="small muted">${FMP.esc(r.cargo)}${r.urgency ? ' <span class="badge warn">' + (r.urgency === 2 ? "urgent" : "important") + "</span>" : ""}</div></td>
-      <td class="num small">${r.rough ? "~" : ""}${r.empty.toLocaleString()} ${u} empty<div class="faint">${r.loaded.toLocaleString()} ${u} loaded</div></td>
+      <td><b>${n} ${FMP.esc(r.from)} → ${FMP.esc(r.to)}</b><div class="small muted">${FMP.esc(r.cargo)}${r.urgency ? ' <span class="badge warn">' + (r.urgency === 2 ? "urgent" : "important") + "</span>" : ""}${r.fits === false ? ` <span class="badge warn">${"needs a rest"}</span>` : ""}</div></td>
+      <td class="num small">${r.rough ? "~" : ""}${r.empty.toLocaleString()} ${u} empty<div class="faint">${r.loaded.toLocaleString()} ${u} loaded</div>${r.home ? `<div class="faint">${r.home.toLocaleString()} ${u} ${"home"}</div>` : ""}</td>
       <td class="num"><b class="${r.profit < 0 ? "neg" : "pos"}">${FMP.money(r.profit)}</b><div class="small faint">${FMP.cur}${r.per.toFixed(2)} / ${u}</div></td>
       <td class="num">${r.route ? `<a class="btn sm ghost" href="/map?game=${d.game}&${r.route}">Map</a>` : ""}</td></tr>`;
     body.className = "table-wrap";

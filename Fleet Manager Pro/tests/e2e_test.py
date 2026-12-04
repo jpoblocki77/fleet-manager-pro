@@ -5548,6 +5548,143 @@ def main():
     check("Best short loads" in nlp2_ and ("loaded drive under 500 mi" in nlp2_ or "loaded drive under 800 km" in nlp2_)
           and "Dodge City" in shl_ and "Amarillo" in shl_ and "Los Angeles" not in shl_,
           "the page lists the best short loads apart, without the long ones")
+    # 2.1.5: heading home, Hours of Service, the short-load setting, diesel on the way, the estimate check
+    boss_id_ = db.val("SELECT id FROM users WHERE username='boss'")
+    with app.test_request_context():
+        rh_ = _nl.rank("ats", offs2_, "dodge city", rt2_, home="los angeles")
+        skh_ = {"unknown": 0, "too far": 0}
+        rfit_ = _nl.rank("ats", offs2_, "dodge city", rt2_, fit_km=600, skipped=skh_)
+        rhos_ = _nl.rank("ats", offs2_, "dodge city", rt2_)
+        _nl.fit_hours(rhos_, {"left": 420, "day": 660, "label": "US"})
+    dc_ = next((r_ for r_ in rh_ if r_["from_city"] == "Dodge City"), None)
+    check(rh_ and rh_[0]["to_city"] == "Los Angeles" and rh_[0]["home_km"] == 0 and dc_ and dc_["home_km"] > 0
+          and abs(dc_["home_per_km"] - dc_["home_profit"] / (dc_["loaded_km"] + dc_["empty_km"] + dc_["home_km"])) < 1e-6
+          and rows2_[0]["from_city"] == "Dodge City",
+          f"heading home: the load ending at home ranks first, the drive home counted ({[(r_['to_city'], r_.get('home_km')) for r_ in rh_]})")
+    check([r_["from_city"] for r_ in rfit_] == ["Dodge City"] and skh_.get("hours") == 1,
+          f"only loads that fit the driving time left: the longer one is left out and counted ({skh_})")
+    hs_ = {r_["to_city"]: r_["hos"] for r_ in rhos_}
+    check(hs_.get("Amarillo", {}).get("fits") is True and hs_.get("Los Angeles", {}).get("fits") is False
+          and hs_["Los Angeles"]["rest_km"] == 525 and hs_["Los Angeles"]["rests"] >= 1,
+          f"each load says whether it fits your hours, or where you'd rest ({hs_})")
+    hos_was_ = db.setting("hos_enabled", "1")
+    db.set_setting("hos_enabled", "0")
+    with app.test_request_context():
+        check(_nl.hours_left(boss_id_, "ats") is None, "with the logbook off, Best next load doesn't check your hours")
+    db.set_setting("hos_enabled", hos_was_)
+    db.set_setting("nl_short_km", "1000")
+    with app.test_request_context():
+        skset_ = _nl.short_km()
+    nls_ = c.get("/next-load", query_string={"game": "ats", "profile": nlprof2_, "from": "Dodge City"}).get_data(as_text=True)
+    check(skset_[0] == 1000 and skset_[1] in ("621 mi", "1,000 km") and f"loaded drive under {skset_[1]}" in nls_,
+          f"the short-load limit set in Settings is used ({skset_})")
+    db.set_setting("nl_short_km", "99999")
+    with app.test_request_context():
+        check(_nl.short_km()[1] in ("500 mi", "800 km"), "a short-load limit out of range falls back to 500 mi (800 km)")
+    db.set_setting("nl_short_km", "0")
+    st_ = c.get("/settings?tab=economy")
+    check(st_.status_code == 200 and 'name="nl_short_km"' in st_.get_data(as_text=True),
+          f"Settings has the short-load limit ({st_.status_code})")
+    kn_ = _nl._names("ats")[3]
+    from fmpro import fuel_prices as _fpr
+    pr_ = _fpr._data()[0].get("ats", {})
+    with app.test_request_context():
+        cd_ = _nl.cheapest_diesel("ats", kn_, ["amarillo", "oklahoma city"])
+        cd1_ = _nl.cheapest_diesel("ats", kn_, ["amarillo"])
+        db.set_setting("fuel_price_game", "0")
+        cd0_ = _nl.cheapest_diesel("ats", kn_, ["amarillo", "oklahoma city"])
+        db.set_setting("fuel_price_game", "1")
+        cdp_ = _nl.cheapest_diesel("ats", kn_, ["dodge city", "amarillo"])
+    if pr_.get("Texas") and pr_.get("Oklahoma") and pr_["Texas"] != pr_["Oklahoma"]:
+        check(cd_ and cd_["state"] == min(("Texas", "Oklahoma"), key=lambda s_: pr_[s_]) and cd_["price"] == pr_[cd_["state"]]
+              and cd_["less"] > 0,
+              f"the cheapest diesel on a route, from the game's prices ({cd_})")
+    check(cd1_ is None and cd0_ is None, "no diesel tip for a route of one city, or when the game's prices aren't used")
+    # the page with Hours of Service, heading home and diesel
+    hl_was_ = _nl.hours_left
+    _nl.hours_left = lambda uid_, g_: {"left": 420, "day": 660, "label": "US 70/8"}
+    try:
+        nlh_ = c.get("/next-load", query_string={"game": "ats", "profile": nlprof2_, "from": "Dodge City"}).get_data(as_text=True)
+        tblh_ = (re.search(r'id="next-load".*?</table>', nlh_, re.S) or [""])[0]
+        check("fits your hours" in tblh_ and "rest after ~" in tblh_ and "Only loads that fit my hours" in nlh_
+              and "7 h 00 min of driving left (US 70/8)" in nlh_,
+              "the page marks the loads that fit your hours and where you'd rest on the others")
+        check(not cdp_ or ("Cheapest diesel: " + cdp_["state"]) in tblh_, f"each load shows the cheapest diesel on its route ({cdp_})")
+        nlf_ = c.get("/next-load", query_string={"game": "ats", "profile": nlprof2_, "from": "Dodge City", "fit": "1"}).get_data(as_text=True)
+        tblf_ = re.sub(r'<div class="small muted nl-then">.*?</div>', "",   # each load's follow-up may go anywhere
+                       (re.search(r'id="next-load".*?</table>', nlf_, re.S) or [""])[0], flags=re.S)
+        check("Dodge City" in tblf_ and "Los Angeles" not in tblf_ and "1 that won't fit in the driving time you have left today" in nlf_
+              and 'name="fit" value="1" checked' in nlf_, "Only loads that fit my hours leaves out the rest and says so")
+        _nl.hours_left = lambda uid_, g_: {"left": 0, "day": 660, "label": "US 70/8"}
+        nlo_ = c.get("/next-load", query_string={"game": "ats", "profile": nlprof2_, "from": "Dodge City", "fit": "1"}).get_data(as_text=True)
+        check("Out of driving time" in nlo_ and "Los Angeles" in (re.search(r'id="next-load".*?</table>', nlo_, re.S) or [""])[0],
+              "out of driving time: the page says so and still lists every load")
+        _nl.hours_left = lambda uid_, g_: {"left": 420, "day": 660, "label": "US 70/8"}
+        nlhm_ = c.get("/next-load", query_string={"game": "ats", "profile": nlprof2_, "from": "Dodge City", "home": "Los Angeles"}).get_data(as_text=True)
+        tblhm_ = (re.search(r'id="next-load".*?</table>', nlhm_, re.S) or [""])[0]
+        check("Heading home to <b>Los Angeles</b>" in nlhm_ and db.setting(f"nl_home_{boss_id_}_ats") == "los angeles"
+              and "Los Angeles" in tblhm_ and "from home" in tblhm_ and "incl. home" in nlhm_
+              and 'id="two-loads"' not in nlhm_, "heading home: the page ranks for it, keeps it, and shows the drive home")
+        nlk_ = c.get("/next-load", query_string={"game": "ats", "profile": nlprof2_, "from": "Dodge City"}).get_data(as_text=True)
+        check('value="Los Angeles"' in nlk_ and "Heading home to <b>Los Angeles</b>" in nlk_, "the home city is kept for next time")
+        _nl._top.clear()
+        wai4_ = _nl.where_am_i
+        _nl.where_am_i = lambda g_, u_: ("dodge city", "last")
+        try:
+            tjh_ = c.get("/next-load/top?game=ats").get_json()
+        finally:
+            _nl.where_am_i = wai4_
+            _nl._top.clear()
+        check(tjh_.get("home") == "Los Angeles" and tjh_["rows"] and tjh_["rows"][0]["to"] == "Los Angeles" and tjh_["rows"][0]["home"] == 0
+              and any(r_["fits"] is False for r_ in tjh_["rows"]) and any(r_["fits"] is True for r_ in tjh_["rows"]),
+              f"the Dashboard card ranks for home and marks the loads that need a rest ({tjh_.get('rows')})")
+        dash_ = c.get("/").get_data(as_text=True)
+        check("needs a rest" in dash_ and "heading home to" in dash_, "the Dashboard card can say so")
+        nlb_ = c.get("/next-load", query_string={"game": "ats", "profile": nlprof2_, "home": "Nowhere Ville"}).get_data(as_text=True)
+        check("Nowhere Ville isn't a city in the game" in nlb_ and db.setting(f"nl_home_{boss_id_}_ats") == "los angeles",
+              "a home city the game doesn't have is refused")
+        c.get("/next-load", query_string={"game": "ats", "profile": nlprof2_, "home": ""})
+        check(db.setting(f"nl_home_{boss_id_}_ats") == "", "an empty box clears the home city")
+    finally:
+        _nl.hours_left = hl_was_
+        db.set_setting(f"nl_home_{boss_id_}_ats", "")
+    # the estimate check: what the list estimated, against what the loads taken from it paid
+    est_ = db.one("SELECT * FROM nl_estimates WHERE user_id=? AND game='ats' AND from_city='Dodge City' AND to_city='Amarillo'", (boss_id_,))
+    check(est_ and est_["est_pay"] > 0, "Best next load keeps what it estimated each job would pay")
+    with app.test_request_context():
+        acc0_ = _nl.accuracy(boss_id_, "ats")
+    import time as _nlt
+    acc_jobs_ = []
+    try:
+        for k_ in range(_nl.CALIB_MIN):
+            t_ = _nlt.time() + k_
+            acc_jobs_.append(db.insert("jobs", user_id=boss_id_, game="ats", source="telemetry", status="delivered", cargo=est_["cargo"],
+                                       source_city="Dodge City", destination_city="Amarillo", revenue=round(est_["est_pay"] * 1.1, 2),
+                                       started_at=t_ - 3600, finished_at=t_))
+        with app.test_request_context():
+            acc_ = _nl.accuracy(boss_id_, "ats")
+        check(acc_ and acc_["n"] >= _nl.CALIB_MIN and acc_["pct"] == 110 and acc_["off"] == 10 and abs(acc_["factor"] - 1.1) < 1e-3,
+              f"delivered loads are matched to their estimates: they paid 110% of it ({acc0_} -> {acc_})")
+        nla_ = c.get("/next-load", query_string={"game": "ats", "profile": nlprof2_, "from": "Dodge City"}).get_data(as_text=True)
+        check('id="nl-acc"' in nla_ and "the pay came to 110% of the estimate" in nla_ and "Adjust the estimates" in nla_,
+              "the page shows how close the estimates come and offers to adjust them")
+        pay_before_ = db.val("SELECT est_pay FROM nl_estimates WHERE id=?", (est_["id"],))
+        post("/next-load/calibrate", {"on": "1"})
+        nlc_ = c.get("/next-load", query_string={"game": "ats", "profile": nlprof2_, "from": "Dodge City"}).get_data(as_text=True)
+        with app.test_request_context():
+            cal_ = _nl.compute(db.one("SELECT * FROM users WHERE id=?", (boss_id_,)), "ats", nlprof2_, "dodge city")
+        r_cal_ = next((r_ for r_ in cal_["rows"] if r_["from_city"] == "Dodge City"), None)
+        check(db.setting("nl_calibrate") == "1" and "Stop adjusting" in nlc_ and r_cal_
+              and cal_["acc"] and cal_["acc"]["factor"] and abs(r_cal_["pay"] - r_cal_["raw_pay"] * cal_["acc"]["factor"]) < 0.05
+              and abs(db.val("SELECT est_pay FROM nl_estimates WHERE id=?", (est_["id"],)) - pay_before_) < 0.01,
+              "adjusted: the estimates are scaled, and what's kept for the check stays unadjusted")
+        post("/next-load/calibrate", {"on": "0"})
+        check(db.setting("nl_calibrate") == "0", "the adjustment can be turned off")
+    finally:
+        for j_ in acc_jobs_:
+            db.ex("DELETE FROM jobs WHERE id=?", (j_,))
+        db.set_setting("nl_calibrate", "0")
+        _nl._top.clear()
     shutil.rmtree(nlprof2_)                       # the newest profile would otherwise be read by the tests below
     # the Dashboard card adds the best short load when the top 3 are all long
     sii3_ = ("SiiNunit\n{\neconomy : _nameless.e1 {\n game_time: 1000\n}\n"

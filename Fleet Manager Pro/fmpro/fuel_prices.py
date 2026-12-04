@@ -90,6 +90,25 @@ def state_at(game, x, z):
     return best[1] if best[0] < FAR else ""
 
 
+def finder(game):
+    """state_at for many positions in a row (a route): the places are read once. Returns f(x, z) -> state or ''."""
+    _prices, states, cities = _data()
+    if game not in states:
+        return lambda x, z: ""
+    known = states[game]
+    learned = {_fold(p["name"]): (p["x"], p["z"]) for p in db.q("SELECT name, x, z FROM map_places WHERE game=?", (game,))}
+    spots = [(cx, cz, known.get(n, "")) for n, cx, cz in cities[game] if n not in learned] + \
+        [(p[0], p[1], known.get(n, "")) for n, p in learned.items()]
+    spots = [s for s in spots if s[2] is not None]
+
+    def at(x, z):
+        if not (math.isfinite(x) and math.isfinite(z)) or (not x and not z):
+            return ""
+        best = min(((math.hypot(cx - x, cz - z), st) for cx, cz, st in spots), default=(FAR, ""))
+        return best[1] if best[0] < FAR else ""
+    return at
+
+
 def diesel(game, x, z):
     """(price per litre, state or country, "game" or "company")."""
     place = state_at(game, x, z)

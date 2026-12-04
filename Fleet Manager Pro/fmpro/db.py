@@ -222,6 +222,11 @@ CREATE TABLE IF NOT EXISTS customer_deals (
 CREATE TABLE IF NOT EXISTS customer_loads (
     id INTEGER PRIMARY KEY, deal_id INTEGER NOT NULL, job_id INTEGER NOT NULL UNIQUE, clean INTEGER DEFAULT 0,
     late INTEGER DEFAULT 0, bonus REAL DEFAULT 0, created_at REAL NOT NULL);
+-- 2.1.5: what Best next load estimated a job would pay (nextload.py), to check against what it paid
+CREATE TABLE IF NOT EXISTS nl_estimates (
+    id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, game TEXT NOT NULL, from_city TEXT NOT NULL COLLATE NOCASE,
+    to_city TEXT NOT NULL COLLATE NOCASE, cargo TEXT NOT NULL COLLATE NOCASE, est_pay REAL NOT NULL,
+    first_seen REAL NOT NULL, last_seen REAL NOT NULL, UNIQUE (user_id, game, from_city, to_city, cargo));
 """
 
 STARTING_CAPITAL = 300000          # every new company starts with this; it can't be changed
@@ -241,6 +246,7 @@ DEFAULT_SETTINGS = {
     "driver_commission_pct": "0",       # optional % of revenue on top of per-km pay
     "xp_per_km": "1.0", "xp_per_tonne": "2.0",
     "speeding_tolerance_kmh": "5",
+    "nl_short_km": "0",                 # Best next load: a short load's loaded drive is under this (0 = 500 mi / 800 km)
     "auto_create_trucks": "1", "auto_charge_repairs": "1", "repair_cost_per_pct": "40", "wear_soon_pct": "10",
     # price list shown in Record maintenance (a repair is priced from the truck's wear instead)
     "maint_price_service": "800", "maint_price_tyres": "2400", "maint_price_inspection": "150",

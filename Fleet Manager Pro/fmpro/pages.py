@@ -1909,6 +1909,7 @@ UNIT_SETTINGS = {
     "xp_per_km": (KM_PER_MI, 2, "XP per mile", "XP per km"),
     "xp_per_tonne": (0.90718474, 2, "XP per ton (2,000 lb)", "XP per tonne"),
     "speeding_tolerance_kmh": (1 / KM_PER_MI, 1, "Speeding tolerance (mph)", "Speeding tolerance (km/h)"),
+    "nl_short_km": (1 / KM_PER_MI, 0, "Short load limit (mi)", "Short load limit (km)"),
 }
 
 
@@ -1918,7 +1919,8 @@ def unit_settings_view(units):
     for key, (f, dec, imp_label, met_label) in UNIT_SETTINGS.items():
         v = db.setting_f(key)
         imp = units == "imperial"
-        out[key] = {"label": imp_label if imp else met_label, "value": round(v * f if imp else v, dec)}
+        val = round(v * f if imp else v, dec)
+        out[key] = {"label": imp_label if imp else met_label, "value": int(val) if dec == 0 else val}
     return out
 
 
@@ -1928,6 +1930,7 @@ SETTING_FIELDS = {
     "default_game": ("choice", ("ats", "ets2")), "language": ("choice", ("en", "de", "pl")), "fuel_price": ("num", (0, 100)), "adblue_price": ("num", (0, 100)), "fuel_price_game": ("bool", None),
     "driver_pay_per_km": ("num", (0, 100)), "driver_commission_pct": ("num", (0, 100)),
     "xp_per_km": ("num", (0, 100)), "xp_per_tonne": ("num", (0, 100)), "speeding_tolerance_kmh": ("num", (0, 50)),
+    "nl_short_km": ("num", (0, 10000)),
     "repair_cost_per_pct": ("num", (0, 100000)), "wear_soon_pct": ("num", (1, 25)),
     "maint_price_service": ("num", (0, 1e6)), "maint_price_tyres": ("num", (0, 1e6)),
     "maint_price_inspection": ("num", (0, 1e6)), "maint_price_upgrade": ("num", (0, 1e6)), "maint_price_wash": ("num", (0, 1e6)),
