@@ -56,6 +56,20 @@
     <div class="card"><div class="card-head"><h2>Driver earnings</h2><span class="right small muted">period</span></div>
       <p class="small muted">Waiting for Friday's payday: <b>{{ payroll_due|money }}</b>, already taken out of the company account.</p>
       <ul class="feed">{% for p in payroll if p.earned %}<li>{{ who(p.id, p.display_name, p.color) }}<span style="margin-left:auto">{{ p.earned|money }}</span></li>{% else %}<li class="muted">No pay this period.</li>{% endfor %}</ul></div>
+    {% if tax %}<div class="card" id="taxes" style="scroll-margin-top:72px"><div class="card-head"><h2>Company tax return</h2>
+      <form method="get" action="/finance#taxes" class="right"><select name="tax_year" onchange="this.form.submit()" aria-label="Tax year">{% for y in tax_years %}<option value="{{ y }}"{% if y == tax.year %} selected{% endif %}>{{ y }}</option>{% endfor %}</select></form></div>
+      {% for cat, m in get_flashed_messages(with_categories=true) if cat.startswith('tax-') %}<div class="flash {{ cat[4:] }}" role="alert" style="margin:10px 0 4px">{{ m }}</div>{% endfor %}
+      <table class="small" style="width:100%"><tbody>
+        {% for c in tax.income %}<tr><td style="text-transform:capitalize">{{ c.category }}</td><td class="num pos">{{ c.total|money(2) }}</td></tr>{% endfor %}
+        {% for c in tax.costs %}<tr><td style="text-transform:capitalize">{{ c.category }}</td><td class="num neg">{{ c.total|money(2) }}</td></tr>{% endfor %}
+        <tr><td><b>Profit</b></td><td class="num"><b class="{{ 'neg' if tax.profit < 0 }}">{{ tax.profit|money(2) }}</b></td></tr>
+        <tr><td><b>Company tax{% if not tax.filed %} at {{ tax.rate }}%{% endif %}</b></td><td class="num"><b>{{ tax.tax|money(2) }}</b></td></tr>
+      </tbody></table>
+      <p class="small muted" style="margin:8px 0 0">Starting capital, loans and loan repayments aren't income or costs. A loss pays no tax.</p>
+      {% if tax.filed %}<p class="small" style="margin:6px 0 0"><span class="badge ok">Filed</span> {{ tax.filed.filed_at|dt('%b %d, %Y') }}</p>
+      {% elif not tax.ended %}<p class="small muted" style="margin:6px 0 0">{{ tax.year }} so far. The return can be filed once the year has ended.</p>
+      {% elif can('owner') %}{% set short = tax.tax - balance %}<form method="post" action="/finance/tax-return" style="margin-top:8px">{{ csrf() }}<input type="hidden" name="year" value="{{ tax.year }}"><button class="btn sm"{% if short > 0 %} disabled{% endif %} data-confirm="File the {{ tax.year }} return and pay {{ tax.tax|money(2) }} company tax?">File the {{ tax.year }} return</button>{% if short > 0 %} <span class="small neg">The company account is {{ short|money(2) }} short.</span>{% endif %}</form>
+      {% else %}<p class="small muted" style="margin:6px 0 0">Not filed yet. The Owner files it.</p>{% endif %}</div>{% endif %}
   </div>
 </div>
 

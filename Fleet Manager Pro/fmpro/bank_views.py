@@ -3,7 +3,7 @@ import math
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
-from . import bank, db, personal_loans
+from . import bank, db, drivercredit, owneroperator, personal_loans
 from .auth import can, login_required, role_level, user
 
 bp = Blueprint("bank", __name__)
@@ -39,7 +39,8 @@ def page():
                            pending=bank.pending(uid), waiting=bank.waiting(uid), payday=bank.next_payday(),
                            rows=bank.statement(uid), stubs=bank.stubs(uid), people=people,
                            loans=personal_loans.loans(uid), lending=personal_loans.enabled(), PL=personal_loans,
-                           hh=_household(uid))
+                           hh=_household(uid), credit=drivercredit.info(uid), rates=personal_loans.rates(uid),
+                           max_loan=personal_loans.max_loan(uid), oo=owneroperator.card(uid))
 
 
 def _household(uid):
@@ -55,6 +56,13 @@ def household_page():
     me = user()
     if request.method == "POST":
         n = household.choose(me["id"], request.form)
+        for g in household.GAMES:
+            if f"city_{g}" in request.form:
+                got = household.set_city(me["id"], g, request.form.get(f"city_{g}", ""))
+                if got is None:
+                    flash(f"{request.form.get(f'city_{g}', '').strip()[:80]} isn't a city in {g.upper()}: "
+                          f"where you live there wasn't changed.", "error")
+                n += bool(got)
         flash("Saved. Your next household bills use these." if n else "Nothing changed.", "success" if n else "info")
         return redirect(url_for("bank.household_page"))
     bank.process()
@@ -66,9 +74,13 @@ def household_page():
     uid, s = who["id"], household.scale()
     _, total = household.bills(uid)
     cost = {k: {o[0]: round(o[2] * s, 2) for o in opts} for k, _, opts in household.ITEMS}
+    crash = {"medical": {k: round(v * s, 2) for k, v in household.CRASH_MEDICAL.items()},
+             "car_insurance": {k: round(v * s, 2) for k, v in household.CRASH_DEDUCTIBLE.items()}}
     return render_template("household.html", who=who, mine=uid == me["id"], P=household.picks(uid), C=cost,
                            total=total, pay=household.weekly_pay(uid), on=household.enabled(),
-                           due=household.next_due(uid), balance=bank.balance(uid))
+                           due=household.next_due(uid), balance=bank.balance(uid), crash=crash,
+                           city={g: household.city(uid, g) for g in household.GAMES},
+                           cities={g: household.cities(g) for g in household.GAMES}, bonus=household.home_bonus())
 
 
 def _done(ok, text):
@@ -90,3 +102,40 @@ def borrow():
 @login_required
 def loan_payoff(lid):
     return _done(*personal_loans.payoff(user()["id"], lid))
+
+
+def _oo(ok, text):
+    flash(text, "oo-success" if ok else "oo-error")           # oo-*: shown on the Your own truck card
+    return redirect(url_for("bank.page") + "#own-truck")
+
+
+@bp.route("/bank/own-truck", methods=["POST"])
+@login_required
+def own_truck():
+    return _oo(*owneroperator.start(user()["id"], request.form.get("kind", ""), request.form.get("how", "")))
+
+
+@bp.route("/bank/own-truck/end", methods=["POST"])
+@login_required
+def own_truck_end():
+    return _oo(*owneroperator.end(user()["id"]))
+
+
+@bp.route("/bank/tax-summary")
+@login_required
+def tax_summary():
+    """A driver's printable yearly tax summary: pay, income tax withheld, and what was paid in."""
+    import time
+    from . import taxes
+    me, pick = user(), request.args.get("driver", "")
+    who = db.one("SELECT id, display_name, role FROM users WHERE id=?", (me["id"],))
+    if pick.isdecimal() and int(pick[:9]) != me["id"]:
+        who = db.one("SELECT id, display_name, role FROM users WHERE id=? AND status!='removed'", (int(pick[:9]),)) or abort(404)
+        if not may_see(who):
+            abort(403)
+    years = taxes.years(who["id"])
+    y = request.args.get("year", "")
+    year = int(y) if y.isdecimal() and int(y) in years else years[0]
+    return render_template("tax_summary.html", r=taxes.summary(who["id"], year), who=who, years=years,
+                           number=bank.number(who["id"]), company=db.setting("company_name", "") or "Fleet Manager Pro",
+                           rate_now=taxes.income_rate(), made=time.time())

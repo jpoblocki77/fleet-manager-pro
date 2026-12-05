@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, status, csrf %}
+{% from "_macros.html" import icon, status, csrf, rep %}
 {% block title %}Customer Contracts{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -13,7 +13,7 @@
 <h2 class="section-title">Running</h2>
 <div class="grid g2" style="margin-bottom:16px" id="cc-active">
   {% for d in active %}<div class="card">
-    <div class="card-head"><h2>{{ d.company }}</h2><span class="right badge info">{{ d.game|upper }}</span></div>
+    <div class="card-head"><h2>{{ d.company }} {{ rep(d.rep) }}</h2><span class="right badge info">{{ d.game|upper }}</span></div>
     <p class="small muted" style="margin:0 0 8px">{{ d.loads_per_week }} {{ d.side_text }} a week{% if d.cargo %} ({{ d.cargo }}){% endif %} · week {{ d.week_no + 1 }} of {{ d.weeks }}</p>
     <div class="between small"><span>This week: <b>{{ d.loads_this_week or 0 }} of {{ d.loads_per_week }}</b></span><span class="muted">week ends {{ d.week_ends|ago }}</span></div>
     <div class="bar {{ 'ok' if d.left == 0 else 'warn' }}" style="margin:4px 0 8px"><i style="width:{{ [((d.loads_this_week or 0) / d.loads_per_week * 100), 100]|min }}%"></i></div>
@@ -27,7 +27,7 @@
 <h2 class="section-title">Offers</h2>
 <div class="card flush" style="margin-bottom:16px" id="cc-offers"><div class="table-wrap"><table>
   <thead><tr><th>Customer</th><th>Loads</th><th class="num">For</th><th class="num">Bonus</th><th class="num">Penalty per load short</th><th>Offer ends</th><th></th></tr></thead>
-  <tbody>{% for d in offers %}<tr><td><b>{{ d.company }}</b> <span class="badge">{{ d.game|upper }}</span></td>
+  <tbody>{% for d in offers %}<tr><td><b>{{ d.company }}</b> <span class="badge">{{ d.game|upper }}</span> {{ rep(d.rep) }}</td>
     <td>{{ d.loads_per_week }} {{ d.side_text }} a week</td><td class="num">{{ d.weeks }} weeks</td>
     <td class="num pos">+{{ '%g'|format(d.bonus_pct) }}%</td><td class="num">{{ d.penalty|money }}</td><td class="small">{{ d.expires|ago }}</td>
     <td class="num">{% if can('admin') %}<form method="post" action="/customers/{{ d.id }}/accept" style="display:inline">{{ csrf() }}<button class="btn sm primary">Sign</button></form>
@@ -47,5 +47,12 @@
       <td class="num neg">{{ (d.penalties or 0)|money }}</td><td>{{ status('done' if d.status == 'done' else 'ended') }}</td></tr>
     {% else %}<tr><td colspan="5" class="empty">None yet.</td></tr>{% endfor %}</tbody></table></div></div>
 </div>
+<h2 class="section-title" style="margin-top:16px">Reputation</h2>
+<div class="card flush" id="cc-rep"><div class="table-wrap"><table>
+  <thead><tr><th>Customer</th><th>Game</th><th class="num">Score</th><th>Standing</th><th class="num">Loads</th><th class="num">Late</th><th class="num">Damaged</th></tr></thead>
+  <tbody>{% for r in reps %}<tr><td>{{ r.company }}</td><td><span class="badge">{{ r.game|upper }}</span></td><td class="num"><b>{{ r.score }}</b></td><td>{{ rep(r.tier) }}</td>
+    <td class="num">{{ r.loads }}</td><td class="num">{{ r.late }}</td><td class="num">{{ r.damaged }}</td></tr>
+  {% else %}<tr><td colspan="7" class="empty">No deliveries yet. Every company you load from or deliver to starts at 50.</td></tr>{% endfor %}</tbody></table></div>
+  <p class="small muted" style="padding:0 18px 14px">On time and damage-free: +2. Late or damaged: -5 each. Poor (below 30): no contract offers. Good (60+): +3% on contract bonuses. Trusted (80+): +6%, 8-week contracts, and the lane is offered again as soon as a contract finishes.</p></div>
 <p class="small muted" style="margin-top:12px">Loads count when they're delivered and paid. A contract week runs seven days from when you signed; up to {{ max_active }} contracts at a time.</p>
 {% endblock %}

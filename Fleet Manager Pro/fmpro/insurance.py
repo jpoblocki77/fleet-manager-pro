@@ -274,3 +274,73 @@ def installed(game, base_dirs=None):
             values = {}
         return {"path": path, "mtime": os.path.getmtime(path), "values": values}
     return None
+
+
+# ------------------------------------------------------------------ weekly premium
+# The company pays for its policy: every Friday, after payday, a premium for each of its trucks in a game whose policy is
+# in force. The base (Settings, Economy: truck_insurance_weekly) is for a 500 deductible and 5% share; less cover costs
+# less (down to 40% of it), more costs more (up to 160% for no deductible and no share). Owner-operators insure their own
+# trucks (owneroperator.py) and aren't counted. Fridays missed while the program was closed are made up.
+PREMIUM_MAKE_UP = 52
+
+
+def premium_factor(ded, share):
+    """How a policy's cover moves the base premium: 1.0 for 500 and 5%, 0.4 for 1,000+ and 10%+, 1.6 for 0 and 0%."""
+    return round(max(0.5, 2.0 - min(1.0, max(0.0, ded) / 1000) - min(1.0, max(0.0, share) * 10) * 0.5) / 1.25, 4)
+
+
+def policy_values(game):
+    """(deductible, share 0..1) of the policy in force for that game, or None."""
+    raw = (db.setting(f"insurance_{game}", "") or "").split("|") if active(game) else []
+    try:
+        return float(raw[0]), float(raw[1])
+    except (IndexError, ValueError):
+        return None
+
+
+def premium(game):
+    """This week's premium for one truck under the company's policy for that game (0 with no policy in force)."""
+    pol = policy_values(game)
+    if not pol:
+        return 0.0
+    base = max(0.0, min(10000.0, db.setting_f("truck_insurance_weekly", 150.0)))
+    return round(base * premium_factor(*pol), 2)
+
+
+def insured_trucks(game):
+    """The company's trucks in that game that the policy covers (not retired, not the game's quick-job trucks)."""
+    return db.val("SELECT COUNT(*) FROM trucks WHERE status='active' AND COALESCE(quick_job, 0)=0 "
+                  "AND COALESCE(NULLIF(game, ''), 'ats')=?", (game,), 0) or 0
+
+
+def process_premiums(now=None):
+    """Charge the weekly premiums due since the last time. Returns what was charged."""
+    from . import bank, economy
+    now = now or time.time()
+    cut = bank.last_payday(now)
+    total = 0.0
+    with bank.lock:
+        last = db.setting("insurance_premium_week", "")
+        if not last:                                  # first run: the first premium is next Friday's
+            db.set_setting("insurance_premium_week", str(cut))
+            return 0.0
+        try:
+            week = float(last)
+        except ValueError:
+            week = cut
+        n = 0
+        while week < cut and n < PREMIUM_MAKE_UP:
+            week = bank.next_payday(week + 60)
+            if week > cut:
+                break
+            n += 1
+            when = time.strftime("%b %d", time.localtime(week))
+            for g in GAMES:
+                p, trucks = premium(g), insured_trucks(g)
+                if p >= 0.01 and trucks:
+                    amount = round(p * trucks, 2)
+                    economy.post("insurance", -amount, f"Truck insurance {g.upper()}: {trucks} truck"
+                                                       f"{'s' if trucks != 1 else ''} x {p:,.2f} (week of {when})")
+                    total += amount
+        db.set_setting("insurance_premium_week", str(cut))
+    return round(total, 2)

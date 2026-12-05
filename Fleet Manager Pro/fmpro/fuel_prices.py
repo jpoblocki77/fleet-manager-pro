@@ -142,7 +142,12 @@ def book(uid, kind, litres, game, x, z, job_id=None, from_pct=None, to_pct=None)
     detail = f"{amount}{', ' + place if place else ''}"
     db.insert("job_events", job_id=job_id, user_id=uid, kind="refuel" if kind == "fuel" else "adblue", amount=cost,
               detail=detail, x=x, z=z, created_at=now)
-    economy.post(kind, -cost, f"{'Refuel' if kind == 'fuel' else 'AdBlue'}: {detail} ({economy.user_name(uid)})", job_id=job_id)
+    text = f"{'Refuel' if kind == 'fuel' else 'AdBlue'}: {detail} ({economy.user_name(uid)})"
+    from . import owneroperator
+    if owneroperator.active(uid):          # an owner-operator buys their own fuel
+        economy.post(kind, -cost, text + " - own truck", account="driver", user_id=uid, job_id=job_id)
+    else:
+        economy.post(kind, -cost, text, job_id=job_id)
     log.info("driver #%s: %s %.1f L x %.4f = %.2f (%s)", uid, LABEL[kind], litres, price, cost, place or "company price")
 
 

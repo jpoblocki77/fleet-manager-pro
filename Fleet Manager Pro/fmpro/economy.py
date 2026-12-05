@@ -106,6 +106,11 @@ def settle_job(job_id):
     if pay_rate is None:
         pay_rate = db.setting_f("driver_pay_per_km", 0.4)
     driver_pay = round(km * pay_rate + revenue * db.setting_f("driver_commission_pct", 0) / 100, 2)
+    from . import owneroperator
+    own = owneroperator.active(job["user_id"])
+    if own:             # an owner-operator: a share of the load's pay, and their own fuel (paid from their bank account)
+        driver_pay = round(revenue * owneroperator.share() / 100, 2)
+        fuel_cost = 0
 
     contract_bonus = 0
     if job["contract_id"]:
@@ -127,10 +132,12 @@ def settle_job(job_id):
     if contract_bonus:
         post("contract bonus", contract_bonus, f"Contract #{job['contract_id']} bonus", job_id=job_id)
     from . import customers
+    customers.rate(job)                                   # the shipper's and receiver's reputation
     contract_bonus += customers.count_job(job)            # a customer contract's bonus (on time, damage-free)
     # Fuel is charged to the ledger when the driver actually refuels; fuel_cost here is the
     # job's share of fuel burnt, used for per-job profit only.
-    post("driver pay", -driver_pay, f"Driver pay job #{job_id}", job_id=job_id)
+    post("driver pay", -driver_pay, f"Driver pay job #{job_id}" + (" (owner-operator share)" if own else ""),
+         job_id=job_id)
     bank.earn(job["user_id"], driver_pay, f"Pay for {route}", job_id)      # reaches the driver's bank account on payday
 
     profit = revenue + contract_bonus - fuel_cost - driver_pay - job["tolls"] - (job["fines"] - (job["driver_fines"] or 0)) - job["ferry"] - job["train"]

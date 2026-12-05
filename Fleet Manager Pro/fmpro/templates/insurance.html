@@ -20,6 +20,7 @@
   {% else %}
     <p class="small muted">Not installed on this PC. The game uses its own insurance rules.</p>
   {% endif %}
+  <p class="small" id="premium-{{ g.id }}">{% if g.premium %}Weekly premium: <b>{{ g.premium|money(2) }}</b> a truck, {{ g.trucks }} truck{{ 's' if g.trucks != 1 }}: <b>{{ (g.premium * g.trucks)|money(2) }}</b> every Friday after payday.{% else %}No premium: there's no policy in force for {{ g.name }}. Installing one costs {{ g.base|money(2) }} a truck a week at a 500 deductible and 5% share, less with more to pay yourself, more with less.{% endif %}</p>
 
   {% if can('owner') %}
   <form method="post" action="/insurance/install" class="stack" style="margin-top:10px">{{ csrf() }}

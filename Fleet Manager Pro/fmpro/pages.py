@@ -674,6 +674,11 @@ def dispatch():
                 profiles[g] = savegame.list_profiles(g, current_app.config.get("SAVE_DIRS"))
             except OSError:
                 profiles[g] = []
+    from . import customers
+    table = customers.reps()
+    for c in rows:
+        c["rep_from"] = customers.rep_of(table, c["game"], c["source_company"])
+        c["rep_to"] = customers.rep_of(table, c["game"], c["destination_company"])
     return render_template("dispatch.html", rows=rows, drivers=users_list(), cargo=cargo_options(),
                            form_game=game_scope() or db.setting("default_game", "ats"), profiles=profiles)
 
@@ -1125,7 +1130,12 @@ def finance():
         shared = None                                   # a My Bank is private: the Owner and that driver only
     from . import credit
     sc = credit.score() if can("admin") else None
-    return render_template("finance.html", shared=shared, cats=cats, income=income, expense=expense, entries=entries,
+    from . import taxes
+    tax_years = taxes.years()
+    ty = request.args.get("tax_year", "")
+    ty = int(ty) if ty.isdecimal() and int(ty) in tax_years else (tax_years[1] if len(tax_years) > 1 else tax_years[0])
+    tax = taxes.year_return(ty) if can("admin") else None
+    return render_template("finance.html", tax=tax, tax_years=tax_years, shared=shared, cats=cats, income=income, expense=expense, entries=entries,
                            credit=sc, bands=credit.BANDS, rates={k: credit.apr(p["apr"], sc) for k, p in economy.LOAN_PLANS.items()} if sc else {},
                            trend=trend, loans=loans, plans=economy.LOAN_PLANS, balance=economy.balance(),
                            period=period, payroll=payroll, payroll_due=bank.payroll())
@@ -1198,6 +1208,18 @@ def loan_payoff(lid):
                 flash(f"Loan #{lid} paid off: {cur}{amount:,.2f}." + (f" Paying early saved {cur}{saved:,.2f} of interest."
                                                                      if saved >= 0.01 else ""), "loan-success")
     return redirect(url_for("pages.finance") + "#loans")
+
+
+@bp.route("/finance/tax-return", methods=["POST"])
+@login_required(role="owner")
+def tax_return():
+    from . import taxes
+    year = request.form.get("year", "")
+    if not year.isdecimal() or int(year) not in taxes.years():
+        abort(400)
+    ok, msg = taxes.file_return(int(year), user()["id"])
+    flash(msg, "tax-success" if ok else "tax-error")    # tax-*: shown on the Taxes card
+    return redirect(url_for("pages.finance", tax_year=year) + "#taxes")
 
 
 # ------------------------------------------------------------------ drivers
@@ -1997,7 +2019,7 @@ SETTING_FIELDS = {
     "maint_price_inspection": ("num", (0, 1e6)), "maint_price_upgrade": ("num", (0, 1e6)), "maint_price_wash": ("num", (0, 1e6)),
     "dvir_repair_per_defect": ("num", (0, 1e6)),
     "auto_create_trucks": ("bool", None), "auto_charge_repairs": ("bool", None),
-    "personal_loans": ("bool", None), "bank_opening": ("num", (0, 1e6)), "drivers_pay_fines": ("bool", None), "household_bills": ("bool", None), "household_scale": ("num", (0, 10)), "require_manual_approval": ("bool", None), "agent_jobs_need_approval": ("bool", None), "telemetry_mode": ("choice", ("auto", "demo", "off")),
+    "personal_loans": ("bool", None), "bank_opening": ("num", (0, 1e6)), "drivers_pay_fines": ("bool", None), "household_bills": ("bool", None), "household_scale": ("num", (0, 10)), "household_home_bonus": ("num", (0, 10000)), "owner_operators": ("bool", None), "oo_share": ("num", (40, 95)), "oo_insurance": ("num", (0, 10000)), "income_tax_pct": ("num", (0, 60)), "company_tax_pct": ("num", (0, 60)), "truck_insurance_weekly": ("num", (0, 10000)), "require_manual_approval": ("bool", None), "agent_jobs_need_approval": ("bool", None), "telemetry_mode": ("choice", ("auto", "demo", "off")),
     "discord_webhook": ("url", 300), "webhook_on_delivery": ("bool", None), "webhook_on_event": ("bool", None),
     "webhook_applications": ("url", 300), "webhook_on_application": ("bool", None),
     "weekly_recap": ("bool", None), "weekly_recap_day": ("choice", ("0", "1", "2", "3", "4", "5", "6")),

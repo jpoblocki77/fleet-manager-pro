@@ -1,0 +1,77 @@
+{% from "_macros.html" import logo %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ who.display_name }} tax summary {{ r.year }}</title>
+<style>
+  :root { --ink: #10213d; --muted: #5b6b85; --line: #d9e0ea; --crimson: #c8102e; --ok: #1d8a5b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #eef2f7; color: var(--ink); font: 13px/1.45 "Segoe UI", Arial, sans-serif; }
+  .bar { max-width: 820px; margin: 16px auto 0; display: flex; gap: 8px; justify-content: flex-end; padding: 0 16px; }
+  .bar button, .bar a { font: inherit; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); background: #fff;
+    color: var(--ink); cursor: pointer; text-decoration: none; }
+  .bar button { background: var(--crimson); color: #fff; border-color: var(--crimson); font-weight: 600; }
+  .page { max-width: 820px; margin: 12px auto 24px; background: #fff; padding: 36px 44px; border-radius: 6px;
+    box-shadow: 0 2px 14px rgba(16,33,61,.12); }
+  header { display: flex; align-items: center; gap: 14px; border-bottom: 3px solid var(--crimson); padding-bottom: 14px; }
+  header h1 { margin: 0; font-size: 22px; } header .sub { color: var(--muted); }
+  header .right { margin-left: auto; text-align: right; }
+  h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 22px 0 8px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 18px; }
+  .kpi { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .kpi small { color: var(--muted); display: block; } .kpi b { font-size: 18px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { padding: 5px 0; border-bottom: 1px solid var(--line); text-align: left; }
+  th { font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr.total td { font-weight: 700; border-top: 2px solid var(--ink); border-bottom: none; }
+  .neg { color: var(--crimson); } .pos { color: var(--ok); }
+  .muted { color: var(--muted); }
+  footer { margin-top: 26px; color: var(--muted); font-size: 11px; border-top: 1px solid var(--line); padding-top: 8px; }
+  @media (max-width: 640px) { .page { padding: 20px 16px; } .kpis { grid-template-columns: 1fr 1fr; } .cols { grid-template-columns: 1fr; } }
+  @media print {
+    body { background: #fff; } .bar { display: none; }
+    .page { box-shadow: none; margin: 0; max-width: none; padding: 0; border-radius: 0; }
+    @page { size: A4; margin: 14mm; }
+  }
+</style>
+</head>
+<body>
+<div class="bar"><form method="get" action="/bank/tax-summary" style="margin-right:auto"><input type="hidden" name="driver" value="{{ who.id }}">
+  <select name="year" onchange="this.form.submit()" aria-label="Year" style="font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--line)">{% for y in years %}<option value="{{ y }}"{% if y == r.year %} selected{% endif %}>{{ y }}</option>{% endfor %}</select></form>
+  <a href="/bank?driver={{ who.id }}#pay-slips">Back to My Bank</a><button type="button" onclick="window.print()">Print or save as PDF</button></div>
+<div class="page" id="tax-summary">
+  <header>{{ logo(44) }}<div><h1>{{ company }}</h1><div class="sub">Yearly pay and tax summary</div></div>
+    <div class="right"><b style="font-size:16px">{{ r.year }}</b><div class="sub">{% if r.current %}year to date{% else %}full year{% endif %}</div></div></header>
+
+  <div class="cols" style="margin-top:14px">
+    <div><h2>Driver</h2><table>
+      <tr><td>Name</td><td class="num">{{ who.display_name }}</td></tr>
+      <tr><td>Bank account</td><td class="num">{{ number }}</td></tr></table></div>
+    <div><h2>Employer</h2><table>
+      <tr><td>Company</td><td class="num">{{ company }}</td></tr>
+      <tr><td>Income tax rate now</td><td class="num">{{ rate_now }}%</td></tr></table></div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><small>Gross pay</small><b>{{ r.gross|money(2) }}</b></div>
+    <div class="kpi"><small>Income tax withheld</small><b class="{{ 'neg' if r.tax else '' }}">{{ r.tax|money(2) }}</b></div>
+    <div class="kpi"><small>Paid in after tax</small><b class="pos">{{ r.net|money(2) }}</b></div>
+    <div class="kpi"><small>Paydays · loads</small><b>{{ r.rows|length }}</b> <span class="muted">· {{ r.loads }}</span></div>
+  </div>
+
+  <h2>Paydays</h2><table>
+    <tr><th>Payday</th><th class="num">Gross pay</th><th class="num">Income tax</th><th class="num">After tax</th></tr>
+    {% for p in r.rows %}<tr><td>{{ p.created_at|dt('%b %d, %Y') }}</td><td class="num">{{ p.gross|money(2) }}</td>
+      <td class="num {{ 'neg' if p.tax else 'muted' }}">{{ (-p.tax)|money(2) if p.tax else '—' }}</td><td class="num">{{ p.net|money(2) }}</td></tr>
+    {% else %}<tr><td class="muted" colspan="4">No paydays in {{ r.year }}.</td></tr>{% endfor %}
+    {% if r.rows %}<tr class="total"><td>Total</td><td class="num">{{ r.gross|money(2) }}</td><td class="num">{{ (-r.tax)|money(2) }}</td><td class="num">{{ r.net|money(2) }}</td></tr>{% endif %}
+  </table>
+  {% if r.gross %}<p class="muted" style="margin:6px 0 0;font-size:11px">Income tax was {{ r.rate }}% of gross pay over the year.</p>{% endif %}
+
+  <footer>Made by Fleet Manager Pro on {{ made|dt('%b %d, %Y %H:%M') }}. Gross pay is what was paid into the bank account each Friday; income tax is withheld from it the same day. A game summary, not a real tax document.</footer>
+</div>
+</body>
+</html>

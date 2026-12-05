@@ -379,11 +379,15 @@ class Watcher:
         self.over_sum = self.over_t = 0.0       # how far over the limit, for the ticket
         self.crash_t = 0                        # last accident or crash fine
         self.test_id, self.test, self.test_t, self.saved_t = None, None, 0, 0
+        self.bills = False                      # Drivers pay household bills: a serious accident brings bills
+        self.where = None                       # (game, x, z) last seen, for the home time bonus
 
     def _refresh(self, now):
         if now - self.on_t >= 5 or now < self.on_t:
             self.on, self.on_t = enabled(), now
             self.tol = db.setting_f("speeding_tolerance_kmh", 5)
+            from . import household
+            self.bills = household.enabled()
         if not self.on:
             return
         if now - self.lic_t >= 3 or now < self.lic_t:
@@ -403,12 +407,16 @@ class Watcher:
         """The game closed or the connection dropped."""
         if self.test:
             _store(self.test_id, self.test)
+        if self.where and self.bills:
+            from . import household
+            household.note_where(self.uid, *self.where, force=True)
+        self.where = None
         self.prev = self.prev_t = None
 
     def feed(self, v, job_id, now, demo=False):
         (SIMULATED.add if demo else SIMULATED.discard)(self.uid)
         self._refresh(now)
-        if not self.on or demo:
+        if not (self.on or self.bills) or demo:
             self.prev = None
             return
         prev, dt = self.prev, (now - self.prev_t) if self.prev_t else 0
@@ -416,11 +424,19 @@ class Watcher:
             self.prev, self.prev_t = None, now
             return
         self.prev, self.prev_t = v, now
+        if self.bills:
+            from . import household
+            self.where = (v["game"], v["x"], v["z"])
+            household.note_where(self.uid, *self.where, now=now)
         hit = self._accident(prev, v, dt, now)
-        if self.test:
+        if self.test and self.on:
             before = (self.test["stage"], self.test["score"])
             cdl_test.step(self.test, v, prev, dt, now, self.tol, accident=hit and hit[1])
             self._after_step(before, now)
+            return
+        if hit and hit[0] == "serious" and self.bills:
+            household.crash(self.uid, hit[1], job_id, now=now)
+        if not self.on:
             return
         if hit:
             offence(self.uid, *hit, job_id, v["game"], now=now)

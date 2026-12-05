@@ -48,6 +48,8 @@ def page():
                 saves.append({"label": savegame._profile_name(link["profile"]), "deductible": d.get("deductible"),
                               "share": d.get("coinsurance"), "slot": d.get("slot")})
         games.append({"id": g, "name": NAMES[g], "ded": ded, "share": share, "adjust": adj,
+                      "premium": insurance.premium(g), "trucks": insurance.insured_trucks(g),
+                      "base": db.setting_f("truck_insurance_weekly", 150.0),
                       "installed": insurance.installed(g, _bases()), "has_docs": bool(insurance.mod_dirs(g, _bases())),
                       "saves": saves})
     return render_template("insurance.html", games=games, presets=insurance.PRESETS, **claims())

@@ -68,3 +68,7 @@
 {% macro lvl(prog) -%}
 <span class="level-badge" title="{{ prog.rank.name }}">{{ prog.level }}</span>
 {%- endmacro %}
+
+{% macro rep(t) -%}
+{% if t %}<span class="badge {{ {'trusted': 'ok', 'good': 'info', 'poor': 'warn'}.get(t.key, '') }} cc-rep" title="Customer reputation {{ t.score }}/100">{% if t.key == 'trusted' %}Trusted{% elif t.key == 'good' %}Good{% elif t.key == 'fair' %}Fair{% else %}Poor{% endif %}</span>{% endif %}
+{%- endmacro %}

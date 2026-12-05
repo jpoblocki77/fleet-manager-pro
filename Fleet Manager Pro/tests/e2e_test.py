@@ -4387,6 +4387,108 @@ def main():
         db.set_setting("household_bills", "0")
         bank.process()
 
+    print("Taxes: income tax on paydays, the company's yearly return, the driver's tax summary")
+    from fmpro import taxes as tx, economy as _txe
+    _cu2("taxuser", "Tax User", "taxuser1234", role="driver")
+    _cu2("taxsim", "Tax Sim", "taxsim12345", role="driver")
+    tu, tsim = (db.val("SELECT id FROM users WHERE username=?", (n_,)) for n_ in ("taxuser", "taxsim"))
+    tx.process()
+    check(tx.income_rate() == 0 and tx.company_rate() == 21, "no income tax by default; company tax 21%")
+    db.set_setting("income_tax_pct", "10")
+    _hcdl.SIMULATED.add(tsim)
+    try:
+        _txe.post("payday", 1000, "Test payday", account="driver", user_id=tu)
+        _txe.post("payday", 500, "Test payday", account="driver", user_id=tsim)
+        tb0_ = bank.balance(tu)
+        tx.process()
+        tx.process()
+        check(db.val("SELECT COUNT(*) FROM ledger WHERE user_id=? AND category='income tax' AND amount=-100", (tu,)) == 1
+              and abs(tb0_ - bank.balance(tu) - 100) < 0.01, "10% income tax comes out of the payday, once")
+        check(db.val("SELECT COUNT(*) FROM ledger WHERE user_id=? AND category='income tax'", (tsim,)) == 0,
+              "a driver on the simulator isn't taxed")
+        ts_ = tx.summary(tu, _dt.date.today().year)
+        check(ts_["gross"] == 1000 and ts_["tax"] == 100 and ts_["net"] == 900 and ts_["rate"] == 10.0, f"the year's summary adds up ({ts_['gross']}, {ts_['tax']})")
+    finally:
+        _hcdl.SIMULATED.discard(tsim)
+        db.set_setting("income_tax_pct", "0")
+    tsp_ = c.get(f"/bank/tax-summary?driver={tu}")
+    check(tsp_.status_code == 200 and "Yearly pay and tax summary" in tsp_.get_data(as_text=True)
+          and c.get("/bank/tax-summary?driver=999999").status_code == 404, "the printable tax summary")
+    _txe.post("payday", -1000, "Test pay slip", account="wages", user_id=tu)
+    check('id="pay-slips"' in c.get(f"/bank?driver={tu}").get_data(as_text=True), "the pay slips card links to it")
+    ty_ = _dt.date.today().year
+    ok_, _m = tx.file_return(ty_, uid)
+    check(not ok_ and not tx.year_return(ty_)["ended"], "this year's return can't be filed before it ends")
+    ly_ = ty_ - 1
+    lid_ = _txe.post("load pay", 5000, "Test income last year")
+    db.ex("UPDATE ledger SET created_at=? WHERE id=?", (_dt.datetime(ly_, 6, 1).timestamp(), lid_))
+    yr_ = tx.year_return(ly_)
+    check(yr_["ended"] and yr_["profit"] >= 5000 and yr_["tax"] == round(yr_["profit"] * 0.21, 2), f"last year's return ({yr_['profit']}, {yr_['tax']})")
+    check('id="taxes"' in c.get(f"/finance?tax_year={ly_}").get_data(as_text=True), "a Company tax return card on Finance")
+    r_ = post("/finance/tax-return", {"year": str(ly_)})
+    check(r_.status_code == 302 and tx.year_return(ly_)["filed"]
+          and db.val("SELECT COUNT(*) FROM ledger WHERE account='company' AND category='corporate tax'") == 1, "filed: the tax is paid")
+    ok_, _m = tx.file_return(ly_, uid)
+    check(not ok_ and db.val("SELECT COUNT(*) FROM ledger WHERE category='corporate tax'") == 1, "a return is filed once")
+    check(tx.year_return(ly_)["profit"] == yr_["profit"], "corporate tax isn't counted as a cost of the year")
+
+    print("Owner-operators, driver credit score, customer reputation, truck insurance premiums")
+    from fmpro import owneroperator as oo, drivercredit as dcr, customers as cst, insurance as ins
+    _cu2("oouser", "OO User", "oouser1234", role="driver")
+    ou = db.val("SELECT id FROM users WHERE username='oouser'")
+    ok_, m_ = oo.start(ou, "used", "lease")
+    check(not ok_ and "turned off" in m_, "owner-operators are off to start")
+    db.set_setting("owner_operators", "1")
+    try:
+        ok_, m_ = oo.start(ou, "used", "lease")
+        check(not ok_ and "Not enough money" in m_, "a down payment needs the money")
+        _txe.post("bonus", 10000, "Test money", account="driver", user_id=ou)
+        ob0_ = bank.balance(ou)
+        ok_, m_ = oo.start(ou, "used", "lease")
+        check(ok_ and oo.active(ou) and abs(ob0_ - bank.balance(ou) - 4500) < 0.01, f"leased a used truck with 10% down ({m_})")
+        ok_, m_ = oo.start(ou, "mid", "buy")
+        check(not ok_ and "already" in m_, "one own truck at a time")
+        _txe.post("bonus", 10000, "Test money", account="driver", user_id=uid)
+        post("/bank/own-truck", {"kind": "used", "how": "lease"})
+        check(oo.active(uid) and 'id="own-truck"' in c.get("/bank").get_data(as_text=True), "bought on the Bank page; the Your own truck card")
+        post("/bank/own-truck/end", {})
+        check(not oo.active(uid), "and handed back")
+        oo.end(ou)
+    finally:
+        db.set_setting("owner_operators", "0")
+    check(dcr.score(ou) == 670 and dcr.band(670)["key"] == "good" and dcr.band(650)["key"] == "fair" and dcr.band(800)["key"] == "excellent",
+          "credit starts at 670, Good")
+    check(dcr.mark(ou, "paid") == 673 and dcr.mark(ou, "below_zero") == 658 and dcr.info(ou)["marks"][0]["score"] == 658,
+          "marks move the score, newest first")
+    check(dcr.apr(ou, 7.9) == 10.9 and dcr.limit(ou) == 8000, "the band sets the loan interest and limit")
+    for _ in range(20):
+        dcr.mark(ou, "below_zero")
+    check(dcr.score(ou) == 358 and not dcr.info(ou, marks=0)["oo"] and not oo.start(ou, "used", "lease")[0],
+          "a Poor score can't back a truck")
+    rj_ = {"id": 99999001, "game": "ats", "source_company": "TestShip", "destination_company": "TestRecv", "cargo_damage": 0}
+    cst.rate(rj_)
+    cst.rate(rj_)
+    check(cst.reputation("ats", "TestShip")["score"] == 52 and cst.reputation("ats", "testrecv")["score"] == 52, "a clean load: +2, counted once")
+    cst.rate(dict(rj_, id=99999002, cargo_damage=0.1, game_time_deadline=100, game_time_end=200))
+    check(cst.reputation("ats", "TestShip")["score"] == 42 and cst.reputation("ats", "Nobody")["score"] == 50, "late and damaged: -10")
+    check(ins.premium_factor(500, 0.05) == 1.0 and ins.premium_factor(0, 0) == 1.6 and ins.premium_factor(1000, 0.1) == 0.4,
+          "the premium follows the cover")
+    ipol_, ioff_, iwk_ = db.setting("insurance_ats"), db.setting("insurance_ats_off"), db.setting("insurance_premium_week", "")
+    try:
+        db.set_setting("insurance_ats", "500|0.05")
+        db.set_setting("insurance_ats_off", "")
+        check(ins.premium("ats") == 150.0, "150 a truck a week at 500 and 5%")
+        db.set_setting("insurance_premium_week", str(bank.last_payday() - 7 * 86400))
+        itr_ = ins.insured_trucks("ats")
+        ich_ = ins.process_premiums()
+        check(abs(ich_ - 150.0 * itr_) < 0.01 and ins.process_premiums() == 0, f"a week's premiums, charged once ({itr_} trucks, {ich_})")
+    finally:
+        for k_, v_ in (("insurance_ats", ipol_), ("insurance_ats_off", ioff_)):
+            db.ex("DELETE FROM settings WHERE key=?", (k_,)) if v_ is None else db.set_setting(k_, v_)
+        db.set_setting("insurance_premium_week", iwk_ or str(bank.last_payday()))
+    for pg_ in ("/customers", "/dispatch", "/insurance", "/settings", "/household", "/finance", "/bank"):
+        check(c.get(pg_).status_code == 200, f"{pg_} opens")
+
     print("EU reduced daily rest and roadside inspection fines")
     _cu2("eurest", "EU Rest", "eurest1234", role="driver")
     eu = db.val("SELECT id FROM users WHERE username='eurest'")

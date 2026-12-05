@@ -107,9 +107,14 @@ def process(now=None):
     for r in due:
         db.notify(r["user_id"], f"Payday: {cur}{r['due']:,.2f} was deposited into your bank account.", "/bank", "success")
         log.info("payday %s: driver #%s paid %.2f", when, r["user_id"], r["due"])
-    from . import household, personal_loans
+    from . import drivercredit, household, owneroperator, personal_loans, taxes
+    taxes.process(now)                              # income tax on the pay just paid
+    from . import insurance
+    insurance.process_premiums(now)                 # the company's weekly truck insurance
     personal_loans.process(now)                     # loan payments come after the pay is in
+    owneroperator.process(now)                      # an owner-operator's truck payment and insurance
     household.process(now)                          # then the week's household bills
+    drivercredit.process(now)                       # and how the week ended, for the credit score
     return paid
 
 
@@ -140,6 +145,11 @@ def stubs(uid, limit=8):
         d["loads"] = db.q("SELECT amount, description, job_id, created_at FROM ledger WHERE account='wages' AND "
                           "category!='payday' AND user_id=? AND created_at>? AND created_at<=? ORDER BY created_at, id",
                           (uid, since, d["created_at"]))
+    from . import taxes
+    tax = taxes.by_payday(uid)
+    for d in days:
+        d["tax"] = tax.get(d["created_at"], 0.0)
+        d["net"] = round(d["paid"] - d["tax"], 2)
     return days[:limit]
 
 

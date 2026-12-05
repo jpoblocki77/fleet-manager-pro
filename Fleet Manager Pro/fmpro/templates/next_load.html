@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, csrf %}
+{% from "_macros.html" import icon, csrf, rep %}
 {% block title %}Best next load{% endblock %}
 {% block content %}
 {% macro job_row(r, n) %}
     <tr><td>{{ n }}</td>
-      <td><b>{{ r.from_city }}</b><div class="small muted">{{ r.from_company }}</div></td>
-      <td><b>{{ r.to_city }}</b><div class="small muted">{{ r.to_company }}</div>{% if r.home_km is defined and r.home_km is not none %}<div class="small faint nl-home">{% if r.home_km %}{{ r.home_km|dist }} from home{% else %}home{% endif %}</div>{% endif %}</td>
+      <td><b>{{ r.from_city }}</b><div class="small muted">{{ r.from_company }} {{ rep(r.rep_from) }}</div></td>
+      <td><b>{{ r.to_city }}</b><div class="small muted">{{ r.to_company }} {{ rep(r.rep_to) }}</div>{% if r.home_km is defined and r.home_km is not none %}<div class="small faint nl-home">{% if r.home_km %}{{ r.home_km|dist }} from home{% else %}home{% endif %}</div>{% endif %}</td>
       <td>{{ r.cargo }}{% if r.urgency %} <span class="badge warn">{{ 'urgent' if r.urgency == 2 else 'important' }}</span>{% endif %}{% if r.hos %} {% if r.hos.fits %}<span class="badge ok nl-hos" title="About {{ (r.hos.need / 60)|round(1) }} h of driving, empty drive included">fits your hours</span>{% else %}<span class="badge warn nl-hos" title="About {{ (r.hos.need / 60)|round(1) }} h of driving, empty drive included. Daily rests on the way: {{ r.hos.rests }}">rest after ~{{ r.hos.rest_km|dist }}</span>{% endif %}{% endif %}{% if r.deal %} <a class="badge ok" href="/customers" title="Counts for your contract with {{ r.deal.company }}: the estimate includes its +{{ '%g'|format(r.deal.pct) }}% bonus ({{ r.deal.bonus|money }}) for arriving on time and damage-free">contract +{{ '%g'|format(r.deal.pct) }}%</a>{% endif %}
         {% if r.then %}<div class="small muted nl-then">Then {{ r.then.from_city }} → {{ r.then.to_city }}: {{ (r.pair_per_km * per)|money(2) }}/{{ unit }} for both</div>{% endif %}
         <div class="small faint">{% if r.basis == 'average' %}your average rate{% elif r.loads and r.hired %}your and your drivers' rate for this cargo{% elif r.hired %}your drivers' rate for this cargo{% else %}your rate for this cargo{% endif %}</div>

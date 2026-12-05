@@ -1,0 +1,190 @@
+"""Owner-operators: a driver buys or lease-purchases their own truck from My Bank, when the Owner allows it (Settings,
+Economy). They're then paid a share of each load's pay (oo_share, 72% to start) instead of pay per distance and
+commission, and pay their own fuel, in-game repairs and truck insurance from their own bank account. A lease-purchase
+is 10% down and weekly payments for two years, then the truck is theirs; the interest follows their credit score
+(drivercredit.py), and Fair or better is needed. Ending early: a leased truck goes back with a fee of 4 weeks'
+payments, an owned one is bought back for half what it cost.
+"""
+import logging
+import time
+
+from . import bank, db, economy
+
+log = logging.getLogger("fmpro.bank")
+# key, name, price
+TRUCKS = [
+    ("used", "Used day cab", 45_000),
+    ("mid", "Mid-range sleeper", 95_000),
+    ("new", "New flagship sleeper", 160_000),
+]
+BY_KEY = {k: (name, price) for k, name, price in TRUCKS}
+DOWN_PCT, LEASE_WEEKS, LEASE_APR = 10, 104, 7.9
+END_FEE_WEEKS, BUY_BACK_PCT = 4, 50
+MAKE_UP = 52
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS oo_trucks (
+    id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), kind TEXT NOT NULL, how TEXT NOT NULL,
+    price REAL NOT NULL, down REAL NOT NULL DEFAULT 0, apr REAL NOT NULL DEFAULT 0, weekly REAL NOT NULL DEFAULT 0,
+    weeks INTEGER NOT NULL DEFAULT 0, payments_made INTEGER NOT NULL DEFAULT 0, balance REAL NOT NULL DEFAULT 0,
+    next_due REAL NOT NULL, status TEXT NOT NULL DEFAULT 'active', started_at REAL NOT NULL, ended_at REAL);
+CREATE INDEX IF NOT EXISTS ix_oo_trucks ON oo_trucks(user_id, status);
+"""
+
+
+def init():
+    db.conn().executescript(SCHEMA)
+    db.conn().commit()
+
+
+def enabled():
+    return db.setting("owner_operators", "0") == "1"
+
+
+def share():
+    """The percent of a load's pay an owner-operator keeps."""
+    return max(40.0, min(95.0, db.setting_f("oo_share", 72.0)))
+
+
+def insurance():
+    """An owner-operator's truck insurance a week."""
+    return round(max(0.0, min(10000.0, db.setting_f("oo_insurance", 120.0))), 2)
+
+
+def active(uid):
+    """The driver's own truck (a row of oo_trucks) while they're an owner-operator, else None."""
+    if not uid:
+        return None
+    return db.one("SELECT * FROM oo_trucks WHERE user_id=? AND status='active' ORDER BY id DESC LIMIT 1", (uid,))
+
+
+def weekly(price, apr):
+    """The weekly lease-purchase payment on a truck: the price less the down payment over LEASE_WEEKS."""
+    owed = price * (1 - DOWN_PCT / 100)
+    r = apr / 100 / 52
+    return round(owed * r / (1 - (1 + r) ** -LEASE_WEEKS) if r > 0 else owed / LEASE_WEEKS, 2)
+
+
+def offers(uid):
+    """[{key, name, price, down, apr, weekly, total}] the trucks this driver can buy or lease-purchase."""
+    from . import drivercredit
+    apr = drivercredit.apr(uid, LEASE_APR)
+    out = []
+    for k, name, price in TRUCKS:
+        w = weekly(price, apr)
+        down = round(price * DOWN_PCT / 100, 2)
+        out.append({"key": k, "name": name, "price": price, "down": down, "apr": apr, "weekly": w,
+                    "total": round(down + w * LEASE_WEEKS, 2)})
+    return out
+
+
+def card(uid):
+    """What My Bank shows about owning a truck, or None when it's off and the driver never had one."""
+    row = active(uid)
+    if not enabled() and not row:
+        return None
+    from . import drivercredit
+    c = drivercredit.info(uid, marks=0)
+    if row:
+        row = dict(row, name=BY_KEY.get(row["kind"], (row["kind"], 0))[0])
+        row["end_fee"] = round(row["weekly"] * END_FEE_WEEKS, 2) if row["how"] == "lease" else 0
+        row["buy_back"] = round(row["price"] * BUY_BACK_PCT / 100, 2) if row["how"] != "lease" else 0
+    return {"on": enabled(), "row": row, "offers": offers(uid), "ok": c["oo"], "score": c["score"], "share": share(),
+            "insurance": insurance(), "weeks": LEASE_WEEKS, "down_pct": DOWN_PCT, "fee_weeks": END_FEE_WEEKS,
+            "buy_back_pct": BUY_BACK_PCT}
+
+
+def start(uid, kind, how):
+    """Buy (how='buy') or lease-purchase (how='lease') a truck. Returns (ok, message)."""
+    from . import drivercredit
+    cur = db.setting("currency", "$")
+    if not enabled():
+        return False, "Owner-operators are turned off in this company."
+    if kind not in BY_KEY or how not in ("buy", "lease"):
+        return False, "Pick a truck and how to pay for it."
+    if not drivercredit.info(uid, marks=0)["oo"]:
+        return False, "The bank doesn't back a truck with a Poor credit score. Raise it to Fair (580) first."
+    offer = next(o for o in offers(uid) if o["key"] == kind)
+    now = time.time()
+    with bank.lock:
+        if active(uid):
+            return False, "You already have your own truck."
+        need, have = (offer["price"] if how == "buy" else offer["down"]), bank.balance(uid)
+        if have < need:
+            return False, (f"Not enough money: it takes {cur}{need:,.2f} and your bank account has {cur}{have:,.2f} "
+                           f"({cur}{need - have:,.2f} short).")
+        lease = how == "lease"
+        tid = db.insert("oo_trucks", user_id=uid, kind=kind, how=how, price=offer["price"], down=offer["down"] if lease else 0,
+                        apr=offer["apr"] if lease else 0, weekly=offer["weekly"] if lease else 0,
+                        weeks=LEASE_WEEKS if lease else 0, balance=round(offer["weekly"] * LEASE_WEEKS, 2) if lease else 0,
+                        next_due=bank.next_payday(now + 3 * 86400), started_at=now)
+        text = (f"Own truck #{tid}: {offer['name']}, " +
+                (f"lease-purchase down payment ({offer['apr']:g}%)" if lease else "bought outright"))
+        economy.post("own truck", -need, text, account="driver", user_id=uid)
+        db.audit(uid, "owner-operator", f"#{tid} {how} {kind} {need:.2f}")
+    log.info("driver #%s: owner-operator, %s %s", uid, how, kind)
+    if lease:
+        return True, (f"Welcome, owner-operator. {cur}{need:,.2f} down; {cur}{offer['weekly']:,.2f} a week for "
+                      f"{LEASE_WEEKS} weeks, then the truck is yours.")
+    return True, f"Welcome, owner-operator. The truck is yours: {cur}{need:,.2f}."
+
+
+def end(uid):
+    """Stop being an owner-operator. Returns (ok, message)."""
+    cur = db.setting("currency", "$")
+    now = time.time()
+    with bank.lock:
+        row = active(uid)
+        if not row:
+            return False, "You don't have a truck of your own."
+        name = BY_KEY.get(row["kind"], (row["kind"], 0))[0]
+        if row["how"] == "lease":
+            fee = round(row["weekly"] * END_FEE_WEEKS, 2)
+            economy.post("own truck", -fee, f"Own truck #{row['id']}: lease ended early ({END_FEE_WEEKS} weeks' payments)",
+                         account="driver", user_id=uid)
+            msg = f"The {name} went back to the bank. Ending the lease early cost {cur}{fee:,.2f}."
+        else:
+            back = round(row["price"] * BUY_BACK_PCT / 100, 2)
+            economy.post("own truck", back, f"Own truck #{row['id']}: sold back to the bank", account="driver", user_id=uid)
+            msg = f"The bank bought your {name} back for {cur}{back:,.2f}."
+        db.ex("UPDATE oo_trucks SET status='ended', balance=0, ended_at=? WHERE id=?", (now, row["id"]))
+        db.audit(uid, "owner-operator", f"#{row['id']} ended")
+    return True, msg + " You're a company driver again."
+
+
+def process(now=None):
+    """Friday's truck payments and insurance, after payday. Fridays missed while the program was closed are made up.
+    The last lease payment makes the truck the driver's own."""
+    from . import cdl, drivercredit
+    now = now or time.time()
+    ins = insurance()
+    done = []
+    with bank.lock:
+        for row in db.q("SELECT * FROM oo_trucks WHERE status='active' AND next_due<=? ORDER BY id", (now,)):
+            uid, due, bal, made, n = row["user_id"], row["next_due"], row["balance"], row["payments_made"], 0
+            how = row["how"]
+            while due <= now and n < MAKE_UP:
+                when = time.strftime("%b %d", time.localtime(due))
+                if uid not in cdl.SIMULATED:
+                    if ins >= 0.01:
+                        economy.post("own truck", -ins, f"Own truck #{row['id']}: insurance (week of {when})",
+                                     account="driver", user_id=uid)
+                    if how == "lease" and bal > 0.01:
+                        pay = min(row["weekly"], bal)
+                        economy.post("own truck", -pay, f"Own truck #{row['id']}: lease payment {made + 1}/{row['weeks']}",
+                                     account="driver", user_id=uid)
+                        bal, made = round(bal - pay, 2), made + 1
+                        done.append((uid, "oo_paid" if bank.balance(uid) >= 0 else "oo_short", row["id"]))
+                        if bal <= 0.01:
+                            how = "owned"
+                            done.append((uid, "paid_off", row["id"]))
+                n += 1
+                due = bank.next_payday(due)
+            if due <= now:
+                due = bank.next_payday(now)
+            db.ex("UPDATE oo_trucks SET next_due=?, balance=?, payments_made=?, how=? WHERE id=?",
+                  (due, max(0.0, bal), made, how, row["id"]))
+            if how == "owned" and row["how"] == "lease":
+                db.notify(uid, "Your last truck payment is in: the truck is yours.", "/bank#own-truck", "success")
+    for uid, kind, tid in done:
+        drivercredit.mark(uid, kind, f"truck #{tid}")

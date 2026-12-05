@@ -149,6 +149,9 @@
 "({0} MB)": [
 "templates/updates.html"
 ],
+"({0} after tax)": [
+"templates/bank.html"
+],
 "({0} if the week ended now)": [
 "templates/customers.html"
 ],
@@ -244,6 +247,9 @@
 ],
 ", up to {0} on one loan.": [
 "templates/finance.html"
+],
+", up to {0}.": [
+"templates/bank.html"
 ],
 ", with no revenue in 90 days": [
 "templates/finance.html"
@@ -512,16 +518,22 @@
 "vtc_profile.py (label)"
 ],
 "@Excellent": [
-"credit.py (label)"
+"credit.py (label)",
+"drivercredit.py (label)"
 ],
 "@Expansion": [
 "economy.py (label)"
+],
+"@Extended": [
+"personal_loans.py (label)"
 ],
 "@Failed": [
 "cdl_test.py (label)"
 ],
 "@Fair": [
-"credit.py (label)"
+"credit.py (label)",
+"customers.py (label)",
+"drivercredit.py (label)"
 ],
 "@Feb": [
 "labels"
@@ -575,7 +587,9 @@
 "household.py (label)"
 ],
 "@Good": [
-"credit.py (label)"
+"credit.py (label)",
+"customers.py (label)",
+"drivercredit.py (label)"
 ],
 "@Greece": [
 "fuel_prices.py (label)"
@@ -747,7 +761,9 @@
 "vtc_profile.py (label)"
 ],
 "@Poor": [
-"credit.py (label)"
+"credit.py (label)",
+"customers.py (label)",
+"drivercredit.py (label)"
 ],
 "@Portuguese": [
 "vtc_profile.py (label)"
@@ -826,6 +842,9 @@
 "@Serbian": [
 "vtc_profile.py (label)"
 ],
+"@Short": [
+"personal_loans.py (label)"
+],
 "@Shower": [
 "labels"
 ],
@@ -849,10 +868,12 @@
 ],
 "@Standard": [
 "economy.py (label)",
-"household.py (label)"
+"household.py (label)",
+"personal_loans.py (label)"
 ],
 "@Starter": [
-"economy.py (label)"
+"economy.py (label)",
+"personal_loans.py (label)"
 ],
 "@Sun": [
 "labels"
@@ -889,6 +910,9 @@
 ],
 "@Trucks": [
 "discord_bot.py"
+],
+"@Trusted": [
+"customers.py (label)"
 ],
 "@Tue": [
 "labels"
@@ -1065,6 +1089,9 @@
 "A truck marked quick job was lent by the game for a quick job: it costs nothing to repair or maintain, can't be sold, and leaves the fleet by itself when the job ends (or press Hand back).": [
 "howto.py"
 ],
+"A week": [
+"templates/bank.html"
+],
 "A week of groceries and meals.": [
 "templates/household.html"
 ],
@@ -1209,8 +1236,14 @@
 "After": [
 "templates/insurance.html"
 ],
+"After a serious accident: {0}": [
+"templates/household.html"
+],
 "After installing, start the game and click": [
 "templates/settings.html"
+],
+"After tax": [
+"templates/tax_summary.html"
 ],
 "After {0} deliveries you can have the estimates adjusted to match.": [
 "templates/next_load.html"
@@ -1323,6 +1356,7 @@
 "insurance_views.py (label)",
 "pages.py (label)",
 "savegame.py (label)",
+"templates/household.html",
 "templates/settings.html",
 "templates/setup.html",
 "templates/year_review.html",
@@ -1540,6 +1574,9 @@
 "Back": [
 "templates/apply.html"
 ],
+"Back to My Bank": [
+"templates/tax_summary.html"
+],
 "Back to Reports": [
 "templates/statement.html",
 "templates/year_review.html"
@@ -1583,6 +1620,9 @@
 "Bank": [
 "templates/bank.html",
 "templates/savegame.html"
+],
+"Bank account": [
+"templates/tax_summary.html"
 ],
 "Bank balance": [
 "templates/bank.html"
@@ -1710,6 +1750,9 @@
 "templates/fleet.html",
 "templates/truck.html"
 ],
+"Bought for {0} on {1}.": [
+"templates/bank.html"
+],
 "Brand": [
 "templates/fleet.html",
 "templates/truck.html"
@@ -1763,6 +1806,9 @@
 "Buttons, links, highlights.": [
 "templates/settings.html"
 ],
+"Buy": [
+"templates/bank.html"
+],
 "Buy a garage": [
 "templates/fleet.html"
 ],
@@ -1785,6 +1831,9 @@
 ],
 "Buy the truck": [
 "templates/lease.html"
+],
+"Buy the {0} for {1}?": [
+"templates/bank.html"
 ],
 "By": [
 "templates/fleet.html"
@@ -2035,6 +2084,7 @@
 ],
 "City": [
 "templates/fleet.html",
+"templates/household.html",
 "templates/year_review.html"
 ],
 "City (real-world position) &nbsp;": [
@@ -2159,7 +2209,8 @@
 "Company": [
 "templates/dashboard.html",
 "templates/leaderboard_global.html",
-"templates/setup.html"
+"templates/setup.html",
+"templates/tax_summary.html"
 ],
 "Company & driver": [
 "pages.py (label)"
@@ -2235,6 +2286,15 @@
 ],
 "Company policy: deductible": [
 "templates/insurance.html"
+],
+"Company tax": [
+"templates/finance.html"
+],
+"Company tax on the year's profit (%)": [
+"templates/settings.html"
+],
+"Company tax return": [
+"templates/finance.html"
 ],
 "Company totals: loads, distance, revenue and profit": [
 "discord_bot.py"
@@ -2379,6 +2439,9 @@
 "Costs per {0}": [
 "templates/planner.html"
 ],
+"Costs {0} weeks' payments ({1}).": [
+"templates/bank.html"
+],
 "Could not install: {0}": [
 "pages.py"
 ],
@@ -2463,7 +2526,11 @@
 "templates/setup.html"
 ],
 "Credit score": [
+"templates/bank.html",
 "templates/finance.html"
+],
+"Credit score {0} of 850": [
+"templates/bank.html"
 ],
 "Credit score {0} · {1}": [
 "templates/finance.html"
@@ -2517,6 +2584,9 @@
 "Customer contracts": [
 "templates/dispatch.html"
 ],
+"Customer reputation {0}/100": [
+"templates/_macros.html"
+],
 "Customers you haul for a lot offer standing deals: so many loads a week, a bonus on every load that arrives on time and damage-free, and a penalty for each load you fall short.": [
 "templates/customers.html"
 ],
@@ -2563,6 +2633,9 @@
 "reports.py (label)",
 "templates/reports.html",
 "templates/statement.html"
+],
+"Damaged": [
+"templates/customers.html"
 ],
 "Dashboard": [
 "templates/dashboard.html"
@@ -2976,7 +3049,7 @@
 "Do this on the PC that runs Fleet Manager Pro: Windows asks for permission on that PC's screen.": [
 "network.py"
 ],
-"Doctors, hospital and prescriptions.": [
+"Doctors, hospital and prescriptions. A serious accident in the truck brings a medical bill: the better the plan, the smaller it is.": [
 "templates/household.html"
 ],
 "Done": [
@@ -2984,6 +3057,7 @@
 "templates/recovery_codes.html"
 ],
 "Down": [
+"templates/bank.html",
 "templates/leasing.html",
 "templates/trailer_leasing.html"
 ],
@@ -3059,6 +3133,7 @@
 "templates/savegame.html",
 "templates/sessions.html",
 "templates/statement.html",
+"templates/tax_summary.html",
 "templates/truck.html",
 "templates/year_review.html"
 ],
@@ -3323,6 +3398,9 @@
 "Electronic logbook (Hours of Service), pre/post-trip inspections (DVIR) and roadside inspections — all on in-game time.": [
 "templates/compliance.html"
 ],
+"Employer": [
+"templates/tax_summary.html"
+],
 "Empty": [
 "templates/insights.html",
 "templates/next_load.html"
@@ -3345,6 +3423,9 @@
 ],
 "End the contract with {0} early? It costs one week's penalties: {1}.": [
 "templates/customers.html"
+],
+"End the lease": [
+"templates/bank.html"
 ],
 "End value": [
 "templates/leasing.html",
@@ -3434,6 +3515,7 @@
 "templates/next_load.html"
 ],
 "Euro Truck Simulator 2": [
+"templates/household.html",
 "templates/settings.html",
 "templates/setup.html",
 "templates/year_review.html"
@@ -3532,6 +3614,9 @@
 "Everything, with a low deductible.": [
 "templates/household.html"
 ],
+"Excellent": [
+"templates/bank.html"
+],
 "Expected costs": [
 "templates/planner.html"
 ],
@@ -3593,6 +3678,10 @@
 "templates/settings.html",
 "templates/setup.html"
 ],
+"Fair": [
+"templates/_macros.html",
+"templates/bank.html"
+],
 "Favourite cargo": [
 "templates/driver.html"
 ],
@@ -3604,6 +3693,15 @@
 ],
 "Ferry / train": [
 "templates/job_detail.html"
+],
+"File the {0} return": [
+"templates/finance.html"
+],
+"File the {0} return and pay {1} company tax?": [
+"templates/finance.html"
+],
+"Filed": [
+"templates/finance.html"
 ],
 "Fill in a DVIR (inspection report) before and after trips, and mark defects Repaired once they are fixed.": [
 "howto.py"
@@ -3905,6 +4003,9 @@
 "templates/fleet.html",
 "templates/next_load.html"
 ],
+"From 300 to 850. Loan instalments paid while your account stays in the black, and weeks that end in the black, raise it. Going below zero lowers it.": [
+"templates/bank.html"
+],
 "From 9:00 on that day, while Fleet Manager Pro is running. Reports shows the same text, with a button to post it now.": [
 "templates/settings.html"
 ],
@@ -4017,6 +4118,7 @@
 "Game": [
 "templates/base.html",
 "templates/compliance.html",
+"templates/customers.html",
 "templates/dispatch.html",
 "templates/event.html",
 "templates/events.html",
@@ -4117,6 +4219,9 @@
 "Give the new company a name.": [
 "ops.py"
 ],
+"Give the truck back and end the lease? It costs {0}, and you're a company driver again.": [
+"templates/bank.html"
+],
 "Given once, when a member's account opens. It doesn't come out of the company account.": [
 "templates/settings.html"
 ],
@@ -4136,6 +4241,10 @@
 "Gold": [
 "templates/household.html"
 ],
+"Good": [
+"templates/_macros.html",
+"templates/bank.html"
+],
 "Good to know": [
 "templates/insurance.html"
 ],
@@ -4153,6 +4262,9 @@
 ],
 "Groceries for good meals at home.": [
 "templates/household.html"
+],
+"Gross pay": [
+"templates/tax_summary.html"
 ],
 "HOS violations": [
 "ops.py (label)"
@@ -4235,6 +4347,12 @@
 "Home insurance": [
 "household.py (label)",
 "templates/household.html"
+],
+"Home time bonus": [
+"templates/settings.html"
+],
+"Home time bonus: {0}{1} for ending the week at home.": [
+"household.py"
 ],
 "Home, insurance, food, car and other bills, taken every Friday after payday. Next: {0}.": [
 "templates/bank.html"
@@ -4417,6 +4535,22 @@
 ],
 "Income (money in)": [
 "templates/finance.html"
+],
+"Income tax": [
+"templates/tax_summary.html"
+],
+"Income tax on drivers' pay (%)": [
+"templates/settings.html"
+],
+"Income tax rate now": [
+"templates/tax_summary.html"
+],
+"Income tax was {0}% of gross pay over the year.": [
+"templates/tax_summary.html"
+],
+"Income tax withheld": [
+"templates/bank.html",
+"templates/tax_summary.html"
 ],
 "Info": [
 "templates/announcements.html"
@@ -4697,6 +4831,7 @@
 "templates/leaderboard_global.html"
 ],
 "Late": [
+"templates/customers.html",
 "templates/performance.html"
 ],
 "Late Delivery": [
@@ -4721,6 +4856,7 @@
 "discord_bot.py"
 ],
 "Lease": [
+"templates/bank.html",
 "templates/fleet.html"
 ],
 "Lease #{0}": [
@@ -4760,6 +4896,12 @@
 ],
 "Lease trucks instead of buying them: a small down payment, a fixed weekly payment and a set number of {0}. Every cost is shown before you sign.": [
 "templates/leasing.html"
+],
+"Lease-purchase": [
+"templates/bank.html"
+],
+"Lease-purchase the {0}? {1} down now, then {2} every Friday for {3} weeks.": [
+"templates/bank.html"
 ],
 "Leased the {0} on the {1} plan: {2}{3} down, then {4}{5} a week for {6} weeks.": [
 "leasing_views.py",
@@ -4981,6 +5123,18 @@
 "Loan approved at {0}% and paid into the company account.": [
 "pages.py"
 ],
+"Loan instalment paid": [
+"drivercredit.py (label)"
+],
+"Loan instalment took the account below zero": [
+"drivercredit.py (label)"
+],
+"Loan paid in full": [
+"drivercredit.py (label)"
+],
+"Loan paid off early": [
+"drivercredit.py (label)"
+],
 "Loans": [
 "templates/finance.html",
 "templates/statement.html"
@@ -5076,6 +5230,9 @@
 ],
 "Made": [
 "templates/system.html"
+],
+"Made by Fleet Manager Pro on {0}. Gross pay is what was paid into the bank account each Friday; income tax is withheld from it the same day. A game summary, not a real tax document.": [
+"templates/tax_summary.html"
 ],
 "Made by Fleet Manager Pro on {0}. Profit is income minus expenses, leaving out starting capital and loans taken.": [
 "templates/statement.html",
@@ -5211,6 +5368,9 @@
 "templates/settings.html",
 "templates/setup.html"
 ],
+"Mid-range sleeper": [
+"owneroperator.py (label)"
+],
 "Middle left": [
 "overlay_fields.py (label)"
 ],
@@ -5342,6 +5502,7 @@
 "templates/drivers.html",
 "templates/forgot_usernames.html",
 "templates/leasing.html",
+"templates/tax_summary.html",
 "templates/trailer_leasing.html"
 ],
 "Name *": [
@@ -5410,6 +5571,9 @@
 ],
 "New event: {0}": [
 "pages.py"
+],
+"New flagship sleeper": [
+"owneroperator.py (label)"
 ],
 "New in this update": [
 "templates/whats_new.html"
@@ -5591,6 +5755,9 @@
 "templates/planner.html",
 "templates/year_review.html"
 ],
+"No deliveries yet. Every company you load from or deliver to starts at 50.": [
+"templates/customers.html"
+],
 "No driver called “{0}” in {1}.": [
 "discord_bot.py"
 ],
@@ -5744,7 +5911,13 @@
 "No pay waiting yet. Pay for each delivered load shows here until Friday.": [
 "templates/bank.html"
 ],
+"No paydays in {0}.": [
+"templates/tax_summary.html"
+],
 "No policy is installed yet, so the company pays every repair in full.": [
+"templates/insurance.html"
+],
+"No premium: there's no policy in force for {0}. Installing one costs {1} a truck a week at a 500 deductible and 5% share, less with more to pay yourself, more with less.": [
 "templates/insurance.html"
 ],
 "No release notes in this copy.": [
@@ -5826,6 +5999,9 @@
 ],
 "Not enough money to pay off loan #{0}: it takes {1}{2} and the company account has {3}{4} ({5}{6} short).": [
 "pages.py"
+],
+"Not filed yet. The Owner files it.": [
+"templates/finance.html"
 ],
 "Not installed on this PC. The game uses its own insurance rules.": [
 "templates/insurance.html"
@@ -6007,6 +6183,9 @@
 "templates/statement.html",
 "templates/year_review.html"
 ],
+"On time and damage-free: +2. Late or damaged: -5 each. Poor (below 30): no contract offers. Good (60+): +3% on contract bonuses. Trusted (80+): +6%, 8-week contracts, and the lane is offered again as soon as a contract finishes.": [
+"templates/customers.html"
+],
 "On your Wi-Fi": [
 "templates/drivers_connect.html"
 ],
@@ -6046,8 +6225,14 @@
 "Only jobs picked up in": [
 "templates/next_load.html"
 ],
+"Only jobs picked up in {0}": [
+"discord_bot.py"
+],
 "Only jobs that stay in": [
 "templates/next_load.html"
+],
+"Only jobs that stay in {0}": [
+"discord_bot.py"
 ],
 "Only let other PCs in when started with --lan": [
 "templates/drivers_connect.html"
@@ -6219,11 +6404,24 @@
 "Own trucks and quick jobs": [
 "templates/reports.html"
 ],
+"Owned": [
+"templates/bank.html"
+],
 "Owner account": [
 "templates/setup.html"
 ],
+"Owner-operator share of a load (%)": [
+"templates/settings.html"
+],
+"Owner-operator truck insurance a week": [
+"templates/settings.html"
+],
 "Paid": [
 "templates/cdl.html"
+],
+"Paid in after tax": [
+"templates/bank.html",
+"templates/tax_summary.html"
 ],
 "Park:": [
 "templates/cdl.html"
@@ -6321,8 +6519,17 @@
 "Pay {0} to clear all points": [
 "templates/cdl.html"
 ],
+"Payday": [
+"templates/tax_summary.html"
+],
 "Payday: {0}{1} was deposited into your bank account.": [
 "bank.py"
+],
+"Paydays": [
+"templates/tax_summary.html"
+],
+"Paydays · loads": [
+"templates/tax_summary.html"
 ],
 "Payments": [
 "templates/leasing.html",
@@ -6368,6 +6575,9 @@
 "templates/bank.html"
 ],
 "Personal loans": [
+"templates/bank.html"
+],
+"Personal loans:": [
 "templates/bank.html"
 ],
 "Personal loans: pick one of four APRs and the money is in your account straight away; it is paid back every Friday.": [
@@ -6554,6 +6764,10 @@
 "Points when caught": [
 "templates/cdl.html"
 ],
+"Poor": [
+"templates/_macros.html",
+"templates/bank.html"
+],
 "Port": [
 "templates/drivers_connect.html"
 ],
@@ -6651,6 +6865,7 @@
 "templates/reports.html"
 ],
 "Price": [
+"templates/bank.html",
 "templates/fleet.html"
 ],
 "Price (blank = standard)": [
@@ -6670,6 +6885,7 @@
 ],
 "Print or save as PDF": [
 "templates/statement.html",
+"templates/tax_summary.html",
 "templates/year_review.html"
 ],
 "Priority": [
@@ -6690,6 +6906,7 @@
 "pages.py"
 ],
 "Profit": [
+"templates/finance.html",
 "templates/insights.html",
 "templates/jobs.html",
 "templates/planner.html",
@@ -7001,6 +7218,9 @@
 "templates/compliance.html",
 "templates/reports.html"
 ],
+"Reputation": [
+"templates/customers.html"
+],
 "Required DLC": [
 "templates/event.html",
 "templates/events.html"
@@ -7178,6 +7398,9 @@
 "Run your company on one PC at a time: two copies of the same data would both answer for it online.": [
 "templates/settings.html"
 ],
+"Run your own truck: you keep {0}% of each load's pay instead of pay per distance and commission, and pay your own fuel, repairs and insurance ({1} a week). Buy one outright, or lease-purchase it: {2}% down and {3} weekly payments, then it's yours.": [
+"templates/bank.html"
+],
 "Running": [
 "templates/customers.html"
 ],
@@ -7262,6 +7485,7 @@
 "bank_views.py"
 ],
 "Score": [
+"templates/customers.html",
 "templates/driver.html",
 "templates/finance.html",
 "templates/insights.html",
@@ -7304,6 +7528,12 @@
 ],
 "Sell in a truck's or trailer's row sells it: the suggested price is 60% of what you paid, or of the dealer price for a truck added by telemetry. A leased one shows Lease instead: buy it out first.": [
 "howto.py"
+],
+"Sell it back": [
+"templates/bank.html"
+],
+"Sell the truck back to the bank for {0}? You're a company driver again.": [
+"templates/bank.html"
 ],
 "Sell trailer": [
 "templates/fleet.html"
@@ -7351,6 +7581,9 @@
 ],
 "Serious accident": [
 "cdl.py (label)"
+],
+"Serious accident: a medical bill of {0}{1} and a car insurance deductible of {2}{3} came out of your bank account.": [
+"household.py"
 ],
 "Server": [
 "templates/event.html",
@@ -7630,6 +7863,9 @@
 "Standard price today (": [
 "templates/fleet.html"
 ],
+"Standing": [
+"templates/customers.html"
+],
 "Start": [
 "templates/drivers_connect.html",
 "templates/tablet.html"
@@ -7693,6 +7929,9 @@
 ],
 "Starting capital": [
 "templates/setup.html"
+],
+"Starting capital, loans and loan repayments aren't income or costs. A loss pays no tax.": [
+"templates/finance.html"
 ],
 "Starting from": [
 "templates/next_load.html"
@@ -7858,8 +8097,20 @@
 "templates/dashboard.html",
 "templates/savegame.html"
 ],
+"Taken from each payday and shown on the pay slip and the tax summary. 0 = none.": [
+"templates/settings.html"
+],
+"Taken from the owner-operator's bank account every Friday.": [
+"templates/settings.html"
+],
 "Targets": [
 "templates/reports.html"
+],
+"Tax summary": [
+"templates/bank.html"
+],
+"Tax year": [
+"templates/finance.html"
 ],
 "Telemetry Data": [
 "templates/telemetry.html"
@@ -8006,8 +8257,20 @@
 "The app finds a delivery in your next save by itself. Or finish it now from the save, or close it if it wasn't delivered.": [
 "templates/dashboard.html"
 ],
+"The bank bought your {0} back for {1}{2}.": [
+"owneroperator.py"
+],
+"The bank doesn't back a truck of your own below Fair (580).": [
+"templates/bank.html"
+],
+"The bank doesn't back a truck with a Poor credit score ({0}). Raise it to Fair (580) first.": [
+"templates/bank.html"
+],
 "The bank in your save has {0}{1}, less than the {2}{3} in fees. Earn some more in the game first.": [
 "savemoney.py"
+],
+"The bank pays {0}% of what it cost ({1}).": [
+"templates/bank.html"
 ],
 "The bank's score for the company, from 300 to 850. It sets the rate on a new loan and the most one loan can be; loans you already have keep their rate.": [
 "templates/finance.html"
@@ -8052,6 +8315,9 @@
 ],
 "The company ledger: freight income, fuel, tolls, repairs, payroll, garages and loans. Fines are here only when the company pays them (Settings, Economy tab).": [
 "howto.py"
+],
+"The company pays it every Friday for each of its trucks while an insurance policy is in force (Insurance page). This is the price at a 500 deductible and 5% share; more cover costs more. 0 turns it off.": [
+"templates/settings.html"
 ],
 "The company's PC isn't letting other PCs in yet. Ask the Owner or a Manager to turn it on, then your connection line appears here.": [
 "templates/driver.html"
@@ -8207,7 +8473,7 @@
 "The mod replaces the game's": [
 "templates/insurance.html"
 ],
-"The money goes straight into your bank account. Fixed instalments are taken from it automatically every Friday, right after payday. Pay off early any time, no penalty. Max {0} active loans.": [
+"The money goes straight into your bank account. Fixed instalments are taken from it automatically every Friday, right after payday. Pay off early any time, no penalty. Max {0} active loans. Your credit score sets the interest and the most you can borrow.": [
 "templates/bank.html"
 ],
 "The month at a glance, budgets and targets, the weekly digest and your year in review.": [
@@ -8318,8 +8584,14 @@
 "The waiting update will install once nobody is driving ({0}).": [
 "pages.py"
 ],
+"The yearly return on the Finance page uses it.": [
+"templates/settings.html"
+],
 "The {0} has gone back to the leasing company.": [
 "leasing.py"
+],
+"The {0} went back to the bank. Ending the lease early cost {1}{2}.": [
+"owneroperator.py"
 ],
 "Then": [
 "templates/next_load.html"
@@ -8586,6 +8858,9 @@
 "Top right": [
 "overlay_fields.py (label)"
 ],
+"Total": [
+"templates/tax_summary.html"
+],
 "Total expenses": [
 "templates/statement.html",
 "templates/year_review.html"
@@ -8699,6 +8974,7 @@
 "templates/vtc_profile.html"
 ],
 "Truck": [
+"templates/bank.html",
 "templates/compliance.html",
 "templates/expenses.html",
 "templates/fleet.html",
@@ -8733,8 +9009,17 @@
 "Truck from the dealer": [
 "templates/fleet.html"
 ],
+"Truck insurance a week, per truck ({0})": [
+"templates/settings.html"
+],
 "Truck page": [
 "templates/lease.html"
+],
+"Truck payment paid": [
+"drivercredit.py (label)"
+],
+"Truck payment took the account below zero": [
+"drivercredit.py (label)"
 ],
 "Truck price": [
 "templates/lease.html",
@@ -8788,6 +9073,9 @@
 ],
 "Trucks, garages and trailers your company owns. Trucks driven with telemetry are added by themselves.": [
 "howto.py"
+],
+"Trusted": [
+"templates/_macros.html"
 ],
 "Try again": [
 "templates/dashboard.html"
@@ -9023,6 +9311,9 @@
 "household.py (label)",
 "templates/household.html"
 ],
+"Used day cab": [
+"owneroperator.py (label)"
+],
 "Used where the game has no price of its own, or when its prices are turned off below.": [
 "templates/settings.html"
 ],
@@ -9073,7 +9364,9 @@
 "templates/insights.html"
 ],
 "Very good": [
-"credit.py (label)"
+"credit.py (label)",
+"drivercredit.py (label)",
+"templates/bank.html"
 ],
 "Very heavy": [
 "analysis.py (label)"
@@ -9138,6 +9431,12 @@
 "Webhook URL must start with https://": [
 "pages.py"
 ],
+"Week ended below zero": [
+"drivercredit.py (label)"
+],
+"Week ended in the black": [
+"drivercredit.py (label)"
+],
 "Weekly": [
 "templates/leasing.html",
 "templates/trailer_leasing.html"
@@ -9156,6 +9455,9 @@
 ],
 "Weekly payment = the truck value you use up (price − down payment − end value, spread over the weeks) + interest on the money tied up. Payments are taken every week; going over the included {0} is charged when the truck is returned. Company account:": [
 "templates/leasing.html"
+],
+"Weekly premium:": [
+"templates/insurance.html"
 ],
 "Weekly steel run": [
 "templates/dispatch.html"
@@ -9182,6 +9484,9 @@
 ],
 "What a dealer pays for it today": [
 "templates/fleet.html"
+],
+"What an owner-operator is paid of each load's pay, instead of the pay per distance and commission.": [
+"templates/settings.html"
 ],
 "What changed in each version of Fleet Manager Pro, newest first. You have {0}.": [
 "templates/whats_new.html"
@@ -9223,7 +9528,7 @@
 "What you send in an application goes only to the company you apply to.": [
 "templates/find_vtc.html"
 ],
-"What your car insurance covers.": [
+"What your car insurance covers. A serious accident in the truck costs its deductible.": [
 "templates/household.html"
 ],
 "What your save says": [
@@ -9258,6 +9563,9 @@
 "howto.py",
 "howto.py (label)"
 ],
+"When household bills are on, a week whose last drive ends in your home state pays a home time bonus on payday: {0}.": [
+"templates/household.html"
+],
 "When it says": [
 "templates/settings.html"
 ],
@@ -9287,6 +9595,9 @@
 ],
 "Where to hire next compares your garages by profit per driver and says where the next driver should go.": [
 "howto.py"
+],
+"Where you live": [
+"templates/household.html"
 ],
 "Where you live, your insurance, your food and your car. Each bill comes out of your own bank account every Friday, right after payday.": [
 "templates/household.html"
@@ -9341,6 +9652,9 @@
 ],
 "With a credit score of {0} ({1}) the bank lends at most {2}{3} on one loan.": [
 "pages.py"
+],
+"With household bills on, paid by the company on payday to a member whose last drive of the week ended in the state (country) they live in. 0 = none.": [
+"templates/settings.html"
 ],
 "Work down the steps: press Let other PCs in (once), save your internet address, open the port on your router once.": [
 "howto.py"
@@ -9401,11 +9715,15 @@
 "templates/forgot.html"
 ],
 "Year": [
+"templates/tax_summary.html",
 "templates/year_review.html"
 ],
 "Year in review": [
 "templates/reports.html",
 "templates/year_review.html"
+],
+"Yearly pay and tax summary": [
+"templates/tax_summary.html"
 ],
 "Yes or no": [
 "templates/vtc_profile.html"
@@ -9472,6 +9790,9 @@
 ],
 "You'll see what that lane has really paid your company, what it costs and how long it takes, from your own loads.": [
 "howto.py"
+],
+"You're an owner-operator: you keep {0}% of each load's pay and pay your own fuel, repairs and insurance ({1} a week) from this account.": [
+"templates/bank.html"
 ],
 "You're in. To open it like an app next time:": [
 "templates/tablet.html"
@@ -9540,8 +9861,14 @@
 "Your company's public page in the VTC Finder, where drivers look for a company to join.": [
 "templates/vtc_profile.html"
 ],
+"Your credit score is now {0}: {1}.": [
+"drivercredit.py"
+],
 "Your drivers tests": [
 "templates/cdl.html"
+],
+"Your home city in each game. Best next load heads you home to it until you pick another city there.": [
+"templates/household.html"
 ],
 "Your household bills took your bank account below zero. Your next pay covers it.": [
 "household.py"
@@ -9557,6 +9884,9 @@
 ],
 "Your job #{0} was rejected.": [
 "pages.py"
+],
+"Your last truck payment is in: the truck is yours.": [
+"owneroperator.py"
 ],
 "Your leases": [
 "templates/leasing.html"
@@ -9599,6 +9929,9 @@
 ],
 "Your own questions are added to your Apply form; the answers show on the Recruitment page.": [
 "howto.py"
+],
+"Your own truck": [
+"templates/bank.html"
 ],
 "Your password": [
 "templates/settings.html"
@@ -9662,6 +9995,9 @@
 ],
 "a new set": [
 "templates/fleet.html"
+],
+"a truck, {0} truck{1}:": [
+"templates/insurance.html"
 ],
 "a week": [
 "templates/bank.html"
@@ -9760,6 +10096,9 @@
 ],
 "assigned": [
 "templates/_macros.html (status)"
+],
+"at {0}%": [
+"templates/finance.html"
 ],
 "attended": [
 "templates/event.html"
@@ -9929,6 +10268,9 @@
 "estimated": [
 "templates/insights.html"
 ],
+"every Friday after payday.": [
+"templates/insurance.html"
+],
 "expired": [
 "templates/_macros.html (status)"
 ],
@@ -9986,6 +10328,9 @@
 ],
 "full month": [
 "templates/statement.html"
+],
+"full year": [
+"templates/tax_summary.html"
 ],
 "going": [
 "templates/_macros.html (status)"
@@ -10503,6 +10848,15 @@
 "the number to grow": [
 "templates/insights.html"
 ],
+"the plan's interest": [
+"templates/bank.html"
+],
+"the plan's interest +{0}%": [
+"templates/bank.html"
+],
+"the plan's interest {0}%": [
+"templates/bank.html"
+],
 "their profile": [
 "templates/drivers_connect.html"
 ],
@@ -10607,6 +10961,9 @@
 "writes a save slot with those fees taken out of the game's bank, for you to load. A backup of the database is saved before the first adjustment.": [
 "templates/savegame.html"
 ],
+"year to date": [
+"templates/tax_summary.html"
+],
 "your Discord username": [
 "templates/driver.html"
 ],
@@ -10636,6 +10993,7 @@
 "templates/savegame.html"
 ],
 "{0} ({1} weeks, {2}%)": [
+"templates/bank.html",
 "templates/finance.html"
 ],
 "{0} ({1}) · hosted by {2}": [
@@ -10742,6 +11100,9 @@
 "{0} every Friday · {1}/{2} paid · owed {3}": [
 "templates/bank.html"
 ],
+"{0} every Friday · {1}/{2} paid · owed {3} · next {4}": [
+"templates/bank.html"
+],
 "{0} from home": [
 "templates/next_load.html"
 ],
@@ -10790,6 +11151,9 @@
 ],
 "{0} isn't a city in the game: home not changed": [
 "templates/next_load.html"
+],
+"{0} isn't a city in {1}: where you live there wasn't changed.": [
+"bank_views.py"
 ],
 "{0} isn't in this save (DLC not owned or not yet visited?).": [
 "savegame.py"
@@ -10954,11 +11318,17 @@
 "{0} recorded: {1} {2}{3}.": [
 "pages.py"
 ],
+"{0} so far. The return can be filed once the year has ended.": [
+"templates/finance.html"
+],
 "{0} statement {1}": [
 "templates/statement.html"
 ],
 "{0} still to pay": [
 "templates/leasing.html"
+],
+"{0} tax summary {1}": [
+"templates/tax_summary.html"
 ],
 "{0} that won't fit in the driving time you have left today left out.": [
 "templates/next_load.html"
@@ -11074,6 +11444,9 @@
 ],
 "{0}% pass rate": [
 "templates/compliance.html"
+],
+"{0}%, {1} in all": [
+"templates/bank.html"
 ],
 "{0}'s My Bank shares this save.": [
 "templates/savegame.html"
@@ -11606,6 +11979,9 @@
 "§Drivers": [
 "templates/base.html"
 ],
+"§Drivers can become owner-operators": [
+"templates/settings.html"
+],
 "§Drivers can take personal loans": [
 "templates/settings.html"
 ],
@@ -11714,6 +12090,9 @@
 "templates/dashboard.html"
 ],
 "§Friday": [
+"templates/settings.html"
+],
+"§From My Bank, a driver buys or leases their own truck. They keep a bigger share of each load and pay their own fuel, repairs and truck insurance.": [
 "templates/settings.html"
 ],
 "§From anywhere (internet)": [
@@ -12464,7 +12843,7 @@
 "· {0} left": [
 "templates/reports.html"
 ],
-"· {0} · {1} load{2}": [
+"· {0} load{1}": [
 "templates/bank.html"
 ],
 "— a garage that costs more can't be bought.": [

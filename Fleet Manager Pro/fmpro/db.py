@@ -275,6 +275,12 @@ DEFAULT_SETTINGS = {
     "drivers_pay_fines": "1",                            # fines come out of the driver's bank account
     "household_bills": "0",                              # drivers pay their household bills on Fridays (household.py)
     "household_scale": "1",                              # household costs x this
+    "household_home_bonus": "100",                       # paid on payday when the week's last drive ended at home
+    "owner_operators": "0",                              # drivers can buy or lease their own truck (owneroperator.py)
+    "oo_share": "72",                                    # % of a load's pay an owner-operator keeps
+    "oo_insurance": "120",                               # an owner-operator's truck insurance a week
+    "income_tax_pct": "0",                               # income tax taken from each payday (taxes.py)
+    "company_tax_pct": "21", "truck_insurance_weekly": "150",                             # company tax on a year's profit, filed on Finance
 }
 
 
@@ -328,12 +334,16 @@ def init(path):
     c.commit()
     backfill_map()
     backfill_deductions()
-    from . import cdl, fuel_prices, household, leasing, personal_loans, trailer_leasing
+    from . import cdl, customers, drivercredit, fuel_prices, household, leasing, owneroperator, personal_loans, taxes,         trailer_leasing
     leasing.init()
+    customers.init()
     trailer_leasing.init()
     cdl.init()
     personal_loans.init()
     household.init()
+    drivercredit.init()
+    owneroperator.init()
+    taxes.init()
     fuel_prices.init()
     if setting("repair_cost_lowered") != "1":            # 0.02: 180 per 1% wear made repairs cost far too much
         if setting("repair_cost_per_pct") == "180":

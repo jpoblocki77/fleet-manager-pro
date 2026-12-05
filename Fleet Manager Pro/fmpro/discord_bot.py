@@ -445,7 +445,8 @@ def cmd_nextload(o, interaction, app):
         if not any(p["dir"] == mine["profile"] for p in profiles):
             return {"content": _t("Your linked save isn't on this PC any more. Link it again on the Save Money page."),
                     "flags": EPHEMERAL}
-        c = nextload.compute(u, game, mine["profile"], limit=3)
+        only_state = nextload.in_state(u["id"], game)          # the Jobs choice on Best next load
+        c = nextload.compute(u, game, mine["profile"], limit=3, in_state=only_state)
     if not c["rows"]:
         return {"content": _t(c["err"] or "No good loads found in your save right now."), "flags": EPHEMERAL}
     unit, per = _units()
@@ -459,8 +460,11 @@ def cmd_nextload(o, interaction, app):
         lines.append(f"**{i}. {r['from_city']} → {r['to_city']}** — {r['cargo']}\n" + " · ".join(parts))
     start = (c["here"] or "").title()
     save = c["save"]["name"] if c["save"] else "?"
-    return {"embeds": [_embed(_t(f"Best next loads — {game.upper()}"), "\n\n".join(lines),
-                              footer=_t(f"From {start or _t('where you are')} · save “{save}”"))],
+    foot = _t(f"From {start or _t('where you are')} · save “{save}”")
+    if only_state and c["state"]:
+        foot += " · " + (_t(f"Only jobs that stay in {c['state']}") if c["stay"] else
+                         _t(f"Only jobs picked up in {c['state']}"))
+    return {"embeds": [_embed(_t(f"Best next loads — {game.upper()}"), "\n\n".join(lines), footer=foot)],
             "flags": EPHEMERAL}
 
 

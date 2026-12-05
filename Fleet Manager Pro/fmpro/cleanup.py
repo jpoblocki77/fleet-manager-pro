@@ -20,7 +20,9 @@ PERSONAL = [("messages", "from_id"), ("messages", "to_id"), ("notifications", "u
             ("event_rsvps", "user_id"), ("hos_logs", "user_id"), ("hos_violations", "user_id"), ("dvirs", "user_id"),
             ("inspections", "user_id"), ("fluid_samples", "user_id"), ("licences", "user_id"), ("licence_points", "user_id"),
             ("licence_tests", "user_id"), ("personal_loans", "user_id"), ("fuel_fills", "user_id"),
-            ("household_choices", "user_id"), ("household_bills", "user_id"),
+            ("household_choices", "user_id"), ("household_bills", "user_id"), ("household_where", "user_id"),
+            ("driver_credit", "user_id"), ("driver_credit_marks", "user_id"), ("tax_paid", "user_id"),
+            ("oo_trucks", "user_id"),
             ("empty_driving", "user_id"), ("reset_codes", "user_id")]
 # company records that must keep a driver: handed to the "Former driver" placeholder
 KEEP_WITH_FORMER = [("jobs", "user_id"), ("job_events", "user_id"), ("ledger", "user_id"), ("ledger", "driver_id")]

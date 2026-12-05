@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, status, who, csrf %}
+{% from "_macros.html" import icon, status, who, csrf, rep %}
 {% block title %}Dispatch{% endblock %}
 {% block scripts %}
 <script>
@@ -130,7 +130,7 @@
   <tr>
     <td class="muted">{{ c.id }}</td>
     <td><b>{{ c.title }}</b>{% if c.notes %}<div class="small muted">{{ c.notes|truncate(80) }}</div>{% endif %}</td>
-    <td>{{ c.source_city or 'Any' }} → <b>{{ c.destination_city }}</b><div class="small faint">{{ c.game|upper }}{% if c.source_company or c.destination_company %} · {{ c.source_company or 'any company' }} → {{ c.destination_company or 'any company' }}{% endif %}</div></td>
+    <td>{{ c.source_city or 'Any' }} → <b>{{ c.destination_city }}</b><div class="small faint">{{ c.game|upper }}{% if c.source_company or c.destination_company %} · {{ c.source_company or 'any company' }} {{ rep(c.rep_from) }} → {{ c.destination_company or 'any company' }} {{ rep(c.rep_to) }}{% endif %}</div></td>
     <td>{{ c.cargo or 'Any' }}{% if c.min_mass_t %}<div class="small faint">≥ {{ (c.min_mass_t * 1000)|mass }}</div>{% endif %}</td>
     <td class="num">{{ c.bonus|money }}</td>
     <td>{{ status(c.priority) }}</td>

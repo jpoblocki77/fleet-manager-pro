@@ -270,7 +270,11 @@ class JobTracker:
             db.insert("maintenance", truck_id=row["id"], kind="repair", cost=cost, bill=bill, insured=covered,
                       odometer=v["odometer"], notes=f"In-game repair detected ({drop * 100:.1f}% wear removed)",
                       user_id=self.user_id, auto=1, created_at=now)
-            if db.setting("auto_charge_repairs") == "1":
+            from .. import owneroperator
+            if owneroperator.active(self.user_id):      # an owner-operator pays for repairs to their own truck
+                economy.post("repairs", -cost, f"Repair {row['brand']} {row['model']} ({row['plate']}) - own truck",
+                             account="driver", user_id=self.user_id)
+            elif db.setting("auto_charge_repairs") == "1":
                 economy.post("repairs", -cost, f"Repair {row['brand']} {row['model']} ({row['plate']})")
         self.last_wear = wear
 

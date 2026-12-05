@@ -345,6 +345,7 @@ def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, place
     skipped = {"unknown": 0, "too far": 0} if skipped is None else skipped
     from . import customers
     deals = customers.running(game)
+    reps = customers.reps(game)
     out = []
     if states:
         st_ids, st_names = city_states(game)
@@ -428,6 +429,8 @@ def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, place
                "profit": round(profit, 2), "per_km": profit / (loaded + empty), "basis": basis, "loads": n, "hired": nh,
                "rough": rough, "deal": {"company": deal["company"], "pct": deal["bonus_pct"], "bonus": round(bonus, 2)} if deal else None,
                "urgency": urgency, "hours": hours, "key": key,
+               "rep_from": customers.rep_of(reps, game, companies.get(src_co) or nice(src_co)),
+               "rep_to": customers.rep_of(reps, game, companies.get(dst_co) or nice(dst_co)),
                "raw_pay": round(raw * (1 + (deal["bonus_pct"] if deal else 0) / 100), 2)}
         if home:
             hk = 0 if dst_name.lower() == home else savegame._game_km(game, dst_name, home, xy)
@@ -483,8 +486,13 @@ def short_km():
 
 
 def home_city(uid, game):
-    """The city this driver is heading home to in this game (lower case), or ""."""
-    return (db.setting(f"nl_home_{int(uid)}_{game}", "") or "").strip().lower()
+    """The city this driver is heading home to in this game (lower case), or "". Until they pick one here, it's
+    where they live (the Household page)."""
+    v = db.setting(f"nl_home_{int(uid)}_{game}", None)
+    if v is None:
+        from . import household
+        v = household.city(uid, game)
+    return (v or "").strip().lower()
 
 
 STATE_ALL, STATE_PICKUP, STATE_STAY = 0, 1, 2
@@ -953,7 +961,7 @@ def watch(force=False):
             avg = avg_profit_per_km(game)
             if not avg or avg <= 0:
                 return None
-            d = compute(u, game, pdir, limit=3)
+            d = compute(u, game, pdir, limit=3, in_state=in_state(uid, game))   # the Jobs choice
             best = d["rows"][0] if d["rows"] else None
             if not best or best["profit"] <= 0 or best["per_km"] < avg * GREAT:
                 return None

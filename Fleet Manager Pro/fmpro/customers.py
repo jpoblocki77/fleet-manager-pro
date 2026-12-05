@@ -6,6 +6,12 @@ bonus on top of the freight (10-20% of what it paid); at the end of each contrac
 weekly number costs a penalty. Offers stay open for 7 days. Ending a contract early costs one full week's penalties.
 
 Best Next Load adds the bonus to jobs in your save that are for a customer you have a contract with.
+
+Reputation: every company the company hauls from or to has a reputation with it, 0 to 100, starting at 50. A load that
+arrives on time and damage-free raises it (+2); a late one or a damaged one lowers it (-5 each). Poor (below 30): that
+customer offers no contracts. Good (60+): +3% on its contracts' bonus. Trusted (80+): +6%, always 8-week contracts,
+and it offers the lane again as soon as a contract finishes. Shown on Customer Contracts, the Dispatch Board and Best
+Next Load.
 """
 import logging
 import time
@@ -27,6 +33,69 @@ MAX_OFFERS = 3
 MAX_ACTIVE = 5
 CLEAN_DAMAGE = 0.02        # at most 2% cargo damage counts as damage-free
 SIDES = {"from": "loads from them", "to": "loads to them", "either": "loads from or to them"}
+REP_START, REP_CLEAN, REP_LATE, REP_DAMAGED = 50, 2, -5, -5
+# (from score, key, name, contract bonus added)
+TIERS = [(80, "trusted", "Trusted", 6), (60, "good", "Good", 3), (30, "fair", "Fair", 0), (0, "poor", "Poor", 0)]
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS customer_rep (
+    game TEXT NOT NULL, company TEXT NOT NULL COLLATE NOCASE, score INTEGER NOT NULL DEFAULT 50,
+    loads INTEGER NOT NULL DEFAULT 0, late INTEGER NOT NULL DEFAULT 0, damaged INTEGER NOT NULL DEFAULT 0,
+    updated_at REAL NOT NULL, PRIMARY KEY (game, company));
+CREATE TABLE IF NOT EXISTS customer_rep_jobs (job_id INTEGER PRIMARY KEY);
+"""
+
+
+def init():
+    db.conn().executescript(SCHEMA)
+    db.conn().commit()
+
+
+def tier(score):
+    """{key, name, bonus, score} for a reputation score."""
+    for low, key, name, bonus in TIERS:
+        if score >= low:
+            return {"key": key, "name": name, "bonus": bonus, "score": int(score)}
+    return {"key": "poor", "name": "Poor", "bonus": 0, "score": int(score)}
+
+
+def reputation(game, company):
+    return tier(db.val("SELECT score FROM customer_rep WHERE game=? AND company=?", (game or "ats", company or ""),
+                       REP_START))
+
+
+def reps(game=None):
+    """{(game, company lower): tier + loads, late, damaged} for every customer with a reputation (one game, or all)."""
+    rows = db.q("SELECT * FROM customer_rep" + (" WHERE game=?" if game else ""), (game,) if game else ())
+    return {(r["game"], r["company"].lower()): dict(tier(r["score"]), loads=r["loads"], late=r["late"],
+                                                       damaged=r["damaged"]) for r in rows}
+
+
+def rep_of(table, game, company):
+    """The tier for a company out of reps(), or None when there's no history with it."""
+    return table.get((game or "ats", (company or "").lower())) if company else None
+
+
+def rate(job, now=None):
+    """A delivered load moves its shipper's and receiver's reputation. Each load counts once."""
+    from .ops import _timing
+    now = now or time.time()
+    if not job.get("id") or db.val("SELECT 1 FROM customer_rep_jobs WHERE job_id=?", (job["id"],)):
+        return
+    db.ex("INSERT OR IGNORE INTO customer_rep_jobs(job_id) VALUES (?)", (job["id"],))
+    late = _timing(job)[0] == "late"
+    damaged = (job.get("cargo_damage") or 0) > CLEAN_DAMAGE
+    delta = REP_CLEAN if not (late or damaged) else (REP_LATE if late else 0) + (REP_DAMAGED if damaged else 0)
+    game = job.get("game") or "ats"
+    seen = set()
+    for co in (job.get("source_company"), job.get("destination_company")):
+        if not co or co.lower() in seen:
+            continue
+        seen.add(co.lower())
+        db.ex("INSERT INTO customer_rep(game, company, score, loads, late, damaged, updated_at) VALUES (?,?,?,1,?,?,?) "
+              "ON CONFLICT(game, company) DO UPDATE SET score=MAX(0, MIN(100, score + ?)), loads=loads+1, "
+              "late=late+excluded.late, damaged=damaged+excluded.damaged, updated_at=excluded.updated_at",
+              (game, co, max(0, min(100, REP_START + delta)), int(late), int(damaged), now, delta))
 
 
 def _match_sql(side):
@@ -60,9 +129,11 @@ def make_offers(now=None):
     open_ = db.val("SELECT COUNT(*) FROM customer_deals WHERE status='offer'", (), 0)
     if open_ >= MAX_OFFERS:
         return 0
+    table = reps()
     taken = {(r["game"], r["company"].lower()) for r in db.q(
-        "SELECT game, company FROM customer_deals WHERE status IN ('offer','active') OR "
-        "(status IN ('declined','expired','ended','done') AND COALESCE(ended_at, offered_at) >= ?)", (now - 14 * DAY,))}
+        "SELECT game, company, status FROM customer_deals WHERE status IN ('offer','active') OR "
+        "(status IN ('declined','expired','ended','done') AND COALESCE(ended_at, offered_at) >= ?)", (now - 14 * DAY,))
+        if not (r["status"] == "done" and (rep_of(table, r["game"], r["company"]) or {}).get("key") == "trusted")}
     since = now - HISTORY_DAYS * DAY
     rows = db.q("""SELECT game, co, side, COUNT(*) n, SUM(rev) rev FROM (
                      SELECT game, source_company co, 'from' side, COALESCE(NULLIF(revenue,0), income, 0) rev FROM jobs
@@ -79,6 +150,9 @@ def make_offers(now=None):
         game = r["game"] or "ats"
         if (game, r["co"].lower()) in taken:
             continue
+        t = rep_of(table, game, r["co"]) or tier(REP_START)
+        if t["key"] == "poor":                  # a customer you've let down doesn't offer a contract
+            continue
         sides = {s["side"] for s in db.q(
             "SELECT DISTINCT CASE WHEN source_company=? COLLATE NOCASE THEN 'from' ELSE 'to' END side FROM jobs "
             "WHERE status='delivered' AND (source_company=? COLLATE NOCASE OR destination_company=? COLLATE NOCASE) "
@@ -87,9 +161,9 @@ def make_offers(now=None):
         per_week = r["n"] / (HISTORY_DAYS / 7)
         loads = max(1, min(5, round(per_week * 1.2 + 0.5)))
         avg = (r["rev"] or 0) / r["n"]
-        bonus = 10 + (5 if loads >= 3 else 0) + (5 if r["n"] >= 8 else 0)
+        bonus = 10 + (5 if loads >= 3 else 0) + (5 if r["n"] >= 8 else 0) + t["bonus"]
         penalty = max(500, round(avg * 0.25 / 100) * 100)
-        weeks = 8 if r["n"] >= 6 else 4
+        weeks = 8 if r["n"] >= 6 or t["key"] == "trusted" else 4
         db.insert("customer_deals", game=game, company=r["co"], side=side, loads_per_week=loads, weeks=weeks,
                   bonus_pct=bonus, penalty=penalty, status="offer", offered_at=now, created_at=now)
         taken.add((game, r["co"].lower()))
@@ -200,12 +274,19 @@ def page():
         else:
             d["expires"] = d["offered_at"] + OFFER_DAYS * DAY
         d["side_text"] = SIDES.get(d["side"], SIDES["either"])
+    table = reps()
+    for d in deals:
+        d["rep"] = rep_of(table, d["game"], d["company"]) or tier(REP_START)
+    rep_rows = db.q("SELECT * FROM customer_rep ORDER BY score DESC, loads DESC, company COLLATE NOCASE LIMIT 50")
+    for r in rep_rows:
+        r["tier"] = tier(r["score"])
     past = db.q("SELECT * FROM customer_deals WHERE status IN ('done','ended') ORDER BY ended_at DESC LIMIT 20")
     loads = db.q("""SELECT l.*, j.source_city, j.destination_city, j.cargo, j.finished_at, d.company FROM customer_loads l
                     JOIN jobs j ON j.id=l.job_id JOIN customer_deals d ON d.id=l.deal_id
                     ORDER BY l.created_at DESC LIMIT 20""")
     return render_template("customers.html", deals=deals, past=past, loads=loads, now=now, sides=SIDES,
-                           clean=CLEAN_DAMAGE, max_active=MAX_ACTIVE)
+                           clean=CLEAN_DAMAGE, max_active=MAX_ACTIVE,
+                           reps=rep_rows)
 
 
 @bp.route("/customers/<int:did>/accept", methods=["POST"])
