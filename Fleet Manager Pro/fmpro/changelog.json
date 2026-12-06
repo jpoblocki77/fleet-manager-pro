@@ -1,4 +1,14 @@
 {
+ "2.1.11": [
+  "Income page: every bit of money coming into the company in one place (freight, sales and money by hand), with filters and a CSV export",
+  "Money Calendar: each payment the company has coming, on the day it falls due, with the expected balance for every day and a warning before it goes below zero",
+  "What-if Planner: try buying a truck, hiring a driver, taking a loan or opening a garage and see what it does to the next 4 weeks of cash, the monthly profit and the credit score, without changing anything",
+  "Break-even rate: what a load has to pay per mile or km to make the company money, fixed costs included; Next Load jobs and broker offers below it are marked \"loses money\"",
+  "In-game overlay: new Expected profit and Break-even fields show what the current load will make and whether it pays above your break-even",
+  "Idle trucks: the Fleet page lists trucks that sat without a load in the last 30 days, what those days cost and whether to give them a driver, return the lease or sell them",
+  "Overlay fix: the in-game overlay no longer stops working when it is opened with an overlay key during a job",
+  "Release notes: a blank line between features so they are easier to read"
+ ],
  "2.1.10": "Fuel contracts in American Truck Simulator are now bought and shown in US gallons, with a price per gallon (Euro Truck Simulator 2 stays in litres)",
  "2.1.9": [
   "Cash-flow forecast on Finance: the next 4 weeks of money in and out (load income, loan and lease payments, garage upkeep, truck insurance and the usual running costs), with a warning to the Owner when the company account is heading below zero.",
