@@ -1,4 +1,5 @@
 {
+ "2.1.10": "Fuel contracts in American Truck Simulator are now bought and shown in US gallons, with a price per gallon (Euro Truck Simulator 2 stays in litres)",
  "2.1.9": [
   "Cash-flow forecast on Finance: the next 4 weeks of money in and out (load income, loan and lease payments, garage upkeep, truck insurance and the usual running costs), with a warning to the Owner when the company account is heading below zero.",
   "Fuel tax (Finance, Fuel tax): an IFTA report for each quarter in American Truck Simulator, with the distance driven and diesel bought in each state and what is owed or refunded; the Owner files a closed quarter and the company pays or gets the difference. In Euro Truck Simulator 2 the same report shows each country's fuel duty.",
