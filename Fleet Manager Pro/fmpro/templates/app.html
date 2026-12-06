@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf %}
+{% block title %}Phone App{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Phone App</h1><p>Put Fleet Manager Pro on your phone's home screen. It opens like an app, shows pages you've already opened when there's no signal, and your phone shows your Fleet Manager Pro notifications (new loads, pay, messages) even when it's closed.</p></div>
+  <div class="actions"><a class="btn" href="/tablet">{{ icon('tablet') }}Connect a Tablet</a></div>
+</div>
+{% if not on %}<div class="flash info">The phone app is off (Settings → Company → Phone app).</div>{% endif %}
+
+{% if not secure %}
+<div class="card" style="margin-bottom:16px" id="pwa-insecure"><div class="card-head"><h2>This connection isn't trusted by the phone yet</h2><span class="right badge warn">no install</span></div>
+  <p>Phones only install apps and allow notifications from a page with a certificate they trust. This page was opened over a plain or unverified connection, so it works as a website, but the phone won't install it.</p>
+  <p class="small muted" style="margin:0">{% if phone_ca %}Install the phone certificate below on this phone (once), then open this page again.{% else %}The Owner can make a phone certificate below; each phone installs it once.{% endif %}</p></div>
+{% endif %}
+
+<div class="grid g2" style="margin-bottom:16px">
+  <div class="card" id="pwa-install-card"><div class="card-head"><h2>1. Install</h2><span class="right badge" id="pwa-mode">checking…</span></div>
+    <p id="pwa-ready" hidden>Your browser can install it now: <button type="button" class="btn primary sm" id="pwa-install">{{ icon('download') }}Install app</button></p>
+    <ul class="small" style="margin:0 0 8px;padding-left:18px">
+      <li><b>Android (Chrome):</b> ⋮ menu → <i>Install app</i> (or <i>Add to Home screen</i>).</li>
+      <li><b>iPhone / iPad (Safari):</b> Share button → <i>Add to Home Screen</i>. Notifications need iOS 16.4 or later, and only work from the home-screen icon.</li>
+      <li><b>Windows / Mac (Chrome, Edge):</b> the install icon at the right of the address bar.</li>
+    </ul>
+    <p class="small muted" style="margin:0">Signing out empties the pages kept for offline use.</p></div>
+
+  <div class="card" id="push-card"><div class="card-head"><h2>2. Notifications on this device</h2><span class="right badge" id="push-state">checking…</span></div>
+    {% if not push %}<p class="muted" style="margin:0">Phone notifications are off for the company (Settings → Company → Phone app).</p>
+    {% else %}
+    <div class="row" style="gap:6px;flex-wrap:wrap">
+      <button type="button" class="btn primary sm" id="push-on" disabled>{{ icon('bell') }}Turn on notifications</button>
+      <button type="button" class="btn ghost sm" id="push-off" hidden>Turn off on this device</button>
+      {% if subs %}<form method="post" action="/app/push/test" class="inline">{{ csrf() }}<button class="btn sm">Send a test</button></form>{% endif %}
+    </div>
+    <p class="small muted" id="push-msg" style="margin:8px 0 0">Every notification you see under the bell here also goes to each device that has them on. They're encrypted on this PC; the phone maker's push service can't read them.</p>
+    {% endif %}</div>
+</div>
+
+<div class="card flush" style="margin-bottom:16px" id="push-devices"><div class="card-head pad"><h2>Your devices with notifications</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Device</th><th>Turned on</th><th>Last delivered</th><th></th></tr></thead><tbody>
+  {% for s in subs %}<tr><td>{{ s.device }}{% if s.fails %} <span class="badge warn">{{ s.fails }} failed</span>{% endif %}</td><td class="small">{{ s.created_at|dt('%b %d, %Y') }}</td>
+    <td class="small">{{ s.last_ok|ago if s.last_ok else 'not yet' }}</td>
+    <td class="num"><form method="post" action="/app/push/{{ s.id }}/remove" class="inline">{{ csrf() }}<button class="btn ghost sm">Remove</button></form></td></tr>
+  {% else %}<tr><td colspan="4" class="empty">None yet. Open this page on your phone (the QR code on Connect a Tablet signs it in) and turn notifications on.</td></tr>{% endfor %}</tbody></table></div></div>
+
+{% if lan or phone_ca or can('owner') %}
+<div class="card" id="phone-cert"><div class="card-head"><h2>Phone certificate</h2>{% if phone_ca %}<span class="right badge ok">made</span>{% endif %}</div>
+  {% if phone_ca %}
+  <p>Install this once on each phone, so it trusts Fleet Manager Pro's connection: <a class="btn sm" href="/app/fleet-manager-pro-ca.crt">{{ icon('download') }}Phone certificate</a></p>
+  <ul class="small" style="margin:0 0 8px;padding-left:18px">
+    <li><b>Android:</b> Settings → Security (or Security &amp; privacy → More) → Encryption &amp; credentials → Install a certificate → <i>CA certificate</i> → pick the downloaded file.</li>
+    <li><b>iPhone / iPad:</b> open the download, then Settings → <i>Profile Downloaded</i> → Install. Then Settings → General → About → Certificate Trust Settings → turn on <i>Fleet Manager Pro phones</i>.</li>
+  </ul>
+  <p class="small muted" style="margin:0">It can only vouch for addresses on your own network (192.168.x.x, 10.x.x.x, 172.16–31.x.x) and this PC's name, never for a website on the internet. Remove it from the phone any time in the same settings.</p>
+  {% elif can('owner') %}
+  <p>Phones show a warning for this PC's own certificate and won't install the app. Make a phone certificate: this PC gets a new certificate signed by a small certificate authority that each phone installs once.</p>
+  <form method="post" action="/app/phone-cert">{{ csrf() }}<button class="btn primary" data-confirm="Make a phone certificate? Fleet Manager Pro's network certificate is replaced (the old one is kept as tls_cert.old.pem). Network access may need a restart, and drivers' copies that connect with a fingerprint (--pin) need the new one from their profile page.">{{ icon('shield') }}Make a phone certificate</button></form>
+  <p class="small muted" style="margin:8px 0 0">The certificate authority can only vouch for private network addresses and this PC's name. On this PC itself (localhost) nothing is needed.</p>
+  {% else %}
+  <p class="muted" style="margin:0">Phones need a certificate from your Owner first. Ask them to open this page on the PC and make one.</p>
+  {% endif %}</div>
+{% endif %}
+{% endblock %}

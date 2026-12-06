@@ -304,7 +304,9 @@ def premium(game):
     if not pol:
         return 0.0
     base = max(0.0, min(10000.0, db.setting_f("truck_insurance_weekly", 150.0)))
-    return round(base * premium_factor(*pol), 2)
+    from . import investments, training
+    cut = training.insurance_factor() * investments.insurance_factor()   # trained drivers, a full reserve
+    return round(base * premium_factor(*pol) * cut, 2)
 
 
 def insured_trucks(game):

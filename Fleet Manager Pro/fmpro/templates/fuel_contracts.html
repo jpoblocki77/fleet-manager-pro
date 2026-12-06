@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf, stat %}
+{% block title %}Fuel Contracts{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Fuel Contracts</h1><p>Buy diesel ahead at a locked price, {{ discount }}% under today's average pump price. Company fill-ups in that game draw on the contract until it runs out or {{ days }} days pass; litres left over then are lost, so buy what the fleet burns.</p></div>
+  <div class="actions"><a class="btn" href="/fuel">{{ icon('fuel') }}Fuel &amp; AdBlue</a></div>
+</div>
+{% if not on %}<div class="flash info">Company growth spending is off (Settings → Economy).</div>{% endif %}
+
+<div class="grid g2" style="margin-bottom:16px" id="fuel-contract-games">
+{% for g, x in games.items() %}<div class="card"><div class="card-head"><h2>{{ g|upper }}</h2>{% if x.left %}<span class="right badge ok">{{ '{:,.0f}'.format(x.left) }} L left</span>{% endif %}</div>
+  <p style="margin:0 0 4px">Pump now <b>{{ x.pump|money(3) }}</b> a litre · contract price <b class="pos">{{ x.locked|money(3) }}</b></p>
+  <p class="small muted" style="margin:0 0 10px">The fleet burned {{ '{:,.0f}'.format(burn.get(g, 0)) }} L here in the last 30 days.</p>
+  {% if can('admin') %}<form method="post" action="/fuel-contracts/sign" class="row" style="gap:6px">{{ csrf() }}<input type="hidden" name="game" value="{{ g }}">
+    <input name="litres" type="number" min="{{ min_l }}" max="{{ max_l }}" step="100" value="{{ [[(burn.get(g, 0) * 2 / 100)|round|int * 100, min_l]|max, max_l]|min }}" aria-label="Litres" style="width:120px" required> L
+    <button class="btn primary sm">Sign</button></form>{% endif %}
+</div>{% endfor %}
+</div>
+
+<div class="card flush"><div class="card-head pad"><h2>Contracts</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Signed</th><th>Game</th><th class="num">Litres</th><th class="num">Used</th><th class="num">Price</th><th class="num">Paid</th><th class="num">Saved</th><th>Status</th></tr></thead><tbody>
+  {% for r in rows %}<tr><td class="small">{{ r.created_at|dt('%b %d %Y') }}</td><td>{{ r.game|upper }}</td><td class="num">{{ '{:,.0f}'.format(r.litres) }}</td><td class="num">{{ '{:,.0f}'.format(r.used) }}</td><td class="num">{{ r.price|money(3) }}</td><td class="num">{{ r.cost|money }}</td><td class="num pos">{{ r.saved|money }}</td>
+    <td>{% if r.status == 'open' %}<span class="badge ok">open</span> <span class="small muted">ends {{ r.ends_at|ago }}</span>{% elif r.status == 'used' %}<span class="badge">used up</span>{% else %}<span class="badge warn">expired</span>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="8" class="empty">No contracts yet.</td></tr>{% endfor %}</tbody></table></div></div>
+<p class="small muted" style="margin-top:12px">The game still charges the pump price; the litres a contract covers come back to the company account as a "fuel contract" credit, so the company pays the locked price in the end. Both lines are Fleet Manager Pro's money: with a linked save they are kept on top of it and settled into the in-game bank from the Save game page.</p>
+{% endblock %}

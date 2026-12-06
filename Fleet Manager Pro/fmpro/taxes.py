@@ -15,7 +15,7 @@ import time
 from . import bank, db, economy
 
 log = logging.getLogger("fmpro.bank")
-NOT_PROFIT = ("capital", "loan", "loan repayment", "corporate tax")
+NOT_PROFIT = ("capital", "loan", "loan repayment", "corporate tax", "receivable", "investment", "reserve", "reserve cover")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tax_paid (
@@ -46,13 +46,14 @@ def company_rate():
 
 def process(now=None):
     """Withhold income tax from the paydays not seen yet. Every payday is looked at once, taxed or not."""
-    from . import cdl
+    from . import cdl, retirement
     rate = income_rate()
     with bank.lock:
         for r in db.q("SELECT l.id, l.user_id, l.amount, l.created_at FROM ledger l LEFT JOIN tax_paid t ON t.ledger_id=l.id "
                       "WHERE l.account='driver' AND l.category='payday' AND l.amount>0 AND l.user_id IS NOT NULL "
                       "AND t.ledger_id IS NULL ORDER BY l.id"):
-            tax = round(r["amount"] * rate / 100, 2) if r["user_id"] not in cdl.SIMULATED else 0.0
+            taxable = r["amount"] - retirement.own_for(r["id"])        # a retirement contribution goes in before tax
+            tax = round(taxable * rate / 100, 2) if r["user_id"] not in cdl.SIMULATED else 0.0
             db.insert("tax_paid", ledger_id=r["id"], user_id=r["user_id"], gross=r["amount"], tax=tax, created_at=r["created_at"])
             if tax >= 0.01:
                 when = dt.datetime.fromtimestamp(r["created_at"]).strftime("%b %d, %Y")
@@ -73,15 +74,19 @@ def _year_span(year):
 def summary(uid, year):
     """A driver's year: every payday with what was withheld, and the totals."""
     a, b = _year_span(year)
-    rows = db.q("SELECT l.created_at, l.amount gross, COALESCE(t.tax, 0) tax FROM ledger l LEFT JOIN tax_paid t ON "
-                "t.ledger_id=l.id WHERE l.account='driver' AND l.category='payday' AND l.amount>0 AND l.user_id=? AND "
+    rows = db.q("SELECT l.created_at, l.amount gross, COALESCE(t.tax, 0) tax, COALESCE(rp.own, 0) retirement FROM "
+                "ledger l LEFT JOIN tax_paid t ON t.ledger_id=l.id LEFT JOIN retire_paid rp ON rp.ledger_id=l.id WHERE l.account='driver' AND l.category='payday' AND l.amount>0 AND l.user_id=? AND "
                 "l.created_at>=? AND l.created_at<? ORDER BY l.created_at", (uid, a, b))
     for r in rows:
-        r["net"] = round(r["gross"] - r["tax"], 2)
+        r["net"] = round(r["gross"] - r["retirement"] - r["tax"], 2)
     gross, tax = round(sum(r["gross"] for r in rows), 2), round(sum(r["tax"] for r in rows), 2)
+    ret = round(sum(r["retirement"] for r in rows), 2)
     loads = db.val("SELECT COUNT(*) FROM jobs WHERE user_id=? AND status='delivered' AND finished_at>=? AND finished_at<?",
                    (uid, a, b), 0)
-    return {"year": year, "rows": rows, "gross": gross, "tax": tax, "net": round(gross - tax, 2), "loads": loads,
+    from . import perdiem
+    return {"year": year, "rows": rows, "gross": gross, "tax": tax, "net": round(gross - ret - tax, 2), "loads": loads,
+            "retirement": ret,
+            "per_diem": perdiem.year_total(uid, year),
             "rate": round(tax / gross * 100, 1) if gross else 0.0, "current": year == dt.date.today().year}
 
 

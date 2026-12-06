@@ -13,6 +13,7 @@ browser warning; remote agents pin its fingerprint instead (`--pin`).
 import datetime as dt
 import hashlib
 import ipaddress
+import logging
 import os
 import socket
 import ssl
@@ -46,7 +47,14 @@ def fingerprint(data_dir):
     if not os.path.exists(path):
         return None
     with open(path, encoding="ascii") as f:
-        return hashlib.sha256(ssl.PEM_cert_to_DER_cert(f.read())).hexdigest()
+        return hashlib.sha256(ssl.PEM_cert_to_DER_cert(_first_pem(f.read()))).hexdigest()
+
+
+def _first_pem(text):
+    """The first certificate of a PEM file (with a phone certificate, tls_cert.pem is this PC's + its authority's)."""
+    end = "-----END CERTIFICATE-----"
+    i = text.find(end)
+    return text[:i + len(end)] if i >= 0 else text
 
 
 def ensure_cert(data_dir):
@@ -74,7 +82,130 @@ def ensure_cert(data_dir):
                                       serialization.NoEncryption()))
         with open(cert_path, "wb") as f:
             f.write(cert.public_bytes(serialization.Encoding.PEM))
+    elif phone_ca(data_dir):
+        try:
+            _renew_phone_leaf(data_dir)
+        except Exception:                             # keep serving the certificate there is
+            logging.getLogger("fmpro.tls").exception("couldn't renew the phone certificate")
     return cert_path, key_path, fingerprint(data_dir)
+
+
+# ------------------------------------------------------------------------------------------ phone certificate
+# Phones won't install the driver app (service worker, notifications) from a page with a certificate warning. On the
+# Owner's request this PC makes its own small certificate authority, which each phone installs once, and signs the LAN
+# certificate with it. The authority is limited (name constraints) to private network addresses and this PC's name,
+# so even if its key leaked it couldn't vouch for any website on the internet.
+PHONE_NETS = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8")
+LEAF_DAYS = 820                                       # Apple refuses server certificates valid for over 825 days
+
+
+def phone_ca(data_dir):
+    """Path of the phone certificate authority (public part), or None when the Owner hasn't made one."""
+    p = os.path.join(data_dir, "tls_ca.pem")
+    return p if os.path.exists(p) and os.path.exists(os.path.join(data_dir, "tls_ca_key.pem")) else None
+
+
+def _phone_ips():
+    nets = [ipaddress.ip_network(n) for n in PHONE_NETS]
+    return [i for i in _local_ips() if any(ipaddress.ip_address(i) in n for n in nets)]
+
+
+def _issue_leaf(data_dir, ca_cert, ca_key):
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    host = socket.gethostname()
+    alt = [x509.DNSName("localhost"), x509.DNSName(host)] + [x509.IPAddress(ipaddress.ip_address(i)) for i in _phone_ips()]
+    now = dt.datetime.now(dt.timezone.utc)
+    cert = (x509.CertificateBuilder()
+            .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, f"Fleet Manager Pro ({host})"[:64])]))
+            .issuer_name(ca_cert.subject).public_key(key.public_key()).serial_number(x509.random_serial_number())
+            .not_valid_before(now - dt.timedelta(days=1)).not_valid_after(now + dt.timedelta(days=LEAF_DAYS))
+            .add_extension(x509.SubjectAlternativeName(alt), critical=False)
+            .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+            .add_extension(x509.KeyUsage(True, False, False, False, False, False, False, False, False), critical=True)
+            .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
+            .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()), critical=False)
+            .sign(ca_key, hashes.SHA256()))
+    cert_path, key_path = os.path.join(data_dir, "tls_cert.pem"), os.path.join(data_dir, "tls_key.pem")
+    with open(key_path + ".tmp", "wb") as f:
+        f.write(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                  serialization.NoEncryption()))
+    with open(cert_path + ".tmp", "wb") as f:
+        f.write(cert.public_bytes(serialization.Encoding.PEM) + ca_cert.public_bytes(serialization.Encoding.PEM))
+    os.replace(key_path + ".tmp", key_path)
+    os.replace(cert_path + ".tmp", cert_path)
+    return fingerprint(data_dir)
+
+
+def _load_ca(data_dir):
+    from cryptography import x509
+    from cryptography.hazmat.primitives import serialization
+    with open(os.path.join(data_dir, "tls_ca.pem"), "rb") as f:
+        ca_cert = x509.load_pem_x509_certificate(f.read())
+    with open(os.path.join(data_dir, "tls_ca_key.pem"), "rb") as f:
+        ca_key = serialization.load_pem_private_key(f.read(), None)
+    return ca_cert, ca_key
+
+
+def _renew_phone_leaf(data_dir):
+    """A new LAN certificate when it's about to run out or this PC's network address changed."""
+    from cryptography import x509
+    with open(os.path.join(data_dir, "tls_cert.pem"), "rb") as f:
+        leaf = x509.load_pem_x509_certificate(f.read())
+    ca_cert, ca_key = _load_ca(data_dir)
+    try:
+        ips = {str(i) for i in leaf.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+               .get_values_for_type(x509.IPAddress)}
+    except x509.ExtensionNotFound:
+        ips = set()
+    left = leaf.not_valid_after_utc - dt.datetime.now(dt.timezone.utc)
+    if leaf.issuer != ca_cert.subject or left < dt.timedelta(days=30) or not set(_phone_ips()) <= ips:
+        return _issue_leaf(data_dir, ca_cert, ca_key)
+    return None
+
+
+def make_phone_cert(data_dir):
+    """Make the phone certificate authority (once) and a LAN certificate signed by it. The old certificate and key are
+    kept as tls_cert.old.pem / tls_key.old.pem. Returns the new fingerprint (drivers' --pin)."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+
+    if phone_ca(data_dir):
+        ca_cert, ca_key = _load_ca(data_dir)
+    else:
+        host = socket.gethostname()
+        ca_key = ec.generate_private_key(ec.SECP256R1())
+        name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, f"Fleet Manager Pro phones ({host})"[:64]),
+                          x509.NameAttribute(NameOID.ORGANIZATION_NAME, "Fleet Manager Pro")])
+        permitted = ([x509.IPAddress(ipaddress.ip_network(n)) for n in PHONE_NETS]
+                     + [x509.DNSName("localhost"), x509.DNSName(host)])
+        now = dt.datetime.now(dt.timezone.utc)
+        ca_cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(ca_key.public_key())
+                   .serial_number(x509.random_serial_number()).not_valid_before(now - dt.timedelta(days=1))
+                   .not_valid_after(now + dt.timedelta(days=3650))
+                   .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+                   .add_extension(x509.KeyUsage(True, False, False, False, False, True, True, False, False),
+                                  critical=True)
+                   .add_extension(x509.NameConstraints(permitted_subtrees=permitted, excluded_subtrees=None),
+                                  critical=True)
+                   .add_extension(x509.SubjectKeyIdentifier.from_public_key(ca_key.public_key()), critical=False)
+                   .sign(ca_key, hashes.SHA256()))
+        with open(os.path.join(data_dir, "tls_ca_key.pem"), "wb") as f:
+            f.write(ca_key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                         serialization.NoEncryption()))
+        with open(os.path.join(data_dir, "tls_ca.pem"), "wb") as f:
+            f.write(ca_cert.public_bytes(serialization.Encoding.PEM))
+    for n in ("tls_cert", "tls_key"):
+        p, old = os.path.join(data_dir, n + ".pem"), os.path.join(data_dir, n + ".old.pem")
+        if os.path.exists(p) and not os.path.exists(old):     # keep the very first (self-made) one
+            os.replace(p, old)
+    return _issue_leaf(data_dir, ca_cert, ca_key)
 
 
 # ------------------------------------------------------------------------------------------ front door

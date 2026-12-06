@@ -142,6 +142,15 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     app.register_blueprint(move.bp)
     from . import discord_bot
     app.register_blueprint(discord_bot.bp)
+    from . import brokers, invoices, pwa, retirement
+    app.register_blueprint(invoices.bp)
+    app.register_blueprint(retirement.bp)
+    app.register_blueprint(brokers.bp)
+    from . import fuelcontracts, investments, marketing, perks, training, upgrades
+    for m in (training, marketing, upgrades, fuelcontracts, perks, investments):
+        app.register_blueprint(m.bp)
+    app.register_blueprint(pwa.bp)
+    pwa.install()                       # notifications go to members' phones too
     auth.install(app)
     _filters(app)
     _logging_hooks(app)

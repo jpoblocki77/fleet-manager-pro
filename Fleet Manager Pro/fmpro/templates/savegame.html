@@ -4,13 +4,16 @@
 {% macro gname(g) %}{{ 'ATS' if g == 'ats' else 'ETS2' }}{% endmacro %}
 {% macro feebox(l) %}{% set f = l.fees %}
   <div class="fees small" style="margin:8px 0">
-    {% if f.pending %}<div class="flash info" style="margin:4px 0">Waiting for you to load <b>Fleet Manager Pro - Fees paid</b> in the game
-      ({{ f.pending.amount|money }} taken out of the bank). Written {{ f.pending.created_at|ago }} from your save "{{ f.pending.source }}".</div>{% endif %}
+    {% if f.pending %}<div class="flash info" style="margin:4px 0">Waiting for you to load <b>Fleet Manager Pro - {{ 'Fees paid' if f.pending.amount > 0 else 'Settle up' }}</b> in the game
+      ({{ f.pending.amount|abs|money }} {{ 'taken out of' if f.pending.amount > 0 else 'added to' }} the bank). Written {{ f.pending.created_at|ago }} from your save "{{ f.pending.source }}".</div>{% endif %}
     {% if f.owed >= 1 %}<div class="between"><span>Fees not in the game's bank yet <span class="muted">(maintenance, repairs, Fleet Manager Pro's fines)</span></span><b class="neg">{{ f.owed|money(2) }}</b></div>
       {% if can('owner') %}<form method="post" action="/savegame/fees" style="margin-top:6px">{{ csrf() }}<input type="hidden" name="key" value="{{ l.key }}">
         <button class="btn sm" data-confirm="Write a save slot with {{ f.owed|money }} taken out of the bank? Load it in the game afterwards (save in the game first if you've played since your last save).">{{ icon('money') }}Take them out of the save</button></form>{% endif %}
+    {% elif f.owed <= -1 %}<div class="between"><span>Owed to the game's bank <span class="muted">(broker premiums Fleet Manager Pro paid on top of the game's pay, less its fees)</span></span><b class="pos">{{ (-f.owed)|money(2) }}</b></div>
+      {% if can('owner') %}<form method="post" action="/savegame/fees" style="margin-top:6px">{{ csrf() }}<input type="hidden" name="key" value="{{ l.key }}">
+        <button class="btn sm" data-confirm="Write a save slot with {{ (-f.owed)|money }} added to the bank? Load it in the game afterwards (save in the game first if you've played since your last save).">{{ icon('money') }}Put it in the save</button></form>{% endif %}
     {% elif not f.pending %}<span class="muted">The game's bank has every fee.</span>{% endif %}
-    {% if f.paid %}<div class="muted row" style="margin-top:4px;gap:8px;align-items:center">Last paid in the game: {{ f.paid.amount|money }}, seen {{ f.paid.settled_at|ago }}.
+    {% if f.paid %}<div class="muted row" style="margin-top:4px;gap:8px;align-items:center">Last {{ 'paid' if f.paid.amount > 0 else 'settled up' }} in the game: {{ f.paid.amount|abs|money }}, seen {{ f.paid.settled_at|ago }}.
       {% if can('owner') %}<form method="post" action="/savegame/fees/undo" class="inline">{{ csrf() }}<input type="hidden" name="key" value="{{ l.key }}">
         <button class="btn sm ghost" data-confirm="Keep the {{ f.paid.amount|money }} in fees on top of your save again? Use this when you never loaded the Fees paid slot.">That wasn't the Fees paid slot</button></form>{% endif %}</div>{% endif %}
   </div>

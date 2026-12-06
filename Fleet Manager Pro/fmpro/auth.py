@@ -169,6 +169,8 @@ def install(app):
         if ep == "move.restore_view":                # a move file is far bigger than any form (read before the check below)
             from .move import MAX_FILE
             request.max_content_length = MAX_FILE
+        if ep == "insights.offsite_decrypt":         # an off-site copy is the whole database too
+            request.max_content_length = 1024 * 1024 * 1024
         if request.method == "POST" and ep not in ("api.agent_frame",):
             sent = request.form.get("csrf") or request.headers.get("X-CSRF", "")
             if not sent or not hmac.compare_digest(sent, session.get("csrf", "")):

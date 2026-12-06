@@ -6,7 +6,7 @@
   <div><h1>Finance</h1><p>Company ledger: freight income, fuel, tolls, fines, repairs, payroll, garages and loans.</p></div>
   <div class="actions">
     <span class="seg">{% for p, l in [('week','7 days'),('month','30 days'),('year','Year'),('all','All time')] %}<a class="{{ 'on' if period == p }}" href="?period={{ p }}">{{ l }}</a>{% endfor %}</span>
-    {% if can('admin') %}<a class="btn" href="/api/export/ledger.csv">{{ icon('download') }}CSV</a><button class="btn" data-open="dlg-entry">{{ icon('plus') }}Entry</button>{% endif %}
+    {% if can('admin') %}<a class="btn" href="/finance/fuel-tax">Fuel tax</a><a class="btn" href="/api/export/ledger.csv">{{ icon('download') }}CSV</a><button class="btn" data-open="dlg-entry">{{ icon('plus') }}Entry</button>{% endif %}
     {% if can('owner') %}<button class="btn primary" data-open="dlg-loan">Take a loan</button>{% endif %}
   </div>
 </div>
@@ -38,6 +38,18 @@
     <table style="margin-top:8px"><tbody>{% for c in cats %}<tr><td><i class="cat-dot" data-cat="{{ c.category }}" style="display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px"></i>{{ c.category|title }}</td><td class="num {{ 'pos' if c.total > 0 else 'neg' }}">{{ c.total|money }}</td></tr>
     {% else %}<tr><td class="empty">No transactions.</td></tr>{% endfor %}</tbody></table></div>
 </div>
+{% if forecast %}{% set fc = forecast %}
+<div class="card flush" id="forecast" style="margin-bottom:16px;scroll-margin-top:72px"><div class="card-head" style="padding:16px 18px 0"><h2>Cash-flow forecast · 4 weeks</h2>
+  <span class="right">{% if fc.short %}<span class="badge warn">Below zero by {{ fc.short.end|dt('%b %d') }}</span>{% else %}<span class="badge ok">Stays above zero</span>{% endif %}</span></div>
+  <div class="table-wrap"><table><thead><tr><th>Week to</th><th class="num">Money in</th><th class="num">Scheduled costs</th><th class="num">Other costs</th><th class="num">Net</th><th class="num">Balance after</th></tr></thead><tbody>
+    <tr><td class="muted">Today</td><td></td><td></td><td></td><td></td><td class="num">{{ fc.balance|money }}</td></tr>
+    {% for w in fc.weeks %}<tr><td>{{ w.end|dt('%b %d') }}</td><td class="num pos">{{ w.income|money }}{% if w.invoices >= 1 %}<div class="small muted">incl. invoices due {{ w.invoices|money }}</div>{% endif %}</td>
+      <td class="num neg" title="{% for k, v in w.scheduled.items() %}{{ k }}: {{ v|money(2) }}&#10;{% endfor %}">{{ (-w.scheduled_total)|money }}{% if w.scheduled %}<div class="small muted">{% for k, v in w.scheduled.items() %}{{ k }} {{ v|money }}{% if not loop.last %} · {% endif %}{% endfor %}</div>{% endif %}</td>
+      <td class="num neg">{{ (-w.other)|money }}</td><td class="num {{ 'pos' if w.net >= 0 else 'neg' }}">{{ w.net|money }}</td>
+      <td class="num"><b class="{{ 'neg' if w.balance < 0 }}">{{ w.balance|money }}</b></td></tr>{% endfor %}
+  </tbody></table></div>
+  <p class="small muted" style="padding:0 18px 14px;margin:8px 0 0">Money in and other costs are the weekly average of the last {{ fc.days }} days{% if not fc.days %} (no history yet){% endif %}. {% if fc.invoiced >= 1 %} With payment terms on, the invoiced part of it ({{ fc.invoiced|money }} a week) comes in when the invoices fall due.{% endif %} Scheduled costs are the loan instalments, lease payments, garage upkeep and truck insurance due each week. Starting capital, loans taken and buying or selling trucks, trailers and garages aren't counted. The Owner gets a notice when a week is heading below zero.</p></div>
+{% endif %}
 <div class="grid g3">
   <div class="card span2 flush"><div class="card-head" style="padding:16px 18px 0"><h2>Transactions</h2><span class="right small muted">latest 60</span></div>
     <div class="table-wrap"><table><thead><tr><th>Date</th><th>Category</th><th>Description</th><th class="num">Amount</th></tr></thead><tbody>

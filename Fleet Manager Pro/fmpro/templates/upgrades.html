@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf %}
+{% block title %}Upgrades{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Office &amp; Truck Upgrades</h1><p>Spend on the dispatch office and on the trucks to make the company run cheaper and get more broker work.{% if weekly %} Office upgrades running now cost <b>{{ weekly|money }}</b> a week, paid on Friday.{% endif %}</p></div>
+</div>
+{% if not on %}<div class="flash info">Company growth spending is off (Settings → Economy).</div>{% endif %}
+
+<h2 class="section-title">Dispatch office</h2>
+<div class="grid g3" style="margin-bottom:16px" id="office-upgrades">
+{% for o in office %}<div class="card"><div class="card-head"><h2>{{ o.name }}</h2>{% if o.on %}<span class="right badge ok">running</span>{% endif %}</div>
+  <p style="margin:0 0 6px">{{ o.what }}</p>
+  <p class="small muted" style="margin:0 0 10px">{% if o.setup %}{{ o.setup|money }} to set up{% endif %}{% if o.setup and o.weekly %} + {% endif %}{% if o.weekly %}{{ o.weekly|money }} a week{% endif %}{% if o.since %} · since {{ o.since|dt('%b %d %Y') }}, paid {{ o.paid|money }}{% endif %}{% if o.saved is not none and o.saved %} · saved <b class="pos">{{ o.saved|money }}</b> on fuel{% endif %}</p>
+  {% if can('admin') %}<form method="post" action="/upgrades/office/{{ o.key }}">{{ csrf() }}{% if o.on %}{% if o.weekly %}<input type="hidden" name="stop" value="1"><button class="btn ghost sm">Stop it</button>{% endif %}{% else %}<button class="btn primary sm">{{ 'Start' if not o.setup else 'Buy' }}{% if o.setup %} for {{ o.setup|money }}{% endif %}</button>{% endif %}</form>{% endif %}
+</div>{% endfor %}
+</div>
+
+<h2 class="section-title">Truck upgrades</h2>
+<div class="grid g3" style="margin-bottom:16px">
+{% for key, t in truck_kinds.items() %}<div class="card"><div class="card-head"><h2>{{ t[0] }}</h2><span class="right badge info">{{ t[1]|money }}</span></div>
+  <p style="margin:0 0 10px">{% if t[2] %}{{ (t[2] * 100)|round|int }}% less fuel for the truck.{% endif %}{% if t[3] %}Repairs on the truck {{ (t[3] * 100)|round|int }}% cheaper.{% endif %}</p>
+  {% if can('admin') %}<form method="post" action="/upgrades/truck" class="row" style="gap:6px">{{ csrf() }}<input type="hidden" name="kind" value="{{ key }}">
+    <select name="truck_id" aria-label="Truck">{% for tr in trucks %}<option value="{{ tr.id }}" {{ 'disabled' if (tr.id, key) in have }}>{{ tr.name }}{{ ' (fitted)' if (tr.id, key) in have }}</option>{% else %}<option value="">No company trucks</option>{% endfor %}</select>
+    <button class="btn primary sm" {{ 'disabled' if not trucks }}>Fit</button></form>{% endif %}
+</div>{% endfor %}
+</div>
+
+<div class="card flush"><div class="card-head pad"><h2>Fitted</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Truck</th><th>Upgrade</th><th>Fitted</th><th class="num">Cost</th><th class="num">Saved so far</th></tr></thead><tbody>
+  {% for f in fitted %}<tr><td>{{ f.truck or ('#' ~ f.truck_id) }}</td><td>{{ f.label }}</td><td class="small">{{ f.bought_at|dt('%b %d %Y') }}</td><td class="num">{{ f.cost|money }}</td><td class="num pos">{{ f.saved|money }}</td></tr>
+  {% else %}<tr><td colspan="5" class="empty">No truck upgrades yet. Upgrades stay with the truck, whoever drives it.</td></tr>{% endfor %}</tbody></table></div></div>
+<p class="small muted" style="margin-top:12px">The game still charges full price at the pump; what an upgrade saves comes back to the company account as a "fuel savings" line after each fill-up. Upgrade costs and savings are Fleet Manager Pro's money: with a linked save they are kept on top of it and settled into the in-game bank from the Save game page.</p>
+{% endblock %}

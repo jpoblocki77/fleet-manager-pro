@@ -8599,7 +8599,7 @@
 "Then {0} → {1}: {2}/{3} for both": [
 "templates/next_load.html"
 ],
-"There are no fees to take out of the save: the game's bank already has them.": [
+"There is nothing to settle with the save: the game's bank already has it all.": [
 "savemoney.py"
 ],
 "There is more than one {0} ({1}). Edit the contract and pick the right one.": [

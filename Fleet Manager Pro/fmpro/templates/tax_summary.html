@@ -70,6 +70,7 @@
     {% if r.rows %}<tr class="total"><td>Total</td><td class="num">{{ r.gross|money(2) }}</td><td class="num">{{ (-r.tax)|money(2) }}</td><td class="num">{{ r.net|money(2) }}</td></tr>{% endif %}
   </table>
   {% if r.gross %}<p class="muted" style="margin:6px 0 0;font-size:11px">Income tax was {{ r.rate }}% of gross pay over the year.</p>{% endif %}
+  {% if r.per_diem or r.retirement %}<h2>Not taxed</h2><table>{% if r.retirement %}<tr><td>Retirement contributions (taken off before tax)</td><td class="num">{{ r.retirement|money(2) }}</td></tr>{% endif %}{% if r.per_diem %}<tr><td>Per diem (days away from home)</td><td class="num pos">{{ r.per_diem|money(2) }}</td></tr>{% endif %}</table>{% endif %}
 
   <footer>Made by Fleet Manager Pro on {{ made|dt('%b %d, %Y %H:%M') }}. Gross pay is what was paid into the bank account each Friday; income tax is withheld from it the same day. A game summary, not a real tax document.</footer>
 </div>

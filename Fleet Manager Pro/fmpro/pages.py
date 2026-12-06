@@ -1088,6 +1088,9 @@ def maintenance_add():
         cost = round(db.setting_f("maint_price_" + kind, MAINT_PRICES[kind]), 2)
     else:                                          # repair: the truck's wear x the repair rate
         cost = economy.repair_price(tid)
+        if kind == "repair" and tid:
+            from . import upgrades
+            upgrades.repaired(tid, cost)           # what the tire program took off
     bill, covered = None, 0.0
     if kind == "repair":                           # the company's insurance pays its part of a repair
         from . import insurance
@@ -1118,7 +1121,8 @@ def finance():
                       WHERE l.account='company' ORDER BY l.created_at DESC, l.id DESC LIMIT 60""")
     trend = db.q("""SELECT strftime('%Y-%m-%d', created_at, 'unixepoch', 'localtime') d,
                     SUM(CASE WHEN amount>0 THEN amount ELSE 0 END) inc, SUM(CASE WHEN amount<0 THEN -amount ELSE 0 END) exp
-                    FROM ledger WHERE account='company' AND created_at>=? AND category NOT IN ('capital','loan')
+                    FROM ledger WHERE account='company' AND created_at>=? AND category NOT IN ('capital','loan','receivable',
+                    'investment','reserve','reserve cover')
                     GROUP BY d ORDER BY d""", (time.time() - 30 * DAY,))
     loans = economy.with_payoff(db.q("SELECT * FROM loans ORDER BY status='paid', created_at DESC"))
     payroll = db.q("""SELECT u.id, u.display_name, u.color, COALESCE(SUM(l.amount),0) earned FROM users u
@@ -1135,7 +1139,9 @@ def finance():
     ty = request.args.get("tax_year", "")
     ty = int(ty) if ty.isdecimal() and int(ty) in tax_years else (tax_years[1] if len(tax_years) > 1 else tax_years[0])
     tax = taxes.year_return(ty) if can("admin") else None
-    return render_template("finance.html", tax=tax, tax_years=tax_years, shared=shared, cats=cats, income=income, expense=expense, entries=entries,
+    from . import cashflow
+    forecast = cashflow.forecast() if can("admin") else None
+    return render_template("finance.html", forecast=forecast, tax=tax, tax_years=tax_years, shared=shared, cats=cats, income=income, expense=expense, entries=entries,
                            credit=sc, bands=credit.BANDS, rates={k: credit.apr(p["apr"], sc) for k, p in economy.LOAN_PLANS.items()} if sc else {},
                            trend=trend, loans=loans, plans=economy.LOAN_PLANS, balance=economy.balance(),
                            period=period, payroll=payroll, payroll_due=bank.payroll())
@@ -1220,6 +1226,38 @@ def tax_return():
     ok, msg = taxes.file_return(int(year), user()["id"])
     flash(msg, "tax-success" if ok else "tax-error")    # tax-*: shown on the Taxes card
     return redirect(url_for("pages.finance", tax_year=year) + "#taxes")
+
+
+@bp.route("/finance/fuel-tax")
+@login_required(role="admin")
+def fuel_tax():
+    from . import ifta
+    game = request.args.get("game", "ats")
+    game = game if game in ifta.GAMES else "ats"
+    qs = ifta.quarters(game)
+    pick = request.args.get("q", "")
+    try:
+        y, q = (int(v) for v in pick.split("-"))
+        assert (y, q) in qs
+    except (ValueError, AssertionError):
+        y, q = qs[0]
+    return render_template("fuel_tax.html", r=ifta.quarter_report(game, y, q), quarters=qs, game=game)
+
+
+@bp.route("/finance/fuel-tax/file", methods=["POST"])
+@login_required(role="owner")
+def fuel_tax_file():
+    from . import ifta
+    game, pick = request.form.get("game", ""), request.form.get("q", "")
+    try:
+        y, q = (int(v) for v in pick.split("-"))
+    except ValueError:
+        abort(400)
+    if game not in ifta.GAMES or (y, q) not in ifta.quarters(game):
+        abort(400)
+    ok, msg = ifta.file_quarter(game, y, q, user()["id"])
+    flash(msg, "ifta-success" if ok else "ifta-error")
+    return redirect(url_for("pages.fuel_tax", game=game, q=pick))
 
 
 # ------------------------------------------------------------------ drivers
@@ -2019,7 +2057,7 @@ SETTING_FIELDS = {
     "maint_price_inspection": ("num", (0, 1e6)), "maint_price_upgrade": ("num", (0, 1e6)), "maint_price_wash": ("num", (0, 1e6)),
     "dvir_repair_per_defect": ("num", (0, 1e6)),
     "auto_create_trucks": ("bool", None), "auto_charge_repairs": ("bool", None),
-    "personal_loans": ("bool", None), "bank_opening": ("num", (0, 1e6)), "drivers_pay_fines": ("bool", None), "household_bills": ("bool", None), "household_scale": ("num", (0, 10)), "household_home_bonus": ("num", (0, 10000)), "owner_operators": ("bool", None), "oo_share": ("num", (40, 95)), "oo_insurance": ("num", (0, 10000)), "income_tax_pct": ("num", (0, 60)), "company_tax_pct": ("num", (0, 60)), "truck_insurance_weekly": ("num", (0, 10000)), "require_manual_approval": ("bool", None), "agent_jobs_need_approval": ("bool", None), "telemetry_mode": ("choice", ("auto", "demo", "off")),
+    "personal_loans": ("bool", None), "bank_opening": ("num", (0, 1e6)), "drivers_pay_fines": ("bool", None), "household_bills": ("bool", None), "household_scale": ("num", (0, 10)), "household_home_bonus": ("num", (0, 10000)), "owner_operators": ("bool", None), "oo_share": ("num", (40, 95)), "oo_insurance": ("num", (0, 10000)), "income_tax_pct": ("num", (0, 60)), "company_tax_pct": ("num", (0, 60)), "truck_insurance_weekly": ("num", (0, 10000)), "per_diem": ("num", (0, 10000)), "invoice_terms": ("choice", ("0", "7", "15", "30", "60")), "invoice_factor_pct": ("num", (0, 20)), "retire_match_pct": ("num", (0, 200)), "retire_match_cap": ("num", (0, 15)), "retire_return": ("num", (0, 15)), "retire_vest_weeks": ("num", (0, 260)), "brokers_on": ("bool", None), "growth_on": ("bool", None), "reserve_target": ("num", (0, 1e8)), "pwa_on": ("bool", None), "push_on": ("bool", None), "push_contact": ("str", 120), "savings_apr": ("num", (0, 20)), "savings_credit_min": ("num", (0, 1e7)), "require_manual_approval": ("bool", None), "agent_jobs_need_approval": ("bool", None), "telemetry_mode": ("choice", ("auto", "demo", "off")),
     "discord_webhook": ("url", 300), "webhook_on_delivery": ("bool", None), "webhook_on_event": ("bool", None),
     "webhook_applications": ("url", 300), "webhook_on_application": ("bool", None),
     "weekly_recap": ("bool", None), "weekly_recap_day": ("choice", ("0", "1", "2", "3", "4", "5", "6")),

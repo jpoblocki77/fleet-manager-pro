@@ -40,6 +40,14 @@
     </div>
     <p class="hint">Changes show here straight away as a preview; press <b>Save</b> to keep them.</p>
   </div>
+  <div id="phone-app-settings" style="border-top:1px solid var(--line);margin:6px 0 14px;padding-top:14px">
+    <h3>Phone app</h3>
+    {{ check('pwa_on', 'Members can install Fleet Manager Pro on a phone or tablet as an app (works offline for pages already opened)') }}
+    {{ check('push_on', "Send notifications to members' phones", "Each member turns them on for their own phone on the Phone App page. Messages are encrypted end to end; the phone maker's push service only passes them on.") }}
+    <div class="field" style="max-width:420px"><label>Contact for push services <span class="faint">(optional)</span></label>
+      <input name="push_contact" value="{{ S.push_contact }}" maxlength="120" placeholder="you@example.com">
+      <div class="hint">Google, Apple and Mozilla may write here if this PC sends too many notifications. Left empty, a placeholder is used.</div></div>
+  </div>
   <button class="btn primary">Save</button>
   {% if S.theme_navy or S.theme_accent %}<button class="btn" name="theme_reset" value="1"
     data-confirm="Go back to the original navy blue and crimson red?">Reset to navy &amp; crimson</button>{% endif %}
@@ -95,6 +103,18 @@
   <div class="fields"><div class="field"><label>Income tax on drivers' pay (%)</label><input name="income_tax_pct" type="number" min="0" max="60" step="0.5" value="{{ S.income_tax_pct }}"><div class="hint">Taken from each payday and shown on the pay slip and the tax summary. 0 = none.</div></div>
   <div class="field"><label>Company tax on the year's profit (%)</label><input name="company_tax_pct" type="number" min="0" max="60" step="0.5" value="{{ S.company_tax_pct }}"><div class="hint">The yearly return on the Finance page uses it.</div></div></div>
   <div class="fields"><div class="field"><label>Truck insurance a week, per truck ({{ S.currency or '$' }})</label><input name="truck_insurance_weekly" type="number" min="0" max="10000" step="5" value="{{ S.truck_insurance_weekly }}"><div class="hint">The company pays it every Friday for each of its trucks while an insurance policy is in force (Insurance page). This is the price at a 500 deductible and 5% share; more cover costs more. 0 turns it off.</div></div></div>
+  <div class="fields"><div class="field"><label>Per diem a day away from home ({{ S.currency or '$' }})</label><input name="per_diem" type="number" min="0" max="10000" step="1" value="{{ S.per_diem }}"><div class="hint">Paid with payday for each day a driver ended outside their home city's state or country (Household page). Not taxed. 0 turns it off.</div></div>
+  <div class="field"><label>Savings interest (% a year)</label><input name="savings_apr" type="number" min="0" max="20" step="0.1" value="{{ S.savings_apr }}"><div class="hint">Paid on drivers' savings every Friday (My Bank).</div></div>
+  <div class="field"><label>Savings for a credit nudge ({{ S.currency or '$' }})</label><input name="savings_credit_min" type="number" min="0" step="100" value="{{ S.savings_credit_min }}"><div class="hint">Keeping at least this much in savings at payday helps the driver's credit score.</div></div></div>
+  <div class="fields"><div class="field"><label>Payment terms for customers</label><select name="invoice_terms">{% for d in ('0', '7', '15', '30', '60') %}<option value="{{ d }}" {{ 'selected' if (S.invoice_terms or '0') == d }}>{{ 'Paid at delivery' if d == '0' else 'Net ' ~ d ~ ' days' }}</option>{% endfor %}</select><div class="hint">With terms, a delivered load's pay comes in when the shipper pays its invoice (Invoices page). Trusted customers pay on time, poor ones late.</div></div>
+  <div class="field"><label>Factoring fee (%)</label><input name="invoice_factor_pct" type="number" min="0" max="20" step="0.5" value="{{ S.invoice_factor_pct }}"><div class="hint">What "Get paid now" on an open invoice costs.</div></div></div>
+  <div class="fields"><div class="field"><label>Retirement match (% of what the driver puts in)</label><input name="retire_match_pct" type="number" min="0" max="200" step="5" value="{{ S.retire_match_pct }}"><div class="hint">The company adds this to each driver's retirement contribution. 0 = no match.</div></div>
+  <div class="field"><label>Match up to (% of pay)</label><input name="retire_match_cap" type="number" min="0" max="15" step="0.5" value="{{ S.retire_match_cap }}"><div class="hint">Contributions above this share of pay get no match.</div></div>
+  <div class="field"><label>Retirement growth (% a year)</label><input name="retire_return" type="number" min="0" max="15" step="0.5" value="{{ S.retire_return }}"><div class="hint">Added to the retirement accounts every Friday.</div></div>
+  <div class="field"><label>Weeks until the match is the driver's</label><input name="retire_vest_weeks" type="number" min="0" max="260" step="1" value="{{ S.retire_vest_weeks }}"><div class="hint">Vesting: a driver who leaves sooner loses the company's part. 0 = at once.</div></div></div>
+  {{ check('brokers_on', 'Load brokers offer extra pay on lanes the company drives (Brokers page)') }}
+  {{ check('growth_on', 'Company growth spending: training, marketing, upgrades, fuel contracts, driver perks, investments') }}
+  <div class="fields"><div class="field"><label>Emergency reserve target ({{ S.currency or '$' }})</label><input name="reserve_target" type="number" min="0" step="1000" value="{{ S.reserve_target }}"><div class="hint">While the reserve (Investments page) holds at least this, the truck insurance is 10% cheaper. 0 = no discount.</div></div></div>
   {{ check('require_manual_approval', 'Manual jobs from drivers need manager approval') }}
   <button class="btn primary">Save</button></form>
 

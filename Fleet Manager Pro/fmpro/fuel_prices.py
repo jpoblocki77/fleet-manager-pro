@@ -148,6 +148,10 @@ def book(uid, kind, litres, game, x, z, job_id=None, from_pct=None, to_pct=None)
         economy.post(kind, -cost, text + " - own truck", account="driver", user_id=uid, job_id=job_id)
     else:
         economy.post(kind, -cost, text, job_id=job_id)
+        from . import fuelcontracts, upgrades
+        upgrades.on_fill(uid, kind, litres, price, cost, game, now, job_id=job_id)   # eco-driving, routing, aero, APU
+        if kind == "fuel":
+            fuelcontracts.draw(uid, litres, price, game, now, job_id=job_id)      # litres bought ahead
     log.info("driver #%s: %s %.1f L x %.4f = %.2f (%s)", uid, LABEL[kind], litres, price, cost, place or "company price")
 
 

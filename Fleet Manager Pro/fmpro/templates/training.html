@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf, stat %}
+{% block title %}Training{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Training &amp; Safety Courses</h1><p>Put drivers through courses on the company's money. A certificate lasts one or two years and can be renewed in its last {{ (renew / 86400)|int }} days.</p></div>
+</div>
+{% if not on %}<div class="flash info">Company growth spending is off (Settings → Economy).</div>{% endif %}
+
+<div class="grid g3" style="margin-bottom:16px" id="training-stats">
+  {{ stat('Spent on courses', spent|money, 'last 12 months') }}
+  {{ stat('Taken off fines', saved|money, 'by defensive driving, last 12 months') }}
+  {{ stat('Insurance discount', ins ~ '%', 'up to 15% when every driver holds Defensive driving') }}
+</div>
+
+<h2 class="section-title">Courses</h2>
+<div class="grid g2" style="margin-bottom:16px" id="training-courses">
+{% for key, c in courses.items() %}<div class="card"><div class="card-head"><h2>{{ c[0] }}</h2><span class="right badge info">{{ prices[key]|money }}</span></div>
+  <p style="margin:0 0 6px">{{ c[3] }}</p>
+  <p class="small muted" style="margin:0 0 10px">Good for {{ (c[2] / 365)|int }} year{{ 's' if c[2] >= 730 }}.</p>
+  {% if can('admin') and people %}<form method="post" action="/training/enroll" class="row" style="gap:6px">{{ csrf() }}<input type="hidden" name="course" value="{{ key }}">
+    <select name="user_id" aria-label="Driver">{% for p in people %}{% set exp = p.certs[key] %}<option value="{{ p.id }}" {{ 'disabled' if exp and exp - now > renew }}>{{ p.display_name }}{% if exp %} (holds it to {{ exp|dt('%b %d %Y') }}){% endif %}</option>{% endfor %}</select>
+    <button class="btn primary sm">Enroll</button></form>{% endif %}
+</div>{% endfor %}
+</div>
+
+<div class="grid g2">
+  <div class="card flush"><div class="card-head pad"><h2>Drivers' certificates</h2></div>
+    <div class="table-wrap"><table><thead><tr><th>Driver</th>{% for key, c in courses.items() %}<th>{{ c[0] }}</th>{% endfor %}</tr></thead><tbody>
+    {% for p in people %}<tr><td>{{ p.display_name }}</td>{% for key in courses %}{% set exp = p.certs[key] %}<td class="small">{% if exp %}<span class="badge {{ 'warn' if exp - now <= renew else 'ok' }}">to {{ exp|dt('%b %d %Y') }}</span>{% else %}<span class="muted">-</span>{% endif %}</td>{% endfor %}</tr>
+    {% else %}<tr><td colspan="{{ courses|length + 1 }}" class="empty">No active drivers.</td></tr>{% endfor %}</tbody></table></div></div>
+  <div class="card flush"><div class="card-head pad"><h2>History</h2></div>
+    <div class="table-wrap"><table><thead><tr><th>When</th><th>Driver</th><th>Course</th><th class="num">Cost</th></tr></thead><tbody>
+    {% for h in hist %}<tr><td class="small">{{ h.taken_at|dt('%b %d %Y') }}</td><td>{{ h.display_name or '?' }}</td><td>{{ courses[h.course][0] if h.course in courses else h.course }}</td><td class="num">{{ h.cost|money }}</td></tr>
+    {% else %}<tr><td colspan="4" class="empty">No courses taken yet.</td></tr>{% endfor %}</tbody></table></div></div>
+</div>
+<p class="small muted" style="margin-top:12px">Course fees are Fleet Manager Pro's money: with a linked save they are kept on top of it and settled into the in-game bank from the Save game page.</p>
+{% endblock %}

@@ -23,7 +23,8 @@ from .auth import current_units, login_required, user
 bp = Blueprint("reports", __name__)
 DAY = 86400
 KM_PER_MI = 1.609344
-NOT_PROFIT = ("capital", "loan")                 # money in that isn't earned
+NOT_PROFIT = ("capital", "loan", "receivable")                 # money in that isn't earned
+TRANSFERS = ("investment", "reserve", "reserve cover")          # company money moved to its own accounts and back
 KM = "COALESCE(NULLIF(driven_km, 0), planned_km, 0)"
 TRUCK_COSTS = ("repairs", "maintenance", "tyres")  # what your own trucks cost that a quick job's truck doesn't
 TARGETS = (("target_loads", "Loads delivered", "at least"), ("target_dist", "Distance driven", "at least"),
@@ -74,8 +75,8 @@ def ledger_totals(start, end):
     """Company income and expenses by category in [start, end)."""
     rows = db.q("SELECT category, SUM(amount) total, COUNT(*) n FROM ledger WHERE account='company' AND created_at>=? "
                 "AND created_at<? GROUP BY category ORDER BY total DESC", (start, end))
-    income = [r for r in rows if r["total"] > 0 and r["category"] not in NOT_PROFIT]
-    expense = sorted([r for r in rows if r["total"] < 0], key=lambda r: r["total"])
+    income = [r for r in rows if r["total"] > 0 and r["category"] not in NOT_PROFIT + TRANSFERS]
+    expense = sorted([r for r in rows if r["total"] < 0 and r["category"] not in TRANSFERS], key=lambda r: r["total"])
     inc, exp = sum(r["total"] for r in income), -sum(r["total"] for r in expense)
     return {"income": income, "expense": expense, "income_total": round(inc, 2), "expense_total": round(exp, 2),
             "profit": round(inc - exp, 2)}

@@ -134,6 +134,11 @@ def settle_job(job_id):
     from . import customers
     customers.rate(job)                                   # the shipper's and receiver's reputation
     contract_bonus += customers.count_job(job)            # a customer contract's bonus (on time, damage-free)
+    from . import brokers, invoices
+    invoices.issue_freight(job, revenue)                  # payment terms on: the shipper pays the invoice later
+    contract_bonus += brokers.match(job)                  # a broker's load: its premium, invoiced on its terms
+    from . import perks
+    perks.on_delivery(job)                                # a new driver's sign-on bonus, after the first load
     # Fuel is charged to the ledger when the driver actually refuels; fuel_cost here is the
     # job's share of fuel burnt, used for per-job profit only.
     post("driver pay", -driver_pay, f"Driver pay job #{job_id}" + (" (owner-operator share)" if own else ""),
@@ -350,7 +355,9 @@ def repair_price(truck_id):
     t = db.one("SELECT quick_job, " + ",".join(WEAR_COLS) + " FROM trucks WHERE id=?", (truck_id,)) if truck_id else None  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
     if not t or t["quick_job"]:                    # a quick job's truck is the game's: it pays its own repairs
         return 0.0
-    return round(sum(t[c] or 0 for c in WEAR_COLS) * 100 * db.setting_f("repair_cost_per_pct", 40), 2)
+    from . import upgrades
+    return round(sum(t[c] or 0 for c in WEAR_COLS) * 100 * db.setting_f("repair_cost_per_pct", 40)
+                 * upgrades.repair_factor(truck_id), 2)          # the tire program: 10% off
 
 
 def dvir_repair_price(defects):

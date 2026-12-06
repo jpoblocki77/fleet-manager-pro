@@ -101,8 +101,10 @@ def fees():
         return back
     cur = db.setting("currency", "$") or "$"
     db.audit(user()["id"], "save game", f"fees {cur}{r['amount']:,} written into a save slot for {link['label']}")
-    flash(f"Wrote the save \"{savemoney.FEES_TITLE}\": your save \"{r['source']}\" with {cur}{r['amount']:,} in fees "
-          f"taken out of the bank ({cur}{r['before']:,} → {cur}{r['after']:,}). In the game open Load game and load it. "
+    title, what = ((savemoney.FEES_TITLE, f"{cur}{r['amount']:,} in fees taken out of the bank") if r["amount"] > 0 else
+                   (savemoney.SETTLE_TITLE, f"{cur}{-r['amount']:,} added to the bank"))
+    flash(f"Wrote the save \"{title}\": your save \"{r['source']}\" with {what} "
+          f"({cur}{r['before']:,} → {cur}{r['after']:,}). In the game open Load game and load it. "
           "Anything you did after that save is lost, so save in the game first if you've played on. Fleet Manager Pro "
           "notices at your next save that you've loaded it.", "success")
     return back

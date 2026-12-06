@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf, stat %}
+{% block title %}Marketing{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Marketing &amp; Sponsorships</h1><p>Make load brokers want your company. A campaign brings more broker offers from where it runs, at better pay; a sponsorship builds the company's reputation, which raises every broker's premium.</p></div>
+  <div class="actions"><a class="btn" href="/brokers">{{ icon('megaphone') }}Load Brokers</a></div>
+</div>
+{% if not on %}<div class="flash info">Company growth spending is off (Settings → Economy).</div>{% endif %}
+
+<div class="grid g3" style="margin-bottom:16px" id="marketing-stats">
+  {{ stat('Reputation', '%.0f'|format(rep) ~ ' / 100', 'fades over ' ~ fade ~ ' days after each sponsorship') }}
+  {{ stat('Broker premium bonus', bonus ~ '%', 'from reputation, up to 10%') }}
+  {{ stat('Campaigns running', campaigns|selectattr('live')|list|length, '') }}
+</div>
+
+<h2 class="section-title">Start a campaign</h2>
+<div class="grid g3" style="margin-bottom:16px">
+{% for key, l in levels.items() %}<div class="card"><div class="card-head"><h2>{{ l[0] }}</h2><span class="right badge info">{{ l[1]|money }}</span></div>
+  <p style="margin:0 0 10px">{{ l[2] }} days. {% if l[4] %}Every lane in the game pays {{ (l[3] * 100)|round|int }}% more.{% else %}Broker offers on lanes from one state or country come about 4x as often and pay {{ (l[3] * 100)|round|int }}% more.{% endif %} Brokers in the game offer every hour while it runs.</p>
+  {% if can('admin') %}{% for g in games %}<form method="post" action="/marketing/campaign" class="row" style="gap:6px;margin-bottom:6px">{{ csrf() }}<input type="hidden" name="level" value="{{ key }}"><input type="hidden" name="game" value="{{ g }}">
+    {% if not l[4] %}<select name="region" aria-label="Where ({{ g|upper }})">{% for r in regions[g] %}<option>{{ r }}</option>{% endfor %}</select>{% endif %}
+    <button class="btn primary sm" {{ 'disabled' if not l[4] and not regions[g] }}>Run in {{ g|upper }}</button></form>{% endfor %}{% endif %}
+</div>{% endfor %}
+</div>
+
+<div class="card flush" style="margin-bottom:16px" id="marketing-campaigns"><div class="card-head pad"><h2>Campaigns</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Campaign</th><th>Where</th><th>Runs</th><th class="num">Cost</th><th class="num">Offers</th><th class="num">Loads delivered</th><th class="num">Broker pay earned</th></tr></thead><tbody>
+  {% for c in campaigns %}<tr><td><b>{{ c.label }}</b> <span class="badge">{{ c.game|upper }}</span>{% if c.live %} <span class="badge ok">running</span>{% endif %}</td><td>{{ c.where }}</td><td class="small">{{ c.started_at|dt('%b %d') }} to {{ c.ends_at|dt('%b %d') }}</td>
+    <td class="num">{{ c.cost|money }}</td><td class="num">{{ c.offers }}</td><td class="num">{{ c.loads }}</td><td class="num {{ 'pos' if c.earned >= c.cost else '' }}">{{ c.earned|money }}</td></tr>
+  {% else %}<tr><td colspan="7" class="empty">No campaigns yet.</td></tr>{% endfor %}</tbody></table></div></div>
+
+<h2 class="section-title">Sponsor a cause</h2>
+<div class="grid g3" style="margin-bottom:16px">
+{% for key, t in tiers.items() %}<div class="card"><div class="card-head"><h2>{{ t[0] }}</h2><span class="right badge info">{{ t[1]|money }}</span></div>
+  <p class="small muted" style="margin:0 0 10px">+{{ t[2] }} reputation, fading over {{ fade }} days. Drivers hear about it.</p>
+  {% if can('admin') %}<form method="post" action="/marketing/sponsor" class="row" style="gap:6px">{{ csrf() }}<input type="hidden" name="tier" value="{{ key }}"><input name="cause" maxlength="80" placeholder="Name the cause (optional)" aria-label="Cause"><button class="btn primary sm">Sponsor</button></form>{% endif %}
+</div>{% endfor %}
+</div>
+
+<div class="card flush"><div class="card-head pad"><h2>Sponsorships</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>When</th><th>Cause</th><th class="num">Cost</th><th class="num">Reputation now</th></tr></thead><tbody>
+  {% for s in spons %}<tr><td class="small">{{ s.created_at|dt('%b %d %Y') }}</td><td>{{ s.cause }}</td><td class="num">{{ s.cost|money }}</td><td class="num">{{ s.now_points }} <span class="small muted">of {{ s.points|int }}</span></td></tr>
+  {% else %}<tr><td colspan="4" class="empty">No sponsorships yet.</td></tr>{% endfor %}</tbody></table></div></div>
+<p class="small muted" style="margin-top:12px">Marketing and sponsorships are Fleet Manager Pro's money: with a linked save they are kept on top of it and settled into the in-game bank from the Save game page.</p>
+{% endblock %}

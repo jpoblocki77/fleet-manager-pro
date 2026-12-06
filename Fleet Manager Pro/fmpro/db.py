@@ -280,7 +280,15 @@ DEFAULT_SETTINGS = {
     "oo_share": "72",                                    # % of a load's pay an owner-operator keeps
     "oo_insurance": "120",                               # an owner-operator's truck insurance a week
     "income_tax_pct": "0",                               # income tax taken from each payday (taxes.py)
-    "company_tax_pct": "21", "truck_insurance_weekly": "150",                             # company tax on a year's profit, filed on Finance
+    "company_tax_pct": "21", "truck_insurance_weekly": "150",
+    "per_diem": "0", "savings_apr": "2", "savings_credit_min": "1000",   # perdiem.py, savings.py
+    "offsite_backup": "0", "offsite_dir": "", "offsite_keep": "10",       # offsite.py
+    "invoice_terms": "0", "invoice_factor_pct": "3",                     # invoices.py: days to pay, factoring fee
+    "retire_match_pct": "50", "retire_match_cap": "6", "retire_return": "5", "retire_vest_weeks": "26",  # retirement.py
+    "brokers_on": "1",                                                   # brokers.py
+    "growth_on": "1", "perk_safety_bonus": "0", "perk_signon_bonus": "0",  # training/marketing/upgrades/perks.py
+    "reserve_target": "25000",                                           # investments.py
+    "pwa_on": "1", "push_on": "1", "push_contact": "",                   # pwa.py: phone app, notifications on phones
 }
 
 
@@ -345,6 +353,21 @@ def init(path):
     owneroperator.init()
     taxes.init()
     fuel_prices.init()
+    from . import brokers, ifta, invoices, perdiem, pwa, retirement, savings
+    invoices.init()
+    retirement.init()
+    brokers.init()
+    pwa.init()
+    ifta.init()
+    perdiem.init()
+    savings.init()
+    from . import fuelcontracts, investments, marketing, perks, training, upgrades
+    training.init()
+    upgrades.init()
+    marketing.init()                                    # after brokers: it adds columns to broker_offers
+    fuelcontracts.init()
+    perks.init()
+    investments.init()
     if setting("repair_cost_lowered") != "1":            # 0.02: 180 per 1% wear made repairs cost far too much
         if setting("repair_cost_per_pct") == "180":
             set_setting("repair_cost_per_pct", "40")

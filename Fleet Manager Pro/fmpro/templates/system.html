@@ -31,6 +31,32 @@
     <p class="hint">Backups are in the <b>data\backups</b> folder next to the program. To restore one, close Fleet Manager Pro and copy it over <b>data\fleet.db</b>.</p></div>
 </div>
 
+<div class="card" id="offsite" style="margin-bottom:16px"><div class="card-head"><h2>Off-site backups</h2>
+  <span class="right">{% if off.on %}<span class="badge ok">On</span>{% else %}<span class="badge">Off</span>{% endif %}</span></div>
+  {% for cat, m in get_flashed_messages(with_categories=true) if cat.startswith('off-') %}<div class="flash {{ cat[4:] }}" role="alert" style="margin-bottom:10px">{{ m }}</div>{% endfor %}
+  <p class="small" style="margin-top:0">A copy kept only on this PC is lost with the PC. With off-site backups on, each daily backup is also saved, <b>encrypted with your passphrase</b>, to a folder you pick: a USB drive, a network drive, or a folder your cloud service syncs (OneDrive, Google Drive, Dropbox).</p>
+  {% if off.on %}<p class="small">Folder: <b>{{ off.folder }}</b> · newest {{ off.keep }} kept · {{ off.copies|length }} cop{{ 'y' if off.copies|length == 1 else 'ies' }} there{% if off.copies %}, newest {{ off.copies[0].t|ago }}{% endif %}</p>{% endif %}
+  {% if off.last_at %}<p class="small {{ '' if off.last_ok else 'neg' }}">Last copy {{ off.last_at|ago }}: {{ off.last_msg }}</p>{% endif %}
+  {% if can('owner') %}
+  <form method="post" action="/system/offsite">{{ csrf() }}<input type="hidden" name="do" value="save">
+    <div class="fields"><div class="field" style="flex:2"><label>Folder</label><input name="folder" value="{{ off.folder }}" placeholder="D:\Backups\Fleet Manager Pro" required maxlength="300"><div class="hint">The full path. It's made when it doesn't exist.</div></div>
+      <div class="field"><label>Copies to keep</label><input name="keep" type="number" min="1" max="100" value="{{ off.keep }}"></div></div>
+    <div class="fields"><div class="field"><label>Passphrase{% if off.has_key %} <span class="muted small">(leave empty to keep the current one)</span>{% endif %}</label><input name="passphrase" type="password" autocomplete="new-password" minlength="8" {{ '' if off.has_key else 'required' }}></div>
+      <div class="field"><label>Passphrase again</label><input name="passphrase2" type="password" autocomplete="new-password" minlength="8" {{ '' if off.has_key else 'required' }}></div></div>
+    <p class="hint">Write the passphrase down somewhere safe. <b>Without it the copies can't be opened</b>, by anyone, including support. A new passphrase is used for new copies; older ones still need the passphrase they were made with.</p>
+    <div class="row" style="gap:8px"><button class="btn primary">{{ 'Save' if off.on else 'Turn on' }}</button></div></form>
+  {% if off.on %}<div class="row" style="gap:8px;margin-top:8px">
+    <form method="post" action="/system/offsite">{{ csrf() }}<input type="hidden" name="do" value="send"><button class="btn">Send a copy now</button></form>
+    <form method="post" action="/system/offsite">{{ csrf() }}<input type="hidden" name="do" value="off"><button class="btn ghost" data-confirm="Turn off off-site backups? The copies already in the folder stay there.">Turn off</button></form></div>{% endif %}
+  <details style="margin-top:12px"><summary class="small"><b>Restore from an off-site copy</b></summary>
+    <form method="post" action="/system/offsite/decrypt" enctype="multipart/form-data" style="margin-top:8px">{{ csrf() }}
+      <div class="fields"><div class="field"><label>Copy (.fmpbak)</label><input type="file" name="file" accept=".fmpbak" required></div>
+        <div class="field"><label>Its passphrase</label><input name="passphrase" type="password" autocomplete="off" required></div></div>
+      <button class="btn">Decrypt and download</button></form>
+    <p class="hint">You get the company database (a .db file). To restore it, close Fleet Manager Pro and copy it over <b>data\fleet.db</b>. On a new PC, install Fleet Manager Pro first, start it once, close it, then copy the file over.</p></details>
+  {% else %}<p class="hint">Only the Owner can set up off-site backups.</p>{% endif %}
+</div>
+
 <div class="card" id="move-pc" style="margin-bottom:16px"><div class="card-head"><h2>Move to a new PC</h2>{% if can('owner') %}<a class="right btn primary sm" href="/system/move-file">{{ icon('download') }}Download the move file</a>{% endif %}</div>
   <ol class="small" style="margin:0;padding-left:18px;line-height:1.7">
     <li>{% if can('owner') %}Press <b>Download the move file</b>{% else %}The Owner presses <b>Download the move file</b>{% endif %}: one .zip with the whole company — members, jobs, money, settings, the company's online ID and linked saves.</li>

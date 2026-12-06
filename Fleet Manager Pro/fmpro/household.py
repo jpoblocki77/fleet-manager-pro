@@ -184,6 +184,8 @@ def note_where(uid, game, x, z, now=None, force=False):
     if st:
         db.ex("INSERT INTO household_where(user_id, game, state, at) VALUES (?,?,?,?) ON CONFLICT(user_id) DO UPDATE "
               "SET game=excluded.game, state=excluded.state, at=excluded.at", (uid, game, st, now))
+        from . import perdiem
+        perdiem.note(uid, game, st, now)                # where each day ended, for the per diem
 
 
 def at_home(uid, since):

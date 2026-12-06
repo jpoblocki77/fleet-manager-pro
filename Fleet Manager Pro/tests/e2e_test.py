@@ -2990,8 +2990,8 @@ def main():
     page = c.get("/").get_data(as_text=True)
     check(VERSION in page and 'class="nav-ok"' not in page, "the menu shows the version and no tick marks")
     groups_ = re.findall(r'<details class="nav-grp" data-grp="([a-z]+)"', page)
-    check(groups_ == ["driving", "fleet", "finance", "reports", "team", "community", "setup"],
-          "the menu has seven groups: Driving, Fleet & Leasing, Finance & Expenses, Reports, Team, Community, Setup")
+    check(groups_ == ["driving", "fleet", "finance", "company", "reports", "team", "community", "setup"],
+          "the menu has eight groups: Driving, Fleet & Leasing, Finance & Expenses, Company Growth, Reports, Team, Community, Setup")
     team_ = re.search(r'data-grp="team"[^>]*>(.*?)</details>', page, re.S).group(1)
     comm_ = re.search(r'data-grp="community"[^>]*>(.*?)</details>', page, re.S).group(1)
     check(all(h in team_ for h in ('href="/drivers"', 'href="/messages"', 'href="/announcements"'))
@@ -3003,7 +3003,7 @@ def main():
     top_ = page[page.index('<nav class="nav">'):page.index('<details class="nav-grp"')]
     check(all(h in top_ for h in ('href="/"', 'href="/compliance"', 'href="/live"')) and top_.count("<a ") == 3,
           "Dashboard, ELD & Compliance and Live Cockpit stay at the top of the menu")
-    check(page.count('<details class="nav-grp"') == 7 and page.count(" open data-here=\"1\"") == 0,
+    check(page.count('<details class="nav-grp"') == 8 and page.count(" open data-here=\"1\"") == 0,
           "on the Dashboard every group starts folded (the browser remembers the ones you open)")
     fin_ = c.get("/finance").get_data(as_text=True)
     m_ = re.search(r'<details class="nav-grp" data-grp="finance" open data-here="1">(.*?)</details>', fin_, re.S)
@@ -4489,6 +4489,610 @@ def main():
     for pg_ in ("/customers", "/dispatch", "/insurance", "/settings", "/household", "/finance", "/bank"):
         check(c.get(pg_).status_code == 200, f"{pg_} opens")
 
+    print("Cash-flow forecast, fuel tax report, savings, per diem, off-site backups")
+    from fmpro import cashflow as cfw, ifta as ift, savings as sav, perdiem as pdm, offsite as ofs, economy as _eco
+    import io as _bio
+    fc_ = cfw.forecast()
+    check(len(fc_["weeks"]) == 4 and abs(fc_["weeks"][0]["balance"] - fc_["balance"] - fc_["weeks"][0]["net"]) < 0.02
+          and abs(fc_["weeks"][3]["balance"] - fc_["weeks"][2]["balance"] - fc_["weeks"][3]["net"]) < 0.02,
+          "a 4-week forecast, each week carried on from the last")
+    fpg_ = c.get("/finance").get_data(as_text=True)
+    check('id="forecast"' in fpg_ and "/finance/fuel-tax" in fpg_, "the forecast card and a Fuel tax button on Finance")
+    cbig_ = round(fc_["balance"] + 10_000_000, 2)
+    cfx_ = _txe.post("capital", -cbig_, "Test: empty the account")
+    try:
+        db.set_setting("cashflow_warned_at", "0")
+        fs_ = cfw.forecast()
+        nb_ = db.val("SELECT COUNT(*) FROM notifications WHERE link='/finance#forecast'", (), 0)
+        check(fs_["short"] is fs_["weeks"][0] and fs_["low"] < 0, "an empty account: the forecast goes below zero in week one")
+        check(cfw.check() and not cfw.check() and db.val("SELECT COUNT(*) FROM notifications WHERE link='/finance#forecast'", (), 0) > nb_,
+              "the Owner is warned, once a day")
+        check("Below zero by" in c.get("/finance").get_data(as_text=True), "the card says so")
+    finally:
+        db.ex("DELETE FROM ledger WHERE id=?", (cfx_,))
+        db.set_setting("cashflow_warned_at", "0")
+
+    check(abs(ift.rate_per_litre("ats", "Texas") - .20 / ift.GALLON) < 1e-9 and ift.rate_per_litre("ets2", "Germany") == .47
+          and ift.rate_per_litre("ats", "Nowhere") == 0, "the built-in fuel tax rates")
+    check(ift.quarter_of(_dt.datetime(2025, 5, 3).timestamp()) == (2025, 2) and ift.quarter_span(2025, 4)[1] == _dt.datetime(2026, 1, 1).timestamp(),
+          "quarters")
+    dj_ = db.one("SELECT finished_at, driven_km FROM jobs WHERE status='delivered' AND COALESCE(NULLIF(game,''),'ats')='ats' "
+                 "AND finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT 1")
+    if dj_:
+        qy_, qq_ = ift.quarter_of(dj_["finished_at"])
+        qr_ = ift.quarter_report("ats", qy_, qq_)
+        dsum_ = db.val("SELECT SUM(COALESCE(NULLIF(driven_km,0), planned_km, 0)) FROM jobs WHERE status='delivered' AND "
+                       "COALESCE(NULLIF(game,''),'ats')='ats' AND finished_at>=? AND finished_at<?", ift.quarter_span(qy_, qq_), 0)
+        check(qr_["loads"] > 0 and abs(qr_["km"] - dsum_) < 1 + dsum_ * 0.001 and abs(sum(r_["km"] for r_ in qr_["rows"]) - qr_["km"]) < 1,
+              f"the quarter's distance, split by state, adds up to the loads' ({qr_['km']} of {dsum_})")
+        check(ift.quarter_report("ats", qy_, qq_)["km"] == qr_["km"] and db.val("SELECT COUNT(*) FROM ifta_job_km", (), 0) > 0,
+              "each load's states are worked out once and kept")
+    oq_y, oq_q = ift.quarter_of(_dt.datetime(_dt.date.today().year - 2, 2, 10).timestamp())
+    db.insert("fuel_fills", user_id=uid, t=_dt.datetime(oq_y, 2, 10).timestamp(), game="ats", kind="fuel", litres=400,
+              price=1, cost=400, place="Texas")
+    oqr_ = ift.quarter_report("ats", oq_y, oq_q)
+    check(oqr_["ended"] and oqr_["bought"] == 400 and abs(oqr_["net"] + 400 * .20 / ift.GALLON) < 0.02,
+          f"fuel bought in a state with no miles there comes back ({oqr_['net']})")
+    fpg_ = c.get(f"/finance/fuel-tax?game=ats&q={oq_y}-{oq_q}").get_data(as_text=True)
+    check("IFTA fuel tax" in fpg_ and "Texas" in fpg_ and f"File Q{oq_q} {oq_y}" in fpg_, "the fuel tax page for that quarter")
+    check(c.get("/finance/fuel-tax?game=ets2").status_code == 200 and "Fuel duty" in c.get("/finance/fuel-tax?game=ets2").get_data(as_text=True)
+          and c.get("/finance/fuel-tax?q=bogus").status_code == 200, "the ETS2 duty page, and a bad quarter falls back")
+    fb0_ = _eco.balance()
+    r_ = post("/finance/fuel-tax/file", {"game": "ats", "q": f"{oq_y}-{oq_q}"})
+    check(r_.status_code == 302 and ift.quarter_report("ats", oq_y, oq_q)["filed"]
+          and abs(_eco.balance() - fb0_ + oqr_["net"]) < 0.02, "filed: the refund is paid in")
+    ok_, m_ = ift.file_quarter("ats", oq_y, oq_q, uid)
+    check(not ok_ and "already" in m_, "a quarter is filed once")
+    ty_, tq_ = ift.quarter_of(_dt.datetime.now().timestamp())
+    check(not ift.file_quarter("ats", ty_, tq_, uid)[0] and not ift.file_quarter("ets2", oq_y, oq_q, uid)[0],
+          "this quarter can't be filed yet; ETS2 is never filed")
+
+    _cu2("savuser", "Sav User", "savuser1234", role="driver")
+    su_ = db.val("SELECT id FROM users WHERE username='savuser'")
+    _txe.post("bonus", 1000, "Test money", account="driver", user_id=su_)
+    check(sav.deposit(su_, 400)[0] and abs(bank.balance(su_) - 600) < 0.01 and abs(sav.balance(su_) - 400) < 0.01, "money moves into savings")
+    check(not sav.deposit(su_, 700)[0] and not sav.withdraw(su_, 500)[0] and not sav.deposit(su_, 0)[0], "not more than there is")
+    check(sav.withdraw(su_, 100)[0] and abs(sav.balance(su_) - 300) < 0.01 and abs(bank.balance(su_) - 700) < 0.01, "and back out")
+    with bank.lock:
+        check(sav.cover(su_, 750, "test") and abs(bank.balance(su_) - 750) < 0.01 and abs(sav.balance(su_) - 250) < 0.01
+              and not sav.cover(su_, 5000, "test"), "savings make up a shortfall when there's enough")
+    check(sav.set_auto(su_, 80) == sav.MAX_AUTO and sav.set_auto(su_, 10) == 10, "the automatic share is at most 50%")
+    scut_ = bank.last_payday()
+    db.ex("UPDATE savings_prefs SET week=? WHERE user_id=?", (scut_ - 7 * 86400, su_))
+    spid_ = _txe.post("payday", 1000, "Test payday", account="driver", user_id=su_)
+    db.ex("UPDATE ledger SET created_at=? WHERE id=?", (scut_ - 3600, spid_))
+    db.set_setting("savings_credit_min", "100")
+    try:
+        sc0_, sb0_ = dcr.score(su_), sav.balance(su_)
+        sav.process()
+        check(abs(sav.balance(su_) - (sb0_ + 100) * (1 + 2 / 100 / 52)) < 0.02, f"10% of payday saved, then a week's interest ({sav.balance(su_)})")
+        check(dcr.score(su_) == sc0_ + 2, "keeping savings nudges the credit score")
+        sb1_ = sav.balance(su_)
+        sav.process()
+        check(sav.balance(su_) == sb1_, "once a week")
+    finally:
+        db.set_setting("savings_credit_min", "1000")
+    check(db.val("SELECT COUNT(*) FROM ledger WHERE account='company' AND category IN ('savings', 'savings interest')", (), 0) == 0,
+          "savings don't touch the company account")
+    bpg_ = c.get(f"/bank?driver={su_}").get_data(as_text=True)
+    check('id="savings"' in bpg_ and "Automatic savings" in bpg_, "the Savings card on My Bank")
+    _txe.post("bonus", 100, "Test money", account="driver", user_id=uid)
+    us0_ = sav.balance(uid)
+    r_ = post("/bank/savings", {"do": "deposit", "amount": "25"})
+    check(r_.status_code == 302 and abs(sav.balance(uid) - us0_ - 25) < 0.01, "moved on the page")
+    post("/bank/savings", {"do": "withdraw", "amount": "25"})
+    post("/bank/savings", {"do": "auto", "pct": "5"})
+    check(abs(sav.balance(uid) - us0_) < 0.01 and sav.auto_pct(uid) == 5, "withdrawn, and an automatic share set on the page")
+    post("/bank/savings", {"do": "auto", "pct": "0"})
+
+    _cu2("pduser", "PD User", "pduser1234", role="driver")
+    pu_ = db.val("SELECT id FROM users WHERE username='pduser'")
+    check(pdm.rate() == 0, "no per diem by default")
+    pcity_ = next((cc_ for cc_ in hh.cities("ats") if hh.set_city(pu_, "ats", cc_) and hh.home_states(pu_, "ats")), None)
+    if pcity_:
+        phome_ = sorted(hh.home_states(pu_, "ats"))[0]
+        pcut_ = bank.last_payday()
+        db.ex("DELETE FROM perdiem_days WHERE user_id=?", (pu_,))
+        for d_, st_ in ((4, phome_), (3, "Nowhere Land"), (2, "Nowhere Land"), (1, "Elsewhere")):
+            pdm.note(pu_, "ats", st_, pcut_ - d_ * 86400)
+        check(len(pdm.away_days(pu_, pcut_ - 7 * 86400, pcut_)) == 3, "three days ended away from home")
+        db.set_setting("per_diem", "50")
+        try:
+            db.ex("INSERT OR REPLACE INTO perdiem_weeks(user_id, week) VALUES (?,?)", (pu_, pcut_ - 7 * 86400))
+            pb0_ = bank.balance(pu_)
+            pdm.process()
+            pdm.process()
+            check(abs(bank.balance(pu_) - pb0_ - 150) < 0.01 and pdm.by_payday(pu_).get(pcut_) == 150,
+                  "per diem: 3 days at 50, paid once with payday")
+            check(db.val("SELECT COUNT(*) FROM ledger WHERE user_id=? AND category='income tax'", (pu_,), 0) == 0
+                  and pdm.year_total(pu_, _dt.datetime.fromtimestamp(pcut_).year) == 150, "not taxed; on the year's total")
+            ptx_ = c.get(f"/bank/tax-summary?driver={pu_}&year={_dt.datetime.fromtimestamp(pcut_).year}").get_data(as_text=True)
+            check("Per diem (days away from home)" in ptx_, "on the tax summary as not taxed")
+        finally:
+            db.set_setting("per_diem", "0")
+        hh.set_city(pu_, "ats", "")
+        check(pdm.away_days(pu_, pcut_ - 7 * 86400, pcut_) == [], "no home city: no days away")
+    else:
+        check(False, "a city with a known state for the per diem test")
+
+    ofd_ = tempfile.mkdtemp(prefix="fmp-offsite-test-")
+    try:
+        check(ofs.check_folder(os.path.dirname(db.DB_PATH)) and ofs.check_folder("relative\\path") and ofs.check_folder(ofd_) is None,
+              "the off-site folder must be a full path outside the data folder")
+        check(not ofs.send()[0], "nothing is sent without a passphrase and folder")
+        r_ = post("/system/offsite", {"folder": ofd_, "keep": "2", "passphrase": "short", "passphrase2": "short"})
+        check(not ofs.enabled() and not ofs.has_key(), "a short passphrase is refused")
+        r_ = post("/system/offsite", {"folder": ofd_, "keep": "2", "passphrase": "test passphrase 1", "passphrase2": "test passphrase 2"})
+        check(not ofs.enabled(), "two different passphrases are refused")
+        r_ = post("/system/offsite", {"folder": ofd_, "keep": "2", "passphrase": "test passphrase 1", "passphrase2": "test passphrase 1"})
+        cps_ = ofs.list_copies(ofd_)
+        check(r_.status_code == 302 and ofs.enabled() and ofs.keep() == 2 and len(cps_) == 1, "turned on: the first copy is written")
+        kf_ = open(os.path.join(os.path.dirname(db.DB_PATH), "offsite_key.json"), encoding="utf-8").read()
+        check("test passphrase" not in kf_ and db.val("SELECT COUNT(*) FROM settings WHERE value LIKE '%test passphrase%'", (), 0) == 0,
+              "the passphrase itself isn't kept anywhere")
+        raw_ = open(os.path.join(ofd_, cps_[0]["name"]), "rb").read()
+        check(raw_.startswith(ofs.MAGIC) and b"SQLite format 3" not in raw_ and b"boss" not in raw_, "the copy is encrypted")
+        out_ = os.path.join(ofd_, "out.db")
+        ofs.decrypt_file(os.path.join(ofd_, cps_[0]["name"]), out_, "test passphrase 1")
+        import sqlite3 as _sq3
+        dc_ = _sq3.connect(out_)
+        check(dc_.execute("SELECT COUNT(*) FROM users").fetchone()[0] == db.val("SELECT COUNT(*) FROM users"), "it decrypts to the database")
+        dc_.close()
+        os.remove(out_)
+        bad_ = []
+        for pw_, data_ in (("wrong passphrase", raw_), ("test passphrase 1", raw_[:-20]), ("test passphrase 1", raw_[:40] + bytes([raw_[40] ^ 1]) + raw_[41:]),
+                           ("test passphrase 1", b"not a backup")):
+            bp_ = os.path.join(ofd_, "bad.fmpbak")
+            open(bp_, "wb").write(data_)
+            try:
+                ofs.decrypt_file(bp_, out_, pw_)
+                bad_.append(False)
+            except ofs.BadFile:
+                bad_.append(True)
+        check(all(bad_) and len(bad_) == 4, f"a wrong passphrase, a cut-short, a changed or a foreign file is refused ({bad_})")
+        for n_ in ("fleet-offsite-20200101-000000.fmpbak", "fleet-offsite-20200102-000000.fmpbak", "keep-me.txt"):
+            open(os.path.join(ofd_, n_), "wb").write(b"x")
+        ofs.prune(ofd_)
+        check([x_["name"] for x_ in ofs.list_copies(ofd_)] == [cps_[0]["name"], "fleet-offsite-20200102-000000.fmpbak"]
+              and os.path.exists(os.path.join(ofd_, "keep-me.txt")), "the newest copies are kept; other files are left alone")
+        bk_ = insights.make_backup("auto")
+        ofs.after_backup(bk_)
+        check(len(ofs.list_copies(ofd_)) == 2 and ofs.status()["last_ok"], "an automatic backup sends a copy")
+        sp_ = c.get("/system").get_data(as_text=True)
+        check('id="offsite"' in sp_ and ofd_ in sp_ and "Restore from an off-site copy" in sp_, "the Off-site backups card")
+        newest_ = ofs.list_copies(ofd_)[0]["name"]
+        r_ = post("/system/offsite/decrypt", {"file": (_bio.BytesIO(open(os.path.join(ofd_, newest_), "rb").read()), newest_),
+                                              "passphrase": "test passphrase 1"}, content_type="multipart/form-data")
+        check(r_.status_code == 200 and r_.data.startswith(b"SQLite format 3"), "decrypted and downloaded on the page")
+        r_ = post("/system/offsite/decrypt", {"file": (_bio.BytesIO(open(os.path.join(ofd_, newest_), "rb").read()), newest_),
+                                              "passphrase": "nope nope nope"}, content_type="multipart/form-data", follow_redirects=True)
+        check("Wrong passphrase" in r_.get_data(as_text=True), "a wrong passphrase on the page says so")
+        r_ = post("/system/offsite", {"do": "send"})
+        post("/system/offsite", {"do": "off"})
+        check(not ofs.enabled(), "turned off")
+        r_ = post("/system/offsite", {"folder": ofd_, "keep": "2"})
+        check(ofs.enabled(), "turned on again with the kept passphrase")
+        post("/system/offsite", {"do": "off"})
+    finally:
+        db.set_setting("offsite_backup", "0")
+        shutil.rmtree(ofd_, ignore_errors=True)
+    for k_, v_ in (("per_diem", "0"), ("savings_apr", "2"), ("savings_credit_min", "1000")):
+        check(db.setting(k_) == v_, f"setting {k_} defaults to {v_}")
+    for pg_ in ("/settings", "/finance", "/bank", "/system", "/finance/fuel-tax"):
+        check(c.get(pg_).status_code == 200, f"{pg_} opens")
+
+    print("Customer invoices, retirement plan, load brokers")
+    from fmpro import invoices as inv_, retirement as ret_, brokers as brk_, economy as eco_, bank as bnk_
+    import time as _tm
+    now_ = _tm.time()
+    boss_id = db.val("SELECT id FROM users WHERE role='owner' ORDER BY id LIMIT 1")
+    co0_ = eco_.balance("company")
+    db.set_setting("invoice_terms", "15")
+    check(inv_.terms() == 15, "payment terms of 15 days")
+    iv_ = inv_.issue("freight", "Test Shipper", 1000, 15, (0, 0), job_id=None, now=now_)
+    check(iv_ and abs(eco_.balance("company") - co0_ + 1000) < 0.01 and abs(inv_.open_total() - 1000) < 0.01,
+          "an invoice moves the pay from the company account to receivable until it's paid")
+    check(inv_.process(now_ + 14 * 86400) == [], "not paid before it's due")
+    check(inv_.process(now_ + 15 * 86400 + 1) == [iv_] and abs(eco_.balance("company") - co0_) < 0.01
+          and inv_.process(now_ + 16 * 86400) == [], "paid on its due date, once")
+    iv2_ = inv_.issue("freight", "Slow Payer", 2000, 30, (5, 5), now=now_)
+    check(db.val("SELECT pay_at - due_at FROM invoices WHERE id=?", (iv2_,)) == 5 * 86400, "a slow payer pays 5 days late")
+    inv_.process(now_ + 31 * 86400)
+    check(db.val("SELECT late_told FROM invoices WHERE id=?", (iv2_,)) == 1, "the Owner is told once when it's past due")
+    ok_, msg_ = inv_.factor(iv2_, now_ + 31 * 86400)
+    check(ok_ and abs(eco_.balance("company") - co0_ + 60) < 0.01 and not inv_.factor(iv2_)[0],
+          f"factoring: paid now less 3% ({msg_})")
+    check(inv_.process(now_ + 40 * 86400) == [], "a factored invoice isn't paid again")
+    db.set_setting("invoice_terms", "0")
+    check(inv_.issue_freight({"id": None, "game": "ats"}, 500) is None, "terms of 0: paid at delivery, no invoice")
+    r_ = c.get("/invoices")
+    check(r_.status_code == 200 and "Slow Payer" in r_.get_data(as_text=True), "the Invoices page")
+
+    _cu2("retiree", "Retire E", "retiree1234", role="driver")
+    ru_ = db.val("SELECT id FROM users WHERE username='retiree'")
+    check(ret_.set_pct(ru_, 40) == ret_.MAX_PCT, f"contribution capped at {ret_.MAX_PCT:g}%")
+    ret_.set_pct(ru_, 10)
+    since_ = db.val("SELECT since FROM retire_prefs WHERE user_id=?", (ru_,))
+    db.insert("ledger", account="driver", user_id=ru_, category="payday", amount=1000.0, description="Payday",
+              created_at=since_ + 60)
+    check(ret_.process() == 1 and ret_.process() == 0, "a payday's contribution, taken once")
+    ri_ = ret_.info(ru_)
+    check(abs(ri_["own"] - 100) < 0.01 and abs(ri_["match"] - 30) < 0.01 and abs(ri_["balance"] - 130) < 0.01,
+          f"10% of 1,000 and a 50% match up to 6% of pay ({ri_['own']} + {ri_['match']})")
+    check(abs(ri_["unvested"] - 30) < 0.01 and abs(ri_["available"] - 100) < 0.01, "the match isn't the driver's until it vests")
+    check(ret_.vested(ru_, _tm.time() + 27 * 7 * 86400), "vested after 26 weeks")
+    dr0_ = eco_.balance("driver", ru_)
+    check(not ret_.withdraw(ru_, 200)[0], "can't take out the unvested match")
+    ok_, msg_ = ret_.withdraw(ru_, 50)
+    from fmpro import taxes as tx_
+    want_ = 50 - round(50 * tx_.income_rate() / 100, 2) - 5
+    check(ok_ and abs(eco_.balance("driver", ru_) - dr0_ - want_) < 0.01 and abs(ret_.balance(ru_) - 80) < 0.01,
+          f"an early withdrawal pays tax and a 10% penalty ({msg_})")
+    db.ex("UPDATE users SET status='removed' WHERE id=?", (ru_,))
+    co1_ = eco_.balance("company")
+    ret_.process()
+    check(abs(eco_.balance("company") - co1_ - 30) < 0.01 and ret_.unvested(ru_) == 0,
+          "a driver who leaves before vesting: the match goes back to the company")
+    check(c.get("/retirement").status_code == 200, "/retirement opens")
+
+    db.set_setting("brokers_on", "1")
+    for i_ in range(3):
+        db.insert("jobs", user_id=boss_id, status="delivered", source_city="Brokerville", destination_city="Laneton",
+                  cargo="Boxes", game="ats", revenue=8000, income=8000, started_at=now_ - 86400, finished_at=now_ - 3600)
+    # the lane is picked at random from the company's lanes (weighted by loads), so any of them will do
+    check(brk_.make_offers(now_, force=True) >= 1 and all(db.val(
+        "SELECT 1 FROM jobs WHERE status='delivered' AND source_city=? COLLATE NOCASE AND destination_city=? COLLATE NOCASE",
+        (o_["from_city"], o_["to_city"])) for o_ in db.q("SELECT * FROM broker_offers WHERE created_at=?", (now_,))),
+        "a broker offers on a lane the company runs")
+    check(brk_.make_offers(now_ + 60) == 0, "not again within 2 hours")
+
+    def _offer(a, b, prem=200, lim=250):
+        return db.insert("broker_offers", game="ats", broker="Prairie Freight Brokers", from_city=a, to_city=b,
+                         premium=prem, first_premium=prem, lim=lim, status="offer", created_at=now_,
+                         expires_at=now_ + 86400)
+    o1_ = _offer("Asktown", "Yesville")
+    res_, _m = brk_.counter(o1_, 240, now_)
+    check(res_ == "accepted" and db.val("SELECT premium FROM broker_offers WHERE id=?", (o1_,)) == 240,
+          "asking within the broker's limit: booked at the ask")
+    o2_ = _offer("Pushton", "Greedy Gulch")
+    res_, _m = brk_.counter(o2_, 300, now_)
+    check(res_ == "countered" and db.val("SELECT premium FROM broker_offers WHERE id=?", (o2_,)) == 250,
+          "asking a bit over: the broker comes up to its limit")
+    res_, _m = brk_.counter(o2_, 300, now_)
+    check(res_ == "walked" and brk_.score("Prairie Freight Brokers") == 45, "pushing again: the broker walks away")
+    o3_ = _offer("Dealburg", "Paidport", prem=300, lim=300)
+    check(brk_.accept(o3_, now_)[0] and not brk_.accept(o3_, now_)[0], "accept, once")
+    jb_ = db.insert("jobs", user_id=boss_id, status="delivered", source_city="dealburg", destination_city="Paidport",
+                    cargo="Anything", game="ats", started_at=now_)
+    co2_ = eco_.balance("company")
+    got_ = brk_.match({"id": jb_, "game": "ats", "source_city": "dealburg", "destination_city": "Paidport",
+                       "cargo": "Anything", "user_id": boss_id}, now_ + 3600)
+    biv_ = db.one("SELECT * FROM invoices WHERE job_id=? AND kind='broker'", (jb_,))
+    check(got_ == 300 and biv_ and biv_["payer"] == "Prairie Freight Brokers" and abs(eco_.balance("company") - co2_) < 0.01
+          and abs(biv_["due_at"] - now_ - 3600 - 15 * 86400) < 1, "a delivered broker load: the premium, invoiced on the broker's terms")
+    check(brk_.match({"id": jb_ + 1000, "game": "ats", "source_city": "Dealburg", "destination_city": "Paidport"},
+                     now_ + 3700) == 0, "a booked load pays once")
+    o4_ = _offer("Lateville", "Nowhere")
+    brk_.accept(o4_, now_)
+    lp0_ = db.val("SELECT lapsed FROM broker_relations WHERE broker='Prairie Freight Brokers'") or 0
+    brk_.process(now_ + 73 * 3600)
+    check(db.val("SELECT status FROM broker_offers WHERE id=?", (o4_,)) == "lapsed"
+          and db.val("SELECT status FROM broker_offers WHERE id=?", (o1_,)) == "lapsed"
+          and db.val("SELECT lapsed FROM broker_relations WHERE broker='Prairie Freight Brokers'") == lp0_ + 2,
+          "a booked load not delivered in 72 hours lapses")
+    bp_ = c.get("/brokers").get_data(as_text=True)
+    check('id="broker-offers"' in bp_ and "Prairie Freight Brokers" in bp_, "the Load Brokers page")
+    r_ = post(f"/brokers/{_offer('Formcity', 'Postville')}/counter", {"ask": "245"}, follow_redirects=True)
+    check("agreed to" in r_.get_data(as_text=True), "asking from the page")
+
+    print("Company growth: training, marketing, upgrades, fuel contracts, perks, investments, the reserve")
+    from fmpro import (training as trn_, marketing as mkt_, upgrades as upg_, fuelcontracts as fct_, perks as prk_,
+                       investments as inv2_, growth as gro_, insurance as ins_)
+    gro_.post("capital", 500000, "Growth test money", now_ - 7200)
+    _cu2("trainee", "Trainee Tess", "trainee1234", role="driver")
+    tu_ = db.val("SELECT id FROM users WHERE username='trainee'")
+    ins0_ = trn_.insurance_factor(now_)
+    co3_ = eco_.balance("company")
+    ok_, msg_ = trn_.enroll(tu_, "defensive", now=now_ - 60)
+    check(ok_ and abs(eco_.balance("company") - co3_ + trn_.price("defensive")) < 0.01, f"a course is paid by the company ({msg_})")
+    check(not trn_.enroll(tu_, "defensive", now=now_)[0], "not twice while the certificate is good")
+    check(trn_.cut_fine(tu_, 100.0, now_) == 75.0 and trn_.cut_fine(boss_id, 100.0, now_) == 100.0
+          and trn_.fines_saved(now_ + 1) >= 25, "defensive driving: a quarter off the driver's fines, recorded as saved")
+    check(trn_.insurance_factor(now_) < ins0_, "the insurance premium drops with the share of trained drivers")
+    check(ins_.premium("ats") >= 0, f"the insurance premium with the discounts ({ins_.premium('ats'):.2f})")
+
+    check(upg_.max_open(3) == 3, "one dispatcher: 3 open broker offers")
+    ok_, msg_ = upg_.buy_office("dispatcher", now_)
+    check(ok_ and upg_.max_open(3) == 5 and not upg_.buy_office("dispatcher", now_)[0], f"a second dispatcher ({msg_})")
+    check(upg_.weekly_costs() == 600 and upg_.process(now_) == 0, "its weekly fee starts next Friday")
+    db.set_setting("office_week_dispatcher", str(bnk_.last_payday(now_) - 7 * 86400))
+    check(upg_.process(now_) == 600 and upg_.process(now_) == 0, "a payday charges the week's fee, once")
+    check(upg_.cancel_office("dispatcher", now_)[0] and upg_.max_open(3) == 3 and upg_.weekly_costs() == 0, "stopped")
+    _cu2("upgdrv", "Upgrade Ulla", "upgdrv1234", role="driver")
+    uu_ = db.val("SELECT id FROM users WHERE username='upgdrv'")
+    ut_ = db.insert("trucks", brand="Volvo", model="VNL", plate="UPG1", assigned_user_id=uu_, created_at=now_)
+    check(upg_.on_fill(uu_, "fuel", 100, 1.5, 150, "ats", now_) == 0, "no upgrades: no fuel savings")
+    ok_, msg_ = upg_.buy_truck(ut_, "aero", now_)
+    check(ok_ and not upg_.buy_truck(ut_, "aero", now_)[0], f"an aero kit on a truck ({msg_})")
+    co4_ = eco_.balance("company")
+    check(upg_.on_fill(uu_, "fuel", 100, 1.5, 150, "ats", now_) == 6.0 and abs(eco_.balance("company") - co4_ - 6) < 0.01
+          and upg_.saved("aero", ut_) == 6.0, "the aero kit pays back 4% of each fill-up")
+    check(upg_.repair_factor(ut_) == 1.0 and upg_.buy_truck(ut_, "tires", now_)[0] and upg_.repair_factor(ut_) == 0.9,
+          "the tire program: repairs 10% cheaper")
+    qt_ = db.insert("trucks", brand="Kenworth", model="W900", plate="QJ9", quick_job=1, created_at=now_)
+    check(not upg_.buy_truck(qt_, "apu", now_)[0], "not on a quick-job truck")
+
+    fpg0_, fp0_ = db.setting("fuel_price_game", "1"), db.setting("fuel_price", "")
+    db.set_setting("fuel_price_game", "0")
+    db.set_setting("fuel_price", "1.50")
+    co5_ = eco_.balance("company")
+    ok_, msg_ = fct_.sign("ats", 1000, now=now_)
+    check(ok_ and abs(fct_.locked_price("ats") - 1.38) < 0.001 and abs(eco_.balance("company") - co5_ + 1380) < 0.01
+          and fct_.left("ats", now_) == 1000, f"a fuel contract: 1,000 L at 8% under the pump ({msg_})")
+    check(not fct_.sign("ats", 10, now=now_)[0], "too small a contract")
+    co6_ = eco_.balance("company")
+    check(fct_.draw(uu_, 400, 1.5, "ats", now_) == 600.0 and fct_.left("ats", now_) == 600
+          and abs(eco_.balance("company") - co6_ - 600) < 0.01, "a fill-up draws on it: the litres come back at the pump price")
+    check(fct_.draw(uu_, 100, 1.5, "ets2", now_) == 0, "only in its own game")
+    check(fct_.left("ats", now_ + 61 * 86400) == 0, "it runs out after 60 days")
+    fct_.expire(now_ + 61 * 86400)
+    check(db.val("SELECT status FROM fuel_contracts ORDER BY id DESC LIMIT 1") == "expired", "unused litres are lost")
+    db.set_setting("fuel_price_game", fpg0_)
+    db.set_setting("fuel_price", fp0_)
+
+    ok_, msg_ = mkt_.start("ats", "", "national", now=now_ - 60)
+    cid_ = db.val("SELECT MAX(id) FROM marketing_campaigns")
+    check(ok_ and mkt_.boost("ats", "Anywhere", now_) == (0.15, cid_) and mkt_.boost("ets2", "Anywhere", now_)[0] == 0,
+          f"a national campaign: 15% more on every lane in the game ({msg_})")
+    check(mkt_.offer_every("ats", 2, now_) == 1 and mkt_.offer_every("ets2", 2, now_) == 2, "brokers there offer every hour")
+    check(not mkt_.start("ats", "", "national", now=now_)[0], "not the same campaign twice")
+    check(not mkt_.start("ats", "Nowhereland", "local", now=now_)[0], "a local campaign needs a real state")
+    check(mkt_.reputation(now_) == 0, "no reputation yet")
+    ok_, msg_ = mkt_.sponsor("charity", "Truckers' Toy Run", now=now_ - 60)
+    check(ok_ and 19.9 < mkt_.reputation(now_) <= 20 and 0.019 < mkt_.rep_bonus(now_) <= 0.02
+          and mkt_.reputation(now_ + 91 * 86400) == 0, f"a sponsorship: reputation that fades out in 90 days ({msg_})")
+
+    def _needs_offer(n_):
+        return db.insert("broker_offers", game="ats", broker="Prairie Freight Brokers", from_city="Hazton", to_city="Boomville",
+                         premium=500, first_premium=500, lim=500, status="accepted", created_at=now_, accepted_at=now_,
+                         expires_at=now_ + 86400, deadline=now_ + 72 * 3600, needs=n_)
+    _needs_offer("hazmat")
+    hj_ = {"id": None, "game": "ats", "source_city": "Hazton", "destination_city": "Boomville", "cargo": "Fuel"}
+    check(brk_.match(dict(hj_, user_id=uu_), now_ + 60) == 0, "a hazmat broker load pays only a certified driver")
+    check(trn_.enroll(uu_, "hazmat", now=now_ - 60)[0] and brk_.match(dict(hj_, user_id=uu_), now_ + 60) == 500,
+          "once the driver holds the hazmat endorsement")
+    check(brk_.make_offers(now_ + 3 * 3600, force=True) >= 0, "offers are made with campaigns and certificates in play")
+    _needs_offer("heavy")
+    bpg_ = c.get("/brokers").get_data(as_text=True)
+    check("Heavy haul only" in bpg_, "the needs badge on a booked broker load")
+
+    perk_paid0_ = db.val("SELECT COUNT(*) FROM perk_paid") or 0
+    check(prk_.set_amounts("250", "0", now_)[0] and prk_.safety_amount() == 250, "a safety bonus of 250 a week")
+    lp_ = bnk_.last_payday(now_)
+    db.insert("jobs", user_id=tu_, status="delivered", source_city="Safeville", destination_city="Cleanton", cargo="Milk",
+              game="ats", started_at=lp_ - 2 * 86400, finished_at=lp_ - 3600)
+    db.set_setting("perk_safety_week", str(lp_ - 7 * 86400))
+    paid_ = prk_.process(now_)
+    check(tu_ in paid_ and prk_.process(now_) == [] and db.val(
+        "SELECT amount FROM ledger WHERE account='wages' AND user_id=? AND description LIKE 'Safety bonus%'", (tu_,)) == 250,
+        "a clean week: the safety bonus with the driver's pay, once")
+    db.ex("UPDATE users SET created_at=? WHERE id=?", (_tm.time() - 86400, tu_))     # joined yesterday
+    check(prk_.set_amounts("0", "500", _tm.time() + 0.5)[0] and prk_.signon_amount() == 500, "a sign-on bonus")
+    check(not prk_.on_delivery({"user_id": tu_}, now_), "not for drivers who joined before it")
+    _cu2("newbie", "New Nell", "newbie1234", role="driver")
+    nb_ = db.val("SELECT id FROM users WHERE username='newbie'")
+    db.ex("UPDATE users SET created_at=? WHERE id=?", (_tm.time() + 1, nb_))
+    check(prk_.on_delivery({"user_id": nb_}, now_) and not prk_.on_delivery({"user_id": nb_}, now_),
+          "a new driver's first load: the sign-on bonus, once")
+    co7_ = eco_.balance("company")
+    nd_ = len(gro_.drivers())
+    ok_, msg_ = prk_.holiday("20", "Holiday bonus", now_)
+    check(ok_ and abs(co7_ - eco_.balance("company") - 20 * nd_) < 0.01, f"a holiday bonus to every driver ({msg_})")
+    check(not prk_.holiday("0")[0] and not prk_.holiday("lots")[0], "the holiday bonus needs an amount")
+    prk_.set_amounts("0", "0", now_)
+    check((db.val("SELECT COUNT(*) FROM perk_paid") or 0) > perk_paid0_, "bonuses are on record")
+
+    co8_ = eco_.balance("company")
+    ok_, msg_ = inv2_.open_deposit(1000, 4, now_ - 30 * 86400)
+    dep_ = db.val("SELECT MAX(id) FROM invest_deposits")
+    check(ok_ and inv2_.balance("invest") == 1000 and abs(eco_.balance("company") - co8_ + 1000) < 0.01,
+          f"a fixed deposit leaves the company account ({msg_})")
+    check(not inv2_.close_deposit(dep_, now_ - 20 * 86400)[0], "not paid back before it matures")
+    check(inv2_.mature(now_) == [dep_] and inv2_.balance("invest") == 0
+          and abs(eco_.balance("company") - co8_ - 2.31) < 0.01, "matured: back with 4 weeks' interest at 3% a year")
+    ok_, _m = inv2_.open_deposit(500, 26, now_)
+    dep2_ = db.val("SELECT MAX(id) FROM invest_deposits")
+    co9_ = eco_.balance("company")
+    check(inv2_.close_deposit(dep2_, now_ + 86400, early=True)[0] and abs(eco_.balance("company") - co9_ - 500) < 0.01
+          and db.val("SELECT status FROM invest_deposits WHERE id=?", (dep2_,)) == "broken", "broken early: no interest")
+    check(not inv2_.open_deposit(50, 4, now_)[0] and not inv2_.open_deposit(500, 5, now_)[0], "at least 100, for 4, 12 or 26 weeks")
+    check(inv2_.price_at_week(0) == 100 and inv2_.price(now_) > 0 and inv2_.price(now_) == inv2_.price(now_),
+          f"the index fund's price ({inv2_.price(now_):.2f})")
+    co10_ = eco_.balance("company")
+    ok_, msg_ = inv2_.buy(1000, now_)
+    check(ok_ and inv2_.holding()[0] > 0 and inv2_.balance("invest") == 1000, f"buy fund units ({msg_})")
+    check(inv2_.sell(0.5, now_)[0] and abs(inv2_.balance("invest") - 500) < 0.02, "sell half")
+    check(inv2_.sell(1.0, now_)[0] and inv2_.holding()[0] == 0 and abs(eco_.balance("company") - co10_) < 0.05,
+          "sell the rest: at the same week's price, the money is all back")
+    db.set_setting("reserve_target", "1000")
+    check(inv2_.insurance_factor() == 1.0 and not inv2_.reserve_move(-10, now_)[0], "an empty reserve")
+    ok_, msg_ = inv2_.reserve_move(1000, now_)
+    check(ok_ and inv2_.balance("reserve") == 1000 and inv2_.insurance_factor() == 0.9,
+          f"a reserve at its target: 10% off insurance ({msg_})")
+    gro_.post("repairs", -300, "Test repair", now_ - 9876543)
+    cov_ = inv2_.cover(now_ - 9876544, now_ - 9876542, now_)
+    check(cov_ == 300 and inv2_.balance("reserve") == 700 and inv2_.insurance_factor() == 1.0,
+          f"the reserve pays for the week's repairs, and the discount stops below the target ({cov_})")
+    check(inv2_.reserve_move(-700, now_)[0] and inv2_.balance("reserve") == 0, "the reserve back to the company")
+    from fmpro import reports as rpt_
+    lt_ = rpt_.ledger_totals(now_ - 3600, now_ + 3600)
+    check(not any(r_["category"] in ("investment", "reserve", "reserve cover") for r_ in lt_["income"] + lt_["expense"]),
+          "moving money to investments and the reserve isn't income or a cost")
+    from fmpro import savemoney as smv_
+    check(all(k_ in smv_.KEPT for k_ in ("training", "marketing", "fuel savings", "investment", "reserve"))
+          and "driver bonus" not in smv_.KEPT, "growth spending is kept on top of a linked save")
+
+    for pg_ in ("/training", "/marketing", "/upgrades", "/fuel-contracts", "/perks", "/investments"):
+        r_ = c.get(pg_)
+        check(r_.status_code == 200, f"{pg_} opens")
+    tp_ = c.get("/training").get_data(as_text=True)
+    check('id="training-courses"' in tp_ and "Trainee Tess" in tp_, "the Training page lists the drivers")
+    r_ = post("/training/enroll", {"user_id": str(nb_), "course": "eco"}, follow_redirects=True)
+    check(trn_.has(nb_, "eco"), "enrol from the page")
+    r_ = post("/investments/deposit", {"amount": "200", "weeks": "12"}, follow_redirects=True)
+    check(db.val("SELECT COUNT(*) FROM invest_deposits WHERE amount=200 AND status='open'") == 1, "a deposit from the page")
+    r_ = post("/investments/reserve", {"amount": "100"}, follow_redirects=True)
+    check(inv2_.balance("reserve") == 100, "into the reserve from the page")
+    r_ = post("/perks/holiday", {"amount": "5"}, follow_redirects=True)
+    check("Holiday bonus" in r_.get_data(as_text=True), "a holiday bonus from the page")
+    check('href="/investments"' in c.get("/").get_data(as_text=True), "Company Growth in the menu")
+    db.set_setting("growth_on", "0")
+    check('href="/investments"' not in c.get("/").get_data(as_text=True) and trn_.cut_fine(tu_, 100.0) == 100.0
+          and inv2_.insurance_factor() == 1.0 and upg_.max_open(3) == 3, "switched off: out of the menu, no effects")
+    db.set_setting("growth_on", "1")
+    db.set_setting("reserve_target", "25000")
+    # the test money above is all before the company save gets linked further down (its fees start then)
+    _gcats = ("training", "marketing", "sponsorship", "office upgrade", "office costs", "truck upgrade", "fuel contract",
+              "fuel savings", "investment", "investment return", "reserve", "reserve cover", "driver bonus")
+    db.ex(f"UPDATE ledger SET created_at=? WHERE category IN ({','.join('?' * len(_gcats))}) AND created_at>?",
+          (now_ - 86400, *_gcats, now_ - 86400))
+
+    print("Phone app: install, offline pages, notifications on the phone")
+    from fmpro import pwa as pwa_, tlsfront as tlf_
+    from cryptography.hazmat.primitives.asymmetric import ec as _ec
+    from cryptography.hazmat.primitives import serialization as _ser, hashes as _hs
+    from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature as _eds
+    import base64 as _b64m
+    import threading as _thr
+    mf_ = c.get("/manifest.webmanifest")
+    mj_ = json.loads(mf_.get_data(as_text=True))
+    check(mf_.status_code == 200 and mj_["display"] == "standalone" and mj_["start_url"].startswith("/")
+          and any(i_.get("purpose") == "maskable" for i_ in mj_["icons"]), "the app manifest")
+    for ic_ in mj_["icons"]:
+        check(c.get(ic_["src"]).status_code == 200, f"icon {ic_['src']}")
+    sw_ = c.get("/sw.js")
+    swt_ = sw_.get_data(as_text=True)
+    check(sw_.status_code == 200 and f"fmp-shell-{VERSION}" in swt_ and "__KEEP__" not in swt_
+          and sw_.headers.get("Service-Worker-Allowed") == "/" and "no-cache" in sw_.headers.get("Cache-Control", ""),
+          "the service worker, versioned and never cached")
+    check("login|logout" in swt_ and "fmp-forget" in swt_, "it never keeps sign-in pages, and forgets pages at sign-out")
+    check('id="offline-page"' in c.get("/offline").get_data(as_text=True), "the no-connection page")
+    hp_ = c.get("/").get_data(as_text=True)
+    check('rel="manifest"' in hp_ and "apple-touch-icon" in hp_ and 'href="/app"' in hp_, "every page links the app")
+    ap_ = c.get("/app")
+    check(ap_.status_code == 200 and 'id="push-on"' in ap_.get_data(as_text=True), "the Phone App page")
+    key_ = c.get("/api/push/key").get_json()["key"]
+    kb_ = _b64m.urlsafe_b64decode(key_ + "=" * (-len(key_) % 4))
+    check(len(kb_) == 65 and kb_[0] == 4 and os.path.exists(os.path.join(tmp, "vapid.json")), "this PC's push key")
+    check(c.get("/api/push/key").get_json()["key"] == key_, "the same key every time")
+    ua_ = _ec.generate_private_key(_ec.SECP256R1())
+    uapub_ = ua_.public_key().public_bytes(_ser.Encoding.X962, _ser.PublicFormat.UncompressedPoint)
+    auth_ = os.urandom(16)
+    enc_ = lambda b: _b64m.urlsafe_b64encode(b).rstrip(b"=").decode()  # noqa: E731
+    good_ = {"endpoint": "https://push.example.com/send/abc123", "keys": {"p256dh": enc_(uapub_), "auth": enc_(auth_)}}
+
+    def _sub(body):
+        return c.post("/api/push/subscribe", json=body, headers={"X-CSRF": token(), "User-Agent": "Mozilla/5.0 (Linux; Android 14)"})
+    check(c.post("/api/push/subscribe", json=good_).status_code in (400, 403), "subscribing needs the CSRF token")
+    for bad_, why_ in (("http://push.example.com/x", "plain http"), ("https://192.168.1.5/x", "an IP address"),
+                       ("https://localhost/x", "this PC"), ("https://router.lan/x", "a local name")):
+        check(_sub(dict(good_, endpoint=bad_)).status_code == 400, f"a push address that's {why_} is refused")
+    check(_sub(dict(good_, keys={"p256dh": enc_(b"\x04" + b"1" * 10), "auth": enc_(auth_)})).status_code == 400,
+          "unreadable keys are refused")
+    check(_sub(good_).status_code == 200 and _sub(good_).status_code == 200
+          and db.val("SELECT COUNT(*) FROM push_subs WHERE user_id=?", (boss_id,)) == 1, "a phone turns notifications on (once)")
+    check("Android" in c.get("/app").get_data(as_text=True), "it's listed as an Android device")
+    body_ = pwa_.encrypt(b'{"x":1}', enc_(uapub_), enc_(auth_))
+    check(pwa_.decrypt(body_, ua_, auth_) == b'{"x":1}', "the message is encrypted for that phone only (RFC 8291)")
+    sent_ = []
+    got_evt_ = _thr.Event()
+    real_post_ = pwa_._post
+
+    def _fake_post(url, body, headers, code=201):
+        sent_.append((url, body, headers))
+        got_evt_.set()
+        return code
+    pwa_._post = _fake_post
+    try:
+        sub_ = db.one("SELECT * FROM push_subs WHERE user_id=?", (boss_id,))
+        check(pwa_.send_to(sub_, pwa_.message("Hello phone", "/jobs", "success")) == 201
+              and db.val("SELECT last_ok FROM push_subs WHERE id=?", (sub_["id"],)), "sent, and the delivery is noted")
+        url_, body_, hd_ = sent_[-1]
+        msg_ = json.loads(pwa_.decrypt(body_, ua_, auth_))
+        check(url_ == good_["endpoint"] and msg_["body"] == "Hello phone" and msg_["url"] == "/jobs"
+              and hd_["Content-Encoding"] == "aes128gcm" and int(hd_["TTL"]) > 0, "the phone can read it")
+        m_ = re.match(r"vapid t=([^,]+), k=(.+)$", hd_["Authorization"])
+        check(m_ and m_.group(2) == key_, "signed with this PC's key (VAPID)")
+        if m_:
+            h_, p_, s_ = m_.group(1).split(".")
+            claims_ = json.loads(_b64m.urlsafe_b64decode(p_ + "=" * (-len(p_) % 4)))
+            sig_ = _b64m.urlsafe_b64decode(s_ + "=" * (-len(s_) % 4))
+            try:
+                pwa_.keys()[0].public_key().verify(_eds(int.from_bytes(sig_[:32], "big"), int.from_bytes(sig_[32:], "big")),
+                                                   f"{h_}.{p_}".encode(), _ec.ECDSA(_hs.SHA256()))
+                vok_ = True
+            except Exception:
+                vok_ = False
+            check(vok_ and claims_["aud"] == "https://push.example.com" and claims_["exp"] > _tm.time()
+                  and claims_["sub"].startswith("mailto:"), "the VAPID token verifies")
+        got_evt_.clear()
+        db.notify(boss_id, "Pushed from a notification", "/brokers", "info")
+        check(got_evt_.wait(10) and json.loads(pwa_.decrypt(sent_[-1][1], ua_, auth_))["body"] == "Pushed from a notification",
+              "every notification also goes to the phone")
+        db.set_setting("push_on", "0")
+        got_evt_.clear()
+        db.notify(boss_id, "Not pushed", "/", "info")
+        check(not got_evt_.wait(1) and c.get("/api/push/key").status_code == 403, "push turned off: nothing is sent")
+        db.set_setting("push_on", "1")
+        r_ = post("/app/push/test", follow_redirects=True)
+        check("Sent to 1 device" in r_.get_data(as_text=True), "Send a test")
+        pwa_._post = lambda url, body, headers: _fake_post(url, body, headers, 500)
+        pwa_.send_to(db.one("SELECT * FROM push_subs WHERE id=?", (sub_["id"],)), pwa_.message("x"))
+        check(db.val("SELECT fails FROM push_subs WHERE id=?", (sub_["id"],)) == 1, "a failed send is counted, the phone kept")
+        pwa_._post = lambda url, body, headers: _fake_post(url, body, headers, 410)
+        pwa_.send_to(db.one("SELECT * FROM push_subs WHERE id=?", (sub_["id"],)), pwa_.message("x"))
+        check(not db.val("SELECT 1 FROM push_subs WHERE id=?", (sub_["id"],)), "a phone that unsubscribed (410) is removed")
+    finally:
+        pwa_._post = real_post_
+    _sub(good_)
+    r_ = c.post("/api/push/unsubscribe", json={"endpoint": good_["endpoint"]}, headers={"X-CSRF": token()})
+    check(r_.get_json().get("removed") == 1, "turned off from the phone")
+    _sub(good_)
+    sid_ = db.val("SELECT id FROM push_subs WHERE user_id=?", (boss_id,))
+    post(f"/app/push/{sid_}/remove")
+    check(not db.val("SELECT 1 FROM push_subs WHERE id=?", (sid_,)), "removed from the page")
+    db.set_setting("pwa_on", "0")
+    check("unregister" in c.get("/sw.js").get_data(as_text=True) and 'rel="manifest"' not in c.get("/").get_data(as_text=True),
+          "phone app off: no manifest, and the worker removes itself")
+    db.set_setting("pwa_on", "1")
+    check(c.get("/app/fleet-manager-pro-ca.crt").status_code == 404, "no phone certificate until the Owner makes one")
+    r_ = post("/app/phone-cert", follow_redirects=True)
+    check("Phone certificate made" in r_.get_data(as_text=True) and tlf_.phone_ca(tmp), "the Owner makes a phone certificate")
+    ca_ = c.get("/app/fleet-manager-pro-ca.crt")
+    check(ca_.status_code == 200 and b"BEGIN CERTIFICATE" in ca_.data and "x509-ca-cert" in ca_.headers["Content-Type"],
+          "phones download it")
+    from cryptography import x509 as _x5
+    leaf_pem_ = open(os.path.join(tmp, "tls_cert.pem"), encoding="ascii").read()
+    leaf_ = _x5.load_pem_x509_certificate(leaf_pem_.encode())
+    cac_ = _x5.load_pem_x509_certificate(ca_.data)
+    try:
+        leaf_.verify_directly_issued_by(cac_)
+        iss_ok_ = True
+    except Exception:
+        iss_ok_ = False
+    nc_ = cac_.extensions.get_extension_for_class(_x5.NameConstraints)
+    check(iss_ok_ and nc_.critical and (leaf_.not_valid_after_utc - leaf_.not_valid_before_utc).days <= 825,
+          "the LAN certificate is signed by it, the authority is limited to private addresses, under 825 days")
+    check(leaf_pem_.count("BEGIN CERTIFICATE") == 2 and len(tlf_.fingerprint(tmp)) >= 64
+          and tlf_.fingerprint(tmp) == tlf_.ensure_cert(tmp)[2], "the fingerprint (--pin) is the LAN certificate's")
+    fp1_ = tlf_.fingerprint(tmp)
+    tlf_.make_phone_cert(tmp)
+    check(os.path.exists(os.path.join(tmp, "tls_cert.old.pem")) and _x5.load_pem_x509_certificate(
+        open(tlf_.phone_ca(tmp), "rb").read()).fingerprint(_hs.SHA256()) == cac_.fingerprint(_hs.SHA256()),
+        f"made again: the same authority, so phones keep trusting it ({fp1_[:8]})")
+    for pg_ in ("/app", "/settings", "/tablet", "/brokers", "/invoices", "/retirement"):
+        check(c.get(pg_).status_code == 200, f"{pg_} opens")
+
     print("EU reduced daily rest and roadside inspection fines")
     _cu2("eurest", "EU Rest", "eurest1234", role="driver")
     eu = db.val("SELECT id FROM users WHERE username='eurest'")
@@ -4990,7 +5594,7 @@ def main():
     check(_sm.fee_state(link_)["paid"] and abs(_sm.account_balance(link_) - 251020) < 0.005,
           "paying again after an undo: taken as paid, nothing charged twice")
     r_ = post("/savegame/fees", {"key": "company"}, follow_redirects=True)
-    check("no fees to take out" in r_.get_data(as_text=True), "nothing owed: no slot is written")
+    check("nothing to settle with the save" in r_.get_data(as_text=True), "nothing owed: no slot is written")
     big_ = db.insert("ledger", account="company", category="repairs", amount=-300000.0, description="huge repair", created_at=_tm.time())
     r_ = post("/savegame/fees", {"key": "company"}, follow_redirects=True)
     check("less than the" in r_.get_data(as_text=True) and _sm.fee_state(link_)["pending"] is None,

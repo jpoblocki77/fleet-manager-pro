@@ -321,8 +321,10 @@ def start_auto_backup(check_every=3600):
         while True:
             try:
                 if auto_backup_due():
-                    make_backup("auto")
+                    path = make_backup("auto")
                     prune_auto()
+                    from . import offsite
+                    offsite.after_backup(path)          # an encrypted copy in the Owner's off-site folder, when on
             except Exception:
                 log.exception("automatic backup failed")
             time.sleep(check_every)
@@ -375,10 +377,11 @@ def system():
         "company_id": online_id.company_id(),
         "jobs": db.val("SELECT COUNT(*) FROM jobs", (), 0), "members": db.val("SELECT COUNT(*) FROM users WHERE status!='removed'", (), 0),
     }
+    from . import offsite
     backups = list_backups()
     return render_template("system.html", files=files, sel=sel, q=q, lines=lines, health=health, backups=backups,
                            auto=db.setting("auto_backup", "1") == "1", keep=BACKUP_KEEP,
-                           last_auto=next((b for b in backups if b["auto"]), None))
+                           last_auto=next((b for b in backups if b["auto"]), None), off=offsite.status())
 
 
 @bp.route("/system/backup", methods=["POST"])
@@ -428,6 +431,83 @@ def backup_delete(name):
     db.audit(user()["id"], "backup deleted", name)
     flash(f"Backup deleted: {name}", "success")
     return redirect(url_for("insights.system"))
+
+
+def _off(ok, msg):
+    flash(msg, "off-success" if ok else "off-error")
+    return redirect(url_for("insights.system") + "#offsite")
+
+
+@bp.route("/system/offsite", methods=["POST"])
+@login_required(role="owner")
+def offsite_save():
+    """Turn off-site backups on or off, set the folder and how many to keep, and (re)set the passphrase."""
+    from . import offsite
+    uid = user()["id"]
+    do = request.form.get("do", "save")
+    if do == "send":
+        ok, msg = offsite.send()
+        db.audit(uid, "off-site backup", "sent now" if ok else "failed")
+        return _off(ok, msg)
+    if do == "off":
+        db.set_setting("offsite_backup", "0")
+        db.audit(uid, "off-site backup", "off")
+        return _off(True, "Off-site backups are off. The copies already in the folder stay there.")
+    path = (request.form.get("folder") or "").strip().strip('"')[:300]
+    try:
+        n = max(1, min(100, int(request.form.get("keep") or offsite.KEEP_DEFAULT)))
+    except ValueError:
+        n = offsite.KEEP_DEFAULT
+    p1, p2 = request.form.get("passphrase") or "", request.form.get("passphrase2") or ""
+    if p1 or p2 or not offsite.has_key():
+        if len(p1) < offsite.MIN_PASS:
+            return _off(False, f"The passphrase needs at least {offsite.MIN_PASS} characters.")
+        if p1 != p2:
+            return _off(False, "The two passphrases don't match.")
+    err = offsite.check_folder(path)
+    if err:
+        return _off(False, err)
+    if p1:
+        offsite.set_passphrase(p1)
+    db.set_setting("offsite_dir", path)
+    db.set_setting("offsite_keep", str(n))
+    db.set_setting("offsite_backup", "1")
+    db.audit(uid, "off-site backup", f"on: {path}, keep {n}" + (", new passphrase" if p1 else ""))
+    ok, msg = offsite.send()
+    return _off(ok, ("Off-site backups are on. " + msg) if ok else f"Settings saved, but the first copy failed: {msg}")
+
+
+@bp.route("/system/offsite/decrypt", methods=["POST"])
+@login_required(role="owner")
+def offsite_decrypt():
+    """Upload a .fmpbak and the passphrase: download the database inside it."""
+    from . import offsite
+    request.max_content_length = 1024 * 1024 * 1024
+    f = request.files.get("file")
+    if not f or not f.filename:
+        return _off(False, "Choose the .fmpbak file first.")
+    work = tempfile.mkdtemp(prefix="fmp-decrypt-")
+    src, out = os.path.join(work, "in.fmpbak"), os.path.join(work, "fleet.db")
+    try:
+        f.save(src)
+        offsite.decrypt_file(src, out, request.form.get("passphrase") or "")
+        with open(out, "rb") as fh:
+            data = tempfile.SpooledTemporaryFile(max_size=64 * 1024 * 1024)
+            while True:
+                b = fh.read(1024 * 1024)
+                if not b:
+                    break
+                data.write(b)
+        data.seek(0)
+    except offsite.BadFile as e:
+        return _off(False, str(e))
+    finally:
+        import shutil
+        shutil.rmtree(work, ignore_errors=True)
+    db.audit(user()["id"], "off-site backup decrypted", os.path.basename(f.filename)[:100])
+    name = re.sub(r"\.fmpbak$", "", os.path.basename(f.filename), flags=re.I) or "fleet"
+    return send_file(data, as_attachment=True, download_name=re.sub(r"[^A-Za-z0-9._-]", "_", name)[:80] + ".db",
+                     mimetype="application/octet-stream")
 
 
 @bp.route("/system/logs.zip")

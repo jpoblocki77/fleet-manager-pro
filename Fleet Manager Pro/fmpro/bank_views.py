@@ -40,7 +40,15 @@ def page():
                            rows=bank.statement(uid), stubs=bank.stubs(uid), people=people,
                            loans=personal_loans.loans(uid), lending=personal_loans.enabled(), PL=personal_loans,
                            hh=_household(uid), credit=drivercredit.info(uid), rates=personal_loans.rates(uid),
-                           max_loan=personal_loans.max_loan(uid), oo=owneroperator.card(uid))
+                           max_loan=personal_loans.max_loan(uid), oo=owneroperator.card(uid), sav=_savings(uid))
+
+
+def _savings(uid):
+    from . import savings
+    info = savings.week_info(uid)
+    info["rows"] = db.q("SELECT category, amount, description, created_at FROM ledger WHERE account='savings' AND "
+                        "user_id=? ORDER BY created_at DESC, id DESC LIMIT 8", (uid,))
+    return info
 
 
 def _household(uid):
@@ -102,6 +110,34 @@ def borrow():
 @login_required
 def loan_payoff(lid):
     return _done(*personal_loans.payoff(user()["id"], lid))
+
+
+def _sav(ok, text):
+    flash(text, "sav-success" if ok else "sav-error")         # sav-*: shown on the Savings card
+    return redirect(url_for("bank.page") + "#savings")
+
+
+def _amount(name="amount"):
+    try:
+        v = float(request.form.get(name, "").replace(",", "").strip())
+    except ValueError:
+        return 0.0
+    return v if math.isfinite(v) else 0.0
+
+
+@bp.route("/bank/savings", methods=["POST"])
+@login_required
+def savings_move():
+    from . import savings
+    uid, what = user()["id"], request.form.get("do", "")
+    if what == "deposit":
+        return _sav(*savings.deposit(uid, _amount()))
+    if what == "withdraw":
+        return _sav(*savings.withdraw(uid, _amount()))
+    if what == "auto":
+        pct = savings.set_auto(uid, max(0.0, _amount("pct")))
+        return _sav(True, f"{pct:g}% of each payday now goes to savings." if pct else "Automatic savings is off.")
+    abort(400)
 
 
 def _oo(ok, text):

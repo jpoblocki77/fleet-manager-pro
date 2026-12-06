@@ -109,10 +109,14 @@ def start(uid, kind, how):
     with bank.lock:
         if active(uid):
             return False, "You already have your own truck."
-        need, have = (offer["price"] if how == "buy" else offer["down"]), bank.balance(uid)
+        from . import savings
+        need = offer["price"] if how == "buy" else offer["down"]
+        have = bank.balance(uid) + max(0.0, savings.balance(uid))
         if have < need:
-            return False, (f"Not enough money: it takes {cur}{need:,.2f} and your bank account has {cur}{have:,.2f} "
-                           f"({cur}{need - have:,.2f} short).")
+            return False, (f"Not enough money: it takes {cur}{need:,.2f} and your bank account and savings have "
+                           f"{cur}{have:,.2f} ({cur}{need - have:,.2f} short).")
+        if not savings.cover(uid, need, "own truck"):                 # savings makes up what the bank account lacks
+            return False, "Not enough money in your bank account and savings."
         lease = how == "lease"
         tid = db.insert("oo_trucks", user_id=uid, kind=kind, how=how, price=offer["price"], down=offer["down"] if lease else 0,
                         apr=offer["apr"] if lease else 0, weekly=offer["weekly"] if lease else 0,

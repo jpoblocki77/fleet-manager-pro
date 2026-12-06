@@ -43,8 +43,16 @@ EVERY = 5           # seconds between checks for a newer save (only file times a
 GAMES = ("ats", "ets2")
 # ledger categories that stay on top of the save, like entries made by hand: Fleet Manager Pro's own charges, which the
 # game never sees. Not "fines": those are the game's own fines, already taken from the save's bank.
-KEPT = ("maintenance", "repairs", "compliance fine", "inspection fine", "licence fine", "traffic ticket")
+# Also kept: money Fleet Manager Pro adds that the game never paid (a broker's premium on a load, negative fees) and its
+# other charges (factoring an invoice, the company's retirement match, an early retirement withdrawal's penalty).
+# The company growth spending too (training, marketing, upgrades, fuel contracts and savings, investments, the reserve):
+# money moved to the investment and reserve accounts leaves the game's bank, and comes back when it returns.
+KEPT = ("maintenance", "repairs", "compliance fine", "inspection fine", "licence fine", "traffic ticket",
+        "factoring fee", "broker premium", "retirement match", "retirement penalty", "retirement forfeit",
+        "training", "marketing", "sponsorship", "office upgrade", "office costs", "truck upgrade", "fuel contract",
+        "fuel savings", "investment", "investment return", "reserve", "reserve cover")
 FEES_TITLE = "Fleet Manager Pro - Fees paid"     # the slot that takes those fees out of the game's bank
+SETTLE_TITLE = "Fleet Manager Pro - Settle up"   # the same slot when Fleet Manager Pro owes the save money instead
 WEAR_PARTS = ("engine", "transmission", "cabin", "chassis")
 WORN_AT = 15.0      # % permanent wear on any part: a hired driver's truck worth thinking about replacing
 lock = threading.RLock()
@@ -307,7 +315,7 @@ def newest_save(profile_dir):
             pass
     for mtime, s, g in sorted(found, reverse=True):
         name = _slot_name(os.path.join(sdir, s))
-        if not name.startswith(savegame.TITLE_PREFIX) and name not in (FEES_TITLE, savegame.REST_TITLE):
+        if not name.startswith(savegame.TITLE_PREFIX) and name not in (FEES_TITLE, SETTLE_TITLE, savegame.REST_TITLE):
             return {"path": g, "slot": s, "name": name, "mtime": mtime}
     return None
 
@@ -358,7 +366,7 @@ def driver_total(uid, cutoff=None):
     """A driver's money in Fleet Manager Pro: My Bank plus pay earned and not paid yet (the wages pot), so pay moving
     from the company to them, and payday, don't change the total."""
     cutoff = time.time() + 1 if cutoff is None else cutoff
-    return round(db.val("SELECT SUM(amount) FROM ledger WHERE account IN ('driver','wages') AND user_id=? "
+    return round(db.val("SELECT SUM(amount) FROM ledger WHERE account IN ('driver','wages','savings','retirement') AND user_id=? "
                         "AND created_at<=?", (uid, cutoff), 0.0) or 0.0, 2)
 
 
@@ -393,7 +401,8 @@ def shared_info():
     uid = link["with"]
     last = db.one("SELECT bank, mtime FROM save_sync WHERE key='company'")
     company = account_balance(link)
-    mine = round(db.val("SELECT SUM(amount) FROM ledger WHERE account='driver' AND user_id=?", (uid,), 0.0) or 0.0, 2)
+    mine = round(db.val("SELECT SUM(amount) FROM ledger WHERE account IN ('driver','savings','retirement') AND user_id=?", (uid,),
+                        0.0) or 0.0, 2)                    # savings is the driver's money too
     pending = round(db.val("SELECT SUM(amount) FROM ledger WHERE account='wages' AND user_id=?", (uid,), 0.0) or 0.0, 2)
     base = db.setting_f("save_shared_base", 0)
     return {"uid": uid, "label": link["with_label"], "since": db.setting_f("save_shared_at", 0), "company": company,
@@ -468,7 +477,7 @@ def manual_since(link, start, cutoff):
                    "AND created_at<=?", (link["user_id"], *KEPT, start, cutoff), 0.0)
     sh = shared_part(link)
     if sh:      # the driver sharing the save: all of My Bank is kept (loans, its fines...) except pay and the game's fines
-        v = (v or 0.0) + (db.val(f"SELECT SUM(amount) FROM ledger WHERE account='driver' AND user_id=? AND category NOT IN "  # nosec B608  # fixed text; every value is a ? parameter
+        v = (v or 0.0) + (db.val(f"SELECT SUM(amount) FROM ledger WHERE account IN ('driver','savings','retirement') AND user_id=? AND category NOT IN "  # nosec B608  # fixed text; every value is a ? parameter
                                  f"({','.join('?' * len(FROM_GAME))}) AND created_at>? AND created_at<=?",
                                  (sh[0], *FROM_GAME, max(start, sh[1]), cutoff), 0.0) or 0.0)
     return round((v or 0.0) + paid_into_save(link, start, cutoff), 2)
@@ -561,23 +570,24 @@ def pay_fees(link):
     SaveError with a message for the player when it can't be done."""
     link = main_link(link)
     with lock:
-        amount = int(round(fees_owed(link)))
+        amount = int(round(fees_owed(link)))         # below 0: Fleet Manager Pro owes the save (a broker's premiums)
         cur = db.setting("currency", "$") or "$"
-        if amount < 1:
-            raise savegame.SaveError("There are no fees to take out of the save: the game's bank already has them.")
+        if abs(amount) < 1:
+            raise savegame.SaveError("There is nothing to settle with the save: the game's bank already has it all.")
         s = newest_save(link["profile"])
         if not s:
             raise savegame.SaveError("No saves found in this profile yet.")
         text = savegame.read_sii(s["path"])                  # a binary save is refused, with how to switch
         new, before = set_bank(text, -amount)
-        if before < amount:
+        if amount > 0 and before < amount:
             raise savegame.SaveError(f"The bank in your save has {cur}{before:,}, less than the {cur}{amount:,} "
                                      "in fees. Earn some more in the game first.")
         savegame.Save(new)                                    # the result must still parse
         after = bank_of(new)
         if after["balance"] != before - amount:
             raise savegame.SaveError("Couldn't change the bank in the save.")
-        folder = savegame.write_slot(link["profile"], os.path.dirname(s["path"]), 0, new, FEES_TITLE)
+        folder = savegame.write_slot(link["profile"], os.path.dirname(s["path"]), 0, new,
+                                     FEES_TITLE if amount > 0 else SETTLE_TITLE)
         info = os.path.join(folder, "info.sii")
         try:
             with open(info, encoding="utf-8") as f:
@@ -601,10 +611,11 @@ def account_balance(link, cutoff=None):
     """The linked account's balance, counting only what was booked up to cutoff (a time)."""
     cutoff = time.time() + 1 if cutoff is None else cutoff
     if link["account"] == "company":
-        v = db.val("SELECT SUM(amount) FROM ledger WHERE account='company' AND created_at<=?", (cutoff,), 0.0)
+        v = db.val("SELECT SUM(amount) FROM ledger WHERE account IN ('company','receivable') AND created_at<=?",
+                   (cutoff,), 0.0)                    # an invoice not paid yet: the game paid the load at delivery
     else:
-        v = db.val("SELECT SUM(amount) FROM ledger WHERE account='driver' AND user_id=? AND created_at<=?",
-                   (link["user_id"], cutoff), 0.0)
+        v = db.val("SELECT SUM(amount) FROM ledger WHERE account IN ('driver','savings','retirement') AND user_id=? AND created_at<=?",
+                   (link["user_id"], cutoff), 0.0)            # savings is part of the driver's money in the game's bank
     return round(v or 0.0, 2)
 
 
@@ -654,15 +665,18 @@ def sync(link, force=False):
         pend = db.one("SELECT * FROM save_fee_slots WHERE key=? AND status='pending' AND created_at>? "
                       "ORDER BY id DESC LIMIT 1", (key, start))
         if (pend and s["mtime"] > pend["created_at"] and (money["game_time"] or 0) >= (pend["game_time"] or 0)
-                and diff <= -pend["amount"] / 2):
-            # the bank is lower by about the fees: this save comes from the Fees paid slot
+                and ((pend["amount"] > 0 and diff <= -pend["amount"] / 2)
+                     or (pend["amount"] < 0 and diff >= -pend["amount"] / 2))):
+            # the bank is lower (or higher) by about the fees: this save comes from the Fees paid (Settle up) slot
             db.ex("UPDATE save_fee_slots SET status='paid', settled_at=? WHERE id=?", (s["mtime"], pend["id"]))
             keep, diff = round(keep + pend["amount"], 2), round(diff + pend["amount"], 2)
             log.info("save money: %s loaded the Fees paid slot (%s%s)", link["label"], cur, pend["amount"])
             who = link["user_id"] or db.val("SELECT id FROM users WHERE role='owner' ORDER BY id LIMIT 1")
             if who:
                 db.notify(who, f"Fees paid in the game: {cur}{pend['amount']:,.0f} came out of your save's bank, so "
-                               "Fleet Manager Pro no longer keeps them on top.", "/savegame", "success")
+                               "Fleet Manager Pro no longer keeps them on top." if pend["amount"] > 0 else
+                               f"Settled up in the game: {cur}{-pend['amount']:,.0f} went into your save's bank.",
+                          "/savegame", "success")
         if abs(diff) >= 0.005:
             if not db.val("SELECT 1 FROM ledger WHERE category=? LIMIT 1", (CATEGORY,)):
                 try:

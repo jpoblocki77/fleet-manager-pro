@@ -7,6 +7,12 @@
 <title>{% block title %}{% endblock %} · {{ S.company_name or APP_NAME }}</title>
 <script>try{var t=localStorage.getItem("fmp-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath d='M24 2 44 10v13c0 12-8.5 20-20 23C12.5 43 4 35 4 23V10z' fill='%230a1a33' stroke='%23c8102e' stroke-width='3'/%3E%3Cpath d='M11 27h15v-9h5.5l5 5v4h1.5v3h-27z' fill='%23fff'/%3E%3C/svg%3E">
+{% if S.pwa_on != '0' %}<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0a1a33">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="{{ (S.company_name or APP_NAME)[:14] }}">
+<link rel="apple-touch-icon" href="{{ url_for('static', filename='img/apple-touch-icon.png') }}">{% endif %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}?v={{ VERSION }}">
 {% if THEME_CSS %}<style id="company-colours">{{ THEME_CSS }}</style>{% endif %}
 {% block head %}{% endblock %}
@@ -28,6 +34,7 @@
         ('/jobs', ep.startswith('pages.job'), 'jobs', 'Logbook', true, ''),
         ('/dispatch', ep.startswith('pages.dispatch'), 'dispatch', 'Dispatch', true, ''),
         ('/customers', ep.startswith('customers.'), 'apply', 'Customer Contracts', true, ''),
+        ('/brokers', ep.startswith('brokers.'), 'megaphone', 'Load Brokers', S.brokers_on != '0', ''),
         ('/next-load', ep == 'nextload.page', 'route', 'Best Next Load', true, ''),
         ('/planner', ep == 'insights.planner', 'route', 'Route Planner', true, ''),
         ('/map', ep == 'pages.live_map', 'map', 'Fleet Map', true, ''),
@@ -43,10 +50,20 @@
       ('Finance & Expenses', [
         ('/finance', ep == 'pages.finance', 'money', 'Finance', true, ''),
         ('/expenses', ep.startswith('ops.expense'), 'download', 'Expenses', true, ''),
+        ('/invoices', ep.startswith('invoices.'), 'download', 'Invoices', admin, ''),
         ('/bank', ep == 'bank.page', 'money', 'My Bank', true, ''),
+        ('/retirement', ep.startswith('retirement.'), 'money', 'Retirement', true, ''),
         ('/household', ep == 'bank.household_page', 'home', 'Household', true, ''),
         ('/savegame', ep.startswith('saves.'), 'data', 'Save game', admin, ''),
         ('/insurance', ep.startswith('insurance.'), 'shield', 'Insurance', true, ''),
+      ]),
+      ('Company Growth', [
+        ('/training', ep.startswith('training.'), 'medal', 'Training', S.growth_on != '0', ''),
+        ('/marketing', ep.startswith('marketing.'), 'megaphone', 'Marketing', S.growth_on != '0', ''),
+        ('/upgrades', ep.startswith('upgrades.'), 'cog', 'Upgrades', S.growth_on != '0', ''),
+        ('/fuel-contracts', ep.startswith('fuelcontracts.'), 'fuel', 'Fuel Contracts', S.growth_on != '0', ''),
+        ('/perks', ep.startswith('perks.'), 'trophy', 'Driver Perks', S.growth_on != '0', ''),
+        ('/investments', ep.startswith('investments.'), 'chart', 'Investments', S.growth_on != '0', ''),
       ]),
       ('Reports', [
         ('/reports', ep.startswith('reports.'), 'chart', 'Reports', true, ''),
@@ -71,6 +88,7 @@
       ('Setup', [
         ('/overlay/setup', ep == 'pages.overlay_setup', 'live', 'Overlays', true, ''),
         ('/tablet', ep == 'tablet.page', 'tablet', 'Connect a Tablet', true, ''),
+        ('/app', ep == 'pwa.page', 'bell', 'Phone App', S.pwa_on != '0', ''),
         ('/settings', ep == 'pages.settings', 'cog', 'Settings', admin, ''),
         ('/updates', ep == 'pages.updates', 'download', 'Updates', admin, '<span class="pill">new</span>' if UPDATE and UPDATE.available else ''),
         ('/system', ep == 'insights.system', 'server', 'System &amp; Backups', admin, ''),
@@ -119,7 +137,7 @@
       <form method="post" action="/logout" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn ghost sm" title="Sign out">{{ icon('out') }}</button></form>
     </header>
     <main class="content">
-      {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs if not cat.startswith(('loan-', 'oo-', 'tax-')) %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}{% endwith %}
+      {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs if not cat.startswith(('loan-', 'oo-', 'tax-', 'sav-', 'ifta-', 'off-')) %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}{% endwith %}
       {% if UPDATE and UPDATE.notice %}
       <div class="update-banner notice-banner" role="alert">
         <span class="ub-tag">{{ icon('download') }}Please update</span>

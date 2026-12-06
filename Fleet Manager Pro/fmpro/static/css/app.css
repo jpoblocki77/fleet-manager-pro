@@ -559,3 +559,8 @@ ol.steps ul { margin: 6px 0 0; padding-left: 18px; } ol.steps ul li { margin: 4p
   background: var(--crimson); color: var(--on-accent); font-size: 12px; font-weight: 700; vertical-align: 2px; }
 .connect-grid .cmd-line { width: 100%; min-width: 0; resize: none; font-size: 12px; line-height: 1.45; word-break: break-all; }
 @media (max-width: 700px) { .connect-grid .row { flex-wrap: wrap !important; } }
+
+/* ---------- 2.1.9: phone app - no-connection bar ---------- */
+.offline-bar { position: sticky; top: 0; z-index: 60; padding: 8px 14px; text-align: center; font-size: 13px; font-weight: 600;
+  background: #b7791f; color: #fff; }
+.offline-bar[hidden] { display: none; }

@@ -107,14 +107,23 @@ def process(now=None):
     for r in due:
         db.notify(r["user_id"], f"Payday: {cur}{r['due']:,.2f} was deposited into your bank account.", "/bank", "success")
         log.info("payday %s: driver #%s paid %.2f", when, r["user_id"], r["due"])
-    from . import drivercredit, household, owneroperator, personal_loans, taxes
+    from . import cashflow, drivercredit, household, owneroperator, perdiem, personal_loans, savings, taxes
+    from . import retirement
+    retirement.process(now)                         # the retirement contribution comes out before tax
     taxes.process(now)                              # income tax on the pay just paid
+    perdiem.process(now)                            # the week's per diem (not taxed)
     from . import insurance
     insurance.process_premiums(now)                 # the company's weekly truck insurance
     personal_loans.process(now)                     # loan payments come after the pay is in
     owneroperator.process(now)                      # an owner-operator's truck payment and insurance
     household.process(now)                          # then the week's household bills
+    savings.process(now)                            # what's left: the automatic savings share, and interest
     drivercredit.process(now)                       # and how the week ended, for the credit score
+    from . import investments, perks, upgrades
+    perks.process(now)                              # the week's safety bonuses (paid with the next payday)
+    upgrades.process(now)                           # the office upgrades' weekly fees
+    investments.process(now)                        # deposits that matured, and the reserve's cover
+    cashflow.check(now)                             # and whether the company's account is heading below zero
     return paid
 
 
@@ -145,11 +154,13 @@ def stubs(uid, limit=8):
         d["loads"] = db.q("SELECT amount, description, job_id, created_at FROM ledger WHERE account='wages' AND "
                           "category!='payday' AND user_id=? AND created_at>? AND created_at<=? ORDER BY created_at, id",
                           (uid, since, d["created_at"]))
-    from . import taxes
-    tax = taxes.by_payday(uid)
+    from . import perdiem, retirement, taxes
+    tax, pd, ret = taxes.by_payday(uid), perdiem.by_payday(uid), retirement.by_payday(uid)
     for d in days:
         d["tax"] = tax.get(d["created_at"], 0.0)
-        d["net"] = round(d["paid"] - d["tax"], 2)
+        d["per_diem"] = pd.get(d["created_at"], 0.0)
+        d["retirement"] = ret.get(d["created_at"], 0.0)
+        d["net"] = round(d["paid"] - d["retirement"] - d["tax"] + d["per_diem"], 2)
     return days[:limit]
 
 

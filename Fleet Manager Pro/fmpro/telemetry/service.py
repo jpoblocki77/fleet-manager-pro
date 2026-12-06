@@ -835,6 +835,9 @@ class LocalSampler(threading.Thread):
                     economy.process_loans()
                     from .. import customers, leasing, trailer_leasing
                     customers.process()
+                    from .. import brokers, invoices
+                    invoices.process()                          # customers and brokers paying their invoices
+                    brokers.process()                           # new broker offers; ones that ran out
                     leasing.process()
                     trailer_leasing.process()
                     cdl.process()

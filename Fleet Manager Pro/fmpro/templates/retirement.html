@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf, stat %}
+{% block title %}Retirement{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Retirement{% if not mine %} · {{ who.display_name }}{% endif %}</h1><p>Put a share of each payday into a retirement account before income tax. The company adds {{ '%g'|format(r.match_pct) }}% of what you put in, on up to {{ '%g'|format(r.match_cap) }}% of your pay, and the account grows {{ '%g'|format(r.growth_pct) }}% a year.</p></div>
+  <div class="actions"><a class="btn" href="/bank{{ '' if mine else '?driver=' ~ who.id }}">{{ icon('money') }}Bank</a></div>
+</div>
+
+<div class="grid g3" style="margin-bottom:16px" id="ret-stats">
+  {{ stat('In the account', r.balance|money(2), ('%g'|format(r.pct) ~ '% of each payday') if r.pct else 'not putting anything in') }}
+  {{ stat('Yours to take out', r.available|money(2), ('company match vests ' ~ (r.vests_at|dt('%b %d, %Y'))) if r.vests_at else 'all of it is vested') }}
+  {{ stat('Growth next Friday', r.growth_week|money(2), '%g'|format(r.growth_pct) ~ '% a year') }}
+</div>
+
+<div class="grid g2" style="margin-bottom:16px">
+  <div class="card"><div class="card-head"><h2>Where it came from</h2></div>
+    <ul class="feed" style="margin:0">
+      <li><span>You put in</span><span style="margin-left:auto">{{ r.own|money(2) }}</span></li>
+      <li><span>Company match</span><span style="margin-left:auto">{{ r.match|money(2) }}</span></li>
+      <li><span>Growth</span><span style="margin-left:auto">{{ r.growth|money(2) }}</span></li>
+      {% if r.taken %}<li><span>Taken out</span><span style="margin-left:auto" class="neg">{{ (-r.taken)|money(2) }}</span></li>{% endif %}
+      {% if r.unvested %}<li><span>Not vested yet <span class="small muted">(the company's until {{ r.vests_at|dt('%b %d') }})</span></span><span style="margin-left:auto">{{ r.unvested|money(2) }}</span></li>{% endif %}
+    </ul>
+    <p class="small muted" style="margin:8px 0 0">Your own money is always yours. The company's match is yours after {{ r.vest_weeks }} week{{ '' if r.vest_weeks == 1 else 's' }} in the plan{% if r.vest_weeks == 0 %} (right away){% endif %}; a driver who leaves sooner gives the match back.</p></div>
+
+  {% if mine %}<div class="card" id="ret-change"><div class="card-head"><h2>Your plan</h2></div>
+    <form method="post" action="/retirement/pct" class="row" style="gap:6px">{{ csrf() }}
+      <input name="pct" type="number" min="0" max="{{ max_pct|int }}" step="0.5" value="{{ '%g'|format(r.pct) }}" aria-label="Percent of each payday" style="width:80px"><span class="small">% of each payday</span>
+      <button class="btn primary sm">Save</button></form>
+    <p class="small muted" style="margin:6px 0 14px">Starts with the next payday. {% if r.match_cap %}Put in at least {{ '%g'|format(r.match_cap) }}% to get the full company match.{% endif %}</p>
+    <form method="post" action="/retirement/withdraw" class="row" style="gap:6px">{{ csrf() }}
+      <input name="amount" type="number" min="0.01" step="0.01" max="{{ r.available }}" placeholder="Amount" aria-label="Amount to take out" style="width:120px" required>
+      <button class="btn sm"{% if r.available < 0.01 %} disabled{% endif %} data-confirm="Take money out of your retirement account early? You pay income tax on it and a {{ '%g'|format(penalty) }}% penalty.">Take out early</button></form>
+    <p class="small muted" style="margin:6px 0 0">Taking money out early costs income tax (it went in untaxed) plus a {{ '%g'|format(penalty) }}% penalty, and only the vested part can come out.</p></div>{% endif %}
+</div>
+
+<div class="card flush" style="margin-bottom:16px"><div class="card-head pad"><h2>History</h2><span class="right small muted">latest 40</span></div>
+  <div class="table-wrap"><table><thead><tr><th>When</th><th>What</th><th class="num">Amount</th></tr></thead><tbody>
+  {% for h in hist %}<tr><td class="small">{{ h.created_at|dt('%b %d %H:%M') }}</td><td>{{ h.description }}</td><td class="num {{ 'neg' if h.amount < 0 }}">{{ h.amount|money(2) }}</td></tr>
+  {% else %}<tr><td colspan="3" class="empty">Nothing yet.{% if mine %} Pick a share of your pay above to start.{% endif %}</td></tr>{% endfor %}</tbody></table></div></div>
+
+{% if team %}<div class="card flush" id="ret-team"><div class="card-head pad"><h2>The team's plans</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Driver</th><th class="num">Puts in</th><th class="num">Balance</th><th class="num">Company match so far</th></tr></thead><tbody>
+  {% for t in team %}<tr><td>{% if can('owner') %}<a href="/retirement?driver={{ t.id }}">{{ t.display_name }}</a>{% else %}{{ t.display_name }}{% endif %}</td><td class="num">{{ '%g'|format(t.pct) }}%</td><td class="num">{{ t.bal|money(2) }}</td><td class="num">{{ t.match_total|money(2) }}</td></tr>
+  {% endfor %}</tbody></table></div></div>{% endif %}
+{% endblock %}

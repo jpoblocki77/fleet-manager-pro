@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf, stat %}
+{% block title %}Driver Perks{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Driver Perks &amp; Bonuses</h1><p>Bonuses the company pays into the drivers' pay. They reach My Bank with the next payday and are taxed like the rest of the pay.</p></div>
+</div>
+{% if not on %}<div class="flash info">Company growth spending is off (Settings → Economy).</div>{% endif %}
+
+<div class="grid g3" style="margin-bottom:16px" id="perk-stats">
+  {% set ys, yo, yh = year.get('safety'), year.get('signon'), year.get('holiday') %}
+  {{ stat('Safety bonuses', (ys.total if ys else 0)|money, ((ys.n if ys else 0) ~ ' paid in the last 12 months')) }}
+  {{ stat('Sign-on bonuses', (yo.total if yo else 0)|money, ((yo.n if yo else 0) ~ ' paid in the last 12 months')) }}
+  {{ stat('Holiday bonuses', (yh.total if yh else 0)|money, ((yh.n if yh else 0) ~ ' paid in the last 12 months')) }}
+</div>
+
+<div class="grid g2" style="margin-bottom:16px">
+  <div class="card"><div class="card-head"><h2>Standing bonuses</h2></div>
+    <form method="post" action="/perks/settings">{{ csrf() }}
+    <div class="fields"><div class="field"><label>Safety bonus a week ({{ S.currency or '$' }})</label><input name="safety" type="number" min="0" max="100000" step="5" value="{{ '%g'|format(safety) }}" {{ 'disabled' if not can('admin') }}><div class="hint">Paid on Friday to every driver who delivered a load that week with no HOS violation, no roadside-inspection fine and no fines on a load. 0 = off.</div></div>
+    <div class="field"><label>Sign-on bonus ({{ S.currency or '$' }})</label><input name="signon" type="number" min="0" max="100000" step="50" value="{{ '%g'|format(signon) }}" {{ 'disabled' if not can('admin') }}><div class="hint">Paid once, after a new driver's first delivered load. Only drivers who join after it is switched on get it. 0 = off.</div></div></div>
+    {% if can('admin') %}<button class="btn primary">Save</button>{% endif %}</form></div>
+  <div class="card"><div class="card-head"><h2>Holiday bonus</h2></div>
+    <p style="margin:0 0 10px">Pay every active driver ({{ drivers }}) the same bonus now.</p>
+    {% if can('admin') %}<form method="post" action="/perks/holiday" class="row" style="gap:6px;flex-wrap:wrap">{{ csrf() }}<input name="amount" type="number" min="1" max="100000" step="10" placeholder="Each" aria-label="Bonus for each driver" style="width:110px" required><input name="note" maxlength="60" placeholder="Holiday bonus" aria-label="What it's for"><button class="btn primary sm">Pay</button></form>{% endif %}</div>
+</div>
+
+<div class="card flush"><div class="card-head pad"><h2>Paid</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>When</th><th>Driver</th><th>Bonus</th><th class="num">Amount</th></tr></thead><tbody>
+  {% for h in hist %}<tr><td class="small">{{ h.created_at|dt('%b %d %Y') }}</td><td>{{ h.display_name or '?' }}</td><td>{{ h.note }}</td><td class="num">{{ h.amount|money(2) }}</td></tr>
+  {% else %}<tr><td colspan="4" class="empty">No bonuses paid yet.</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

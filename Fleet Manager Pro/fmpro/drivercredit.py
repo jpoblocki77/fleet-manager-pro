@@ -28,6 +28,7 @@ MARKS = {
     "black_week": (2, "Week ended in the black"),
     "oo_paid": (2, "Truck payment paid"),
     "oo_short": (-10, "Truck payment took the account below zero"),
+    "savings": (2, "Kept money in savings"),
 }
 MIN_APR = 0.9
 

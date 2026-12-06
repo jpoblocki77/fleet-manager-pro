@@ -162,6 +162,119 @@
     setInterval(pollNotifs, 20000); setInterval(pollChip, 2000);
   });
 
+  // ---------- phone app (installable, offline pages, notifications on the phone) ----------
+  // Only on a page a phone trusts (https or this PC itself). With the phone app turned off there's no manifest link:
+  // a worker left from before is removed.
+  const pwaOn = !!document.querySelector('link[rel="manifest"]');
+  if ("serviceWorker" in navigator && window.isSecureContext && !document.body.classList.contains("ov")) {
+    if (pwaOn) navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
+    else navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister())).catch(() => {});
+  }
+  // Signing out forgets the pages kept for offline use, so the next person on this phone can't read them.
+  document.addEventListener("submit", (e) => {
+    if (!/\/logout$/.test(e.target.getAttribute("action") || "")) return;
+    try { navigator.serviceWorker?.controller?.postMessage("fmp-forget"); } catch (x) {}
+    try { window.caches?.delete("fmp-pages"); } catch (x) {}
+  });
+  // a thin bar while the phone has no connection (pages shown then are the copies kept from before)
+  function netBar() {
+    let b = $("#offline-bar");
+    if (navigator.onLine) { if (b) b.hidden = true; return; }
+    if (!b) {
+      b = document.createElement("div");
+      b.id = "offline-bar"; b.className = "offline-bar"; b.setAttribute("role", "status");
+      b.textContent = "No connection - showing the copy kept on this device. Changes can't be saved until you're back online.";
+      document.body.prepend(b);
+    }
+    b.hidden = false;
+  }
+  addEventListener("online", netBar); addEventListener("offline", netBar);
+  document.addEventListener("DOMContentLoaded", netBar);
+
+  let installEvt = null;
+  addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault(); installEvt = e;
+    const r = $("#pwa-ready"); if (r) r.hidden = false;
+  });
+  addEventListener("appinstalled", () => { installEvt = null; const r = $("#pwa-ready"); if (r) r.hidden = true; });
+
+  const b64u = (s) => { const p = "=".repeat((4 - (s.length % 4)) % 4); const raw = atob((s + p).replace(/-/g, "+").replace(/_/g, "/"));
+    return Uint8Array.from(raw, (c) => c.charCodeAt(0)); };
+  const postJSON = (url, obj) => fetch(url, { method: "POST", credentials: "same-origin",
+    headers: { "Content-Type": "application/json", "X-CSRF": FMP.csrf }, body: JSON.stringify(obj) })
+    .then((r) => r.json().catch(() => ({})).then((d) => (r.ok ? d : Promise.reject(d.error || "Error " + r.status))));
+
+  document.addEventListener("DOMContentLoaded", () => {
+    const mode = $("#pwa-mode");
+    if (mode) {
+      const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+      mode.textContent = standalone ? "installed" : (window.isSecureContext ? "in the browser" : "can't install here");
+      mode.className = "right badge " + (standalone ? "ok" : (window.isSecureContext ? "info" : "warn"));
+    }
+    const inst = $("#pwa-install");
+    if (inst) inst.addEventListener("click", () => {
+      if (!installEvt) return;
+      installEvt.prompt();
+      installEvt.userChoice.finally(() => { installEvt = null; const r = $("#pwa-ready"); if (r) r.hidden = true; });
+    });
+
+    const on = $("#push-on"), off = $("#push-off"), st = $("#push-state"), msg = $("#push-msg");
+    if (!on) return;
+    const say = (badge, cls, text) => { if (st) { st.textContent = badge; st.className = "right badge " + cls; } if (text && msg) msg.textContent = text; };
+    if (!window.isSecureContext || !("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+      say("not here", "warn", /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone
+        ? "On iPhone and iPad, notifications only work from the home-screen icon: add it to the home screen first (Share → Add to Home Screen), then open it from there."
+        : "This browser or connection can't get notifications. Open this page over a trusted connection (see the phone certificate below), in Chrome, Edge, Firefox or Safari.");
+      return;
+    }
+    if (Notification.permission === "denied") {
+      say("blocked", "bad", "Notifications are blocked for this site. Allow them in the browser's site settings, then reload this page.");
+      return;
+    }
+    let reg = null;
+    const show = (sub) => {
+      on.hidden = !!sub; off.hidden = !sub; on.disabled = false;
+      say(sub ? "on" : "off", sub ? "ok" : "", null);
+    };
+    navigator.serviceWorker.ready.then((r) => { reg = r; return r.pushManager.getSubscription(); })
+      .then((sub) => {
+        show(sub);
+        // the company's key changed (or this device was removed here): sign this device up again quietly
+        if (sub) postJSON("/api/push/subscribe", sub.toJSON()).catch(() => {});
+      })
+      .catch(() => say("not ready", "warn", "The app's background worker didn't start. Reload the page and try again."));
+    on.addEventListener("click", async () => {
+      on.disabled = true;
+      try {
+        if (!reg) reg = await navigator.serviceWorker.ready;
+        const perm = await Notification.requestPermission();
+        if (perm !== "granted") { say("blocked", "bad", "Notifications weren't allowed. You can allow them in the browser's site settings."); on.disabled = false; return; }
+        const k = await FMP.get("/api/push/key");
+        let sub = await reg.pushManager.getSubscription();
+        if (sub) {
+          const cur = sub.options && sub.options.applicationServerKey;
+          const same = cur && btoa(String.fromCharCode(...new Uint8Array(cur))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") === k.key;
+          if (!same) { await sub.unsubscribe(); sub = null; }
+        }
+        if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(k.key) });
+        await postJSON("/api/push/subscribe", sub.toJSON());
+        say("on", "ok", "Notifications are on for this device. Use \"Send a test\" to check one arrives.");
+        setTimeout(() => location.reload(), 900);
+      } catch (err) {
+        on.disabled = false;
+        say("off", "", "Couldn't turn notifications on: " + (typeof err === "string" ? err : (err && err.message) || "unknown error") + ".");
+      }
+    });
+    off.addEventListener("click", async () => {
+      off.disabled = true;
+      try {
+        const sub = reg && await reg.pushManager.getSubscription();
+        if (sub) { await postJSON("/api/push/unsubscribe", { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); }
+        location.reload();
+      } catch (err) { off.disabled = false; say("on", "ok", "Couldn't turn them off - reload the page and try again."); }
+    });
+  });
+
   // ---------- SVG charts ----------
   const NS = "http://www.w3.org/2000/svg";
   const el = (tag, attrs, parent) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); parent && parent.appendChild(n); return n; };

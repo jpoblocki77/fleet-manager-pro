@@ -189,6 +189,8 @@ def _warn_near_limit(uid, game, key, period, text):
 def record_violation(uid, rule, period_key, game_min, detail="", fine=None, job_id=None, game="ats"):
     """Store a violation once per period; charge the fine (driver or company, see bank.fine). Returns True if new."""
     fine = db.setting_f("hos_fine", 500) if fine is None else fine
+    from . import training
+    fine = training.cut_fine(uid, fine)            # defensive driving: 25% off
     try:
         db.ex("INSERT INTO hos_violations(user_id, rule, detail, game_min, period_key, fine, created_at, game) "
               "VALUES (?,?,?,?,?,?,?,?)", (uid, rule, detail, game_min, f"{game}:{period_key}", fine, time.time(), game))
@@ -489,6 +491,9 @@ def inspect(uid, v, job_id=None, truck_id=None, level=None):
         "violation" if any(f["severity"] == "violation" for f in findings) else \
         "warning" if findings else "passed"
     fine = sum(f["fine"] for f in findings)
+    if fine:
+        from . import training
+        fine = training.cut_fine(uid, fine)        # defensive driving: 25% off
     where = v.get("destination_city") and f"en route to {v['destination_city']}" or ""
     iid = db.insert("inspections", user_id=uid, truck_id=truck_id, job_id=job_id, level=level, result=result,
                     findings=json.dumps(findings), fine=fine, game_min=gm, location=where, created_at=time.time())
