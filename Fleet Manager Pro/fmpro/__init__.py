@@ -252,6 +252,11 @@ def _filters(app):
     def ach_progress(a):
         return f"{ach_value(a, a['current'])} / {ach_value(a, a['need'])}"
 
+    @app.template_filter("note_items")
+    def note_items(notes):
+        from .whatsnew import items
+        return items(notes)
+
     @app.template_filter("liquid")
     def liquid(litres, decimals=0):
         litres = float(litres or 0)

@@ -56,6 +56,9 @@ footer{text-align:center;color:var(--muted);font-size:14px;padding:0 20px 34px}
 <a href="#q-licence">Questions: free and online</a>
 <a href="#q-drivers">Questions: drivers</a>
 <a href="#q-company">Questions: running the company</a>
+<a href="#q-growth">Questions: Company Growth and brokers</a>
+<a href="#q-mybank">Questions: My Bank, taxes and invoices</a>
+<a href="#q-phone">Questions: phone app and off-site backups</a>
 <a href="#q-privacy">Questions: privacy</a>
 <a href="#help">Still stuck?</a>
 <a href="install.html">Full installation guide</a>
@@ -140,6 +143,11 @@ footer{text-align:center;color:var(--muted);font-size:14px;padding:0 20px 34px}
 <details><summary>I can't claim a contract</summary><div><p>You may be out of driving hours, or your truck is on a maintenance hold from an inspection defect. Open <b>ELD &amp; Compliance</b>: take a rest (or <b>Simulate rest</b>), and ask a manager to mark the defect repaired.</p></div></details>
 <details><summary>The in-game overlay doesn't show</summary><div><p>Run the game in windowed or borderless mode: exclusive full screen hides other windows. Press <b>Ctrl + I</b> (unless you changed it).</p></div></details>
 
+<details><summary>A load was delivered but its pay hasn't come in</summary><div>
+<p>Customer invoices are probably on (<b>Settings &gt; Economy</b>, payment terms). The pay then comes in when the shipper pays its invoice: trusted customers pay on time, poor ones late. Open <b>Invoices</b> to see what is due. The Owner can press <b>Get paid now</b> on an invoice, for a small factoring fee. To be paid at delivery again, set the terms back to <b>Paid at delivery</b>.</p></div></details>
+<details><summary>A broker load didn't pay its extra</summary><div>
+<p>The extra is paid only when the load is delivered within 72 hours of booking it, and it arrives when the broker pays the invoice, on its own terms. Hazmat and heavy-haul broker loads only pay a driver who holds that endorsement (<b>Company Growth &gt; Training</b>).</p></div></details>
+
 <h2 id="t-drivers">Fix: drivers and other PCs</h2>
 <details><summary>Other PCs can't open the page</summary><div>
 <ol><li>On the main PC, open <b>Drivers &gt; Connect a driver</b> and press <b>Let other PCs in</b>. Once is enough: it stays on.</li>
@@ -161,6 +169,10 @@ footer{text-align:center;color:var(--muted);font-size:14px;padding:0 20px 34px}
 <ol><li>Close Fleet Manager Pro and copy the whole <b>data</b> folder somewhere safe.</li>
 <li>In <b>data</b>, rename <code>fleet.db</code> to <code>fleet-old.db</code>, and move <code>fleet.db-wal</code> and <code>fleet.db-shm</code> out of the folder if they are there.</li>
 <li>Copy the backup you want from <code>data\backups</code> into <b>data</b> and rename it to <code>fleet.db</code>.</li><li>Start the app.</li></ol></div></details>
+<details><summary>My phone won't install the app, or shows a certificate warning</summary><div>
+<ol><li>On the PC itself nothing is needed. Phones on your network need to trust Fleet Manager Pro's connection first.</li><li>The Owner opens <b>Phone App</b> and presses <b>Make a phone certificate</b> (once).</li><li>On each phone, download the <b>Phone certificate</b> from the same page and install it, as the page explains for Android and iPhone.</li><li>Open the Phone App page again on the phone and install it from the browser menu.</li></ol>
+<p>iPhone notifications need iOS 16.4 or later and only work from the home-screen icon.</p></div></details>
+<details><summary>I can't open an off-site backup</summary><div><p>Each copy needs the passphrase it was made with. A new passphrase is only used for new copies. Without the passphrase nobody can open the copies, support included, so keep it written down somewhere safe.</p></div></details>
 <details><summary>The Global Leaderboard isn't updating</summary><div><p>It updates every 10 minutes while the app runs. You can press <b>Update now</b>, but not more than once every 30 seconds. You need internet.</p></div></details>
 
 <h2 id="q-general">Questions: general</h2>
@@ -184,7 +196,7 @@ footer{text-align:center;color:var(--muted);font-size:14px;padding:0 20px 34px}
 <ol><li>Close the old copy.</li><li>Run Setup, and untick <b>Start Fleet Manager Pro</b> at the end.</li><li>Copy the <b>data</b> folder from your old folder into <code>%LOCALAPPDATA%\Programs\Fleet Manager Pro</code>.</li><li>Start it from the Start menu and check your company is there.</li></ol></div></details>
 <details><summary>How do I move to another PC?</summary><div>
 <ol><li>Close the app on the old PC.</li><li>Copy the whole <b>data</b> folder to the new PC.</li><li>Run Setup on the new PC without starting the app, and put <b>data</b> next to <b>Fleet Manager Pro.exe</b>.</li><li>Start it and install the game plugin. Run the company on one PC at a time.</li></ol></div></details>
-<details><summary>How do I back up?</summary><div><p>Close the app and copy the <b>data</b> folder. While it's running, <b>System &amp; Backups &gt; Back up now</b> saves the company database. It also makes one each day and keeps the newest 14.</p></div></details>
+<details><summary>How do I back up?</summary><div><p>Close the app and copy the <b>data</b> folder. While it's running, <b>System &amp; Backups &gt; Back up now</b> saves the company database. It also makes one each day and keeps the newest 14. To keep a copy off this PC, turn on <b>Off-site backups</b> on the same page.</p></div></details>
 <details><summary>Does uninstalling delete my company?</summary><div><p>No. The <b>data</b> folder stays until you delete it yourself.</p></div></details>
 
 <h2 id="q-licence">Questions: free and online</h2>
@@ -211,6 +223,28 @@ footer{text-align:center;color:var(--muted);font-size:14px;padding:0 20px 34px}
 <details><summary>Where do I change pay, fuel and repair prices?</summary><div><p><b>Settings &gt; Economy</b>.</p></div></details>
 <details><summary>Can it post to Discord?</summary><div><p>Yes. Add a webhook in <b>Settings &gt; Discord</b>.</p></div></details>
 <details><summary>Can I show it on stream?</summary><div><p>Yes. Make a stream overlay, copy its link into an OBS Browser source, and keep that link private.</p></div></details>
+
+<h2 id="q-growth">Questions: Company Growth and brokers</h2>
+<details><summary>What is Company Growth?</summary><div><p>A menu section with new ways to spend the company's money: <b>Training</b>, <b>Marketing</b> (with sponsorships), <b>Upgrades</b>, <b>Fuel contracts</b>, <b>Driver perks</b> and <b>Investments</b> (with the emergency reserve). It's on to start. Turn it off in <b>Settings &gt; Economy</b>.</p></div></details>
+<details><summary>What does training do?</summary><div><ul><li><b>Defensive driving</b>: a quarter off the driver's fines, and lower truck insurance as more of the fleet holds it.</li><li><b>Eco-driving</b>: 5% off fuel.</li><li><b>Hazmat</b> and <b>heavy haul</b>: open broker loads that pay about half again as much. Only a certified driver can deliver them.</li></ul></div></details>
+<details><summary>Is marketing worth it?</summary><div><p>Local, regional and national campaigns make brokers offer more loads, more often and for more. The <b>Marketing</b> page shows what each campaign brought in, so you can compare it with what it cost. Sponsoring a charity or community cause builds a reputation that raises every broker's premium for a few months.</p></div></details>
+<details><summary>How do load brokers work?</summary><div><p>Brokers offer extra pay for a load on a lane your company already runs. Open <b>Load Brokers</b> and accept, decline or ask for more: push a little and they may meet you, push too hard and they walk away. The extra is paid when the load is delivered within 72 hours and the broker pays its invoice.</p></div></details>
+<details><summary>Does broker money and growth spending survive a game save?</summary><div><p>Yes. With a linked save, it is kept on top of the save like the other company costs. The <b>Save game</b> page can put a broker's extra into the in-game bank as a new numbered save. Your other saves are never changed.</p></div></details>
+<details><summary>How do fuel contracts work?</summary><div><p>Buy diesel ahead at 8% under today's pump price. It's good for 60 days, in one game.</p></div></details>
+<details><summary>What driver perks are there?</summary><div><p>A weekly safety bonus for a clean week, a sign-on bonus for new drivers and a holiday bonus for everyone. They are paid with the driver's pay.</p></div></details>
+<details><summary>What can the company invest in?</summary><div><p>Fixed deposits at 3 to 5% a year, and an index fund whose price moves every week. The <b>emergency reserve</b> sets money aside to pay the week's repairs and fines, and gives 10% off truck insurance while it is at its target.</p></div></details>
+<details><summary>Will the company run out of money?</summary><div><p>The <b>cash-flow forecast</b> on <b>Finance</b> shows the next 4 weeks of money in and out: load income, loan and lease payments, garage upkeep, truck insurance, the usual running costs and invoices due. The Owner gets a warning when the company account is heading below zero.</p></div></details>
+
+<h2 id="q-mybank">Questions: My Bank, taxes and invoices</h2>
+<details><summary>How does the savings account work?</summary><div><p>On <b>My Bank</b>, move money in and out, and have a share of each payday saved by itself. It earns a little interest every Friday (set in <b>Settings &gt; Economy</b>). Keeping a balance helps your credit score, and savings count toward an own truck's down payment.</p></div></details>
+<details><summary>How does the retirement plan work?</summary><div><p>On <b>My Bank &gt; Retirement</b>, put up to 15% of each payday in before income tax. The company matches part of it (<b>Settings &gt; Economy</b>) and it grows every week. The match is yours after 26 weeks. Taking money out early costs income tax and a 10% penalty.</p></div></details>
+<details><summary>What is per diem?</summary><div><p>A daily allowance paid on payday for each day that ends away from your home city's state (or country in ETS2). It isn't taxed, and it shows on pay slips and the yearly tax summary. It's off to start: the Owner turns it on in <b>Settings &gt; Economy</b>. Pick your home city on <b>Household</b>.</p></div></details>
+<details><summary>How do I do fuel tax (IFTA)?</summary><div><p>Open <b>Finance &gt; Fuel tax</b>. In ATS it shows each quarter's distance and diesel bought in each state and what is owed or refunded. Once a quarter has closed, the Owner files it and the company pays or gets the difference. In ETS2 the same report shows each country's fuel duty.</p></div></details>
+<details><summary>What are customer invoices?</summary><div><p>With payment terms on (<b>Settings &gt; Economy</b>; <b>Paid at delivery</b> to start), a delivered load's pay comes in when the shipper pays its invoice. Trusted customers pay on time and poor ones late. The Owner is told when one is past due and can get paid now on the <b>Invoices</b> page, for a small factoring fee.</p></div></details>
+
+<h2 id="q-phone">Questions: phone app and off-site backups</h2>
+<details><summary>Is there a phone app?</summary><div><p>Yes. Open <b>Phone App</b> on your phone and add Fleet Manager Pro to the home screen. It opens like an app, shows pages you already opened when there's no signal, and your notifications go to the phone, encrypted, even when the app is closed (<b>Settings &gt; Company</b>). Phones on your own network need the Owner's phone certificate once: the same page makes it and explains how to install it.</p></div></details>
+<details><summary>How do I keep a backup somewhere other than this PC?</summary><div><p>In <b>System &amp; Backups</b>, turn on <b>Off-site backups</b> and pick a folder: a USB drive, a network drive, or a OneDrive, Google Drive or Dropbox folder. Each daily backup is also saved there, encrypted with your passphrase. Restore a copy from the same page. Write the passphrase down: without it the copies can't be opened.</p></div></details>
 
 <h2 id="q-privacy">Questions: privacy</h2>
 <details><summary>What leaves my PC?</summary><div>

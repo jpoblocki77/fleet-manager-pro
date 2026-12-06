@@ -14,7 +14,7 @@
   <h2 style="margin:0 0 4px">New in this update</h2>
   {% for v, notes in log if v in new %}
   <h3 style="margin:14px 0 4px">Version {{ v }}{% if v == VERSION %} <span class="badge ok">installed</span>{% endif %}</h3>
-  <p style="margin:0">{{ notes }}</p>
+  {% set items = notes|note_items %}{% if items|length > 1 %}<ul class="rn-list" style="margin:0;padding-left:20px">{% for n in items %}<li style="margin:3px 0">{{ n }}</li>{% endfor %}</ul>{% else %}<p style="margin:0">{{ items[0] if items else '' }}</p>{% endif %}
   {% endfor %}
 </div>
 <form method="post" action="/whats-new/seen" id="rn-seen"><input type="hidden" name="csrf" value="{{ csrf_token() }}"></form>
@@ -28,7 +28,7 @@
   {% if new %}<h2 style="margin:0 0 4px">Earlier versions</h2>{% endif %}
   {% for v, notes in log if v not in new %}
   <h3 style="margin:{{ '0' if loop.first and not new else '14px' }} 0 4px">Version {{ v }}{% if v == VERSION %} <span class="badge ok">installed</span>{% endif %}</h3>
-  <p style="margin:0">{{ notes }}</p>
+  {% set items = notes|note_items %}{% if items|length > 1 %}<ul class="rn-list" style="margin:0;padding-left:20px">{% for n in items %}<li style="margin:3px 0">{{ n }}</li>{% endfor %}</ul>{% else %}<p style="margin:0">{{ items[0] if items else '' }}</p>{% endif %}
   {% else %}
   <p class="muted">{% if new %}None in this copy.{% else %}No release notes in this copy.{% endif %}</p>
   {% endfor %}

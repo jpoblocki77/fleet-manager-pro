@@ -11,6 +11,7 @@ Then upload that zip's updates\ folder to the server's License Host folder (and 
 and send the new Setup to Microsoft (microsoft.com/wdsi/filesubmission) so Defender stops flagging it.
 
     python "Ship Update.py" --notes "Fixes the map."          everything above
+    python "Ship Update.py" --notes-file notes.txt             the same, notes one feature per line (bullet points)
     python "Ship Update.py" --dry-run                          just show what it would do
     python "Ship Update.py" --keys FMP-AAAA-...                public + an older copy's channel, by hand
     python "Ship Update.py" --no-installer                     skip step 3
@@ -53,16 +54,30 @@ def version():
 CHANGELOG = os.path.join(DEV, "Fleet Manager Pro", "fmpro", "changelog.json")
 
 
+def note_lines(text):
+    """Release notes as one point per feature: a line each ("- " or "* " in front is fine), blank lines skipped."""
+    out = []
+    for line in str(text or "").splitlines():
+        line = " ".join(line.split())
+        if line[:2] in ("- ", "* ", "• "):
+            line = line[2:].strip()
+        if line:
+            out.append(line)
+    return out
+
+
 def write_changelog(ver, notes):
     """Put this version's notes into fmpro/changelog.json before the build, so the app's What's new window (shown
-    once after an update) has them. Commit the file with the release notes."""
+    once after an update) has them: one feature per line becomes a list, shown as bullet points. Commit the file
+    with the release notes."""
     import json
     try:
         with open(CHANGELOG, encoding="utf-8") as fh:
             log = json.load(fh)
     except (OSError, ValueError):
         log = {}
-    log[ver] = " ".join(notes.split())
+    lines = note_lines(notes)
+    log[ver] = lines if len(lines) > 1 else " ".join(notes.split())
 
     def key(v):
         return tuple(int("".join(c for c in p if c.isdigit()) or 0) for p in v.split("."))
@@ -181,11 +196,21 @@ def main():
     ap.add_argument("--only-public", action="store_true", help="publish only to the public channel")
     ap.add_argument("--stock", action="store_true", help="also publish to the stock channel")
     ap.add_argument("--public", action="store_true", help="(always on - kept so older commands still work)")
-    ap.add_argument("--notes", default="", help="release notes everyone sees (one line)")
+    ap.add_argument("--notes", default="", help="release notes everyone sees (one line, or one feature per line)")
+    ap.add_argument("--notes-file", default="", help="a text file of release notes, one feature per line (bullet points)")
     ap.add_argument("--no-installer", action="store_true", help="don't make the installer")
     ap.add_argument("--dry-run", action="store_true", help="show what would happen, do nothing")
     ap.add_argument("--yes", action="store_true", help="don't ask before starting")
     a = ap.parse_args()
+    if a.notes_file:
+        with open(a.notes_file, "rb") as fh:
+            raw = fh.read()
+        try:
+            a.notes = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:                # typed into Ship Update.bat: the console's own code page
+            a.notes = raw.decode("oem" if sys.platform == "win32" else "latin-1", errors="replace")
+    if len(note_lines(a.notes)) > 1:              # the update server shows them one feature per line too
+        a.notes = "\n".join("- " + line for line in note_lines(a.notes))
 
     ver = version()
     # The public channel only. Older buyer copies moved to it when they installed 1.5.29 or newer, so their old

@@ -28,7 +28,7 @@
         <dt>Installed</dt><dd>{{ VERSION }}</dd>
         <dt>New version</dt><dd><b>{{ UPDATE.version }}</b>{% if UPDATE.size %} <span class="muted small">({{ (UPDATE.size / 1048576)|round(1) }} MB)</span>{% endif %}</dd>
       </dl>
-      {% if UPDATE.notes %}<h3 class="small muted" style="margin:14px 0 4px">What's new</h3><p>{{ UPDATE.notes }}</p>{% endif %}
+      {% if UPDATE.notes %}<h3 class="small muted" style="margin:14px 0 4px">What's new</h3>{% set notes = UPDATE.notes %}{% set items = notes|note_items %}{% if items|length > 1 %}<ul class="rn-list" style="margin:0;padding-left:20px">{% for n in items %}<li style="margin:3px 0">{{ n }}</li>{% endfor %}</ul>{% else %}<p style="margin:0">{{ items[0] if items else '' }}</p>{% endif %}{% endif %}
       <form method="post" action="/settings/update" class="row" style="margin-top:12px">{{ csrf() }}
         <button class="btn primary" name="action" value="install" data-confirm="Download and install Fleet Manager Pro {{ UPDATE.version }} now? The app will close and reopen automatically.">{{ icon('download') }}Update now</button>
         {% if auto_up %}<span class="small muted">or leave it: it installs by itself as soon as nobody is driving.</span>{% endif %}

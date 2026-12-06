@@ -24,11 +24,25 @@ if errorlevel 1 (
     goto :end
 )
 
-set "NOTES="
-set /p "NOTES=What's new (one line, shown to everyone): "
+rem What's new, one feature per line: each line is a bullet point in the release notes.
+set "NOTESFILE=%TEMP%\fmp-ship-notes-%RANDOM%.txt"
+type nul > "%NOTESFILE%"
+echo  What's new, shown to everyone: type ONE FEATURE PER LINE and press Enter
+echo  after each. Press Enter on an empty line when you're done.
+:askline
+set "LINE="
+set /p "LINE=   - "
+if not defined LINE goto :asked
+setlocal EnableDelayedExpansion
+>>"!NOTESFILE!" echo(!LINE!
+endlocal
+goto :askline
+:asked
 echo.
-python "Ship Update.py" --notes "%NOTES%"
-if not errorlevel 1 start "" explorer "%~dp0..\Build Output"
+python "Ship Update.py" --notes-file "%NOTESFILE%"
+set "RC=%ERRORLEVEL%"
+del "%NOTESFILE%" >nul 2>nul
+if "%RC%"=="0" start "" explorer "%~dp0..\Build Output"
 
 :end
 echo.

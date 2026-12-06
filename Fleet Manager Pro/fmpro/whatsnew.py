@@ -1,6 +1,7 @@
 """What's new: after an update, each member sees once what changed.
 
-fmpro/changelog.json holds each version's release notes ({"2.1.1": "..."}); Ship Update writes the new version's notes
+fmpro/changelog.json holds each version's release notes ({"2.1.1": "..."}, or a list with one line per feature,
+shown as bullet points: {"2.1.9": ["...", "..."]}); Ship Update writes the new version's notes
 into it before it builds, so every copy carries the notes of every version up to its own, whether it was updated in the
 app or by running a new Setup. At start-up, note_start() spots that the version changed since the last run and
 remembers what it was; for_user() then lists the notes of every version since then, and the page shows them in a window
@@ -29,7 +30,8 @@ def vtuple(s):
 
 @functools.lru_cache(maxsize=1)
 def changelog():
-    """[(version, notes)], newest first. A missing or broken file is just an empty list."""
+    """[(version, notes)], newest first: notes is a string (one paragraph) or a tuple of strings (one bullet point each).
+    A missing or broken file is just an empty list."""
     try:
         with open(os.path.join(HERE, "changelog.json"), encoding="utf-8") as fh:
             d = json.load(fh)
@@ -37,8 +39,33 @@ def changelog():
         return []
     if not isinstance(d, dict):
         return []
-    out = [(str(v), " ".join(n.split())) for v, n in d.items() if isinstance(n, str) and n.strip()]
+    out = []
+    for v, n in d.items():
+        if isinstance(n, str) and n.strip():
+            out.append((str(v), " ".join(n.split())))
+        elif isinstance(n, list):
+            items = tuple(" ".join(i.split()) for i in n if isinstance(i, str) and i.strip())
+            if items:
+                out.append((str(v), items))
     return sorted(out, key=lambda e: vtuple(e[0]), reverse=True)
+
+
+def items(notes):
+    """Release notes as a list of points: a list stays a list, and text gives a point per line (a leading "- " or "* "
+    taken off), so notes from the update server written one feature per line show as bullet points too.
+    One paragraph is a list of one."""
+    if isinstance(notes, (list, tuple)):
+        lines = [str(i) for i in notes]
+    else:
+        lines = str(notes or "").splitlines()
+    out = []
+    for line in lines:
+        line = " ".join(line.split())
+        if line[:2] in ("- ", "* ", "• "):
+            line = line[2:].strip()
+        if line:
+            out.append(line)
+    return out
 
 
 def released():
