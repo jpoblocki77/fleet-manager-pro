@@ -143,6 +143,21 @@ GUIDES = {
         "Entry records money in or out by hand; Take a loan borrows cash and Pay off now clears a loan early.",
         "Driver earnings shows what each driver has earned; it reaches their own bank account on Friday at noon.",
     ],
+    "income": [
+        "Every bit of money that has come into the company account: freight, broker premiums, sales, loans, capital and the rest.",
+        "Earned income is what the company makes by working; the other kinds of money in are shown apart so they don't flatter the numbers.",
+        "Click a type or category to see only those entries, or filter by driver or search for a customer or cargo.",
+    ],
+    "money_calendar": [
+        "Every payment the company has coming, on the day it falls due: loans, leases, garage upkeep, insurance, office upgrades, invoices and company tax.",
+        "Expected balance adds an average day of trading; With no new loads is the dated payments alone, the worst case.",
+        "A red badge marks a day the account would go below zero: move money, slow spending or pay a loan off before then.",
+    ],
+    "what_if": [
+        "Tick what you're thinking of doing: buy a truck, hire a driver, take a loan, open a garage. You can tick several at once.",
+        "Show what changes compares the next 4 weeks of cash, the monthly profit and the credit score with and without it. Nothing is bought or changed.",
+        "The break-even rate at the bottom is what a load has to pay per distance to cover the fixed costs and the running costs.",
+    ],
     "expenses": [
         "Every cost the company has paid, including fuel, tolls, fines, repairs and payroll.",
         "Filter by category, driver, truck or period to see where the money goes.",

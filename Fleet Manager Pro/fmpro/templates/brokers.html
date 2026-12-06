@@ -13,6 +13,7 @@
 {% for o in offers %}<div class="card"><div class="card-head"><h2>{{ o.from_city }} → {{ o.to_city }}</h2><span class="right badge info">{{ o.game|upper }}</span></div>
   {% if o.needs %}<p style="margin:0 0 4px"><span class="badge warn">{{ {'hazmat': 'Hazmat', 'heavy': 'Oversize / heavy haul'}.get(o.needs, o.needs) }}</span> <span class="small muted">only a driver with that course can deliver it</span></p>{% endif %}
   <p style="margin:0 0 4px"><b>{{ o.broker }}</b> pays <b class="pos">{{ o.premium|money }}</b> extra{% if o.cargo %} for {{ o.cargo }}{% endif %}.</p>
+  {% if o.loses %}<p style="margin:0 0 4px"><span class="badge bad br-loses" title="This lane usually pays about {{ o.lane_pay|money }} with the premium for {{ o.lane_km|dist }}: under the break-even rate of {{ o.be_rate|money(2) }}/{{ o.be_unit }}">loses money</span> <span class="small muted">even with the premium, the lane pays less than break-even</span></p>{% endif %}
   <p class="small muted" style="margin:0 0 10px">{% if o.countered %}They came up from {{ o.first_premium|money }} after you asked for {{ o.asked|money }}. One more ask over this is a walk-away. {% endif %}Offer ends {{ o.expires_at|ago }}.</p>
   {% if can('admin') %}<div class="row" style="gap:6px;flex-wrap:wrap">
     <form method="post" action="/brokers/{{ o.id }}/accept">{{ csrf() }}<button class="btn primary sm">Accept {{ o.premium|money }}</button></form>

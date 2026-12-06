@@ -49,6 +49,9 @@
       ]),
       ('Finance & Expenses', [
         ('/finance', ep == 'pages.finance', 'money', 'Finance', true, ''),
+        ('/income', ep.startswith('income.'), 'money', 'Income', true, ''),
+        ('/money-calendar', ep.startswith('moneycal.'), 'cal', 'Money Calendar', admin, ''),
+        ('/what-if', ep.startswith('whatif.'), 'chart', 'What-if Planner', admin, ''),
         ('/expenses', ep.startswith('ops.expense'), 'download', 'Expenses', true, ''),
         ('/invoices', ep.startswith('invoices.'), 'download', 'Invoices', admin, ''),
         ('/bank', ep == 'bank.page', 'money', 'My Bank', true, ''),
@@ -201,7 +204,7 @@
         <div class="dhead"><h2 id="wn-title">What's new in Fleet Manager Pro {{ VERSION }}</h2><button class="btn ghost sm" aria-label="Close">✕</button></div>
         <div class="dbody">
           <p class="muted">Fleet Manager Pro was updated. Here's what changed:</p>
-          {% for v, notes in WHATS_NEW %}<h3 style="margin:14px 0 4px">Version {{ v }}</h3>{% set items = notes|note_items %}{% if items|length > 1 %}<ul class="rn-list" style="margin:0;padding-left:20px">{% for n in items %}<li style="margin:3px 0">{{ n }}</li>{% endfor %}</ul>{% else %}<p style="margin:0">{{ items[0] if items else '' }}</p>{% endif %}{% endfor %}
+          {% for v, notes in WHATS_NEW %}<h3 style="margin:14px 0 4px">Version {{ v }}</h3>{% set items = notes|note_items %}{% if items|length > 1 %}<ul class="rn-list" style="margin:0;padding-left:20px">{% for n in items %}<li style="margin:10px 0">{{ n }}</li>{% endfor %}</ul>{% else %}<p style="margin:0">{{ items[0] if items else '' }}</p>{% endif %}{% endfor %}
           <p class="small" style="margin-top:16px"><a href="/whats-new" id="wn-all">Changes in every version</a></p></div>
         <div class="dfoot"><button class="btn primary">Got it</button></div></form></dialog>
       <script>(function () {

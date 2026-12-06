@@ -262,13 +262,34 @@ def match(job, now=None):
 
 
 # ------------------------------------------------------------------------------------------- page
+def _break_even(offers, now):
+    """Mark the offers that would lose money: what the lane usually pays plus the premium, against the break-even
+    rate x the lane's usual distance. Adds "lane_pay", "lane_km" and "loses" to each offer."""
+    from . import breakeven
+    be = {}
+    for o in offers:
+        lane = db.one("SELECT AVG(COALESCE(NULLIF(revenue,0), income, 0)) rev, AVG(COALESCE(NULLIF(driven_km,0), planned_km, 0)) km "
+                      "FROM jobs WHERE status='delivered' AND game=? AND source_city=? COLLATE NOCASE AND "
+                      "destination_city=? COLLATE NOCASE AND COALESCE(NULLIF(driven_km,0), planned_km, 0)>0",
+                      (o["game"], o["from_city"], o["to_city"]))
+        o["lane_pay"], o["lane_km"], o["loses"] = None, None, False
+        if lane and lane["km"]:
+            g = o["game"] or "ats"
+            if g not in be:
+                be[g] = breakeven.info(g, now)
+            o["lane_pay"], o["lane_km"] = round((lane["rev"] or 0) + o["premium"], 2), lane["km"]
+            o["loses"] = breakeven.loses(be[g], o["lane_pay"], lane["km"])
+            o["be_unit"], o["be_rate"] = be[g]["unit"], be[g]["per_unit"]
+
+
 @bp.route("/brokers")
 @login_required
 def page():
     now = time.time()
     if can("admin"):
         process(now)
-    offers = db.q("SELECT * FROM broker_offers WHERE status='offer' ORDER BY expires_at")
+    offers = [dict(o) for o in db.q("SELECT * FROM broker_offers WHERE status='offer' ORDER BY expires_at")]
+    _break_even(offers, now)
     booked = db.q("SELECT * FROM broker_offers WHERE status='accepted' ORDER BY deadline")
     past = db.q("SELECT * FROM broker_offers WHERE status NOT IN ('offer','accepted') ORDER BY COALESCE(ended_at, "
                 "created_at) DESC LIMIT 25")

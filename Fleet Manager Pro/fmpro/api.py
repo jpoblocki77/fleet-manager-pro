@@ -87,7 +87,8 @@ def _frame_payload(uid, full=True):
         if full:
             out.update(trailers=f.get("trailers", []), substances=f.get("substances", []))
         out["job"] = _job_info(uid)
-        if f["values"].get("on_job") and (uid == user()["id"] or uid == local_user() or can("dispatcher")):
+        me = user()
+        if f["values"].get("on_job") and ((me and uid == me["id"]) or uid == local_user() or (me and can("dispatcher"))):
             try:                                          # expected profit is the driver's and the dispatchers'
                 from . import advisor
                 out["advice"] = advisor.advise(uid, f["values"], out["job"])
@@ -187,11 +188,32 @@ def overlay():
     cfg = overlay_fields.config(uid)
     v = out.get("values") or {}
     out["config"] = cfg
+    if v.get("on_job") and {"job_profit", "break_even"} & set(cfg["fields"]):
+        v = _overlay_money(uid, v, out)
     out["rows"] = overlay_fields.rows(cfg, v, out["hud"], out["units"] == "imperial", out["currency"]) if v else []
     out["warnings"] = [{"code": c_, "text": t_, "level": l_} for c_, t_, l_ in overlay_fields.hos_warnings(out["hud"], v)] \
         if v and cfg["hos_warnings"] else []
     out["alerts"] = _overlay_alerts(uid, request.args.get("since", "")) if cfg["alerts"] else []
     return jsonify(out)
+
+
+def _overlay_money(uid, v, out):
+    """The live telemetry plus what the overlay's money fields need: the load's expected profit (as the Live Cockpit
+    works it out, so it moves with cargo damage, fines and a longer route), the break-even rate and this load's rate,
+    both per km. The overlay belongs to the driver (signed in, or by their own overlay key), so they see their load."""
+    v = dict(v)
+    try:
+        from . import advisor, breakeven
+        a = out.get("advice") or advisor.advise(uid, v, out.get("job"))
+        if a:
+            v["job_profit"] = a["profit"]
+            total = max(v.get("planned_distance_km") or 0, ((out.get("job") or {}).get("driven_km") or 0) + (v.get("navigation_km") or 0))
+            v["job_rate_km"] = (a["parts"]["offer"] + a["parts"]["bonus"]) / total if total else None
+        be = breakeven.cached(v.get("game") if v.get("game") in ("ats", "ets2") else "ats", uid)
+        v["break_even_km"] = be["per_km"] if be else None
+    except Exception:  # noqa: BLE001 - the overlay keeps showing the rest
+        log.exception("overlay: profit / break-even for driver #%s not available", uid)
+    return v
 
 
 def _overlay_alerts(uid, since):

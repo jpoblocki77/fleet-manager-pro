@@ -209,8 +209,8 @@ def main():
             a.notes = raw.decode("utf-8-sig")
         except UnicodeDecodeError:                # typed into Ship Update.bat: the console's own code page
             a.notes = raw.decode("oem" if sys.platform == "win32" else "latin-1", errors="replace")
-    if len(note_lines(a.notes)) > 1:              # the update server shows them one feature per line too
-        a.notes = "\n".join("- " + line for line in note_lines(a.notes))
+    if len(note_lines(a.notes)) > 1:              # the update server shows them one feature per line too, spaced out
+        a.notes = "\n\n".join("- " + line for line in note_lines(a.notes))   # a blank line between features
 
     ver = version()
     # The public channel only. Older buyer copies moved to it when they installed 1.5.29 or newer, so their old

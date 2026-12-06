@@ -1580,6 +1580,95 @@ def main():
     page = c.get("/expenses?period=all&category=cargo+damage").get_data(as_text=True)
     check("Cargo damage 1.4%" in page and "Fleet insurance" not in page, "expenses filter by category")
 
+    # Income
+    late_freight_ = db.one("SELECT * FROM ledger WHERE job_id=? AND category='freight'", (lj,))
+    db.insert("ledger", account="company", category="bonus", amount=7, description="=cmd|income", created_at=now)
+    page = html_.unescape(c.get("/income?period=all").get_data(as_text=True))
+    check("Total money in" in page and "hand income" in page and late_freight_ and late_freight_["description"] in page
+          and "Cargo damage 1.4%" not in page and 'href="/income"' in page and howto.GUIDES["income"][0] in page,
+          "Income lists money coming in (freight, sales, by hand), never costs, and is in the menu")
+    check("Sales" in page and "Earned income" in page and "Top customers" in page, "Income splits earned income from sales")
+    page = c.get("/income?period=all&kind=earned").get_data(as_text=True)
+    check(late_freight_["description"] in html_.unescape(page) and "hand income" not in page, "Income filters to earned income")
+    page = c.get("/income?period=all&kind=sales").get_data(as_text=True)
+    check("hand income" in page and late_freight_["description"] not in html_.unescape(page), "Income filters to sales")
+    page = c.get("/income?period=all&q=Late").get_data(as_text=True)
+    check(late_freight_["description"] in html_.unescape(page) and "hand income" not in page, "Income searches by cargo")
+    for u_ in ("/income", "/income?period=year", "/income?period=week", "/income?period=zz&kind=zz&driver=x&category=nope"):
+        check(c.get(u_).status_code == 200, f"GET {u_}")
+    csv_text = c.get("/income.csv?period=all").get_data(as_text=True)
+    check("hand income" in csv_text and "Sales" in csv_text and "'=cmd|income" in csv_text and "Cargo damage" not in csv_text,
+          "income exports to CSV with its type, formulas neutralised")
+
+    # Money calendar, what-if planner, break-even rate, overlay money fields, idle trucks
+    import time as _tm
+    from fmpro import api as _api, breakeven, fleetuse, moneycal, whatif
+    cal_ = moneycal.calendar(30)
+    check(len(cal_["days"]) == 30 and all("balance" in d_ and "events" in d_ for d_ in cal_["days"]),
+          "the money calendar works out the balance for each of 30 days")
+    for u_ in ("/money-calendar", "/money-calendar?days=90", "/money-calendar?days=zz"):
+        check(c.get(u_).status_code == 200, f"GET {u_}")
+    page = c.get("/what-if").get_data(as_text=True)
+    check('id="whatif-form"' in page and 'id="break-even"' in page and 'id="whatif-result"' not in page
+          and 'href="/what-if"' in page, "the what-if planner shows its form and the break-even card, and is in the menu")
+    counts_ = lambda: [db.val(f"SELECT COUNT(*) FROM {t_}", (), 0) for t_ in ("trucks", "loans", "garages")]  # noqa: E731
+    n0_ = counts_()
+    page = html_.unescape(c.get("/what-if?truck=1&truck_price=120000&driver=1&loan=1&loan_amount=50000&garage=1"
+                                "&garage_size=small").get_data(as_text=True))
+    check('id="whatif-result"' in page and "Buy a truck" in page and "Hire a driver" in page and "Standard loan at" in page
+          and "Open a small garage" in page and 'id="chart-whatif"' in page, "the what-if planner shows a truck, a driver, a loan and a garage")
+    check(c.get("/what-if?truck=1&truck_price=zz&loan=1&loan_plan=nope&garage=1&garage_size=huge&truck_game=x"
+                "&loan_amount=-5").status_code == 200, "bad what-if values fall back to the defaults")
+    p_ = whatif.plan({"truck": True, "truck_price": 100000, "truck_game": "ats", "driver": False, "loan": True,
+                      "loan_plan": "standard", "loan_amount": 50000, "garage": False})
+    w0_ = p_["weeks"][0]
+    check(p_["today"] == -50000 and len(p_["weeks"]) == 4 and abs(w0_["new"] - (w0_["base"] - 50000 + p_["weekly"])) < 0.02
+          and p_["weekly"] < 0, "a truck bought with a loan: money out today, the instalment and insurance every week")
+    check(p_["month_delta"] > p_["weekly"] * 52 / 12 and "score" in p_["score1"],
+          "only the loan's interest counts against the monthly profit, not its repayment")
+    check(counts_() == n0_, "the what-if planner buys, borrows and opens nothing")
+    big_ = whatif.plan({"truck": True, "truck_price": abs(p_["balance"]) + 1_000_000, "truck_game": "ats", "driver": False, "loan": False,
+                        "garage": False, "loan_plan": "standard", "loan_amount": 0})
+    check(big_["short"] is not None and big_["short"].get("now"), "a purchase the company can't afford shows the account going below zero")
+
+    with app.test_request_context():
+        be_ = breakeven.info("ats")
+        same_ = breakeven.cached("ats") is breakeven.cached("ats")
+        v_ = _api._overlay_money(uid, {"game": "ats", "on_job": True, "planned_distance_km": 500},
+                                 {"advice": {"profit": 123, "parts": {"offer": 900, "bonus": 100}}})
+    check(be_["per_km"] is None or abs(be_["per_km"] - ((be_["fixed_km"] or 0) + be_["var_km"])) < 1e-6,
+          "the break-even rate is the fixed costs per km plus the running costs per km")
+    check(breakeven.loses({"per_km": 2.0}, 100, 100) and not breakeven.loses({"per_km": 2.0}, 300, 100)
+          and not breakeven.loses(None, 1, 1) and not breakeven.loses({"per_km": None}, 1, 1),
+          "a load paying under break-even x distance loses money")
+    check(same_ and breakeven.cached("ats") is not None, "the overlay's break-even is worked out once a minute")
+    for u_ in ("/next-load", "/brokers"):
+        check(c.get(u_).status_code == 200, f"GET {u_} with the break-even mark")
+
+    check(overlay_fields.value("break_even", {"on_job": True, "break_even_km": 1.0, "job_rate_km": 0.5}, None, True)
+          == ("$1.61/mi · load $0.80", "bad"), "the overlay shows the break-even and the load's rate, red when it's under")
+    check(overlay_fields.value("break_even", {"on_job": True, "break_even_km": 1.0, "job_rate_km": 1.5}, None, False)
+          == ("$1.00/km · load $1.50", ""), "and in km, not red when the load pays more")
+    check(overlay_fields.value("break_even", {"on_job": False, "break_even_km": 1.0}, None, False) == ("$1.00/km", "")
+          and overlay_fields.value("break_even", {}, None, False) == ("—", ""), "off a job it shows the rate alone")
+    check(overlay_fields.value("job_profit", {"on_job": True, "job_profit": -250.4}, None, False) == ("-$250", "bad")
+          and overlay_fields.value("job_profit", {"on_job": True, "job_profit": 812}, None, False) == ("$812", "")
+          and overlay_fields.value("job_profit", {"on_job": False, "job_profit": 5}, None, False) == ("—", ""),
+          "the overlay shows the expected profit, red when it's a loss")
+    check(v_["job_profit"] == 123 and v_["job_rate_km"] == 2.0 and "break_even_km" in v_,
+          "the overlay gets the load's profit, its rate per km and the break-even")
+
+    idle_t_ = db.insert("trucks", brand="Idle", model="Tester", plate="IDLE-1", status="active",
+                        created_at=_tm.time() - 20 * 86400)
+    db.update("trucks", idle_t_, game="ats")
+    row_ = next((t_ for t_ in fleetuse.idle() if t_["id"] == idle_t_), None)
+    check(row_ is not None and row_["idle"] == row_["days"] >= 20 and row_["action"] == "assign"
+          and row_["link"] == f"/fleet/truck/{idle_t_}", "a truck with no loads in 20 days is idle, with a suggestion to give it a driver")
+    page = html_.unescape(c.get("/fleet").get_data(as_text=True))
+    check('id="idle-trucks"' in page and "Idle Tester" in page and "Give it a driver" in page and "can't be rented out" in page,
+          "the Fleet page lists idle trucks, what they cost and what to do")
+    db.update("trucks", idle_t_, status="sold")
+
     # Driver performance
     db.update("jobs", dj, game_time_deadline=32608, game_time_end=32376)
     db.update("jobs", lj, game_time_deadline=100, game_time_end=160)

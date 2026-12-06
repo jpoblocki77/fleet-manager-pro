@@ -909,7 +909,9 @@ def fleet():
         t["maint_spent"] = spent.get(t["id"]) or 0
     maint_prices = {k: db.setting_f("maint_price_" + k, d) for k, d in MAINT_PRICES.items()}
     from .ops import garage_options, vehicle_options
-    return render_template("fleet.html", vehicles=vehicle_options(), trucks=trucks, trailers=trailers, garages=garages, maint=maint,
+    from . import fleetuse
+    idle = fleetuse.idle(game=game_scope()) if can("dispatcher") else []
+    return render_template("fleet.html", vehicles=vehicle_options(), trucks=trucks, trailers=trailers, garages=garages, maint=maint, idle=idle,
                            hired=_hired_trucks(), worn_at=_worn_at(),
                            drivers=users_list(), garage_list=garage_options(), garage_sizes=GARAGE_SIZES,
                            balance=economy.balance(), maint_prices=maint_prices, repair_rate=rate,

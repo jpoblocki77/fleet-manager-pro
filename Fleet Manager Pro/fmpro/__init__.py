@@ -144,6 +144,12 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     app.register_blueprint(discord_bot.bp)
     from . import brokers, invoices, pwa, retirement
     app.register_blueprint(invoices.bp)
+    from . import income
+    app.register_blueprint(income.bp)
+    from . import moneycal
+    app.register_blueprint(moneycal.bp)
+    from . import whatif
+    app.register_blueprint(whatif.bp)
     app.register_blueprint(retirement.bp)
     app.register_blueprint(brokers.bp)
     from . import fuelcontracts, investments, marketing, perks, training, upgrades

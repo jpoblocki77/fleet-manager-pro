@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, stat %}
+{% block title %}What-if planner{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>What-if planner</h1><p>Try a purchase, a hire or a loan and see what it does to the cash, the profit and the credit score. Nothing is bought, hired or borrowed here.</p></div>
+</div>
+
+<form method="get" action="/what-if" class="card" style="margin-bottom:16px" id="whatif-form">
+  <div class="grid g4">
+    <div><label class="row" style="gap:6px"><input type="checkbox" name="truck" value="1" {{ 'checked' if s.truck }}> <b>Buy a truck</b></label>
+      <label class="small muted">Price<input name="truck_price" type="number" min="0" step="1000" value="{{ s.truck_price }}"></label>
+      <label class="small muted">Game<select name="truck_game">{% for k, l in games.items() %}<option value="{{ k }}" {{ 'selected' if s.truck_game == k }}>{{ l }}</option>{% endfor %}</select></label></div>
+    <div><label class="row" style="gap:6px"><input type="checkbox" name="driver" value="1" {{ 'checked' if s.driver }}> <b>Hire a driver</b></label>
+      <p class="small muted" style="margin:6px 0 0">Counted as earning what the company's drivers earn on average.</p></div>
+    <div><label class="row" style="gap:6px"><input type="checkbox" name="loan" value="1" {{ 'checked' if s.loan }}> <b>Take a loan</b></label>
+      <label class="small muted">Plan<select name="loan_plan">{% for k, p in plans.items() %}<option value="{{ k }}" {{ 'selected' if s.loan_plan == k }}>{{ p.label }}</option>{% endfor %}</select></label>
+      <label class="small muted">Amount<input name="loan_amount" type="number" min="10000" step="1000" value="{{ s.loan_amount }}"></label></div>
+    <div><label class="row" style="gap:6px"><input type="checkbox" name="garage" value="1" {{ 'checked' if s.garage }}> <b>Open a garage</b></label>
+      <label class="small muted">Size<select name="garage_size">{% for k, v in sizes.items() %}<option value="{{ k }}" {{ 'selected' if s.garage_size == k }}>{{ k|title }}: {{ v[1]|money }}, {{ v[2]|money }}/week</option>{% endfor %}</select></label>
+      <label class="small muted">Game<select name="garage_game">{% for k, l in games.items() %}<option value="{{ k }}" {{ 'selected' if s.garage_game == k }}>{{ l }}</option>{% endfor %}</select></label></div>
+  </div>
+  <div class="row" style="margin-top:12px;gap:8px"><button class="btn primary">{{ icon('chart') }}Show what changes</button>{% if asked %}<a class="btn ghost" href="/what-if">Clear</a>{% endif %}</div>
+</form>
+
+{% if r %}
+{% if r.short %}<div class="flash error">With this, the account goes below zero ({{ r.short.new|money(2) }}){% if r.short.now %} straight away{% else %} by {{ r.short.end|dt('%b %d') }}{% endif %}.</div>{% endif %}
+{% for n in r.notes %}<div class="flash info">{{ n }}</div>{% endfor %}
+
+<div class="grid g4" style="margin-bottom:16px" id="whatif-result">
+  {{ stat('Today', r.today|money(2), 'money in or out straight away') }}
+  {{ stat('Balance in 4 weeks', r.new_end|money(2), 'now ' ~ (r.base_end|money(2)) ~ ' without it') }}
+  {{ stat('Profit a month', r.new_month|money(2), ('+' if r.month_delta >= 0 else '') ~ (r.month_delta|money(2)) ~ ' a month') }}
+  {{ stat('Credit score', r.score1.score ~ ' · ' ~ r.score1.band, 'now ' ~ r.score0.score ~ ' · ' ~ r.score0.band) }}
+</div>
+
+<div class="grid g2" style="margin-bottom:16px">
+  <div class="card"><div class="card-head"><h2>Balance at the end of each week</h2>
+    <div class="right legend"><span><i style="background:#8a94a6"></i>As things are</span><span><i style="background:#2fb67c"></i>With this</span></div></div>
+    <div id="chart-whatif" style="height:200px"></div></div>
+  <div class="card flush"><div class="table-wrap"><table>
+    <thead><tr><th>What</th><th class="num">Today</th><th class="num">Each week</th></tr></thead>
+    <tbody>{% for what, today, weekly in r.lines %}<tr><td>{{ what }}</td>
+      <td class="num {{ 'pos' if today > 0 else ('neg' if today < 0) }}">{{ today|money(2) }}</td>
+      <td class="num {{ 'pos' if weekly > 0 else ('neg' if weekly < 0) }}">{{ weekly|money(2) }}</td></tr>{% endfor %}
+      <tr><td><b>Total</b></td><td class="num"><b>{{ r.today|money(2) }}</b></td><td class="num"><b>{{ r.weekly|money(2) }}</b></td></tr></tbody>
+  </table></div>
+  <div style="padding:10px 14px" class="small muted">Lowest balance in the 4 weeks: {{ r.new_low|money(2) }} (now {{ r.base_low|money(2) }}).
+    {% if s.loan %}The loan's interest is {{ s.loan_interest|money(2) }} in all ({{ s.loan_inst|money(2) }} a week to repay); only the interest counts against the profit.{% endif %}
+    A truck or garage price isn't counted against the monthly profit: the company keeps what it bought.</div></div>
+</div>
+{% endif %}
+
+<div class="card" id="break-even"><div class="card-head"><h2>Break-even rate</h2></div>
+  {% if be %}<div class="grid g2">{% for b in be %}<div>
+    <h3 style="margin:0 0 6px">{{ games[b.game] }}: {% if b.per_unit is not none %}<b>{{ b.per_unit|money(2) }}/{{ b.unit }}</b>{% else %}<span class="muted">no distance driven in the last four weeks</span>{% endif %}</h3>
+    <p class="small muted" style="margin:0 0 8px">A load has to pay at least this for every {{ b.unit }}, the empty drive included, to make the company anything.</p>
+    <table class="small"><tbody>
+      {% for k, v in b.fixed.items() %}<tr><td>{{ k }}</td><td class="num">{{ v|money(2) }}/week</td></tr>{% endfor %}
+      <tr><td><b>Fixed costs</b> over {{ (b.km_week / b.per)|round|int }} {{ b.unit }} a week</td><td class="num"><b>{{ ((b.fixed_km or 0) * b.per)|money(2) }}/{{ b.unit }}</b></td></tr>
+      {% for k, v in b.var.items() %}<tr><td>{{ k }}</td><td class="num">{{ (v * b.per)|money(2) }}/{{ b.unit }}</td></tr>{% endfor %}
+    </tbody></table></div>{% endfor %}</div>
+  <p class="hint" style="margin-top:8px">Loads below it get a "loses money" mark on the Next Load and Brokers pages. You can show it on the in-game overlay too.</p>
+  {% else %}<p class="empty" style="margin:0">Deliver a few loads first: the break-even rate comes from the distance the company drives in a week.</p>{% endif %}</div>
+{% endblock %}
+{% block scripts %}
+{% if r %}<script>
+const w = {{ r.weeks|tojson }};
+FMP.chart(document.getElementById("chart-whatif"), { prefix: FMP.cur,
+  labels: w.map(x => { const d = new Date(x.end * 1000); return (d.getMonth() + 1) + "/" + d.getDate(); }),
+  series: [{ name: "As things are", color: "#8a94a6", type: "line", values: w.map(x => x.base) },
+           { name: "With this", color: "#2fb67c", type: "line", values: w.map(x => x.new) }] });
+</script>{% endif %}
+{% endblock %}

@@ -292,20 +292,22 @@
     const all = opt.series.flatMap((s) => s.values);
     if (!labels.length) { const t = el("text", { x: W / 2, y: H / 2, "text-anchor": "middle" }, svg); t.textContent = "No data yet"; return; }
     const max = nice(Math.max(1, ...all) * 1.05), n = labels.length;
+    const lo = Math.min(0, ...all), min = lo < 0 ? -nice(-lo * 1.05) : 0;    // below zero too (a balance that dips)
     const x = (i) => L + (n === 1 ? (W - L - R) / 2 : (i * (W - L - R)) / (n - 1));
-    const y = (v) => T + (H - T - B) * (1 - v / max);
+    const y = (v) => T + (H - T - B) * (1 - (v - min) / (max - min));
     for (let k = 0; k <= 4; k++) {
-      const v = (max * k) / 4, yy = y(v);
+      const v = min + ((max - min) * k) / 4, yy = y(v);
       el("line", { x1: L, x2: W - R, y1: yy, y2: yy, class: "grid-line" }, svg);
       const t = el("text", { x: L - 6, y: yy + 4, "text-anchor": "end" }, svg); t.textContent = (opt.prefix || "") + (opt.dec && max < 100 ? Number(v).toFixed(max < 10 ? opt.dec : 0) : short(v));
     }
+    if (min < 0) el("line", { x1: L, x2: W - R, y1: y(0), y2: y(0), class: "grid-line", style: "stroke-width:1.5;opacity:.9" }, svg);
     const step = Math.ceil(n / Math.max(1, Math.floor((W - L) / 70)));
     labels.forEach((lb, i) => { if (i % step) return; const t = el("text", { x: x(i), y: H - 8, "text-anchor": "middle" }, svg); t.textContent = lb; });
     const bars = opt.series.filter((s) => s.type !== "line");
     const bw = Math.max(3, Math.min(28, ((W - L - R) / n) * 0.7 / Math.max(1, bars.length)));
     bars.forEach((s, si) => s.values.forEach((v, i) => {
       const xx = x(i) - (bw * bars.length) / 2 + si * bw;
-      const r = el("rect", { x: xx, y: y(v), width: bw - 1, height: Math.max(0, H - B - y(v)), rx: 2, fill: s.color }, svg);
+      const r = el("rect", { x: xx, y: Math.min(y(v), y(0)), width: bw - 1, height: Math.abs(y(0) - y(v)), rx: 2, fill: s.color }, svg);
       el("title", {}, r).textContent = `${labels[i]} · ${s.name}: ${(opt.prefix || "") + num(v)}`;
     }));
     opt.series.filter((s) => s.type === "line").forEach((s) => {

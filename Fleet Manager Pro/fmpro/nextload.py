@@ -779,7 +779,9 @@ def page():
         d = {"rows": [], "pairs": [], "short": [], "short_label": short_km()[1], "err": LOCAL_ONLY, "save": None, "here": pick.lower() or here, "how": "chosen" if pick else how,
              "skipped": {"unknown": 0, "too far": 0}, "rt": None, "profiles": [], "pdir": "", "home": home, "hos": None,
              "fit": False, "acc": None, "state": "", "state_err": False, "stay": False}
-    return render_template("next_load.html", game=game, games=games, cities=cities, unit=unit, per=per, max_dist=max_dist,
+    from . import breakeven
+    be = breakeven.info(game) if d["rows"] or d["short"] else None      # loads below it lose the company money
+    return render_template("next_load.html", game=game, games=games, cities=cities, unit=unit, per=per, max_dist=max_dist, be=be,
                            local=_is_local(), alert_on=db.setting("nl_alert", "1") == "1", great=round((GREAT - 1) * 100),
                            home_bad=home_bad, fit_asked=fit, only_state=only_state, calib_on=db.setting("nl_calibrate", "0") == "1",
                            calib_min=CALIB_MIN, gal=unit == "mi", kmh=EMPTY_KMH, **d)

@@ -47,10 +47,11 @@ def note_instalment(loan_id, balance_after, now=None):
                   created_at=now or time.time())
 
 
-def score(now=None):
+def score(now=None, extra_owed=0.0, balance_delta=0.0):
     """{score, band, add, limit, factors: [(code, points, number)], thin} - `thin` when there is no recent history.
     Factor codes: 'start', 'margin' (margin), 'fines' (share of loads), 'missed' (count), 'paid' (count), 'debt'
-    (owed / 90-day revenue), 'overdrawn' (balance)."""
+    (owed / 90-day revenue), 'overdrawn' (balance). extra_owed and balance_delta score a what-if: a new loan's
+    balance owed, and money in or out of the account, without changing anything."""
     now = now or time.time()
     since = now - 90 * DAY
     j = db.one("""SELECT COUNT(*) n, COALESCE(SUM(revenue),0) rev, COALESCE(SUM(profit),0) profit,
@@ -69,12 +70,12 @@ def score(now=None):
     paid = db.val("SELECT COUNT(*) FROM loans WHERE status='paid'", (), 0)
     if paid:
         factors.append(("paid", min(PAID_MAX, paid * PAID_POINTS), paid))
-    owed = db.val("SELECT SUM(balance) FROM loans WHERE status='active'", (), 0) or 0
+    owed = (db.val("SELECT SUM(balance) FROM loans WHERE status='active'", (), 0) or 0) + max(0.0, extra_owed)
     if owed > 0:
         ratio = owed / j["rev"] if j["rev"] > 0 else None
         factors.append(("debt", -round(_clamp(ratio * 40, 0, 100)) if ratio is not None else -100, ratio))
     from .economy import balance
-    bal = balance()
+    bal = balance() + balance_delta
     if bal < 0:
         factors.append(("overdrawn", -50, bal))
     s = int(_clamp(sum(p for _c, p, _n in factors), LOW, HIGH))

@@ -30,6 +30,13 @@
   </tr>{% else %}<tr><td colspan="10" class="empty">No trucks yet — drive with telemetry and your truck appears here, or add one.</td></tr>{% endfor %}</tbody>
 </table></div></div>
 
+{% if idle %}<div class="card flush" style="margin-bottom:16px" id="idle-trucks"><div class="card-head" style="padding:16px 18px 0"><h2>Idle trucks</h2><span class="right badge warn">{{ idle|sum(attribute='cost')|money }} in the last 30 days</span></div>
+  <div class="table-wrap"><table><thead><tr><th>Truck</th><th>Driver</th><th class="num">Idle days</th><th class="num">Costs a day</th><th class="num">Idle cost</th><th>Suggestion</th></tr></thead>
+  <tbody>{% for t in idle %}<tr><td><a href="/fleet/truck/{{ t.id }}"><b>{{ t.name }}</b></a>{% if t.plate %} <span class="small muted">{{ t.plate }}</span>{% endif %}{% if t.leased %} <span class="badge info">leased</span>{% endif %}</td>
+    <td>{{ t.driver or '—' }}</td><td class="num">{{ t.idle }} of {{ t.days }}</td><td class="num">{{ t.per_day|money(2) }}</td><td class="num neg">{{ t.cost|money(2) }}</td>
+    <td>{% if can('admin') %}<a class="btn sm" href="{{ t.link }}">{{ t.action_text }}</a>{% else %}{{ t.action_text }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+  <p class="hint" style="padding:0 18px 14px">A day is idle when the truck wasn't on a load at any time that day. Its cost a day is what the company pays for it whether it drives or not: lease payment, insurance and its share of the garage upkeep. A company truck can't be rented out to someone else, so the choices are a driver, returning the lease or selling it.</p></div>{% endif %}
+
 <div class="grid g2">
   <div class="card flush"><div class="card-head" style="padding:16px 18px 0"><h2>Garages</h2></div>
   <div class="table-wrap"><table><thead><tr><th>City</th><th>Size</th><th>Trucks</th><th class="num">Bought for</th><th class="num">Upkeep / wk</th>{% if can('admin') %}<th></th>{% endif %}</tr></thead><tbody>

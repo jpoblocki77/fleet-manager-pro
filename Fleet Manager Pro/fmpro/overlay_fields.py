@@ -28,6 +28,8 @@ FIELDS = {
     "delivery_eta_min": ("Time to deadline", "Job", "deadline"),
     "planned_distance_km": ("Planned distance", "Job", "dist"),
     "cargo_damage": ("Cargo damage", "Job", "frac"),
+    "job_profit": ("Expected profit", "Job", "profit"),
+    "break_even": ("Break-even", "Job", "breakeven"),
 
     "fuel_pct": ("Fuel", "Fuel & truck", "pct"),
     "fuel": ("Fuel (amount)", "Fuel & truck", "liq"),
@@ -132,6 +134,19 @@ def value(key, v, hud, imperial, currency="$"):
         return (f"{v.get('source_city') or '?'} → {v.get('destination_city') or '?'}" if on_job else "Free roam"), ""
     if kind == "money":
         return (f"{currency}{_num(raw):,.0f}" if on_job else "—"), ""
+    if kind == "profit":
+        if not on_job or not isinstance(raw, (int, float)):
+            return "—", ""
+        return (f"-{currency}{-raw:,.0f}" if raw < 0 else f"{currency}{raw:,.0f}"), ("bad" if raw < 0 else "")
+    if kind == "breakeven":                                 # the break-even rate, and what this load pays, per mi/km
+        be, rate = v.get("break_even_km"), v.get("job_rate_km")
+        if not isinstance(be, (int, float)):
+            return "—", ""
+        per, unit = (1.609344, "mi") if imperial else (1.0, "km")
+        text = f"{currency}{be * per:,.2f}/{unit}"
+        if not on_job or not isinstance(rate, (int, float)):
+            return text, ""
+        return f"{text} · load {currency}{rate * per:,.2f}", ("bad" if rate < be else "")
     if kind == "navtime":
         return (_hm(_num(raw) / 60) if on_job and _num(raw) else "—"), ""
     if kind == "deadline":
