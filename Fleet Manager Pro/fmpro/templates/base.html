@@ -36,6 +36,7 @@
         ('/customers', ep.startswith('customers.'), 'apply', 'Customer Contracts', true, ''),
         ('/brokers', ep.startswith('brokers.'), 'megaphone', 'Load Brokers', S.brokers_on != '0', ''),
         ('/next-load', ep == 'nextload.page', 'route', 'Best Next Load', true, ''),
+        ('/short-loads', ep == 'nextload.short_page', 'route', 'Best Short Loads', true, ''),
         ('/planner', ep == 'insights.planner', 'route', 'Route Planner', true, ''),
         ('/map', ep == 'pages.live_map', 'map', 'Fleet Map', true, ''),
         ('/fuel', ep == 'fluids.page', 'fuel', 'Fuel &amp; AdBlue', true, ''),

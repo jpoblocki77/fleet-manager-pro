@@ -184,6 +184,8 @@ GUIDES = {
         "Text and binary saves both work. Cities that aren't on the bundled map are placed from the road distances in "
         "your save; their empty distances are marked ~ because they are rougher.",
         "Take the job you like in the game's freight market at the pickup company.",
+        "Best Short Loads (in the menu, or the button at the top) lists only the jobs with a loaded drive under "
+        "500 mi (800 km), with the same filters. The limit can be changed in Settings.",
         "Map shows the job on the Fleet Map: dashed for the empty drive to the pickup, solid for the loaded leg, and "
         "the diesel price in each state on the way. While you're driving, it also says where to fill up: the cheapest "
         "state your tank reaches with 15% to spare, kept up to date as you drive. The Dashboard shows the best 3 too.",

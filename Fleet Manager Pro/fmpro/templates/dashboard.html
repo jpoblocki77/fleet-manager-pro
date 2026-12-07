@@ -194,7 +194,7 @@
       <td class="num">${r.route ? `<a class="btn sm ghost" href="/map?game=${d.game}&${r.route}">Map</a>` : ""}</td></tr>`;
     body.className = "table-wrap";
     body.innerHTML = "<table><tbody>" + d.rows.map((r, i) => row(r, (i + 1) + ".")).join("")
-      + (d.short ? `<tr id="nl-short"><td colspan="4" class="small muted">${"Best short load"}</td></tr>` + row(d.short, "") : "")
+      + (d.short ? `<tr id="nl-short"><td colspan="4" class="small muted"><a href="/short-loads">${"Best short load"} →</a></td></tr>` + row(d.short, "") : "")
       + "</tbody></table>";
   }).catch(() => {});
 })();

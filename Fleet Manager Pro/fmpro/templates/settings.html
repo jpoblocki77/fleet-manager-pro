@@ -87,7 +87,7 @@
     <div class="field"><label>{{ uf.xp_per_km.label }}</label><input name="xp_per_km" type="number" step="any" min="0" value="{{ uf.xp_per_km.value }}"></div>
     <div class="field"><label>{{ uf.xp_per_tonne.label }}</label><input name="xp_per_tonne" type="number" step="any" min="0" value="{{ uf.xp_per_tonne.value }}"></div>
     <div class="field"><label>{{ uf.speeding_tolerance_kmh.label }}</label><input name="speeding_tolerance_kmh" type="number" step="any" min="0" max="{{ 31 if current_units() == 'imperial' else 50 }}" value="{{ uf.speeding_tolerance_kmh.value }}"></div>
-    <div class="field"><label>{{ uf.nl_short_km.label }}</label><input name="nl_short_km" type="number" step="1" min="0" max="{{ 6213 if current_units() == 'imperial' else 10000 }}" value="{{ uf.nl_short_km.value }}"><div class="hint">Best next load lists the best loads with a loaded drive under this apart, for a shorter trip. 0 = 500 mi (800 km).</div></div>
+    <div class="field"><label>{{ uf.nl_short_km.label }}</label><input name="nl_short_km" type="number" step="1" min="0" max="{{ 6213 if current_units() == 'imperial' else 10000 }}" value="{{ uf.nl_short_km.value }}"><div class="hint">Best Short Loads lists the jobs with a loaded drive under this, for a shorter trip. 0 = 500 mi (800 km).</div></div>
   </div>
   <div class="fields"><div class="field"><label>A driver's bank account starts with</label><input name="bank_opening" type="number" min="0" step="100" value="{{ S.bank_opening }}"><div class="hint">Given once, when a member's account opens. It doesn't come out of the company account.</div></div></div>
   {{ check('fuel_price_game', "Use the game's own diesel prices", 'Each fill-up is charged at the price in the state or country the truck is in.') }}

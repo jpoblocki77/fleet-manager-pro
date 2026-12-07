@@ -6284,7 +6284,8 @@ def main():
     check(len(rks_) == 2 and rkn_ == [] and (abs(sk_lim_[0] - 500 * _kpm) < 0.01 and sk_lim_[1] == "500 mi"
                                             or sk_lim_ == (800.0, "800 km")),
           f"short loads: only a loaded drive under the limit counts (500 mi or 800 km) ({sk_lim_})")
-    check('id="short-loads"' not in nlp_, "no short-load list when every load on the list is already short")
+    check('id="short-loads"' not in nlp_ and 'id="nl-short"' not in nlp_,
+          "no short-load pointer when every load on the list is already short")
     # What's new: after an update each member sees, once, what changed in every version since the one they had
     from fmpro import whatsnew as _wn, VERSION as _ver
     import time as _wnt
@@ -6398,10 +6399,23 @@ def main():
     check('id="two-loads"' in nlp2_ and "Two loads ahead" in nlp2_ and "Amarillo → Los Angeles" in nlp2_
           and 'class="small muted nl-then"' in nlp2_ and "route=" in nlp2_.split('id="two-loads"')[1].split("</table>")[0],
           "the page shows two-load plans with a map link for both, and each load says what to take next")
-    shl_ = (nlp2_.split('id="short-loads"')[1].split("</table>")[0] if 'id="short-loads"' in nlp2_ else "")
-    check("Best short loads" in nlp2_ and ("loaded drive under 500 mi" in nlp2_ or "loaded drive under 800 km" in nlp2_)
-          and "Dodge City" in shl_ and "Amarillo" in shl_ and "Los Angeles" not in shl_,
-          "the page lists the best short loads apart, without the long ones")
+    # 2.1.12: the best short loads have a page of their own; Best Next Load points to it
+    nsh_ = (nlp2_.split('id="nl-short"')[1].split("</div></div>")[0] if 'id="nl-short"' in nlp2_ else "")
+    check('id="short-loads"' not in nlp2_ and "Dodge City → Amarillo" in nsh_ and 'href="/short-loads?' in nsh_
+          and ("under 500 mi" in nsh_ or "under 800 km" in nsh_) and 'id="nl-short-link"' in nlp2_,
+          "Best Next Load no longer lists the short loads: it names the best one and links to Best Short Loads")
+    shp_r_ = c.get("/short-loads", query_string={"game": "ats", "profile": nlprof2_, "from": "Dodge City"})
+    shp_ = shp_r_.get_data(as_text=True)
+    shl_ = (shp_.split('id="short-loads"')[1].split("</table>")[0] if 'id="short-loads"' in shp_ else "")
+    check(shp_r_.status_code == 200 and "<h1>Best short loads</h1>" in shp_
+          and ("loaded drive under 500 mi" in shp_ or "loaded drive under 800 km" in shp_)
+          and "Dodge City" in shl_ and "Amarillo" in shl_ and "Los Angeles" not in shl_
+          and 'id="next-load"' not in shp_ and 'id="two-loads"' not in shp_ and 'id="nl-alert"' not in shp_
+          and 'href="/short-loads"' in shp_ and 'href="/next-load?' in shp_ and 'name="max"' in shp_,
+          "Best Short Loads is its own page in the menu: only short loads, the same filters, a way back to Best Next Load")
+    shx_ =c.get("/short-loads", query_string={"game": "ats", "profile": nlprof2_, "from": "Dodge City", "max": "1"}).get_data(as_text=True)
+    check("No job fits in that distance" in shx_ and 'id="short-loads"' not in shx_,
+          "Best Short Loads keeps the Max distance filter")
     # 2.1.5: heading home, Hours of Service, the short-load setting, diesel on the way, the estimate check
     boss_id_ = db.val("SELECT id FROM users WHERE username='boss'")
     with app.test_request_context():

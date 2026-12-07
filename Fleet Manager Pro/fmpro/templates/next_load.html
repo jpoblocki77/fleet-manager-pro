@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf, rep %}
-{% block title %}Best next load{% endblock %}
+{% block title %}{{ "Best short loads" if short_view else "Best next load" }}{% endblock %}
 {% block content %}
 {% macro job_row(r, n) %}
     <tr><td>{{ n }}</td>
@@ -16,9 +16,15 @@
       <td class="num small">{% if r.hours is none %}—{% elif r.hours < 1 %}&lt; 1 h{% else %}{{ '%d'|format(r.hours) }} h{% endif %}</td>
       <td>{% if r.route %}<a class="btn sm ghost" href="/map?game={{ game }}&amp;{{ r.route }}" title="Show the route on the Fleet Map">{{ icon('route') }}Map</a>{% endif %}</td></tr>
 {% endmacro %}
-<div class="page-head"><div><h1>Best next load</h1>
+<div class="page-head">{% if short_view %}<div><h1>Best short loads</h1>
+  <p>The jobs on offer in your newest save with a loaded drive under {{ short_label }}, for a shorter trip, ranked by what
+    they should earn per {{ unit }} once the empty drive to the pickup is counted. Pay is estimated from what your own loads,
+    and your hired drivers' loads, of that cargo have paid.</p></div>
+  <div class="actions"><a class="btn" href="/next-load{{ '?' ~ same_args if same_args }}">{{ icon('route') }}Best Next Load</a></div>
+  {% else %}<div><h1>Best next load</h1>
   <p>The jobs on offer in your newest save, ranked by what they should earn per {{ unit }} once the empty drive to the
-    pickup is counted. Pay is estimated from what your own loads, and your hired drivers' loads, of that cargo have paid.</p></div></div>
+    pickup is counted. Pay is estimated from what your own loads, and your hired drivers' loads, of that cargo have paid.</p></div>
+  <div class="actions"><a class="btn" id="nl-short-link" href="/short-loads{{ '?' ~ same_args if same_args }}">{{ icon('route') }}Best Short Loads</a></div>{% endif %}</div>
 
 <form method="get" class="card row" style="gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:16px">
   {% if games|length > 1 %}<div class="field" style="margin:0"><label>Game</label><select name="game" onchange="if (this.form.home) this.form.home.disabled = true; this.form.submit()">
@@ -72,19 +78,15 @@
     expired by the time you get there. Offers change as the game goes on, so look again when you deliver the first one.</p></div>
 {% endif %}
 {% if rows %}
-<div class="card flush"><div class="table-wrap"><table id="next-load">
+<div class="card flush"><div class="table-wrap"><table id="{{ 'short-loads' if short_view else 'next-load' }}">
   <thead><tr><th>#</th><th>Pickup</th><th>Delivery</th><th>Cargo</th><th class="num">Empty</th><th class="num">Loaded</th>
     <th class="num">Est. pay</th><th class="num">Est. profit</th><th class="num"{% if home %} title="The drive home after the delivery is counted too"{% endif %}>Profit / {{ unit }}{% if home %} <span class="faint">incl. home</span>{% endif %}</th><th class="num">Expires</th><th></th></tr></thead>
   <tbody>{% for r in rows %}{{ job_row(r, loop.index) }}{% endfor %}</tbody></table></div></div>
 {% if short %}
-<div class="card flush" style="margin-top:16px"><div class="card-head" style="padding:12px 16px 0"><h2>Best short loads</h2>
-  <span class="right small muted">loaded drive under {{ short_label }}</span></div>
-  <div class="table-wrap"><table id="short-loads">
-  <thead><tr><th>#</th><th>Pickup</th><th>Delivery</th><th>Cargo</th><th class="num">Empty</th><th class="num">Loaded</th>
-    <th class="num">Est. pay</th><th class="num">Est. profit</th><th class="num"{% if home %} title="The drive home after the delivery is counted too"{% endif %}>Profit / {{ unit }}{% if home %} <span class="faint">incl. home</span>{% endif %}</th><th class="num">Expires</th><th></th></tr></thead>
-  <tbody>{% for r in short %}{{ job_row(r, loop.index) }}{% endfor %}</tbody></table></div>
-  <p class="small muted" style="margin:8px 16px 12px">Long loads rank higher because the empty drive to the pickup counts for less on them.
-    These are the best jobs on offer with a loaded drive under {{ short_label }}, for a shorter trip.</p></div>
+<div class="card row" id="nl-short" style="gap:12px;align-items:center;margin-top:16px">
+  <div style="flex:1"><b>Want a shorter trip?</b> <span class="small muted">The best of these with a loaded drive under {{ short_label }}:
+    {{ short[0].from_city }} → {{ short[0].to_city }}, {{ short[0].cargo }}, {{ short[0].profit|money }}.</span></div>
+  <a class="btn sm" href="/short-loads{{ '?' ~ same_args if same_args }}">{{ icon('route') }}Best Short Loads</a></div>
 {% endif %}
 <p class="small muted" style="margin-top:10px" id="nl-basis">{% if rt %}Pay estimates use {{ rt.loads }} of your loads{% if rt.hired_loads %} and
   {{ rt.hired_loads }} paid loads from your {{ rt.hired_drivers }} hired driver{{ 's' if rt.hired_drivers != 1 }} in the save{% endif %}.
@@ -101,7 +103,7 @@
   {% if skipped.get('hours') %}{{ skipped.hours }} that won't fit in the driving time you have left today left out.{% endif %}
   {% if hos %}Driving time assumes about {{ (kmh / per)|round|int }} {{ unit }}/h on average.{% endif %}</p>
 {% endif %}
-{% if acc %}<div class="card row" id="nl-acc" style="gap:12px;align-items:center;margin-top:14px">
+{% if acc and not short_view %}<div class="card row" id="nl-acc" style="gap:12px;align-items:center;margin-top:14px">
   <div style="flex:1"><b>How close the estimates come</b>
     <div class="small muted">{% if acc.n == 1 %}On the one load you delivered from this list so far, the pay came to {{ acc.pct }}% of the estimate.{% else %}On the last {{ acc.n }} loads you delivered from this list, the pay came to {{ acc.pct }}% of the estimate
       (typically {{ acc.off }}% off).{% endif %}{% if not acc.factor %} After {{ calib_min }} deliveries you can have the estimates adjusted to match.{% endif %}</div></div>
@@ -110,7 +112,7 @@
     <input type="hidden" name="on" value="{{ '0' if calib_on else '1' }}">
     <button class="btn sm" title="The estimates become {{ (acc.factor * 100)|round|int }}% of what they are now">{{ 'Stop adjusting' if calib_on else 'Adjust the estimates' }}</button></form>{% endif %}</div>
 {% endif %}
-{% if local %}<form method="post" action="/next-load/alert" class="card row" id="nl-alert" style="gap:12px;align-items:center;margin-top:14px">{{ csrf() }}
+{% if local and not short_view %}<form method="post" action="/next-load/alert" class="card row" id="nl-alert" style="gap:12px;align-items:center;margin-top:14px">{{ csrf() }}
   <div style="flex:1"><b>Great-load alert</b> <span class="badge {{ 'ok' if alert_on else '' }}">{{ 'on' if alert_on else 'off' }}</span>
     <div class="small muted">When you save the game and the best job earns {{ great }}% more per {{ unit }} than your average load, you get a notification (and a Windows one if the clock icon's notifications are on).</div></div>
   <input type="hidden" name="on" value="{{ '0' if alert_on else '1' }}"><button class="btn sm">{{ 'Turn off' if alert_on else 'Turn on' }}</button></form>{% endif %}

@@ -625,10 +625,12 @@ def accuracy(uid, game):
             "factor": round(min(max(med, CALIB_RANGE[0]), CALIB_RANGE[1]), 3) if len(ratios) >= CALIB_MIN else None}
 
 
-def compute(u, game, pdir="", pick="", limit=15, max_km=None, home="", fit=False, fuel=False, in_state=False):
+def compute(u, game, pdir="", pick="", limit=15, max_km=None, home="", fit=False, fuel=False, in_state=False,
+            short_only=False):
     """Everything the page and the Dashboard card show: {rows, pairs, short, short_label, err, save, here, how,
     skipped, rt, profiles, pdir, home, hos, acc}. max_km: only jobs whose empty plus loaded drive is no longer than
     this (each load, for two loads ahead). short: the best loads under short_km(), when the list has longer ones.
+    short_only: the Best Short Loads page: rows are only loads under short_km(), with no short list or two loads ahead.
     home: rank for ending up near this city (no two loads ahead then). hos: what your Hours of Service leave you
     (each row gets "hos"); fit: leave out the jobs that don't fit in it. fuel: each row gets "fuel", the cheapest
     diesel on its route. acc: the estimate check; the estimates are adjusted when nl_calibrate is on. in_state: only
@@ -670,10 +672,11 @@ def compute(u, game, pdir="", pick="", limit=15, max_km=None, home="", fit=False
         if home and home not in xy:
             out["home_err"] = True                 # not on the map: rank as usual
             home = ""
-        rows = out["rows"] = rank(game, offers, here, rt, limit=limit, skipped=out["skipped"], xy=xy, placed=placed,
-                                  max_km=max_km, home=home or None, fit_km=fit_km, states=states, stay=out["stay"])
         cap = short_km()[0]
-        if any(r["loaded_km"] >= cap for r in rows):
+        rows = out["rows"] = rank(game, offers, here, rt, limit=limit, skipped=out["skipped"], xy=xy, placed=placed,
+                                  max_km=max_km, max_loaded=cap if short_only else None, home=home or None,
+                                  fit_km=fit_km, states=states, stay=out["stay"])
+        if not short_only and any(r["loaded_km"] >= cap for r in rows):
             out["short"] = rank(game, offers, here, rt, limit=SHORT_ROWS, xy=xy, placed=placed, max_km=max_km,
                                 max_loaded=cap, home=home or None, fit_km=fit_km, states=states, stay=out["stay"])
         at = None
@@ -687,7 +690,7 @@ def compute(u, game, pdir="", pick="", limit=15, max_km=None, home="", fit=False
                 r["fuel"] = cheapest_diesel(game, xy, stops, at)
         if hos:
             fit_hours(rows + out["short"], hos)
-        if not home:
+        if not home and not short_only:
             out["pairs"] = chain(game, offers, rows, rt, xy=xy, placed=placed, max_km=max_km,
                                  states=states if out["stay"] else None)
         for r in out["pairs"]:
@@ -707,6 +710,9 @@ def compute(u, game, pdir="", pick="", limit=15, max_km=None, home="", fit=False
             out["err"] = f"No job is picked up in {out['state']}. Choose All jobs to see every job."
         elif not rows and out["skipped"].get("hours"):
             out["err"] = "No job fits in the driving time you have left today. Untick Only loads that fit my hours to see every job."
+        elif not rows and short_only and offers:
+            out["err"] = (f"No job on offer has a loaded drive under {out['short_label']}. Best Next Load lists the longer ones; "
+                          "the short-load limit is in Settings.")
         elif not rows:
             out["err"] = "No open job offers were found in that save. Save the game near some companies and look again."
     except (savegame.SaveError, OSError, ValueError) as e:
@@ -740,6 +746,17 @@ LOCAL_ONLY = "Best next load reads the save game, so it only works in a browser 
 @bp.route("/next-load")
 @login_required
 def page():
+    return _show(short_only=False)
+
+
+@bp.route("/short-loads")
+@login_required
+def short_page():
+    """Best Short Loads: the same ranking and filters as Best Next Load, only jobs with a loaded drive under short_km()."""
+    return _show(short_only=True)
+
+
+def _show(short_only):
     from .pages import _is_local
     u = user()
     games = _games()
@@ -773,7 +790,7 @@ def page():
         _top.pop((u["id"], game), None)
     if _is_local():
         d = compute(u, game, request.args.get("profile", ""), pick, max_km=max_dist * per if max_dist else None,
-                    home=home, fit=fit, fuel=True, in_state=only_state)
+                    home=home, fit=fit, fuel=True, in_state=only_state, short_only=short_only)
     else:
         here, how = where_am_i(game, u["id"])
         d = {"rows": [], "pairs": [], "short": [], "short_label": short_km()[1], "err": LOCAL_ONLY, "save": None, "here": pick.lower() or here, "how": "chosen" if pick else how,
@@ -784,7 +801,8 @@ def page():
     return render_template("next_load.html", game=game, games=games, cities=cities, unit=unit, per=per, max_dist=max_dist, be=be,
                            local=_is_local(), alert_on=db.setting("nl_alert", "1") == "1", great=round((GREAT - 1) * 100),
                            home_bad=home_bad, fit_asked=fit, only_state=only_state, calib_on=db.setting("nl_calibrate", "0") == "1",
-                           calib_min=CALIB_MIN, gal=unit == "mi", kmh=EMPTY_KMH, **d)
+                           calib_min=CALIB_MIN, gal=unit == "mi", kmh=EMPTY_KMH, short_view=short_only,
+                           same_args=request.query_string.decode("latin-1"), **d)
 
 
 @bp.route("/next-load/alert", methods=["POST"])
