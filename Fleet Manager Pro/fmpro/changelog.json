@@ -1,4 +1,10 @@
 {
+ "2.1.15": [
+  "Phone app on tablets: a tablet that can't install the app now says why (it doesn't trust this PC's certificate yet) and points to the phone certificate that fixes it",
+  "iPad: recognised properly, so it gets the Add to Home Screen steps and the right notification help",
+  "Install help: steps for Android tablets, where the Share button is on iPad, and the Samsung path for installing the phone certificate",
+  "Connect a Tablet: the last step now explains that the phone certificate is needed to install the app"
+ ],
  "2.1.14": [
   "Not paid yet: the Dashboard shows a banner when abandoned loads were in fact delivered in the game and still need paying, with a button to check and pay them",
   "Save check: the Check button says how many abandoned loads it found delivered in the save",
