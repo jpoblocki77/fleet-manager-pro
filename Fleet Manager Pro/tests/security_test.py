@@ -88,7 +88,9 @@ def main():
     anon = Browser(app)
 
     print("Unauthenticated access")
-    public = {"/login", "/apply", "/agree", "/activate", "/setup", "/overlay", "/licence-agreement", "/forgot", "/forgot/usernames"}
+    public = {"/login", "/apply", "/agree", "/activate", "/setup", "/overlay", "/licence-agreement", "/forgot", "/forgot/usernames",
+              # the phone app: browsers fetch the manifest without the sign-in cookie; the worker and no-connection page hold no data
+              "/manifest.webmanifest", "/sw.js", "/offline"}
     gets = sorted({str(r) for r in app.url_map.iter_rules() if "GET" in r.methods and "<" not in str(r)
                    and not str(r).startswith("/static")})
     leaks = []

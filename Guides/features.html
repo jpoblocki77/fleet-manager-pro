@@ -30,11 +30,13 @@ code{font-family:Consolas,monospace;font-size:.92em;overflow-wrap:anywhere}[hidd
 footer{text-align:center;color:var(--muted);font-size:14px;padding:0 20px 34px}
 @media (max-width:760px){.wrap{grid-template-columns:minmax(0,1fr);padding:16px}nav{position:static;max-height:260px;border:1px solid var(--line);border-radius:10px;padding:10px}article{padding:16px}}
 @media print{nav,.search{display:none!important}.wrap{display:block;padding:0}article{border:0;break-inside:avoid}}
+.site-links{margin:16px auto 0!important;max-width:none!important;font-size:14.5px;line-height:2}.site-links a,.site-links b{margin:0 9px;white-space:nowrap}header .site-links a,header .site-links b{color:#fff}.site-links a{text-decoration:none;border-bottom:1px solid currentColor}.site-links a:hover,.site-links a:focus-visible{border-bottom-width:2px}footer .site-links{margin:0 auto 8px!important}footer .site-links a{color:var(--accent)}footer .site-links b{color:var(--ink)}
 </style>
 </head>
 <body>
 <header><h1>Features</h1><p><b>Not just a manager, a business simulator.</b> What every Fleet Manager Pro feature does, and how to use it.</p>
-<p>Installing? See the <a href="install.html">installation guide</a>. Something wrong? See the <a href="faq.html">FAQ &amp; troubleshooting</a>. Questions or ideas? <a href="https://discord.gg/uZF8HbfyUD" target="_blank" rel="noopener">Join our Discord</a>. Latest changes: <a href="whats-new.html">What's new</a>.</p></header>
+<p>Installing? See the <a href="install.html">installation guide</a>. Something wrong? See the <a href="faq.html">FAQ &amp; troubleshooting</a>. Questions or ideas? <a href="https://discord.gg/uZF8HbfyUD" target="_blank" rel="noopener">Join our Discord</a>. Latest changes: <a href="whats-new.html">What's new</a>.</p>
+<p class="site-links"><a href="index.html">Home</a> <b aria-current="page">Features guide</b> <a href="install.html">Installation guide</a> <a href="faq.html">FAQ &amp; troubleshooting</a> <a href="whats-new.html">What's new</a> <a href="downloads/">Downloads</a></p></header>
 <div class="search" role="search"><div><label for="q">Search</label>
 <input id="q" type="search" placeholder="For example: overlay, lease, loan, backup" autocomplete="off"><p id="found" role="status"></p></div></div>
 <div class="wrap">
@@ -597,7 +599,8 @@ footer{text-align:center;color:var(--muted);font-size:14px;padding:0 20px 34px}
 </section>
 </main>
 </div>
-<footer><a href="whats-new.html">What's new</a> &middot; <a href="https://discord.gg/uZF8HbfyUD" target="_blank" rel="noopener">Join our Discord</a> &middot; Fleet Manager Pro is (c) 2026 Jeff Poblocki. American Truck Simulator and Euro Truck Simulator 2 are trademarks of SCS Software, which is not affiliated with Fleet Manager Pro.</footer>
+<footer><p class="site-links"><a href="index.html">Home</a> <b aria-current="page">Features guide</b> <a href="install.html">Installation guide</a> <a href="faq.html">FAQ &amp; troubleshooting</a> <a href="whats-new.html">What's new</a> <a href="downloads/">Downloads</a></p>
+<a href="whats-new.html">What's new</a> &middot; <a href="https://discord.gg/uZF8HbfyUD" target="_blank" rel="noopener">Join our Discord</a> &middot; Fleet Manager Pro is (c) 2026 Jeff Poblocki. American Truck Simulator and Euro Truck Simulator 2 are trademarks of SCS Software, which is not affiliated with Fleet Manager Pro.</footer>
 <script>
 (function () {
   document.documentElement.classList.add("js");

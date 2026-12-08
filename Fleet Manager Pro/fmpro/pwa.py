@@ -395,9 +395,13 @@ def offline():
 
 
 # ------------------------------------------------------------------------------------------ the app page
-def _secure():
+def _local_host():
     host = (request.host or "").rsplit(":", 1)[0].strip("[]").lower()
-    return request.is_secure or host in ("localhost", "127.0.0.1", "::1")
+    return host in ("localhost", "127.0.0.1", "::1")
+
+
+def _secure():
+    return request.is_secure or _local_host()
 
 
 @bp.route("/app")
@@ -410,8 +414,12 @@ def page():
     for s in subs:
         s["device"] = _device(s["agent"])
     dd = current_app.config.get("DATA_DIR") or _data_dir()
-    return render_template("app.html", on=on(), push=push_on(), secure=_secure(), subs=subs,
-                           phone_ca=bool(tlsfront.phone_ca(dd)), https=request.is_secure,
+    phone_ca = bool(tlsfront.phone_ca(dd))
+    # https from a tablet or phone only counts once there's a phone certificate: before that the connection uses this
+    # PC's self-made certificate, which the tablet only got past with a warning, and browsers won't install from that.
+    remote = request.is_secure and not _local_host()
+    return render_template("app.html", on=on(), push=push_on(), secure=_secure() and (phone_ca or not remote),
+                           subs=subs, phone_ca=phone_ca, https=request.is_secure, selfmade=remote and not phone_ca,
                            lan=current_app.config.get("LAN"))
 
 

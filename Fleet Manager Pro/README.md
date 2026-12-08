@@ -1,4 +1,4 @@
-# Fleet Manager Pro — 1.3-alpha
+# Fleet Manager Pro — 2.1.14
 
 A virtual trucking company (VTC) manager for **American Truck Simulator** and **Euro Truck Simulator 2**.
 Built from scratch in **Python · Flask · Waitress · SQLite**, styled in navy blue and crimson red, with the
@@ -12,6 +12,75 @@ It combines the ideas behind four popular tools into one app (no code copied fro
 | **VTC Manager** | Members, roles & divisions, public recruitment form & application review, events/convoys with RSVPs and attendance XP, announcements, Discord webhooks |
 | **Truckers Hub** | Driver profiles with lifetime stats, favourite cargo/destinations, realism ranking, live cockpit and stream overlay, remote driver agents |
 | **Dispolotse** | Company economy: ledger, freight income, driver pay, fuel/tolls/fines/repairs, garages with weekly upkeep, fleet purchases & sales, maintenance, bank loans, dispatch contracts |
+
+## New in 2.1
+
+Version 2.1 turns Fleet Manager Pro into a full trucking business simulator. The notes for every update are in the
+app's **What's new** window and at http://fleetmanager.servehttp.com:8080/whats-new.html.
+
+### Money and planning
+
+* **Money Calendar**: every payment the company has coming, on the day it falls due, with the expected balance for
+  each day and a warning before it goes below zero.
+* **Cash-flow forecast** (Finance): the next 4 weeks of money in and out, with a warning to the Owner.
+* **What-if Planner**: try buying a truck, hiring a driver, taking a loan or opening a garage and see what it does to
+  the next 4 weeks of cash, the monthly profit and the credit score, without changing anything.
+* **Break-even rate**: what a load has to pay per mile or km to make money, fixed costs included. Best Next Load jobs
+  and broker offers below it are marked "loses money", and the in-game overlay shows the current load's expected
+  profit.
+* **Income page**: every bit of money coming in (freight, sales, money by hand), with filters and a CSV export.
+* **Customer invoices**: with payment terms, a load's pay comes in when the shipper pays; trusted customers pay on
+  time, poor ones late, and a past-due invoice can be factored for a small fee.
+* **Taxes**: IFTA fuel-tax reports each quarter in ATS (fuel duty by country in ETS2), income tax withheld on
+  payday, a yearly tax summary for each driver and a company tax return.
+* **Insurance**: weekly truck insurance premiums, a log of every claim, and company repair insurance as a game mod.
+* **Credit score** (300 to 850) for the company and each driver, setting loan and lease rates.
+* **Idle trucks** (Fleet): trucks that sat without a load in the last 30 days, what that cost and what to do.
+
+### Finding loads
+
+* **Best Next Load** checks your Hours of Service, ranks jobs that end near your home city higher, shows the cheapest
+  diesel on each route, follows a Max distance box and the Jobs choice (all jobs, picked up in my state, stay in my
+  state), and learns from what its loads really paid.
+* **Best Short Loads**: a page of its own for loads with a loaded drive under 500 mi (800 km).
+* **Load brokers**: extra pay for loads on lanes the company already runs. Accept, decline or ask for more.
+* **Cargo Market jobs**: Send to game can put a contract into the game already running, with the cargo on your own
+  trailer, using each company's real loading spots from the game's map files.
+* **Customer reputation and contracts**: every customer starts at 50 and moves with on-time, damage-free loads;
+  trusted customers give bigger bonuses and longer contracts.
+
+### Growing the company
+
+* **Company Growth**: driver training and endorsements (hazmat and heavy-haul loads), marketing campaigns,
+  sponsorships, office and truck upgrades, fuel contracts, driver perks, investments and an emergency reserve.
+* **Owner-operators**: a driver buys or lease-purchases their own truck and keeps a share of each load's pay. The
+  driver page and the Drivers page compare company pay with owner-operator pay, show the break-even distance, sort by
+  who would gain most, and tell a driver when their own truck would have paid more.
+
+### Drivers' own money
+
+* **Savings** on My Bank with weekly interest and automatic saving from each payday.
+* **Retirement plan** with a company match that becomes the driver's after 26 weeks.
+* **Per diem**, a home time bonus and a **Household** page with housing, insurance, food, car, utilities and phone bills.
+
+### Your save game
+
+* A load delivered while the app wasn't watching is **found in the save and paid**, and a load the tracker gave up
+  on but the save shows delivered is paid within 7 days. Its history says why it was abandoned.
+* The Dashboard says when money is waiting to go into the game's bank or a fee save is waiting to be loaded.
+* **Fees paid and Fees Received saves** take customer penalties out of the game's bank and put bonuses in; the Save
+  game page lists every fee save, and a loaded one goes to the Recycle Bin.
+
+### Everywhere else
+
+* **German and Polish**: each person picks their language; the Owner sets the company's default.
+* **Phone app**: install it from the Phone App page; notifications go to the phone, encrypted.
+* **Off-site backups**: each daily backup can also go, encrypted, to a USB drive or a cloud-synced folder.
+* **Discord**: commands through your own Discord bot, and a Join our Discord link in the menu.
+* **Moving to a new PC** with one file, **Remember me** on the sign-in page, a printable **Year in Review**, and
+  switches to turn off HOS, DVIR and roadside inspections.
+
+## Core features
 
 ### Game selector, filter and map
 

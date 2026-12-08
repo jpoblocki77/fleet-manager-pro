@@ -10,16 +10,18 @@
 
 {% if not secure %}
 <div class="card" style="margin-bottom:16px" id="pwa-insecure"><div class="card-head"><h2>This connection isn't trusted by the phone yet</h2><span class="right badge warn">no install</span></div>
-  <p>Phones only install apps and allow notifications from a page with a certificate they trust. This page was opened over a plain or unverified connection, so it works as a website, but the phone won't install it.</p>
+  {% if selfmade %}<p>This tablet or phone is connected with this PC's own certificate, the one it warned about when you first opened Fleet Manager Pro. It works as a website, but phones and tablets only install apps and allow notifications from a certificate they trust.</p>
+  {% else %}<p>Phones and tablets only install apps and allow notifications from a page with a certificate they trust. This page was opened over a plain or unverified connection, so it works as a website, but the phone or tablet won't install it.</p>{% endif %}
   <p class="small muted" style="margin:0">{% if phone_ca %}Install the phone certificate below on this phone (once), then open this page again.{% else %}The Owner can make a phone certificate below; each phone installs it once.{% endif %}</p></div>
 {% endif %}
 
 <div class="grid g2" style="margin-bottom:16px">
   <div class="card" id="pwa-install-card"><div class="card-head"><h2>1. Install</h2><span class="right badge" id="pwa-mode">checking…</span></div>
     <p id="pwa-ready" hidden>Your browser can install it now: <button type="button" class="btn primary sm" id="pwa-install">{{ icon('download') }}Install app</button></p>
+    <p class="small" id="pwa-untrusted" hidden><b>This device doesn't trust the connection yet, so it can't install the app.</b> Install the phone certificate below (once), then close the browser tab and open this page again.</p>
     <ul class="small" style="margin:0 0 8px;padding-left:18px">
-      <li><b>Android (Chrome):</b> ⋮ menu → <i>Install app</i> (or <i>Add to Home screen</i>).</li>
-      <li><b>iPhone / iPad (Safari):</b> Share button → <i>Add to Home Screen</i>. Notifications need iOS 16.4 or later, and only work from the home-screen icon.</li>
+      <li><b>Android phone or tablet (Chrome):</b> ⋮ menu → <i>Install app</i> (or <i>Add to Home screen</i>).</li>
+      <li><b>iPhone / iPad (Safari):</b> Share button (top right on iPad) → <i>Add to Home Screen</i>. Notifications need iOS / iPadOS 16.4 or later, and only work from the home-screen icon.</li>
       <li><b>Windows / Mac (Chrome, Edge):</b> the install icon at the right of the address bar.</li>
     </ul>
     <p class="small muted" style="margin:0">Signing out empties the pages kept for offline use.</p></div>
@@ -48,7 +50,7 @@
   {% if phone_ca %}
   <p>Install this once on each phone, so it trusts Fleet Manager Pro's connection: <a class="btn sm" href="/app/fleet-manager-pro-ca.crt">{{ icon('download') }}Phone certificate</a></p>
   <ul class="small" style="margin:0 0 8px;padding-left:18px">
-    <li><b>Android:</b> Settings → Security (or Security &amp; privacy → More) → Encryption &amp; credentials → Install a certificate → <i>CA certificate</i> → pick the downloaded file.</li>
+    <li><b>Android:</b> Settings → Security (or Security &amp; privacy → More) → Encryption &amp; credentials → Install a certificate → <i>CA certificate</i> → pick the downloaded file. Samsung: Settings → Security and privacy (or Biometrics and security) → Other security settings → Install from device storage → <i>CA certificate</i>.</li>
     <li><b>iPhone / iPad:</b> open the download, then Settings → <i>Profile Downloaded</i> → Install. Then Settings → General → About → Certificate Trust Settings → turn on <i>Fleet Manager Pro phones</i>.</li>
   </ul>
   <p class="small muted" style="margin:0">It can only vouch for addresses on your own network (192.168.x.x, 10.x.x.x, 172.16–31.x.x) and this PC's name, never for a website on the internet. Remove it from the phone any time in the same settings.</p>

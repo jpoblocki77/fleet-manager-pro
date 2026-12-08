@@ -166,8 +166,14 @@
   // Only on a page a phone trusts (https or this PC itself). With the phone app turned off there's no manifest link:
   // a worker left from before is removed.
   const pwaOn = !!document.querySelector('link[rel="manifest"]');
+  // iPadOS Safari says it's a Mac; a Mac has no touch screen
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  let swFailed = false;
   if ("serviceWorker" in navigator && window.isSecureContext && !document.body.classList.contains("ov")) {
-    if (pwaOn) navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
+    // a refused worker on https almost always means the certificate was only clicked past, not trusted
+    if (pwaOn) navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
+      swFailed = true; document.dispatchEvent(new Event("fmp-sw-failed"));
+    });
     else navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister())).catch(() => {});
   }
   // Signing out forgets the pages kept for offline use, so the next person on this phone can't read them.
@@ -210,6 +216,15 @@
       const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
       mode.textContent = standalone ? "installed" : (window.isSecureContext ? "in the browser" : "can't install here");
       mode.className = "right badge " + (standalone ? "ok" : (window.isSecureContext ? "info" : "warn"));
+      const untrusted = () => {
+        if (standalone) return;
+        mode.textContent = "certificate not trusted"; mode.className = "right badge warn";
+        const u = $("#pwa-untrusted"); if (u) u.hidden = false;
+        const st = $("#push-state"), msg = $("#push-msg");
+        if (st) { st.textContent = "not here"; st.className = "right badge warn"; }
+        if (msg) msg.textContent = "This device doesn't trust the connection yet. Install the phone certificate below, then open this page again.";
+      };
+      if (swFailed) untrusted(); else document.addEventListener("fmp-sw-failed", untrusted);
     }
     const inst = $("#pwa-install");
     if (inst) inst.addEventListener("click", () => {
@@ -222,7 +237,7 @@
     if (!on) return;
     const say = (badge, cls, text) => { if (st) { st.textContent = badge; st.className = "right badge " + cls; } if (text && msg) msg.textContent = text; };
     if (!window.isSecureContext || !("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
-      say("not here", "warn", /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone
+      say("not here", "warn", isIOS && window.isSecureContext && !navigator.standalone
         ? "On iPhone and iPad, notifications only work from the home-screen icon: add it to the home screen first (Share → Add to Home Screen), then open it from there."
         : "This browser or connection can't get notifications. Open this page over a trusted connection (see the phone certificate below), in Chrome, Edge, Firefox or Safari.");
       return;

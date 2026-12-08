@@ -197,17 +197,20 @@ article{background:var(--card);border:1px solid var(--line);border-radius:14px;p
 article h2{margin:0;font-size:22px;color:var(--accent)}.meta{margin:2px 0 10px;color:var(--muted);font-size:14px}
 article ul{margin:0;padding-left:22px}article li{margin:4px 0}
 footer{text-align:center;color:var(--muted);font-size:13px;padding:10px 20px 40px}
+.site-links{margin:16px auto 0!important;max-width:none!important;font-size:14.5px;line-height:2}.site-links a,.site-links b{margin:0 9px;white-space:nowrap}header .site-links a,header .site-links b{color:#fff}.site-links a{text-decoration:none;border-bottom:1px solid currentColor}.site-links a:hover,.site-links a:focus-visible{border-bottom-width:2px}footer .site-links{margin:0 auto 8px!important}footer .site-links a{color:var(--accent)}footer .site-links b{color:var(--ink)}
 </style>
 </head>
 <body>
 <header><h1>What's new</h1>
 <p>Every update, newest first. Fleet Manager Pro checks for updates by itself and shows these notes when one arrives.</p>
-<p><a href="index.html">Home</a> &middot; <a href="features.html">Features</a> &middot; <a href="faq.html">FAQ</a> &middot; <a href="install.html">Install guide</a> &middot; <a href="https://discord.gg/uZF8HbfyUD" target="_blank" rel="noopener">Join our Discord</a></p></header>
+<p class="site-links"><a href="index.html">Home</a> <a href="features.html">Features guide</a> <a href="install.html">Installation guide</a> <a href="faq.html">FAQ &amp; troubleshooting</a> <b aria-current="page">What's new</b> <a href="downloads/">Downloads</a></p>
+<p><a href="https://discord.gg/uZF8HbfyUD" target="_blank" rel="noopener">Join our Discord</a></p></header>
 <main>
 """
 
 WHATS_NEW_FOOT = """</main>
-<footer><a href="https://discord.gg/uZF8HbfyUD" target="_blank" rel="noopener">Join our Discord</a> &middot; Fleet Manager Pro is (c) 2026 Jeff Poblocki. American Truck Simulator and Euro Truck Simulator 2 are trademarks of SCS Software, which is not affiliated with Fleet Manager Pro.</footer>
+<footer><p class="site-links"><a href="index.html">Home</a> <a href="features.html">Features guide</a> <a href="install.html">Installation guide</a> <a href="faq.html">FAQ &amp; troubleshooting</a> <b aria-current="page">What's new</b> <a href="downloads/">Downloads</a></p>
+<a href="https://discord.gg/uZF8HbfyUD" target="_blank" rel="noopener">Join our Discord</a> &middot; Fleet Manager Pro is (c) 2026 Jeff Poblocki. American Truck Simulator and Euro Truck Simulator 2 are trademarks of SCS Software, which is not affiliated with Fleet Manager Pro.</footer>
 </body>
 </html>
 """

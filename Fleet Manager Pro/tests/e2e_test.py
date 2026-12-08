@@ -5159,9 +5159,24 @@ def main():
     check("unregister" in c.get("/sw.js").get_data(as_text=True) and 'rel="manifest"' not in c.get("/").get_data(as_text=True),
           "phone app off: no manifest, and the worker removes itself")
     db.set_setting("pwa_on", "1")
+    from fmpro import tablet as tablet_
+    tbc_ = app.test_client()                     # a tablet that scanned the QR code, over the tablet door (https)
+    tkw_ = {"base_url": "https://192.168.1.20:8761"}
+    check(tbc_.get(f"/pair/{tablet_.new_code(boss_id)}", **tkw_).status_code == 302, "a tablet signs in over https")
+    tab_ = lambda: tbc_.get("/app", **tkw_).get_data(as_text=True)  # noqa: E731
+    tb_ = tab_()
+    check('id="pwa-insecure"' in tb_ and "this PC's own certificate" in tb_,
+          "a tablet over https with the PC's own certificate is told it can't install yet, and why")
+    check('id="pwa-insecure"' not in c.get("/app").get_data(as_text=True), "this PC itself can install")
+    jsb_ = c.get("/static/js/app.js").get_data(as_text=True)
+    check("maxTouchPoints" in jsb_ and "fmp-sw-failed" in jsb_ and 'id="pwa-untrusted"' in c.get("/app").get_data(as_text=True),
+          "iPads are recognised, and a refused certificate is explained on the page")
+    with open(os.path.join(os.path.dirname(pwa_.__file__), "templates", "tablet.html"), encoding="utf-8") as f_:
+        check("phone certificate" in f_.read(), "Connect a Tablet points to the phone certificate")
     check(c.get("/app/fleet-manager-pro-ca.crt").status_code == 404, "no phone certificate until the Owner makes one")
     r_ = post("/app/phone-cert", follow_redirects=True)
     check("Phone certificate made" in r_.get_data(as_text=True) and tlf_.phone_ca(tmp), "the Owner makes a phone certificate")
+    check('id="pwa-insecure"' not in tab_(), "with the phone certificate, the tablet can install")
     ca_ = c.get("/app/fleet-manager-pro-ca.crt")
     check(ca_.status_code == 200 and b"BEGIN CERTIFICATE" in ca_.data and "x509-ca-cert" in ca_.headers["Content-Type"],
           "phones download it")
