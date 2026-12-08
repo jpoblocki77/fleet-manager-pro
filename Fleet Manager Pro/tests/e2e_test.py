@@ -160,6 +160,11 @@ def main():
     check([x["amount"] for x in cap] == [300000.0] and db.setting("starting_balance") == "300000",
           f"starting capital is locked at 300,000 (the form asked for 5,000,000; got {[x['amount'] for x in cap]})")
     check('name="starting_balance"' not in c.get("/").get_data(as_text=True), "nothing on the pages can set the starting capital")
+    dash_dc_ = c.get("/").get_data(as_text=True)
+    check('href="https://discord.gg/uZF8HbfyUD" class="" target="_blank" rel="noopener"' in dash_dc_ and "Join our Discord" in dash_dc_,
+          "the sidebar's Community section links to the Fleet Manager Pro Discord, opening in a new tab")
+    log_dc_ = app.test_client().get("/login").get_data(as_text=True)
+    check('href="https://discord.gg/uZF8HbfyUD" target="_blank"' in log_dc_, "the sign-in page links to the Discord too")
     db.insert("ledger", account="company", category="capital", amount=4725000.0, description="Test top-up", created_at=0)
     r = c.post("/announcements", data={"title": "x", "body": "y"})
     check(r.status_code == 400, "POST without CSRF token is refused")
@@ -5625,6 +5630,11 @@ def main():
 
     # fees into the game's bank: a save slot with Fleet Manager Pro's own fees taken out, loaded by the player
     from fmpro import savegame as _sgf
+    bin_ = tempfile.mkdtemp(prefix="fmp-bin-")                           # never the real Recycle Bin
+    def fake_recycle_(path_):
+        shutil.move(path_, os.path.join(bin_, "%d-%s" % (len(os.listdir(bin_)), os.path.basename(path_))))
+        return True
+    _sm._recycle = fake_recycle_
     check(abs(_sm.fees_owed(link_) - 740) < 0.005, "fees not in the game's bank: maintenance, repairs and the app's fines (740)")
     check("fee-reminder" not in c.get("/").get_data(as_text=True), "below the reminder amount (1,000 by default): no Dashboard reminder")
     post("/savegame/fees/remind", {"amount": "500"})
@@ -5651,8 +5661,13 @@ def main():
     check(_sm.newest_save(profA)["slot"] == "autosave" and abs(_sm.account_balance(link_) - 251760) < 0.005
           and _sm.fee_state(link_)["pending"] is not None,
           "the slot itself isn't read as a save, and writing it changes nothing in Fleet Manager Pro yet")
-    check("Waiting for you to load" in c.get("/savegame").get_data(as_text=True), "the page says it waits for the slot to be loaded")
-    check("fee-reminder" not in c.get("/").get_data(as_text=True), "a slot waiting to be loaded: no reminder")
+    sp_ = c.get("/savegame").get_data(as_text=True)
+    check("Waiting for you to load" in sp_, "the page says it waits for the slot to be loaded")
+    check("Fee saves written (1)" in sp_ and "Waiting to be loaded" in sp_, "the fee save history shows the slot waiting")
+    dash_ = c.get("/").get_data(as_text=True)
+    check("fee-reminder" in dash_ and 'Load the save "Fleet Manager Pro - Fees paid" in the game' in dash_
+          and "Take them out of the save" not in dash_,
+          "a slot waiting to be loaded: the Dashboard says to load it, instead of offering to write it again")
     _tm.sleep(0.01)
     sm_write(profA, "autosave", 253000, 0, encrypt_=True)                 # still playing the old save
     _sm.process(force=True)
@@ -5665,6 +5680,12 @@ def main():
     check(fs_["pending"] is None and fs_["paid"] and fs_["paid"]["amount"] == 740 and abs(fs_["owed"]) < 0.005
           and abs(_sm.account_balance(link_) - 251760) < 0.005,
           "a save from the slot: the fees are paid in the game and no longer kept on top (not charged twice)")
+    check(not os.path.isdir(fdir_) and len(os.listdir(bin_)) == 1 and fs_["paid"]["recycled_at"]
+          and db.val("SELECT COUNT(*) FROM notifications WHERE text LIKE '%went to the Recycle Bin%'", (), 0) >= 1,
+          "the loaded Fees paid slot goes to the Recycle Bin so it can't be loaded twice, and the Owner is told")
+    sp_ = c.get("/savegame").get_data(as_text=True)
+    check("Fee saves written" in sp_ and "moved to the Recycle Bin" in sp_ and "740" in sp_,
+          "the Save game page lists the fee saves written, with the loaded one marked as moved to the Recycle Bin")
     _tm.sleep(0.01)
     sm_write(profA, "autosave", 252260, 0, encrypt_=True)
     _sm.process(force=True)
@@ -5689,6 +5710,101 @@ def main():
     check("less than the" in r_.get_data(as_text=True) and _sm.fee_state(link_)["pending"] is None,
           "fees bigger than the save's bank: refused, nothing written")
     db.ex("DELETE FROM ledger WHERE id=?", (big_,))
+
+    # money Fleet Manager Pro earns that the game never paid goes into the save: the "Fleet Manager Pro Fees Received" slot
+    def recv_slots_():
+        return [d_ for d_ in os.listdir(os.path.join(profA, "save"))
+                if d_.isdigit() and _sm._slot_name(os.path.join(profA, "save", d_)) == _sm.SETTLE_TITLE]
+    check(_sm.SETTLE_TITLE == "Fleet Manager Pro Fees Received" and db.setting("fees_received_auto") == "1",
+          "the slot is called Fleet Manager Pro Fees Received, written by itself unless turned off")
+    acct0_ = _sm.account_balance(link_)
+    _sme.post("customer bonus", 3000.0, "Loyal customer bonus")
+    check(abs(_sm.fees_owed(link_) + 3000) < 0.005, "a customer bonus the game never paid: Fleet Manager Pro owes the save 3,000")
+    n0_ = db.val("SELECT COUNT(*) FROM notifications WHERE text LIKE '%Fees Received%'", (), 0)
+    _tm.sleep(0.01)
+    sm_write(profA, "autosave", 251520, 0, encrypt_=True)                 # the game saves
+    _sm.process(force=True)
+    rs_ = recv_slots_()
+    check(len(rs_) == 1 and _sgf.read_sii(os.path.join(profA, "save", rs_[0], "game.sii"))
+          == _sgf.read_sii(os.path.join(profA, "save", "autosave", "game.sii")).replace("money_account: 251520", "money_account: 254520"),
+          "at the game's next save the Fees Received slot is written by itself: that save with 3,000 added to the bank")
+    check(abs(_sm.account_balance(link_) - (acct0_ + 3000)) < 0.005 and _sm.fee_state(link_)["pending"]["amount"] == -3000
+          and _sm.newest_save(profA)["slot"] == "autosave",
+          "the bonus stays on top of the save until it's loaded, and the slot isn't read as a save")
+    check(db.val("SELECT COUNT(*) FROM notifications WHERE text LIKE '%Fees Received%'", (), 0) == n0_ + 1,
+          "the Owner is told once to load it")
+    sp_ = c.get("/savegame").get_data(as_text=True)
+    check("Fleet Manager Pro Fees Received" in sp_ and "customer and contract bonuses" in sp_ and "Waiting for you to load" in sp_,
+          "the Save game page names the Fees Received slot")
+    _tm.sleep(0.01)
+    sm_write(profA, "autosave", 251520, 0, encrypt_=True)                 # played on and saved again: rewritten, not added
+    _sm.process(force=True)
+    check(recv_slots_() == rs_ and db.val("SELECT COUNT(*) FROM notifications WHERE text LIKE '%Fees Received%'", (), 0) == n0_ + 1,
+          "every save rewrites the same slot, and the same amount isn't announced again")
+    _tm.sleep(0.01)
+    sm_write(profA, "autosave", 254520, 0, encrypt_=True)                 # the slot was loaded, then the game saved
+    _sm.process(force=True)
+    fs_ = _sm.fee_state(link_)
+    check(fs_["pending"] is None and fs_["paid"] and fs_["paid"]["amount"] == -3000 and abs(fs_["owed"]) < 0.005
+          and abs(_sm.account_balance(link_) - (acct0_ + 3000)) < 0.005,
+          "a save from the Fees Received slot: the bonus is in the game's bank, counted once")
+    sp_ = c.get("/savegame").get_data(as_text=True)
+    check("Last received in the game" in sp_ and "That wasn't the Fees Received slot" in sp_, "the page says it was received")
+    post("/savegame/fees/auto", {})
+    check(db.setting("fees_received_auto") == "0", "the automatic slot can be turned off on the Save game page")
+    cb_ = db.insert("ledger", account="company", category="contract bonus", amount=500.0, description="contract bonus", created_at=_tm.time())
+    _tm.sleep(0.01)
+    sm_write(profA, "autosave", 254520, 0, encrypt_=True)
+    _sm.process(force=True)
+    check(_sm.fee_state(link_)["pending"] is None and abs(_sm.fees_owed(link_) + 500) < 0.005
+          and "Put it in the save" in c.get("/savegame").get_data(as_text=True),
+          "turned off: a contract bonus is still kept on top, but only written when Put it in the save is pressed")
+    dash_ = c.get("/").get_data(as_text=True)
+    check("fee-reminder" in dash_ and "Fleet Manager Pro earned isn't in the game's bank yet" in dash_ and "Put it in the save" in dash_,
+          "turned off: the Dashboard offers to put what Fleet Manager Pro earned in the save")
+    db.ex("DELETE FROM ledger WHERE id=?", (cb_,))
+    post("/savegame/fees/auto", {"on": "1"})
+    check(db.setting("fees_received_auto") == "1", "and turned back on")
+    _tm.sleep(0.01)
+    sm_write(profA, "9", 111, 0, name_="Fleet Manager Pro - Settle up")
+    check(_sm.newest_save(profA)["slot"] == "autosave", "a slot by the old name (Settle up) is still never taken as a real save")
+    shutil.rmtree(os.path.join(profA, "save", "9"))
+
+    # customer penalties stay on top like bonuses, and the Fees paid slot is written by itself once fees reach the reminder
+    acct1_ = _sm.account_balance(link_)
+    _sme.post("customer penalty", -600.0, "Customer contract #4 ended early")
+    check(abs(_sm.fees_owed(link_) - 600) < 0.005, "a customer penalty the game never charged is a fee to take out of the save")
+    check(db.setting("fees_paid_auto") == "1", "the Fees paid slot is written by itself unless turned off")
+    np0_ = db.val("SELECT COUNT(*) FROM notifications WHERE text LIKE '%Fees paid%'", (), 0)
+    _tm.sleep(0.01)
+    sm_write(profA, "autosave", 254520, 0, encrypt_=True)
+    _sm.process(force=True)
+    fp_ = _sm.fee_state(link_)["pending"]
+    fdirs_ = [d_ for d_ in os.listdir(os.path.join(profA, "save"))
+              if d_.isdigit() and _sm._slot_name(os.path.join(profA, "save", d_)) == _sm.FEES_TITLE]
+    check(fp_ and fp_["amount"] == 600 and len(fdirs_) == 1
+          and "money_account: 253920" in _sgf.read_sii(os.path.join(profA, "save", fdirs_[0], "game.sii"))
+          and abs(_sm.account_balance(link_) - (acct1_ - 600)) < 0.005,
+          "fees past the reminder amount (500): at the game's next save the Fees paid slot is written by itself (254,520 - 600)")
+    check(db.val("SELECT COUNT(*) FROM notifications WHERE text LIKE '%Fees paid%'", (), 0) == np0_ + 1,
+          "the Owner is told once to load it")
+    _tm.sleep(0.01)
+    sm_write(profA, "autosave", 254520, 0, encrypt_=True)
+    _sm.process(force=True)
+    check(db.val("SELECT COUNT(*) FROM notifications WHERE text LIKE '%Fees paid%'", (), 0) == np0_ + 1,
+          "rewritten at the next save without telling again")
+    _tm.sleep(0.01)
+    sm_write(profA, "autosave", 253920, 0, encrypt_=True)                 # the slot was loaded
+    _sm.process(force=True)
+    fs_ = _sm.fee_state(link_)
+    check(fs_["pending"] is None and fs_["paid"]["amount"] == 600 and abs(fs_["owed"]) < 0.005
+          and abs(_sm.account_balance(link_) - (acct1_ - 600)) < 0.005 and "fee-reminder" not in c.get("/").get_data(as_text=True),
+          "loaded: the penalty is paid in the game, counted once, and the Dashboard banner is gone")
+    post("/savegame/fees/auto", {"which": "paid"})
+    check(db.setting("fees_paid_auto") == "0" and db.setting("fees_received_auto") == "1",
+          "the automatic Fees paid slot is turned off on its own")
+    post("/savegame/fees/auto", {"which": "paid", "on": "1"})
+    check(db.setting("fees_paid_auto") == "1", "and back on")
 
     # hired drivers' trucks from the save, with their permanent wear (the game services them by itself)
     hsav_ = sm_save(251520).replace(" trucks: 0", " trucks: 2\r\n trucks[0]: _nameless.v1\r\n trucks[1]: _nameless.v2")
@@ -5732,6 +5848,15 @@ def main():
     check(abs(_sm.fees_owed(next(x for x in _sm.links() if x["key"] == f"driver:{d_uid_}")) - 400) < 0.005
           and f'value="driver:{d_uid_}"' in c.get("/savegame").get_data(as_text=True),
           "a driver's fines can be taken out of their own save too")
+    _tm.sleep(0.01)
+    _sme.post("savings interest", 30.0, "Interest 2% a year", account="savings", user_id=d_uid_)
+    _sme.post("retirement growth", 20.0, "Growth 5% a year", account="retirement", user_id=d_uid_)
+    _tm.sleep(0.01)
+    sm_write(profB, "quicksave", 4321, 0)
+    _sm.process(force=True)
+    check(abs(_sm.account_balance(next(x for x in _sm.links() if x["key"] == f"driver:{d_uid_}")) - 3971) < 0.005
+          and abs(_sm.fees_owed(next(x for x in _sm.links() if x["key"] == f"driver:{d_uid_}")) - 350) < 0.005,
+          "a driver's savings interest and retirement growth aren't undone by their own save (3,921 + 50)")
 
     # one save for the company and a My Bank (Combined): the game's bank holds both, the difference goes to the company
     _tm.sleep(0.01)
@@ -6743,6 +6868,101 @@ def main():
               f"a load the app missed is found in the save and paid by itself ({fw3_}, {dict(fr5_)})")
         check(_jf.watch(force=True) == [] and f"/jobs/{fj5_}?save=1#finish" not in c.get("/").get_data(as_text=True),
               "it's paid once, and the Dashboard stops asking")
+        # a load the tracker closed as abandoned (it lost sight of it) is still found in the save and paid
+        fj7_ = fjob_(boss_id_, destination_city="El Paso", status="abandoned", started_at=_ft.time() - 7200,
+                     finished_at=_ft.time() - 600)
+        db.insert("job_events", job_id=fj7_, user_id=boss_id_, kind="abandoned", amount=0, detail="Closed by Boss: not delivered",
+                  created_at=_ft.time() - 600)
+        db.set_setting("require_manual_approval", "0")
+        try:
+            fw4_ = _jf.watch(force=True)
+            check(fj7_ not in fw4_ and db.val("SELECT status FROM jobs WHERE id=?", (fj7_,)) == "abandoned",
+                  "a load a person closed as not delivered is never reopened from the save")
+            db.ex("DELETE FROM job_events WHERE job_id=?", (fj7_,))
+            db.ex("DELETE FROM jobs WHERE id=?", (fj7_,))
+            fj8_ = fjob_(boss_id_, destination_city="El Paso", status="abandoned", started_at=_ft.time() - 9 * 86400,
+                         finished_at=_ft.time() - 8 * 86400)
+            check(fj8_ not in _jf.watch(force=True), "one closed by the tracker over a week ago is left alone")
+            db.ex("DELETE FROM jobs WHERE id=?", (fj8_,))
+            fj6_ = fjob_(boss_id_, destination_city="El Paso", status="abandoned", started_at=_ft.time() - 7200,
+                         finished_at=_ft.time() - 600)
+            fw5_ = _jf.watch(force=True)
+        finally:
+            db.set_setting("require_manual_approval", appr_was_)
+        fr6_ = db.one("SELECT * FROM jobs WHERE id=?", (fj6_,))
+        check(fw5_ == [fj6_] and fr6_["status"] == "delivered" and fr6_["revenue"] == 9999
+              and db.val("SELECT COUNT(*) FROM ledger WHERE job_id=? AND category='freight'", (fj6_,)) == 1
+              and "after it was closed as abandoned" in (db.val("SELECT detail FROM job_events WHERE job_id=? AND kind='delivered'", (fj6_,)) or ""),
+              f"a load the tracker closed as abandoned is found delivered in the save and paid ({fw5_}, {dict(fr6_)})")
+        check(_jf.watch(force=True) == [], "and paid only once")
+        # an older abandoned load (out of watch's week) can be looked for in the save from its page and paid there
+        sii5_ = (sii4_.replace(" stats_data: 4\n", " stats_data: 5\n")
+                 .replace(" stats_data[3]: _nameless.s3\n", " stats_data[3]: _nameless.s3\n stats_data[4]: _nameless.s4\n"))
+        sii5_ = sii5_[:sii5_.rindex("}")] + pent_(4, 6543, 420, 5, "houston") + "}\n"
+        open(os.path.join(fprof_, "save", "autosave", "game.sii"), "w", encoding="utf-8").write(sii5_)
+        fj9_ = fjob_(boss_id_, 4, destination_city="Houston", status="abandoned", started_at=_ft.time() - 21 * 86400,
+                     finished_at=_ft.time() - 20 * 86400)
+        check(_jf.watch(force=True) == [], "an abandoned load older than a week isn't paid by itself")
+        fp9_ = c.get(f"/jobs/{fj9_}").get_data(as_text=True)
+        check("Delivered in the game after all?" in fp9_ and f"/jobs/{fj9_}?save=1" in fp9_,
+              "an abandoned load's page offers to look for it in the save")
+        fps9_ = c.get(f"/jobs/{fj9_}?save=1").get_data(as_text=True)
+        check("Found in the save" in fps9_ and "6,543" in fps9_ and 'value="save"' in fps9_
+              and 'value="typed"' not in fps9_ and 'value="drop"' not in fps9_,
+              "found: it offers to mark it delivered with the save's pay, and nothing typed in")
+        post(f"/jobs/{fj9_}/finish", {"how": "save"})
+        fr9_ = db.one("SELECT * FROM jobs WHERE id=?", (fj9_,))
+        check(fr9_["status"] == "delivered" and fr9_["revenue"] == 6543
+              and db.val("SELECT COUNT(*) FROM ledger WHERE job_id=? AND category='freight'", (fj9_,)) == 1
+              and "after it was closed as abandoned" in (db.val("SELECT detail FROM job_events WHERE job_id=? AND kind='delivered'", (fj9_,)) or ""),
+              f"marked delivered from the save, paid once ({dict(fr9_)})")
+        fj10_ = fjob_(boss_id_, destination_city="El Paso", status="abandoned", started_at=_ft.time() - 21 * 86400,
+                      finished_at=_ft.time() - 20 * 86400)
+        fps10_ = c.get(f"/jobs/{fj10_}?save=1").get_data(as_text=True)
+        check("isn't in the newest save" in fps10_ and 'value="save"' not in fps10_,
+              "a run whose pay a later load already took isn't found again (no double pay)")
+        post(f"/jobs/{fj10_}/finish", {"how": "typed", "revenue": "5000", "driven_km": "300"})
+        post(f"/jobs/{fj10_}/finish", {"how": "save"})
+        check(db.val("SELECT status FROM jobs WHERE id=?", (fj10_,)) == "abandoned"
+              and db.val("SELECT COUNT(*) FROM ledger WHERE job_id=?", (fj10_,)) == 0,
+              "an abandoned load can't be typed in or paid twice from the save")
+        # the tracker writes why it closed a load as abandoned into the load's history
+        lj_ = dict(job, job_delivered=False, job_finished=False, refuel_paid=False)
+        t_lost_ = service.JobTracker(uid)
+        for i_ in range(3):
+            feed(t_lost_, dict(lj_, job_starting_time=90000, game_time_abs=90000 + i_, cargo="Lost Test A", cargo_id="lost_a"))
+        jl1_ = db.val("SELECT id FROM jobs WHERE user_id=? AND cargo_id='lost_a' AND status='in_progress'", (uid,))
+        t_lost_ = service.JobTracker(uid)         # the app restarted, and the game now runs another job
+        for i_ in range(3):
+            feed(t_lost_, dict(lj_, job_starting_time=90100, game_time_abs=90100 + i_, cargo="Lost Test B", cargo_id="lost_b"))
+        jl2_ = db.val("SELECT id FROM jobs WHERE user_id=? AND cargo_id='lost_b' AND status='in_progress'", (uid,))
+        lost_ = db.val("SELECT detail FROM job_events WHERE job_id=? AND kind='lost'", (jl1_,)) or ""
+        check(jl1_ and jl2_ and db.val("SELECT status FROM jobs WHERE id=?", (jl1_,)) == "abandoned"
+              and "another job started in the game (Lost Test B" in lost_,
+              f"another job started: the old one is closed as abandoned and its history says why ({jl1_}, {jl2_}, {lost_!r})")
+        fpl_ = c.get(f"/jobs/{jl1_}").get_data(as_text=True)
+        check("another job started in the game" in fpl_ and "Delivered in the game after all?" in fpl_,
+              "the load's page shows why, and offers to look in the save")
+        for jx_ in (jl1_, jl2_):
+            for tb_ in ("job_events", "job_points", "ledger"):
+                db.ex(f"DELETE FROM {tb_} WHERE job_id=?", (jx_,))  # nosec B608
+            db.ex("DELETE FROM jobs WHERE id=?", (jx_,))
+        # the driver page compares the last 30 days as a company driver with owning a truck
+        from fmpro import owneroperator as _oo
+        oc_ = _oo.compare(boss_id_)
+        dp_ = c.get(f"/drivers/{boss_id_}").get_data(as_text=True)
+        check(oc_ and oc_["loads"] >= 1 and oc_["best"] and len(oc_["trucks"]) >= 1
+              and "Company driver or owner-operator?" in dp_ and "Owner-operators are turned off" in dp_
+              and f"{oc_['company']:,.0f}" in dp_ and abs(oc_["share"] - oc_["revenue"] * oc_["share_pct"] / 100) < 0.01,
+              f"the driver page compares company pay with owning a truck over the last 30 days ({oc_ and oc_['company']})")
+        db.set_setting("owner_operators", "1")
+        try:
+            dp_ = c.get(f"/drivers/{boss_id_}").get_data(as_text=True)
+            check("Owner-operators are turned off" not in dp_ and "/bank#own-truck" in dp_,
+                  "owner-operators on: it links to buying a truck")
+        finally:
+            db.set_setting("owner_operators", "0")
+        check(_oo.compare(boss_id_, days=-1) is None, "no loads in the window: nothing to compare")
     finally:
         _hub.live.pop(boss_id_, None)
         if live_was_:

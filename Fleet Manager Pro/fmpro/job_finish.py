@@ -114,7 +114,10 @@ def lookup(job, local):
     if not s:
         return None, None
     try:
-        return match(job, _read_log(s)), s
+        m = match(job, _read_log(s))
+        if m and job["status"] == "abandoned" and m["n"] <= _taken(job):
+            m = None                                 # a later load of the same run already took that pay
+        return m, s
     except Exception:  # noqa: BLE001  # a damaged or locked save just means typing the pay in
         log.info("finish by hand: couldn't read %s", s["path"], exc_info=True)
         return None, s
@@ -146,33 +149,42 @@ def _hand_back(job, now):
         db.update("trucks", job["truck_id"], status="returned", assigned_user_id=None, last_seen=now)
 
 
-def deliver(jid, by, manager, revenue, km, from_save, auto=False):
+def deliver(jid, by, manager, revenue, km, from_save, auto=False, reopen=False):
     """Mark an in-progress load delivered. revenue/km: what it paid and how far it went (km None keeps what the
     tracker saw, else the planned distance). Paid at once when a manager does it or the pay came from the save
     (unless every job needs approval, or the pay is far above the offer); otherwise held for a manager.
-    auto: the app found it in the save by itself (by is None then).
+    auto: the app found it in the save by itself (by is None then). reopen: the load may also be one the tracker
+    closed as abandoned (it lost sight of it) that the save shows was delivered.
     Returns "paid", "held", or None when the load isn't in progress (any more)."""
     from . import bank
+    ok = ("in_progress", "abandoned") if reopen else ("in_progress",)
     j = db.one("SELECT * FROM jobs WHERE id=?", (jid,))
-    if not j or j["status"] != "in_progress":
+    if not j or j["status"] not in ok:
         return None
     _release(j)
     now = time.time()
     with bank.lock:                         # a double click must not pay it twice
-        if db.val("SELECT status FROM jobs WHERE id=?", (jid,)) != "in_progress":
+        if db.val("SELECT status FROM jobs WHERE id=?", (jid,)) not in ok:
             return None
         if km is None:
             km = j["driven_km"] or j["planned_km"] or 0
         db.update("jobs", jid, status="delivered", revenue=round(revenue, 2), driven_km=round(km, 2),
                   finished_at=now, reviewed_by=by if manager else None)
         who = economy.user_name(by)
-        if auto:
+        if auto and j["status"] == "abandoned":
+            detail = "Found delivered in the save after it was closed as abandoned"
+        elif j["status"] == "abandoned":
+            detail = f"Marked delivered by {who} from the save, after it was closed as abandoned"
+        elif auto:
             detail = "Found delivered in the save (the app missed the delivery)"
         else:
             detail = f"Marked delivered by {who} (pay from the save)" if from_save else f"Marked delivered by {who}"
         db.insert("job_events", job_id=jid, user_id=j["user_id"], kind="delivered", amount=round(revenue, 2),
                   detail=detail, created_at=now)
-        if j["contract_id"]:
+        if j["contract_id"] and j["status"] == "abandoned":     # its contract only if nothing else took it since
+            db.ex("UPDATE contracts SET status='completed', completed_at=?, job_id=? WHERE id=? "
+                  "AND (job_id=? OR (job_id IS NULL AND status='open'))", (now, jid, j["contract_id"], jid))
+        elif j["contract_id"]:
             db.update("contracts", j["contract_id"], status="completed", completed_at=now, job_id=jid)
         too_much = bool(j["income"]) and revenue > j["income"] * 2 + 1000
         hold = not manager and (not from_save or too_much or db.setting("require_manual_approval") == "1")
@@ -222,6 +234,7 @@ def drop(jid, by):
 # ---------------------------------------------------------------------------------- by itself, and the Dashboard
 AUTO_EVERY = 60          # seconds between looks
 AUTO_AFTER = 120         # a load started this recently isn't looked for yet
+REOPEN_DAYS = 7          # a load the tracker closed as abandoned is looked for in the save this long
 STUCK_AFTER = 3600       # the Dashboard asks about a load in progress this long (that the game isn't running now)
 _auto = {"t": 0.0, "seen": {}}
 
@@ -241,8 +254,10 @@ def _taken(job):
 
 def watch(force=False):
     """The telemetry loop calls this every few seconds: a load still in progress here that the game isn't running,
-    whose delivery is in a save written after it started, is finished from the save (as Look in the save would).
-    Once per load and save. Returns the ids finished. Never raises."""
+    whose delivery is in a save written after it started, is finished from the save (as Look in the save would). So is
+    a load the tracker closed as abandoned in the last REOPEN_DAYS days (it lost sight of it: the game started another
+    job, or the job vanished), but never one a person closed or the game cancelled. Once per load and save. Returns
+    the ids finished. Never raises."""
     if not force and time.time() - _auto["t"] < AUTO_EVERY:
         return []
     _auto["t"] = time.time()
@@ -254,9 +269,11 @@ def watch(force=False):
             return []
         with _APP[-1].app_context():
             here, now, cache = local_user(), time.time(), {}
-            for j in db.q("SELECT * FROM jobs WHERE status='in_progress' AND started_at<? ORDER BY id",
-                          (now - AUTO_AFTER,)):
-                if still_running(j):
+            for j in db.q("SELECT * FROM jobs WHERE started_at<? AND (status='in_progress' OR (status='abandoned' "
+                          "AND finished_at>? AND NOT EXISTS (SELECT 1 FROM job_events e WHERE e.job_id=jobs.id "
+                          "AND e.kind IN ('abandoned','cancelled')))) ORDER BY id",
+                          (now - AUTO_AFTER, now - REOPEN_DAYS * 86400)):
+                if j["status"] == "in_progress" and still_running(j):
                     continue
                 s = save_for(j, j["user_id"] == here)
                 if not s or s["mtime"] <= j["started_at"] or _auto["seen"].get(j["id"]) == (s["path"], s["mtime"]):
@@ -269,7 +286,7 @@ def watch(force=False):
                     continue
                 if not m or m["n"] <= _taken(j):
                     continue
-                r = deliver(j["id"], None, False, m["revenue"], m["km"], True, auto=True)
+                r = deliver(j["id"], None, False, m["revenue"], m["km"], True, auto=True, reopen=True)
                 if r:
                     log.info("load #%s found delivered in %s: %s", j["id"], s["path"], r)
                     done.append(j["id"])

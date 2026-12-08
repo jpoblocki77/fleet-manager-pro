@@ -230,8 +230,9 @@ def _recovery_prompt(u):
 
 
 def _fee_reminders():
-    """Dashboard: fees (maintenance, repairs, Fleet Manager Pro's fines) that reached the amount to take them out of
-    the game's bank. The Owner only: the button writes a save slot."""
+    """Dashboard: the save slots waiting to be loaded in the game, fees (maintenance, repairs, customer penalties, Fleet
+    Manager Pro's fines) that reached the amount to take them out of the game's bank, and money Fleet Manager Pro
+    earned the game never paid (savemoney.reminders). The Owner only: the buttons write a save slot."""
     if not can("owner"):
         return []
     from . import savemoney
@@ -534,9 +535,10 @@ def job_detail(jid):
     events = db.q("SELECT * FROM job_events WHERE job_id=? ORDER BY created_at", (jid,))
     points = db.q("SELECT t, x, z, speed FROM job_points WHERE job_id=? ORDER BY t", (jid,))
     fin = None
-    if j["status"] == "in_progress" and (j["user_id"] == user()["id"] or can("dispatcher")):
+    if j["status"] in ("in_progress", "abandoned") and (j["user_id"] == user()["id"] or can("dispatcher")):
         from . import job_finish
-        fin = {"running": job_finish.still_running(j), "looked": False}
+        fin = {"running": j["status"] == "in_progress" and job_finish.still_running(j), "looked": False,
+               "closed": j["status"] == "abandoned"}
         if request.args.get("save") and not fin["running"]:
             found, save = job_finish.lookup(j, _is_local() and j["user_id"] == user()["id"])
             fin |= {"looked": True, "match": found, "save": save}
@@ -547,7 +549,7 @@ def job_detail(jid):
 @login_required
 def job_finish(jid):
     """A load delivered in the game that the app still shows in progress: mark it delivered (pay from the save, or
-    typed in), or close it as not delivered."""
+    typed in), or close it as not delivered. A load closed as abandoned can still be paid from the save."""
     from . import job_finish as jf
     j = db.one("SELECT * FROM jobs WHERE id=?", (jid,))
     if not j:
@@ -556,13 +558,14 @@ def job_finish(jid):
     if j["user_id"] != u["id"] and not can("dispatcher"):
         abort(403)
     back = redirect(url_for("pages.job_detail", jid=jid))
-    if j["status"] != "in_progress":
+    how = request.form.get("how")
+    closed = j["status"] == "abandoned"
+    if j["status"] != "in_progress" and not (closed and how == "save"):
         flash("This load isn't in progress any more.", "error")
         return back
-    if jf.still_running(j):
+    if not closed and jf.still_running(j):
         flash("The game is running this load right now: deliver it there and it's recorded by itself.", "error")
         return back
-    how = request.form.get("how")
     if how == "drop":
         if jf.drop(jid, u["id"]):
             flash(f"Load #{jid} closed as not delivered.", "success")
@@ -572,7 +575,7 @@ def job_finish(jid):
         if not found:
             flash("This delivery isn't in the save. Save the game after delivering, or type in what it paid.", "error")
             return back
-        res = jf.deliver(jid, u["id"], can("admin"), found["revenue"], found["km"], True)
+        res = jf.deliver(jid, u["id"], can("admin"), found["revenue"], found["km"], True, reopen=closed)
     elif how == "typed":
         res = jf.deliver(jid, u["id"], can("admin"), num("revenue", 0, 1e7),
                          unit_num("driven_km", "dist", 0, 20000, None), False)
@@ -1317,7 +1320,14 @@ def driver_profile(uid):
                            pending=bank.pending(uid) if private else 0, can_token=can_token,
                            agent_line=agent_line, agent_where=agent_where,
                            divisions=db.q("SELECT * FROM divisions ORDER BY name"), live=HUB.get(uid),
-                           recovery_left=_recovery_left(uid) if uid == user()["id"] else None)
+                           recovery_left=_recovery_left(uid) if uid == user()["id"] else None,
+                           oo_cmp=_oo_compare(uid) if private else None)
+
+
+def _oo_compare(uid):
+    from . import owneroperator
+    c = owneroperator.compare(uid)
+    return c and dict(c, on=owneroperator.enabled(), own=bool(owneroperator.active(uid)))
 
 
 def _recovery_left(uid):

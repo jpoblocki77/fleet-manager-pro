@@ -192,3 +192,45 @@ def process(now=None):
                 db.notify(uid, "Your last truck payment is in: the truck is yours.", "/bank#own-truck", "success")
     for uid, kind, tid in done:
         drivercredit.mark(uid, kind, f"truck #{tid}")
+
+
+TRUCK_COSTS = ("repairs", "maintenance", "tyres")
+
+
+def compare(uid, days=30):
+    """What this driver's delivered loads of the last `days` would have paid them as a company driver and as an
+    owner-operator, at today's settings: {"loads", "km", "revenue", "company", "share", "fuel", "repairs", "insurance",
+    "weeks", "trucks": [{key, name, weekly, lease, net, diff}], "best"}. None without a delivered load."""
+    from . import fuel_prices
+    since = time.time() - days * 86400
+    jobs = db.q("SELECT game, revenue, income, driven_km, planned_km, fuel_used FROM jobs WHERE user_id=? "
+                "AND status='delivered' AND finished_at>=?", (uid, since))
+    if not jobs:
+        return None
+    rate = db.val("SELECT pay_per_km FROM users WHERE id=?", (uid,))
+    rate = db.setting_f("driver_pay_per_km", 0.4) if rate is None else rate
+    comm = db.setting_f("driver_commission_pct", 0)
+    revenue = sum((j["revenue"] or j["income"] or 0) for j in jobs)
+    km = sum((j["driven_km"] or j["planned_km"] or 0) for j in jobs)
+    company = round(km * rate + revenue * comm / 100, 2)                  # what economy.py pays a company driver
+    paid = {}
+    fuel = round(sum((j["fuel_used"] or 0) * paid.setdefault(j["game"], fuel_prices.last_paid(uid, j["game"]))
+                     for j in jobs), 2)
+    repairs = round(-(db.val(
+        f"""SELECT SUM(amount) FROM ledger WHERE category IN ({','.join('?' * len(TRUCK_COSTS))}) AND created_at>=?
+            AND (driver_id=? OR (account='driver' AND user_id=?)
+                 OR job_id IN (SELECT id FROM jobs WHERE user_id=?))""",  # nosec B608  # only ? placeholders are built
+        (*TRUCK_COSTS, since, uid, uid, uid), 0.0) or 0.0), 2)
+    weeks = days / 7
+    sh = round(revenue * share() / 100, 2)
+    ins = round(insurance() * weeks, 2)
+    trucks = []
+    for o in offers(uid):
+        lease = round(o["weekly"] * weeks, 2)
+        net = round(sh - fuel - repairs - ins - lease, 2)
+        trucks.append({"key": o["key"], "name": o["name"], "weekly": o["weekly"], "lease": lease, "net": net,
+                       "diff": round(net - company, 2)})
+    best = max(trucks, key=lambda t: t["net"])
+    return {"loads": len(jobs), "km": round(km, 1), "revenue": round(revenue, 2), "company": company, "rate": rate,
+            "comm": comm, "share_pct": share(), "share": sh, "fuel": fuel, "repairs": repairs, "insurance": ins,
+            "weeks": round(weeks, 1), "days": days, "trucks": trucks, "best": best}

@@ -37,6 +37,20 @@
       {% if p.discord %}<dt>Discord</dt><dd>{{ p.discord }}</dd>{% endif %}{% if p.truckersmp_id %}<dt>TruckersMP</dt><dd>{{ p.truckersmp_id }}</dd>{% endif %}{% if p.steam_id %}<dt>Steam</dt><dd>{{ p.steam_id }}</dd>{% endif %}
       {% set imp = current_units() == 'imperial' %}{% set rate_km = p.pay_per_km if p.pay_per_km is not none else S.driver_pay_per_km|float %}
       <dt>Pay rate</dt><dd>{{ (rate_km * 1.609344 if imp else rate_km)|money(2) }}/{{ 'mi' if imp else 'km' }}</dd></dl></div>
+    {% if oo_cmp %}{% set o = oo_cmp %}<div class="card" id="oo-compare"><h2>Company driver or owner-operator?</h2>
+      <p class="small muted">{{ o.loads }} load{{ '' if o.loads == 1 else 's' }} delivered in the last {{ o.days }} days ({{ o.km|dist }}, {{ o.revenue|money }} in load pay), paid at today's settings.</p>
+      <dl class="kv"><dt>As a company driver</dt><dd><b>{{ o.company|money }}</b></dd>
+        <dt>Owner-operator's {{ o.share_pct|round(0)|int }}%</dt><dd>{{ o.share|money }}</dd>
+        <dt>Less fuel</dt><dd class="neg">-{{ o.fuel|money }}</dd><dt>Less repairs</dt><dd class="neg">-{{ o.repairs|money }}</dd>
+        <dt>Less insurance ({{ o.weeks }} wk)</dt><dd class="neg">-{{ o.insurance|money }}</dd></dl>
+      <table class="small" style="margin-top:6px"><thead><tr><th>Lease-purchased truck</th><th class="num">Lease</th><th class="num">Keeps</th><th class="num">vs company</th></tr></thead><tbody>
+      {% for t in o.trucks %}<tr{% if t.key == o.best.key %} style="font-weight:600"{% endif %}><td>{{ t.name|tr }}</td><td class="num neg">-{{ t.lease|money }}</td><td class="num">{{ t.net|money }}</td>
+        <td class="num {{ 'pos' if t.diff > 0 else 'neg' }}">{{ '+' if t.diff > 0 else '' }}{{ t.diff|money }}</td></tr>{% endfor %}</tbody></table>
+      <p class="small" style="margin-top:6px">{% if o.best.diff > 0 %}Owning the <b>{{ o.best.name|tr }}</b> would have paid {{ o.best.diff|money }} more.{% else %}Driving for the company paid more: {{ (-o.best.diff)|money }} more than the best own truck.{% endif %}
+        <span class="muted">Fuel at the last price paid; repairs are the ones booked to these loads.</span>
+        {% if o.own %}<span class="muted">Already an owner-operator: the company driver line is what the pay per distance and commission would have been.</span>
+        {% elif not o.on %}<span class="muted">Owner-operators are turned off ({% if can('owner') %}<a href="/settings">Settings</a>{% else %}the Owner can turn them on{% endif %}).</span>
+        {% else %}<a href="/bank#own-truck">Get a truck of your own on My Bank</a>.{% endif %}</p></div>{% endif %}
     {% if can_token %}
     <div class="card accent"><h2>Remote telemetry</h2>
       <p class="small muted">To log jobs from {{ 'your' if is_self else 'their' }} own PC, run this there in the Fleet Manager Pro folder (installed on or copied to that PC):</p>

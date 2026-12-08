@@ -36,7 +36,9 @@ def page():
                   ORDER BY l.created_at DESC, l.id DESC LIMIT 40""", (savemoney.CATEGORY,))
     return render_template("savegame.html", st=st, company=company, info=info, profiles=profiles, drivers=drivers,
                            adj=adj, linked={x["user_id"]: x for x in st if x["account"] == "driver"},
-                           remind_at=db.setting_f("fees_remind_at", 1000))
+                           remind_at=db.setting_f("fees_remind_at", 1000),
+                           fees_auto=db.setting("fees_received_auto", "1") == "1",
+                           fees_paid_auto=db.setting("fees_paid_auto", "1") == "1", auto_min=savemoney.AUTO_MIN)
 
 
 @bp.route("/savegame/company", methods=["POST"])
@@ -127,7 +129,7 @@ def fees_undo():
     cur = db.setting("currency", "$") or "$"
     db.audit(user()["id"], "save game", f"fees {cur}{amount:,.0f} for {link['label']}: not paid in the game after all")
     flash(f"Undone: the {cur}{amount:,.0f} in fees is kept on top of your save again, and the account was matched to "
-          "your save.", "success")
+          "your save. If its slot went to the Recycle Bin, write it again with the button.", "success")
     return redirect(url_for("saves.page") + ("" if key == "company" else "#drivers"))
 
 
@@ -143,6 +145,25 @@ def fees_remind():
     cur = db.setting("currency", "$") or "$"
     flash("The Dashboard won't remind you about fees." if not at else
           f"The Dashboard reminds you when fees not in the game's bank reach {cur}{at:,.0f}.", "success")
+    return redirect(url_for("saves.page"))
+
+
+@bp.route("/savegame/fees/auto", methods=["POST"])
+@login_required(role="owner")
+def fees_auto():
+    """Turn a slot written by itself at every game save on or off: which=paid the Fees paid slot (once fees reach the
+    reminder amount), otherwise the Fees Received slot."""
+    on = request.form.get("on") == "1"
+    if request.form.get("which") == "paid":
+        db.set_setting("fees_paid_auto", "1" if on else "0")
+        flash(f"At every game save, the slot \"{savemoney.FEES_TITLE}\" is written by itself once fees reach the "
+              "reminder amount." if on else
+              "The Fees paid save is only written when you press Take them out of the save.", "success")
+    else:
+        db.set_setting("fees_received_auto", "1" if on else "0")
+        flash(f"At every game save, the slot \"{savemoney.SETTLE_TITLE}\" is written by itself when Fleet Manager Pro "
+              "earned money the game never paid." if on else
+              "The Fees Received save is only written when you press Put it in the save.", "success")
     return redirect(url_for("saves.page"))
 
 

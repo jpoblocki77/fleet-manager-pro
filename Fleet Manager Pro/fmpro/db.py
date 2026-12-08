@@ -237,6 +237,8 @@ DEFAULT_SETTINGS = {
     "tablet_access": "0",               # 1 = tablets/phones on this network can connect (HTTPS on port+1)
     "fluid_alerts": "1",                # 1 = notify the driver and managers when fuel or AdBlue runs low
     "fees_remind_at": "1000",           # Dashboard: remind the Owner when fees not in the game's bank reach this (0 = never)
+    "fees_received_auto": "1",          # savemoney.auto_settle: write the Fees Received slot at every save when owed
+    "fees_paid_auto": "1",              # savemoney.auto_settle: write the Fees paid slot at every save once fees reach fees_remind_at
     "auto_update": "1",                 # 1 = install verified updates by themselves when nobody is driving. On for
                                         # new companies (2.0.10); existing ones keep the value they already had
     "auto_backup": "1",                 # daily copy of fleet.db in data/backups (newest 14 kept)
@@ -324,7 +326,9 @@ def init(path):
                              ("users", "apps_seen", "REAL DEFAULT 0"), ("applications", "answers", "TEXT DEFAULT ''"),
                              ("applications", "found_via", "TEXT DEFAULT ''"),
                              # 1.4.4: a simulated rest (minutes) - a zero-length marker line the HOS clocks count as rest
-                             ("hos_logs", "sim_rest", "INTEGER DEFAULT 0")):
+                             ("hos_logs", "sim_rest", "INTEGER DEFAULT 0"),
+                             # 2.1.13: a loaded Fees paid / Fees Received slot moved to the Recycle Bin (savemoney.py)
+                             ("save_fee_slots", "recycled_at", "REAL")):
         if col not in {r[1] for r in c.execute(f"PRAGMA table_info({table})")}:
             c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
             if col == "game" and table in ("hos_logs", "hos_violations", "dvirs"):

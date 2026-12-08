@@ -18,6 +18,7 @@ class _Sessions(SecureCookieSessionInterface):
 
 APP_NAME = "Fleet Manager Pro"
 COPYRIGHT = "© 2026 Jeff Poblocki. All rights reserved."
+DISCORD_URL = "https://discord.gg/uZF8HbfyUD"   # the Fleet Manager Pro Discord: help, news and other players
 # FROZEN: running as the buyer's Fleet Manager Pro.exe. Our .exe is built with Nuitka, which never sets sys.frozen
 # and points sys.executable at a phantom python.exe (8.3 short path) in the .exe's folder - it marks compiled
 # modules with __compiled__ instead. PyInstaller builds set sys.frozen.
@@ -320,7 +321,7 @@ def _filters(app):
     def globals_():
         from . import recruit, tlsfront, updater, whatsnew
         from .telemetry.service import HUB
-        return {"NEW_APPS": recruit.waiting(auth.user()), "APP_NAME": APP_NAME, "COPYRIGHT": COPYRIGHT, "STARTING_CAPITAL": db.STARTING_CAPITAL, "VERSION": VERSION, "progress": economy.progress,
+        return {"NEW_APPS": recruit.waiting(auth.user()), "APP_NAME": APP_NAME, "COPYRIGHT": COPYRIGHT, "DISCORD_URL": DISCORD_URL, "STARTING_CAPITAL": db.STARTING_CAPITAL, "VERSION": VERSION, "progress": economy.progress,
                 "lan_pin": tlsfront.fingerprint(app.config["DATA_DIR"]),
                 "S": db.all_settings(), "now": time.time(), "AGENT_CMD": AGENT_CMD,
                 "UPDATE": updater.state(), "TRACKER": HUB.tracker_problem(), "WHATS_NEW": whatsnew.for_user(auth.user()),

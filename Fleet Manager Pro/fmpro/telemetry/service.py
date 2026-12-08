@@ -294,8 +294,13 @@ class JobTracker:
                 self._pos = None                 # picked up again: don't measure a jump from where we were before
                 return
         # an older unfinished job in THIS game is abandoned (a job open in the other game keeps waiting)
-        db.ex("UPDATE jobs SET status='abandoned', finished_at=? WHERE user_id=? AND status='in_progress' "
-              "AND COALESCE(game,'ats')=?", (now, self.user_id, v["game"]))
+        for old in db.q("SELECT id FROM jobs WHERE user_id=? AND status='in_progress' AND COALESCE(game,'ats')=?",
+                        (self.user_id, v["game"])):
+            db.update("jobs", old["id"], status="abandoned", finished_at=now)
+            db.insert("job_events", job_id=old["id"], user_id=self.user_id, kind="lost", amount=0, created_at=now,
+                      detail=f"Closed as abandoned by the tracker: another job started in the game "
+                             f"({v['cargo']}, {v['source_city']} to {v['destination_city']}). If it was delivered, "
+                             "it's found in the save and paid.")
         unlicensed = cdl.blocked(self.user_id) and not self.demo and not cdl.active_test(self.user_id)
         trailer = next((t for t in trailers if t.get("attached")), None)
         contract = db.one("SELECT * FROM contracts WHERE status IN ('open','assigned') AND "
@@ -617,6 +622,10 @@ class JobTracker:
             if now - self.off_job_since > 15:
                 self.flush()
                 db.update("jobs", self.job_id, status="abandoned", finished_at=now)
+                db.insert("job_events", job_id=self.job_id, user_id=self.user_id, kind="lost", amount=0, created_at=now,
+                          detail="Closed as abandoned by the tracker: the job was gone from the game for 15 s without "
+                                 "a delivery or cancel (a profile change?). If it was delivered, it's found in the "
+                                 "save and paid.")
                 jlog.info("driver #%s: job #%s ABANDONED (gone from the game for 15 s without a delivery or cancel)",
                           self.user_id, self.job_id)
                 self._hand_back(now)

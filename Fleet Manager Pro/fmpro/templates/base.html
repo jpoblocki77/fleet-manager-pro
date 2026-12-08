@@ -88,6 +88,7 @@
         ('/events', ep.startswith('pages.event'), 'cal', 'Events &amp; Convoys', true, ''),
         ('/leaderboard', ep == 'pages.leaderboard', 'trophy', 'Leaderboard', true, ''),
         ('/achievements', ep == 'pages.achievements', 'medal', 'Achievements', true, ''),
+        (DISCORD_URL, false, 'chat', 'Join our Discord', true, ''),
       ]),
       ('Setup', [
         ('/overlay/setup', ep == 'pages.overlay_setup', 'live', 'Overlays', true, ''),
@@ -103,7 +104,7 @@
       {% for it in items if it[4] %}{% set ns.n = ns.n + 1 %}{% if it[1] %}{% set ns.on = true %}{% endif %}{% endfor %}
       {% if ns.n %}
       {% if title %}<details class="nav-grp" data-grp="{{ title.split(' ')[0]|lower }}"{% if ns.on %} open data-here="1"{% endif %}><summary class="nav-sec">{{ title }}</summary>{% endif %}
-      {% for href, on, ic, label, show, extra in items if show %}<a href="{{ href }}" class="{{ 'active' if on }}">{{ icon(ic) }}{{ label|safe }}{{ extra|safe }}</a>
+      {% for href, on, ic, label, show, extra in items if show %}<a href="{{ href }}" class="{{ 'active' if on }}"{% if href.startswith('http') %} target="_blank" rel="noopener"{% endif %}>{{ icon(ic) }}{{ label|safe }}{{ extra|safe }}</a>
       {% endfor %}
       {% if title %}</details>{% endif %}
       {% endif %}{% endfor %}

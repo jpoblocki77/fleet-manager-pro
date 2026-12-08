@@ -17,16 +17,33 @@
   </div>
 </div>
 
-{% for f in fee_reminders %}
+{% for f in fee_reminders %}{% set who = 'Company account' if f.account == 'company' else f.label ~ "'s bank" %}
 <div class="update-banner app-banner fee-reminder" role="status">
+  {% if f.kind == 'waiting' %}
+  <span class="ub-tag">{{ icon('money') }}{{ 'Fees' if f.amount > 0 else 'Earned' }}</span>
+  <span class="ub-text"><b>Load the save "{{ f.title }}" in the game</b>
+    <span class="small muted">{{ who }}: it {{ 'takes' if f.amount > 0 else 'puts' }} {{ f.amount|abs|money }} {{ 'out of' if f.amount > 0 else 'into' }}
+      the game's bank. Written {{ f.created_at|ago }}; it's rewritten at every game save, so loading it never loses play.</span></span>
+  <span class="ub-actions"><a class="btn sm ghost" href="/savegame">Save game</a></span>
+  {% elif f.kind == 'earned' %}
+  <span class="ub-tag">{{ icon('money') }}Earned</span>
+  <span class="ub-text"><b>{{ (-f.owed)|money }} Fleet Manager Pro earned isn't in the game's bank yet</b>
+    <span class="small muted">{{ who }}: bonuses, broker premiums, fuel savings and returns, less its fees. Put it in the save, then load the
+      Fees Received slot in the game (save in the game first).</span></span>
+  <span class="ub-actions">
+    <form method="post" action="/savegame/fees" class="inline">{{ csrf() }}<input type="hidden" name="key" value="{{ f.key }}"><input type="hidden" name="next" value="/">
+      <button class="btn sm primary">Put it in the save</button></form>
+    <a class="btn sm ghost" href="/savegame">Save game</a></span>
+  {% else %}
   <span class="ub-tag">{{ icon('money') }}Fees</span>
   <span class="ub-text"><b>{{ f.owed|money }} in fees isn't in the game's bank yet</b>
-    <span class="small muted">{{ 'Company account' if f.account == 'company' else f.label ~ "'s bank" }}: maintenance, repairs and
+    <span class="small muted">{{ who }}: maintenance, repairs, customer penalties and
       Fleet Manager Pro's fines. Take them out of the save, then load the Fees paid slot in the game (save in the game first).</span></span>
   <span class="ub-actions">
     <form method="post" action="/savegame/fees" class="inline">{{ csrf() }}<input type="hidden" name="key" value="{{ f.key }}"><input type="hidden" name="next" value="/">
       <button class="btn sm primary">Take them out of the save</button></form>
     <a class="btn sm ghost" href="/savegame">Save game</a></span>
+  {% endif %}
 </div>
 {% endfor %}
 {% if autostart_prompt %}

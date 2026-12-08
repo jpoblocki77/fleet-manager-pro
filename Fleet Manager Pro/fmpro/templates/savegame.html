@@ -4,18 +4,26 @@
 {% macro gname(g) %}{{ 'ATS' if g == 'ats' else 'ETS2' }}{% endmacro %}
 {% macro feebox(l) %}{% set f = l.fees %}
   <div class="fees small" style="margin:8px 0">
-    {% if f.pending %}<div class="flash info" style="margin:4px 0">Waiting for you to load <b>Fleet Manager Pro - {{ 'Fees paid' if f.pending.amount > 0 else 'Settle up' }}</b> in the game
+    {% if f.pending %}<div class="flash info" style="margin:4px 0">Waiting for you to load <b>{{ 'Fleet Manager Pro - Fees paid' if f.pending.amount > 0 else 'Fleet Manager Pro Fees Received' }}</b> in the game
       ({{ f.pending.amount|abs|money }} {{ 'taken out of' if f.pending.amount > 0 else 'added to' }} the bank). Written {{ f.pending.created_at|ago }} from your save "{{ f.pending.source }}".</div>{% endif %}
-    {% if f.owed >= 1 %}<div class="between"><span>Fees not in the game's bank yet <span class="muted">(maintenance, repairs, Fleet Manager Pro's fines)</span></span><b class="neg">{{ f.owed|money(2) }}</b></div>
+    {% if f.owed >= 1 %}<div class="between"><span>Fees not in the game's bank yet <span class="muted">(maintenance, repairs, customer penalties, Fleet Manager Pro's fines)</span></span><b class="neg">{{ f.owed|money(2) }}</b></div>
       {% if can('owner') %}<form method="post" action="/savegame/fees" style="margin-top:6px">{{ csrf() }}<input type="hidden" name="key" value="{{ l.key }}">
         <button class="btn sm" data-confirm="Write a save slot with {{ f.owed|money }} taken out of the bank? Load it in the game afterwards (save in the game first if you've played since your last save).">{{ icon('money') }}Take them out of the save</button></form>{% endif %}
-    {% elif f.owed <= -1 %}<div class="between"><span>Owed to the game's bank <span class="muted">(broker premiums Fleet Manager Pro paid on top of the game's pay, less its fees)</span></span><b class="pos">{{ (-f.owed)|money(2) }}</b></div>
+      {% if fees_paid_auto and remind_at > 0 %}<div class="muted" style="margin-top:4px">Once this reaches {{ remind_at|money }}, the slot <b>Fleet Manager Pro - Fees paid</b> is written by itself every time the game saves: load it in the game to pay them.</div>{% endif %}
+    {% elif f.owed <= -1 %}<div class="between"><span>Fleet Manager Pro earned, not in the game's bank yet <span class="muted">(customer and contract bonuses, broker premiums, fuel savings, investment returns, less its fees)</span></span><b class="pos">{{ (-f.owed)|money(2) }}</b></div>
       {% if can('owner') %}<form method="post" action="/savegame/fees" style="margin-top:6px">{{ csrf() }}<input type="hidden" name="key" value="{{ l.key }}">
-        <button class="btn sm" data-confirm="Write a save slot with {{ (-f.owed)|money }} added to the bank? Load it in the game afterwards (save in the game first if you've played since your last save).">{{ icon('money') }}Put it in the save</button></form>{% endif %}
+        <button class="btn sm" data-confirm="Write the Fees Received save slot with {{ (-f.owed)|money }} added to the bank? Load it in the game afterwards (save in the game first if you've played since your last save).">{{ icon('money') }}Put it in the save</button></form>{% endif %}
+      {% if fees_auto and f.owed <= -auto_min %}<div class="muted" style="margin-top:4px">Every time the game saves, the slot <b>Fleet Manager Pro Fees Received</b> is written by itself with this added: load it in the game to get the money.</div>{% endif %}
     {% elif not f.pending %}<span class="muted">The game's bank has every fee.</span>{% endif %}
-    {% if f.paid %}<div class="muted row" style="margin-top:4px;gap:8px;align-items:center">Last {{ 'paid' if f.paid.amount > 0 else 'settled up' }} in the game: {{ f.paid.amount|abs|money }}, seen {{ f.paid.settled_at|ago }}.
+    {% if f.paid %}<div class="muted row" style="margin-top:4px;gap:8px;align-items:center">Last {{ 'paid' if f.paid.amount > 0 else 'received' }} in the game: {{ f.paid.amount|abs|money }}, seen {{ f.paid.settled_at|ago }}.
       {% if can('owner') %}<form method="post" action="/savegame/fees/undo" class="inline">{{ csrf() }}<input type="hidden" name="key" value="{{ l.key }}">
-        <button class="btn sm ghost" data-confirm="Keep the {{ f.paid.amount|money }} in fees on top of your save again? Use this when you never loaded the Fees paid slot.">That wasn't the Fees paid slot</button></form>{% endif %}</div>{% endif %}
+        <button class="btn sm ghost" data-confirm="Keep the {{ f.paid.amount|money }} in fees on top of your save again? Use this when you never loaded that slot.">That wasn't the {{ 'Fees paid' if f.paid.amount > 0 else 'Fees Received' }} slot</button></form>{% endif %}</div>{% endif %}
+    {% if l.history %}<details class="fee-history" style="margin-top:6px"><summary>Fee saves written ({{ l.history|length }})</summary>
+      <table class="small" style="margin-top:4px"><thead><tr><th>Written</th><th>Save</th><th class="num">Amount</th><th>Status</th></tr></thead><tbody>
+      {% for h in l.history %}<tr><td>{{ h.created_at|ago }}</td><td>{{ 'Fees paid' if h.amount > 0 else 'Fees Received' }}</td>
+        <td class="num {{ 'neg' if h.amount > 0 else 'pos' }}">{{ '-' if h.amount > 0 else '+' }}{{ h.amount|abs|money }}</td>
+        <td>{% if h.status == 'pending' %}Waiting to be loaded{% elif h.status == 'paid' %}Loaded {{ h.settled_at|ago }}{% if h.recycled_at %}, moved to the Recycle Bin{% endif %}{% elif h.status == 'replaced' %}Replaced by a newer one{% elif h.status == 'undone' %}Not loaded (undone){% else %}{{ h.status }}{% endif %}</td></tr>{% endfor %}
+      </tbody></table></details>{% endif %}
   </div>
 {% endmacro %}
 {% macro picker(name_game, name_prof, cur_game, cur_prof) %}
@@ -48,7 +56,15 @@
     {% if can('owner') %}<form method="post" action="/savegame/fees/remind" class="row small" style="gap:6px;align-items:center;margin:6px 0">{{ csrf() }}
       <span>Remind me on the Dashboard when fees reach</span>
       <input type="number" name="amount" min="0" step="1" value="{{ '%.0f'|format(remind_at) }}" style="width:110px" aria-label="Reminder amount">
-      <button class="btn sm ghost">Save</button><span class="muted">(0 = never)</span></form>{% endif %}
+      <button class="btn sm ghost">Save</button><span class="muted">(0 = never)</span></form>
+    <form method="post" action="/savegame/fees/auto" class="row small" style="gap:6px;align-items:center;margin:6px 0">{{ csrf() }}
+      <label class="row" style="gap:6px;align-items:center"><input type="checkbox" name="on" value="1"{% if fees_auto %} checked{% endif %} onchange="this.form.submit()">
+        Write the <b>Fleet Manager Pro Fees Received</b> save by itself at every game save when Fleet Manager Pro earned {{ auto_min|money }} or more the game never paid</label>
+      <noscript><button class="btn sm ghost">Save</button></noscript></form>
+    <form method="post" action="/savegame/fees/auto" class="row small" style="gap:6px;align-items:center;margin:6px 0">{{ csrf() }}<input type="hidden" name="which" value="paid">
+      <label class="row" style="gap:6px;align-items:center"><input type="checkbox" name="on" value="1"{% if fees_paid_auto %} checked{% endif %} onchange="this.form.submit()">
+        Write the <b>Fleet Manager Pro - Fees paid</b> save by itself at every game save once fees reach the reminder amount</label>
+      <noscript><button class="btn sm ghost">Save</button></noscript></form>{% endif %}
     {% if company.error %}<div class="flash error">{{ company.error }}</div>{% endif %}
   {% else %}<p class="muted">Not linked: the company account is kept by Fleet Manager Pro alone.</p>{% endif %}
   {% if can('owner') %}
