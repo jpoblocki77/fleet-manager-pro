@@ -72,14 +72,14 @@
 "(between 300 and 850)": [
 "templates/finance.html"
 ],
-"(broker premiums Fleet Manager Pro paid on top of the game's pay, less its fees)": [
-"templates/savegame.html"
-],
 "(create the folder if needed).": [
 "templates/settings.html"
 ],
 "(crimson)": [
 "templates/settings.html"
+],
+"(customer and contract bonuses, broker premiums, fuel savings, investment returns, less its fees)": [
+"templates/savegame.html"
 ],
 "(days away from home, not taxed)": [
 "templates/bank.html"
@@ -105,6 +105,9 @@
 "(in the game)": [
 "templates/insurance.html"
 ],
+"(is one)": [
+"templates/drivers.html"
+],
 "(leave empty if you've forgotten it: the code says whose it is)": [
 "templates/forgot.html"
 ],
@@ -117,7 +120,7 @@
 "(logged manually)": [
 "templates/job_detail.html"
 ],
-"(maintenance, repairs, Fleet Manager Pro's fines)": [
+"(maintenance, repairs, customer penalties, Fleet Manager Pro's fines, expenses you entered by hand)": [
 "templates/savegame.html"
 ],
 "(met)": [
@@ -179,6 +182,12 @@
 ],
 "({0} MB)": [
 "templates/updates.html"
+],
+"({0} drove {1} a week).": [
+"templates/driver.html"
+],
+"({0} found)": [
+"templates/jobs.html"
 ],
 "({0} if the week ended now)": [
 "templates/customers.html"
@@ -260,6 +269,9 @@
 ", if you made a set on your profile.": [
 "templates/forgot.html"
 ],
+", moved to the Recycle Bin": [
+"templates/savegame.html"
+],
 ", newest {0}": [
 "templates/system.html"
 ],
@@ -321,11 +333,14 @@
 ". No privileged intents are needed: leave those switches off.": [
 "templates/settings.html"
 ],
-". Notifications need iOS 16.4 or later, and only work from the home-screen icon.": [
+". Notifications need iOS / iPadOS 16.4 or later, and only work from the home-screen icon.": [
 "templates/app.html"
 ],
 ". On a new PC, install Fleet Manager Pro first, start it once, close it, then copy the file over.": [
 "templates/system.html"
+],
+". Open a driver for the full breakdown.": [
+"templates/drivers.html"
 ],
 ". Set": [
 "templates/overlay_setup.html"
@@ -1373,6 +1388,9 @@
 "ATS rules": [
 "templates/settings.html"
 ],
+"Abandoned loads found in the save": [
+"templates/jobs.html"
+],
 "About": [
 "templates/vtc_profile.html"
 ],
@@ -1618,6 +1636,9 @@
 "Allowed host names": [
 "templates/settings.html"
 ],
+"Already an owner-operator: the company driver line is what the pay per distance and commission would have been.": [
+"templates/driver.html"
+],
 "Already dissolved.": [
 "templates/settings.html"
 ],
@@ -1690,8 +1711,10 @@
 "templates/updates.html"
 ],
 "Android (Chrome):": [
-"templates/app.html",
 "templates/tablet.html"
+],
+"Android phone or tablet (Chrome):": [
+"templates/app.html"
 ],
 "Android:": [
 "templates/app.html"
@@ -1768,6 +1791,9 @@
 "Arrows compare with {0}": [
 "templates/year_review.html"
 ],
+"As a company driver": [
+"templates/driver.html"
+],
 "As things are": [
 "templates/what_if.html"
 ],
@@ -1789,8 +1815,17 @@
 "Assigned drivers get a notification; Cancel or Reopen a contract if plans change.": [
 "howto.py"
 ],
+"At every game save, the slot \"{0}\" is written by itself once fees reach the reminder amount.": [
+"savemoney_views.py"
+],
+"At every game save, the slot \"{0}\" is written by itself when Fleet Manager Pro earned money the game never paid.": [
+"savemoney_views.py"
+],
 "At least {0} years old": [
 "templates/vtc_profile.html"
+],
+"At these rates owning a truck never pays more than driving for the company, however far {0}": [
+"templates/driver.html"
 ],
 "Attend a company event.": [
 "economy.py (label)"
@@ -2442,11 +2477,17 @@
 "Check again": [
 "templates/_firewall.html"
 ],
+"Check and pay": [
+"templates/dashboard.html"
+],
 "Check every item: OK or defect.": [
 "compliance_views.py"
 ],
 "Check now": [
 "templates/recruitment.html"
+],
+"Checked by {0}: not delivered in the game": [
+"job_finish.py"
 ],
 "Checked {0} save{1}:": [
 "savemoney_views.py"
@@ -2560,6 +2601,7 @@
 "templates/bank.html",
 "templates/base.html",
 "templates/finance.html",
+"templates/jobs.html",
 "templates/reports.html"
 ],
 "Close Fleet Manager Pro.": [
@@ -2572,8 +2614,20 @@
 "Close load #{0} as not delivered? It isn't paid.": [
 "templates/job_detail.html"
 ],
+"Close load {0}": [
+"templates/jobs.html"
+],
 "Close the overlay": [
 "templates/overlay_setup.html"
+],
+"Close the ticked as not delivered": [
+"templates/jobs.html"
+],
+"Close the ticked loads as not delivered? They won't be looked for in the save again.": [
+"templates/jobs.html"
+],
+"Closed": [
+"templates/jobs.html"
 ],
 "Closed by {0}: not delivered": [
 "job_finish.py"
@@ -2662,6 +2716,15 @@
 ],
 "Company default ({0})": [
 "templates/driver.html"
+],
+"Company driver or owner-operator, looking back:": [
+"templates/drivers.html"
+],
+"Company driver or owner-operator?": [
+"templates/driver.html"
+],
+"Company driver pays {0} more": [
+"templates/drivers.html"
 ],
 "Company growth spending is off (Settings → Economy).": [
 "templates/fuel_contracts.html",
@@ -3338,6 +3401,9 @@
 "Delivered": [
 "templates/performance.html"
 ],
+"Delivered in the game after all?": [
+"templates/job_detail.html"
+],
 "Delivered in the game, but still in progress here?": [
 "templates/job_detail.html"
 ],
@@ -3776,6 +3842,9 @@
 "Driving experience": [
 "templates/apply.html"
 ],
+"Driving for the company paid more: {0} more than the best own truck.": [
+"templates/driver.html"
+],
 "Driving in the road part": [
 "templates/cdl_panel.html"
 ],
@@ -4155,6 +4224,9 @@
 "Every repair, in the game or recorded here: the whole bill, what the company's insurance paid, and what the company paid (the deductible plus its share, never more than the bill). Only the company's part goes on the books.": [
 "templates/insurance.html"
 ],
+"Every time the game saves, the slot": [
+"templates/savegame.html"
+],
 "Every time you drive, a session: the loads, the route, the money. Copy the summary into a video description or Discord.": [
 "templates/sessions.html"
 ],
@@ -4283,11 +4355,11 @@
 "Favourite cargo": [
 "templates/driver.html"
 ],
-"Fees not in the game's bank yet": [
+"Fee saves written ({0})": [
 "templates/savegame.html"
 ],
-"Fees paid in the game: {0}{1} came out of your save's bank, so Fleet Manager Pro no longer keeps them on top.": [
-"savemoney.py"
+"Fees not in the game's bank yet": [
+"templates/savegame.html"
 ],
 "Ferry / train": [
 "templates/job_detail.html"
@@ -4457,7 +4529,8 @@
 "templates/dispatch.html"
 ],
 "Fleet Manager Pro - Fees paid": [
-"savemoney.py (label)"
+"savemoney.py (label)",
+"templates/savegame.html"
 ],
 "Fleet Manager Pro - Rest": [
 "savegame.py (label)"
@@ -4465,17 +4538,21 @@
 "Fleet Manager Pro - Settle up": [
 "savemoney.py (label)"
 ],
-"Fleet Manager Pro - {0}": [
-"templates/savegame.html"
-],
 "Fleet Manager Pro Auto Start": [
 "autostart.py (label)"
+],
+"Fleet Manager Pro Fees Received": [
+"savemoney.py (label)",
+"templates/savegame.html"
 ],
 "Fleet Manager Pro can't read the game right now: deliveries, fuel and live data aren't being logged.": [
 "templates/base.html"
 ],
 "Fleet Manager Pro copies the save you pick into a": [
 "templates/dispatch.html"
+],
+"Fleet Manager Pro earned, not in the game's bank yet": [
+"templates/savegame.html"
 ],
 "Fleet Manager Pro has stopped": [
 "templates/stopped.html"
@@ -4609,6 +4686,9 @@
 "Found delivered in the save (the app missed the delivery)": [
 "job_finish.py"
 ],
+"Found delivered in the save after it was closed as abandoned": [
+"job_finish.py"
+],
 "Found in the save: it paid": [
 "templates/job_detail.html"
 ],
@@ -4704,6 +4784,9 @@
 ],
 "Fuel Contracts": [
 "templates/fuel_contracts.html"
+],
+"Fuel at the last price paid; repairs are the ones booked to these loads.": [
+"templates/driver.html"
 ],
 "Fuel bought": [
 "templates/fuel_tax.html"
@@ -4868,6 +4951,9 @@
 "templates/settings.html"
 ],
 "Generate a new token? The old one stops working.": [
+"templates/driver.html"
+],
+"Get a truck of your own on My Bank": [
 "templates/driver.html"
 ],
 "Get paid now": [
@@ -5317,6 +5403,9 @@
 "Install the game plugin: copy": [
 "templates/drivers_connect.html"
 ],
+"Install the phone certificate below (once), then close the browser tab and open this page again.": [
+"templates/app.html"
+],
 "Install the phone certificate below on this phone (once), then open this page again.": [
 "templates/app.html"
 ],
@@ -5477,6 +5566,9 @@
 "Jobs with this truck": [
 "templates/truck.html"
 ],
+"Join our Discord": [
+"templates/auth_base.html"
+],
 "Keep me signed in on this device": [
 "templates/login.html"
 ],
@@ -5495,7 +5587,7 @@
 "Keep or replace, every truck": [
 "templates/truck.html"
 ],
-"Keep the {0} in fees on top of your save again? Use this when you never loaded the Fees paid slot.": [
+"Keep the {0} in fees on top of your save again? Use this when you never loaded that slot.": [
 "templates/savegame.html"
 ],
 "Keep these somewhere safe, away from this PC: a password manager, a note on your phone, or printed out. If you forget your password, press": [
@@ -5516,6 +5608,9 @@
 ],
 "Keeping {0} or more in savings raises your credit score a little each week.": [
 "templates/bank.html"
+],
+"Keeps": [
+"templates/driver.html"
 ],
 "Kept in the company's data on this PC and never shown again. Anyone with the token can control the bot, so don't share it.": [
 "templates/settings.html"
@@ -5629,6 +5724,7 @@
 ],
 "Lease": [
 "templates/bank.html",
+"templates/driver.html",
 "templates/fleet.html"
 ],
 "Lease #{0}": [
@@ -5674,6 +5770,9 @@
 ],
 "Lease-purchase the {0}? {1} down now, then {2} every Friday for {3} weeks.": [
 "templates/bank.html"
+],
+"Lease-purchased truck": [
+"templates/driver.html"
 ],
 "Leased the {0} on the {1} plan: {2}{3} down, then {4}{5} a week for {6} weeks.": [
 "leasing_views.py",
@@ -5725,6 +5824,15 @@
 ],
 "Lent by the game for a quick job: no repairs or maintenance to pay, and it can't be sold": [
 "templates/fleet.html"
+],
+"Less fuel": [
+"templates/driver.html"
+],
+"Less insurance ({0} wk)": [
+"templates/driver.html"
+],
+"Less repairs": [
+"templates/driver.html"
 ],
 "Let a driver send their game from their own PC, anywhere, so their jobs, truck and logbook show up here under their name.": [
 "templates/drivers_connect.html"
@@ -5865,8 +5973,14 @@
 "Load game": [
 "templates/dispatch.html"
 ],
+"Load the save \"{0}\" in the game": [
+"templates/dashboard.html"
+],
 "Loaded": [
 "templates/next_load.html"
+],
+"Loaded {0}": [
+"templates/savegame.html"
 ],
 "Loads": [
 "templates/brokers.html",
@@ -5996,6 +6110,9 @@
 "Look": [
 "templates/overlay_setup.html"
 ],
+"Look for the loads the tracker closed as abandoned in the last {0} days in the game's save": [
+"templates/jobs.html"
+],
 "Look in the save": [
 "templates/job_detail.html"
 ],
@@ -6104,10 +6221,16 @@
 "Mark delivered with these": [
 "templates/job_detail.html"
 ],
+"Mark the ticked loads delivered and pay them from the save?": [
+"templates/jobs.html"
+],
 "Marked delivered by {0}": [
 "job_finish.py"
 ],
 "Marked delivered by {0} (pay from the save)": [
+"job_finish.py"
+],
+"Marked delivered by {0} from the save, after it was closed as abandoned": [
 "job_finish.py"
 ],
 "Marked repaired; the truck is back in service.": [
@@ -6837,6 +6960,9 @@
 "No roadside inspections yet.": [
 "templates/compliance.html"
 ],
+"No save was found for this driver.": [
+"templates/job_detail.html"
+],
 "No save was found for this driver: type in what it paid.": [
 "templates/job_detail.html"
 ],
@@ -6903,6 +7029,15 @@
 "None in this copy.": [
 "templates/whats_new.html"
 ],
+"None of the {0} load(s) the tracker closed as abandoned in the last {1} days are in the save as delivered. Save the game after delivering, then check again.": [
+"templates/jobs.html"
+],
+"None of those loads could be closed.": [
+"pages.py"
+],
+"None of those loads were found in the save any more.": [
+"pages.py"
+],
 "None yet.": [
 "templates/customers.html",
 "templates/driver.html",
@@ -6927,6 +7062,9 @@
 "Not filed yet. The Owner files it.": [
 "templates/finance.html"
 ],
+"Not in the save": [
+"templates/jobs.html"
+],
 "Not installed on this PC. The game uses its own insurance rules.": [
 "templates/insurance.html"
 ],
@@ -6934,6 +7072,9 @@
 "templates/savegame.html"
 ],
 "Not linked: the company account is kept by Fleet Manager Pro alone.": [
+"templates/savegame.html"
+],
+"Not loaded (undone)": [
 "templates/savegame.html"
 ],
 "Not now": [
@@ -7159,6 +7300,9 @@
 "On-time rate": [
 "templates/performance.html"
 ],
+"Once this reaches {0}, the slot": [
+"templates/savegame.html"
+],
 "One bedroom in town, close to the yard.": [
 "templates/household.html"
 ],
@@ -7372,9 +7516,6 @@
 "templates/savegame.html",
 "templates/statement.html"
 ],
-"Owed to the game's bank": [
-"templates/savegame.html"
-],
 "Own trucks": [
 "templates/reports.html"
 ],
@@ -7387,11 +7528,26 @@
 "Owner account": [
 "templates/setup.html"
 ],
+"Owner-operator pays {0} more": [
+"templates/drivers.html"
+],
 "Owner-operator share of a load (%)": [
 "templates/settings.html"
 ],
 "Owner-operator truck insurance a week": [
 "templates/settings.html"
+],
+"Owner-operator's {0}%": [
+"templates/driver.html"
+],
+"Owner-operators are turned off (": [
+"templates/driver.html"
+],
+"Owning a truck would have paid you more in each of the last {0} weeks ({1} more in all). See how it adds up.": [
+"owneroperator.py"
+],
+"Owning the": [
+"templates/driver.html"
 ],
 "Paid": [
 "templates/cdl.html",
@@ -7404,6 +7560,9 @@
 ],
 "Paid in after tax": [
 "templates/tax_summary.html"
+],
+"Paid in the game": [
+"templates/jobs.html"
 ],
 "Paid late": [
 "templates/invoices.html"
@@ -7492,6 +7651,9 @@
 ],
 "Pay is on hold": [
 "templates/job_detail.html"
+],
+"Pay load {0}": [
+"templates/jobs.html"
 ],
 "Pay off loan #{0} for {1} now?": [
 "templates/bank.html",
@@ -7651,10 +7813,10 @@
 "Phone notifications are off for the company (Settings → Company → Phone app).": [
 "templates/app.html"
 ],
-"Phones need a certificate from your Owner first. Ask them to open this page on the PC and make one.": [
+"Phones and tablets only install apps and allow notifications from a page with a certificate they trust. This page was opened over a plain or unverified connection, so it works as a website, but the phone or tablet won't install it.": [
 "templates/app.html"
 ],
-"Phones only install apps and allow notifications from a page with a certificate they trust. This page was opened over a plain or unverified connection, so it works as a website, but the phone won't install it.": [
+"Phones need a certificate from your Owner first. Ask them to open this page on the PC and make one.": [
 "templates/app.html"
 ],
 "Phones show a warning for this PC's own certificate and won't install the app. Make a phone certificate: this PC gets a new certificate signed by a small certificate authority that each phone installs once.": [
@@ -8076,6 +8238,9 @@
 "Put in at least {0}% to get the full company match.": [
 "templates/retirement.html"
 ],
+"Put it in the save": [
+"templates/dashboard.html"
+],
 "Put out of service": [
 "cdl.py (label)"
 ],
@@ -8335,6 +8500,9 @@
 ],
 "Replace: two or more signs. Watch: one. Signs: over {0}, worth under 30% of its price, repairs per {1} over 1.5x the fleet's, or losing money on 3+ loads.": [
 "templates/insights.html"
+],
+"Replaced by a newer one": [
+"templates/savegame.html"
 ],
 "Report": [
 "templates/compliance.html"
@@ -8848,6 +9016,7 @@
 "templates/setup.html"
 ],
 "Settings": [
+"templates/driver.html",
 "templates/settings.html"
 ],
 "Settings saved.": [
@@ -8862,14 +9031,11 @@
 "Settings, Compliance": [
 "templates/cdl.html"
 ],
-"Settled up in the game: {0}{1} went into your save's bank.": [
-"savemoney.py"
-],
 "Share": [
 "templates/insights.html",
 "templates/insurance.html"
 ],
-"Share button →": [
+"Share button (top right on iPad) →": [
 "templates/app.html"
 ],
 "Share this link on Discord, TruckersMP, your website or socials. It works from anywhere, even when this PC is off — applications wait online and arrive here within about 10 minutes of Fleet Manager Pro running (or press": [
@@ -9048,6 +9214,12 @@
 "Something went wrong on this page. The details are in System & Backups > Logs.": [
 "auth.py"
 ],
+"Sort by who'd gain most as an owner-operator": [
+"templates/drivers.html"
+],
+"Sorted by who'd gain most as an owner-operator": [
+"templates/drivers.html"
+],
 "Source": [
 "templates/expenses.html",
 "templates/settings.html"
@@ -9214,6 +9386,7 @@
 "templates/fuel_contracts.html",
 "templates/jobs.html",
 "templates/leasing.html",
+"templates/savegame.html",
 "templates/trailer_leasing.html",
 "templates/truck.html"
 ],
@@ -9518,7 +9691,7 @@
 "That was a broker load: {0}{1} extra for the company from {2}.": [
 "brokers.py"
 ],
-"That wasn't the Fees paid slot": [
+"That wasn't the {0} slot": [
 "templates/savegame.html"
 ],
 "That's a quick-job truck: the game looks after it, so there's no maintenance to pay.": [
@@ -9532,6 +9705,12 @@
 "savemoney_views.py"
 ],
 "The Dashboard won't remind you about fees.": [
+"savemoney_views.py"
+],
+"The Fees Received save is only written when you press Put it in the save.": [
+"savemoney_views.py"
+],
+"The Fees paid save is only written when you press Take them out of the save.": [
 "savemoney_views.py"
 ],
 "The Owner can make a phone certificate below; each phone installs it once.": [
@@ -9773,6 +9952,9 @@
 "The game's own save is the truth about money. Link a profile, and every time the game saves (autosaves too) the account is matched to the bank balance in that save, with the difference booked as a": [
 "templates/savegame.html"
 ],
+"The game's save shows these loads were delivered after the tracker closed them as abandoned. The pay and distance come from the game's own log.": [
+"templates/jobs.html"
+],
 "The games have repair insurance built in: when you repair, you pay a": [
 "templates/insurance.html"
 ],
@@ -9891,6 +10073,9 @@
 "The router no longer forwards the port to this PC.": [
 "pages.py"
 ],
+"The save doesn't show these delivered. If they really weren't, close them: they stop being asked about and looked for.": [
+"templates/jobs.html"
+],
 "The save file couldn't be decrypted (unexpected format).": [
 "savegame.py"
 ],
@@ -9938,6 +10123,9 @@
 ],
 "The team's plans": [
 "templates/retirement.html"
+],
+"The tracker closed {0} as abandoned, but the game's save shows the delivery.": [
+"templates/dashboard.html"
 ],
 "The tracker isn't running": [
 "templates/base.html"
@@ -9996,6 +10184,9 @@
 "They came up from {0} after you asked for {1}. One more ask over this is a walk-away.": [
 "templates/brokers.html"
 ],
+"They can lease a truck of their own on their My Bank page.": [
+"templates/driver.html"
+],
 "This PC doesn't seem to be on a network. Connect it to the same Wi-Fi or router as the tablet, then reload this page.": [
 "templates/tablet.html"
 ],
@@ -10029,8 +10220,14 @@
 "This delivery isn't in the newest save ({0}). Save the game after delivering and look again, or type in what it paid.": [
 "templates/job_detail.html"
 ],
+"This delivery isn't in the newest save ({0}): it wasn't delivered, or a later load of the same run already took its pay.": [
+"templates/job_detail.html"
+],
 "This delivery isn't in the save. Save the game after delivering, or type in what it paid.": [
 "pages.py"
+],
+"This device doesn't trust the connection yet, so it can't install the app.": [
+"templates/app.html"
 ],
 "This driver isn't driving right now. The levels show here as soon as their game sends telemetry.": [
 "templates/fluids.html"
@@ -10068,6 +10265,9 @@
 "This load isn't in progress any more.": [
 "pages.py"
 ],
+"This load was closed as abandoned. If it was delivered in the game, the save's log has its pay: look there and it's paid like any delivery.": [
+"templates/job_detail.html"
+],
 "This member's profile: recent jobs, favourite cargo, top destinations, achievements and records.": [
 "howto.py"
 ],
@@ -10103,6 +10303,9 @@
 ],
 "This save's layout isn't the one Fleet Manager Pro knows (game version?). Send the contract to the freight market instead.": [
 "savegame.py"
+],
+"This tablet or phone is connected with this PC's own certificate, the one it warned about when you first opened Fleet Manager Pro. It works as a website, but phones and tablets only install apps and allow notifications from a certificate they trust.": [
+"templates/app.html"
 ],
 "This truck is leased: buy it out or return it from its lease page instead of selling it.": [
 "pages.py"
@@ -10609,7 +10812,7 @@
 "US 70-hour / 8-day": [
 "templates/settings.html"
 ],
-"Undone: the {0}{1} in fees is kept on top of your save again, and the account was matched to your save.": [
+"Undone: the {0}{1} in fees is kept on top of your save again, and the account was matched to your save. If its slot went to the Recycle Bin, write it again with the button.": [
 "savemoney_views.py"
 ],
 "United Kingdom": [
@@ -10771,6 +10974,9 @@
 "Usernames": [
 "templates/forgot_usernames.html"
 ],
+"Usual order": [
+"templates/drivers.html"
+],
 "Utilities": [
 "templates/household.html"
 ],
@@ -10840,6 +11046,9 @@
 "templates/overlay.html"
 ],
 "Waiting for you to load": [
+"templates/savegame.html"
+],
+"Waiting to be loaded": [
 "templates/savegame.html"
 ],
 "Want a shorter trip?": [
@@ -10958,6 +11167,9 @@
 ],
 "What the driver does": [
 "templates/drivers_connect.html"
+],
+"What their {0} load(s) delivered in the last {1} days would have paid them, at today's settings": [
+"templates/drivers.html"
 ],
 "What this lease costs": [
 "templates/lease.html",
@@ -11185,17 +11397,23 @@
 "howto.py",
 "howto.py (label)"
 ],
-"Write a save slot with {0} added to the bank? Load it in the game afterwards (save in the game first if you've played since your last save).": [
-"templates/savegame.html"
-],
 "Write a save slot with {0} taken out of the bank? Load it in the game afterwards (save in the game first if you've played since your last save).": [
 "templates/savegame.html"
 ],
 "Write about your company, choose its game, region, style and languages, and say what you ask for and offer.": [
 "howto.py"
 ],
+"Write the": [
+"templates/savegame.html"
+],
+"Write the Fees Received save slot with {0} added to the bank? Load it in the game afterwards (save in the game first if you've played since your last save).": [
+"templates/savegame.html"
+],
 "Write the passphrase down somewhere safe.": [
 "templates/system.html"
+],
+"Written": [
+"templates/savegame.html"
 ],
 "Wrong username or password.": [
 "auth.py"
@@ -11313,7 +11531,7 @@
 "You're an owner-operator: you keep {0}% of each load's pay and pay your own fuel, repairs and insurance ({1} a week) from this account.": [
 "templates/bank.html"
 ],
-"You're in. To open it like an app next time, with notifications on the phone: open": [
+"You're in. To install it as an app, with notifications: open": [
 "templates/tablet.html"
 ],
 "You're looking at {0}'s choices. Only they can change them.": [
@@ -11531,7 +11749,8 @@
 "templates/insurance.html"
 ],
 "a week": [
-"templates/bank.html"
+"templates/bank.html",
+"templates/driver.html"
 ],
 "a week, paid on Friday.": [
 "templates/upgrades.html"
@@ -11882,6 +12101,9 @@
 "free": [
 "templates/settings.html"
 ],
+"from that page (your Owner makes it once).": [
+"templates/tablet.html"
+],
 "from the Start menu or its desktop icon (in a zip copy, double-click": [
 "templates/drivers_connect.html",
 "templates/tablet.html"
@@ -12008,6 +12230,12 @@
 ],
 "is ready (you have {0}).": [
 "templates/base.html"
+],
+"is written by itself every time the game saves: load it in the game to pay them.": [
+"templates/savegame.html"
+],
+"is written by itself with this added: load it in the game to get the money.": [
+"templates/savegame.html"
 ],
 "job #{0}": [
 "templates/compliance.html",
@@ -12196,9 +12424,6 @@
 "on fuel": [
 "templates/upgrades.html"
 ],
-"on it.": [
-"templates/tablet.html"
-],
 "on its first screen. Everything comes with it: your company, members, history, your Apply page and your place on the Global Leaderboard.": [
 "templates/settings.html"
 ],
@@ -12216,6 +12441,9 @@
 ],
 "on the sign-in page and use one. Each code works once. Your old codes no longer work.": [
 "templates/recovery_codes.html"
+],
+"on the tablet. Tablets and phones only install it once they trust this PC, so the first time, install the": [
+"templates/tablet.html"
 ],
 "on time": [
 "templates/invoices.html",
@@ -12293,6 +12521,9 @@
 "pays": [
 "templates/brokers.html"
 ],
+"pays more above about": [
+"templates/driver.html"
+],
 "pending": [
 "templates/_macros.html (status)"
 ],
@@ -12301,6 +12532,9 @@
 ],
 "period": [
 "templates/finance.html"
+],
+"phone certificate": [
+"templates/tablet.html"
 ],
 "pick a trailer to see exactly what each plan costs": [
 "templates/trailer_leasing.html"
@@ -12402,6 +12636,12 @@
 "same Wi-Fi": [
 "templates/tablet.html"
 ],
+"save by itself at every game save once fees reach the reminder amount": [
+"templates/savegame.html"
+],
+"save by itself at every game save when Fleet Manager Pro earned {0} or more the game never paid": [
+"templates/savegame.html"
+],
 "save game": [
 "templates/savegame.html"
 ],
@@ -12480,6 +12720,9 @@
 ],
 "than driving {0}": [
 "templates/insights.html"
+],
+"the Owner can turn them on": [
+"templates/driver.html"
 ],
 "the company": [
 "discord_bot.py"
@@ -12583,6 +12826,9 @@
 "visit this website": [
 "templates/tablet.html"
 ],
+"vs company": [
+"templates/driver.html"
+],
 "walks you through it and builds each driver's command for you.": [
 "templates/settings.html"
 ],
@@ -12613,7 +12859,10 @@
 "worth {0} of its price": [
 "templates/insights.html"
 ],
-"writes a save slot with those fees taken out of the game's bank, for you to load. A backup of the database is saved before the first adjustment.": [
+"would have paid {0} more.": [
+"templates/driver.html"
+],
+"writes a save slot with those fees and your hand-entered expenses taken out of the game's bank, for you to load. A backup of the database is saved before the first adjustment.": [
 "templates/savegame.html"
 ],
 "year to date": [
@@ -12685,6 +12934,9 @@
 "leasing_views.py",
 "trailer_leasing_views.py"
 ],
+"{0} Fleet Manager Pro earned isn't in the game's bank yet": [
+"templates/dashboard.html"
+],
 "{0} Fuel": [
 "templates/fluids.html"
 ],
@@ -12703,6 +12955,9 @@
 "{0} a week": [
 "templates/household.html",
 "templates/upgrades.html"
+],
+"{0} abandoned load{1} {2} delivered in the game: {3} not paid yet.": [
+"templates/dashboard.html"
 ],
 "{0} active": [
 "templates/fleet.html"
@@ -12732,13 +12987,18 @@
 "templates/insights.html"
 ],
 "{0} days": [
-"templates/brokers.html"
+"templates/brokers.html",
+"templates/driver.html",
+"templates/drivers.html"
 ],
 "{0} days late": [
 "templates/invoices.html"
 ],
 "{0} days.": [
 "templates/marketing.html"
+],
+"{0} days: company driver": [
+"templates/drivers.html"
 ],
 "{0} day{1} late": [
 "templates/invoices.html"
@@ -12871,6 +13131,12 @@
 "{0} left the company. Their deliveries and pay stay in the books as \"Former driver\".": [
 "cleanup.py"
 ],
+"{0} load(s) closed as not delivered.": [
+"pages.py"
+],
+"{0} load(s) delivered and paid .": [
+"pages.py"
+],
 "{0} loads": [
 "templates/insights.html",
 "templates/reports.html",
@@ -12887,6 +13153,9 @@
 ],
 "{0} load{1}": [
 "templates/truck.html"
+],
+"{0} load{1} delivered in the last {2} days ({3}, {4} in load pay), paid at today's settings.": [
+"templates/driver.html"
 ],
 "{0} load{1} · {2} {3} · earned": [
 "templates/sessions.html"
@@ -13193,10 +13462,16 @@
 "{0}/{1} loads": [
 "templates/insights.html"
 ],
+"{0}: bonuses, broker premiums, fuel savings and returns, less its fees. Put it in the save, then load the Fees Received slot in the game (save in the game first).": [
+"templates/dashboard.html"
+],
 "{0}: deductible {1}, your share {2}% of the bill, {3}.": [
 "templates/insurance.html"
 ],
-"{0}: maintenance, repairs and Fleet Manager Pro's fines. Take them out of the save, then load the Fees paid slot in the game (save in the game first).": [
+"{0}: it {1} {2} {3} the game's bank. Written {4}; it's rewritten at every game save, so loading it never loses play.": [
+"templates/dashboard.html"
+],
+"{0}: maintenance, repairs, customer penalties, Fleet Manager Pro's fines and expenses you entered by hand. Take them out of the save, then load the Fees paid slot in the game (save in the game first).": [
 "templates/dashboard.html"
 ],
 "{0}: points and tickets": [
@@ -13239,6 +13514,9 @@
 "{0}Cash-flow forecast": [
 "templates/invoices.html"
 ],
+"{0}Check abandoned loads in the save": [
+"templates/jobs.html"
+],
 "{0}Check for updates": [
 "templates/updates.html"
 ],
@@ -13274,6 +13552,9 @@
 ],
 "{0}Drivers": [
 "templates/drivers_connect.html"
+],
+"{0}Earned": [
+"templates/dashboard.html"
 ],
 "{0}Entry": [
 "templates/finance.html"
@@ -13347,6 +13628,9 @@
 "templates/leasing.html",
 "templates/trailer_leasing.html"
 ],
+"{0}Not paid yet": [
+"templates/dashboard.html"
+],
 "{0}Open in a new tab": [
 "templates/overlay_setup.html"
 ],
@@ -13358,6 +13642,9 @@
 ],
 "{0}Other PCs": [
 "templates/dashboard.html"
+],
+"{0}Pay the ticked loads": [
+"templates/jobs.html"
 ],
 "{0}Phone certificate": [
 "templates/app.html"
@@ -13416,6 +13703,12 @@
 ],
 "{0}Update now": [
 "templates/updates.html"
+],
+"{0}{1} Fleet Manager Pro earned is ready for your game: load the save \"{2}\" to put it in your bank.": [
+"savemoney.py"
+],
+"{0}{1} in Fleet Manager Pro's fees is ready to come out of your game's bank: load the save \"{2}\".": [
+"savemoney.py"
 ],
 "§ L/100 km": [
 "templates/fuel_tax.html"
@@ -13870,6 +14163,7 @@
 "templates/settings.html"
 ],
 "§Earned": [
+"templates/dashboard.html",
 "templates/income.html"
 ],
 "§Earned income": [
@@ -13916,6 +14210,12 @@
 "templates/base.html",
 "templates/finance.html"
 ],
+"§Fees": [
+"templates/dashboard.html"
+],
+"§Fees Received": [
+"templates/savegame.html"
+],
 "§Fees paid": [
 "templates/savegame.html"
 ],
@@ -13940,6 +14240,12 @@
 "§Fleet Manager Pro - ": [
 "templates/agree.html",
 "templates/eula.html"
+],
+"§Fleet Manager Pro - Fees paid": [
+"templates/savegame.html"
+],
+"§Fleet Manager Pro Fees Received": [
+"templates/savegame.html"
 ],
 "§Fleet Manager Pro recovery codes.txt": [
 "templates/recovery_codes.html"
@@ -14064,6 +14370,9 @@
 ],
 "§Invoices coming in": [
 "templates/money_calendar.html"
+],
+"§Join our Discord": [
+"templates/base.html"
 ],
 "§Keep an electronic logbook and enforce Hours of Service": [
 "templates/settings.html"
@@ -14443,9 +14752,6 @@
 "§Settings": [
 "templates/base.html"
 ],
-"§Settle up": [
-"templates/savegame.html"
-],
 "§Setup": [
 "templates/base.html"
 ],
@@ -14803,6 +15109,9 @@
 "§only jobs that stay in": [
 "templates/dashboard.html"
 ],
+"§out of": [
+"templates/dashboard.html"
+],
 "§out of 100": [
 "templates/dashboard.html"
 ],
@@ -14874,6 +15183,9 @@
 "§you are up to date": [
 "templates/updates.html"
 ],
+"§you drive": [
+"templates/driver.html"
+],
 "§— (added from telemetry)": [
 "templates/truck.html"
 ],
@@ -14910,6 +15222,9 @@
 ],
 "· over by {0}": [
 "templates/reports.html"
+],
+"· owner-operator": [
+"templates/drivers.html"
 ],
 "· profit": [
 "templates/sessions.html"
@@ -14994,7 +15309,7 @@
 "→ pick": [
 "templates/dispatch.html"
 ],
-"→ pick the downloaded file.": [
+"→ pick the downloaded file. Samsung: Settings → Security and privacy (or Biometrics and security) → Other security settings → Install from device storage →": [
 "templates/app.html"
 ],
 "− set aside when sharing began": [

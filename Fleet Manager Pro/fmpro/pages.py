@@ -231,7 +231,7 @@ def _recovery_prompt(u):
 
 def _fee_reminders():
     """Dashboard: the save slots waiting to be loaded in the game, fees (maintenance, repairs, customer penalties, Fleet
-    Manager Pro's fines) that reached the amount to take them out of the game's bank, and money Fleet Manager Pro
+    Manager Pro's fines, expenses entered by hand) that reached the amount to take them out of the game's bank, and money Fleet Manager Pro
     earned the game never paid (savemoney.reminders). The Owner only: the buttons write a save slot."""
     if not can("owner"):
         return []

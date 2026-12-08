@@ -14,7 +14,7 @@ removed in the game), and the fines Fleet Manager Pro itself gives (ELD and HOS 
 licence points cleared, traffic tickets): they are Fleet Manager Pro's charges, and a save must not hand that money
 back. Fines the game gives are in the save's bank already, so those are still matched to it.
 
-Those fees can also be taken out of the game's own bank (pay_fees): a new save slot "Fleet Manager Pro - Fees paid" is
+Those fees, and expenses entered by hand, can also be taken out of the game's own bank (pay_fees): a new save slot "Fleet Manager Pro - Fees paid" is
 written from the newest save with the bank lowered by what's owed, and the player loads it in the game. The game
 can't be changed while it runs, so that's the only way. Whether the slot was loaded is told by the next saves: a save
 written after the slot whose bank is lower than expected by about the fees (at least half of them) came from it. From
@@ -507,13 +507,15 @@ def paid_into_save(link, start, cutoff=None):
 
 
 def fees_owed(link):
-    """Fleet Manager Pro's own charges on the account (maintenance, repairs, its fines) since it was linked that the
-    game's bank doesn't have yet (positive: what a Fees paid slot would take out). A shared save: the driver's too."""
+    """Fleet Manager Pro's own charges on the account (maintenance, repairs, its fines) and the expenses entered by hand
+    (Expenses > Add expense, Finance > Entry) since it was linked that the game's bank doesn't have yet (positive: what a
+    Fees paid slot would take out). A shared save: the driver's too."""
     link = main_link(link)
     start = linked_at(link)
     q = f"category IN ({','.join('?' * len(KEPT))}) AND created_at>?"
     if link["account"] == "company":
-        v = db.val(f"SELECT SUM(amount) FROM ledger WHERE account='company' AND {q}", (*KEPT, start), 0.0)  # nosec B608  # fixed text; every value is a ? parameter
+        mq = f"(category IN ({','.join('?' * len(KEPT))}) OR (manual=1 AND amount<0)) AND created_at>?"
+        v = db.val(f"SELECT SUM(amount) FROM ledger WHERE account='company' AND {mq}", (*KEPT, start), 0.0)  # nosec B608  # fixed text; every value is a ? parameter
     else:
         dq = f"category IN ({','.join('?' * (len(KEPT) + len(DRIVER_KEPT)))}) AND created_at>?"
         v = db.val(f"SELECT SUM(amount) FROM ledger WHERE account IN {DRIVER_ACCOUNTS} AND user_id=? AND {dq}",  # nosec B608  # fixed text; every value is a ? parameter

@@ -6,7 +6,7 @@
   <div class="fees small" style="margin:8px 0">
     {% if f.pending %}<div class="flash info" style="margin:4px 0">Waiting for you to load <b>{{ 'Fleet Manager Pro - Fees paid' if f.pending.amount > 0 else 'Fleet Manager Pro Fees Received' }}</b> in the game
       ({{ f.pending.amount|abs|money }} {{ 'taken out of' if f.pending.amount > 0 else 'added to' }} the bank). Written {{ f.pending.created_at|ago }} from your save "{{ f.pending.source }}".</div>{% endif %}
-    {% if f.owed >= 1 %}<div class="between"><span>Fees not in the game's bank yet <span class="muted">(maintenance, repairs, customer penalties, Fleet Manager Pro's fines)</span></span><b class="neg">{{ f.owed|money(2) }}</b></div>
+    {% if f.owed >= 1 %}<div class="between"><span>Fees not in the game's bank yet <span class="muted">(maintenance, repairs, customer penalties, Fleet Manager Pro's fines, expenses you entered by hand)</span></span><b class="neg">{{ f.owed|money(2) }}</b></div>
       {% if can('owner') %}<form method="post" action="/savegame/fees" style="margin-top:6px">{{ csrf() }}<input type="hidden" name="key" value="{{ l.key }}">
         <button class="btn sm" data-confirm="Write a save slot with {{ f.owed|money }} taken out of the bank? Load it in the game afterwards (save in the game first if you've played since your last save).">{{ icon('money') }}Take them out of the save</button></form>{% endif %}
       {% if fees_paid_auto and remind_at > 0 %}<div class="muted" style="margin-top:4px">Once this reaches {{ remind_at|money }}, the slot <b>Fleet Manager Pro - Fees paid</b> is written by itself every time the game saves: load it in the game to pay them.</div>{% endif %}
@@ -76,7 +76,7 @@
       Entry, Expenses &gt; Add expense) and the company's maintenance and wear charges (Fleet &gt; Record maintenance,
       DVIR repairs, repairs for wear) and the fines Fleet Manager Pro gives (ELD and HOS violations, roadside inspections,
       licence fines, traffic tickets) are kept on top of the save's balance. Fines the game gives are already in the save.
-      <b>Take them out of the save</b> writes a save slot with those fees taken out of the game's bank, for you to load. A backup of the database is saved
+      <b>Take them out of the save</b> writes a save slot with those fees and your hand-entered expenses taken out of the game's bank, for you to load. A backup of the database is saved
       before the first adjustment.</p>
     <button class="btn primary" data-confirm="Match the company account to this save now? The difference is booked as an adjustment.">Save and match now</button>
   </form>

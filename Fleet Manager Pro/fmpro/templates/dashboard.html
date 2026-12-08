@@ -37,8 +37,8 @@
   {% else %}
   <span class="ub-tag">{{ icon('money') }}Fees</span>
   <span class="ub-text"><b>{{ f.owed|money }} in fees isn't in the game's bank yet</b>
-    <span class="small muted">{{ who }}: maintenance, repairs, customer penalties and
-      Fleet Manager Pro's fines. Take them out of the save, then load the Fees paid slot in the game (save in the game first).</span></span>
+    <span class="small muted">{{ who }}: maintenance, repairs, customer penalties,
+      Fleet Manager Pro's fines and expenses you entered by hand. Take them out of the save, then load the Fees paid slot in the game (save in the game first).</span></span>
   <span class="ub-actions">
     <form method="post" action="/savegame/fees" class="inline">{{ csrf() }}<input type="hidden" name="key" value="{{ f.key }}"><input type="hidden" name="next" value="/">
       <button class="btn sm primary">Take them out of the save</button></form>

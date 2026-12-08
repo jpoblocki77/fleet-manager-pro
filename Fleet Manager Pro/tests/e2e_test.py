@@ -5617,29 +5617,43 @@ def main():
           "an expense entered by hand after linking is kept on top of the save's bank (253,000 - 500)")
     check(_sm.process(force=True) is not None and abs(_sm.account_balance(link_) - 252500) < 0.005,
           "matching the same save again doesn't count the hand entry twice")
+    # an expense entered by hand is also taken out of the game's own bank (the Fees paid slot), not only kept on top
+    check(abs(_sm.fees_owed(link_) - 500) < 0.005, "an expense entered by hand is a fee to take out of the game's bank (500)")
+    hbin_ = tempfile.mkdtemp(prefix="fmp-bin-")                          # never the real Recycle Bin
+    _sm._recycle = lambda path_: bool(shutil.move(path_, os.path.join(hbin_, os.path.basename(path_))))
+    hp_ = _sm.pay_fees(link_)
+    check(hp_["amount"] == 500 and hp_["after"] == 252500,
+          "Take them out of the save writes the Fees paid slot with the hand expense taken out of the bank (253,000 - 500)")
+    _tm.sleep(0.01)
+    sm_write(profA, "autosave", 252500, 0, encrypt_=True)                 # the slot was loaded, then the game saved
+    _sm.process(force=True)
+    fs_ = _sm.fee_state(link_)
+    check(fs_["pending"] is None and fs_["paid"] and fs_["paid"]["amount"] == 500 and abs(fs_["owed"]) < 0.005
+          and abs(_sm.account_balance(link_) - 252500) < 0.005 and len(os.listdir(hbin_)) == 1,
+          "a save from that slot: the hand expense is in the game's bank, counted once, and the slot goes to the Recycle Bin")
     from fmpro import economy as _sme
     _sme.post("maintenance", -200.0, "Service - truck #1")
     _sme.post("repairs", -300.0, "Repair Peterbilt 579 (OWN579)")
     _tm.sleep(0.01)
-    sm_write(profA, "autosave", 253000, 0, encrypt_=True)
+    sm_write(profA, "autosave", 252500, 0, encrypt_=True)
     _sm.process(force=True)
     check(abs(_sm.account_balance(link_) - 252000) < 0.005,
-          "maintenance and wear charges stay on top of the save's bank, like hand entries (253,000 - 500 - 200 - 300)")
+          "maintenance and wear charges stay on top of the save's bank (252,500 - 200 - 300)")
     check(_sm.process(force=True) is not None and abs(_sm.account_balance(link_) - 252000) < 0.005,
           "matching the same save again doesn't refund or double them")
     _sme.post("tolls", -50.0, "Toll the game also charged")
     _tm.sleep(0.01)
-    sm_write(profA, "autosave", 253000, 0, encrypt_=True)
+    sm_write(profA, "autosave", 252500, 0, encrypt_=True)
     _sm.process(force=True)
     check(abs(_sm.account_balance(link_) - 252000) < 0.005, "other charges are still matched to the save (the game pays those)")
     for cat_, amt_ in (("compliance fine", 100), ("inspection fine", 75), ("licence fine", 25), ("traffic ticket", 40)):
         _sme.post(cat_, -amt_, f"{cat_} from Fleet Manager Pro")
     _sme.post("fines", -60.0, "Speeding (the game fined it too)")
     _tm.sleep(0.01)
-    sm_write(profA, "autosave", 253000, 0, encrypt_=True)
+    sm_write(profA, "autosave", 252500, 0, encrypt_=True)
     _sm.process(force=True)
     check(abs(_sm.account_balance(link_) - 251760) < 0.005,
-          "Fleet Manager Pro's own fines stay on top of the save; the game's own fines are matched to it (253,000 - 1,000 - 240)")
+          "Fleet Manager Pro's own fines stay on top of the save; the game's own fines are matched to it (252,500 - 500 - 240)")
     check(_sm.process(force=True) is not None and abs(_sm.account_balance(link_) - 251760) < 0.005,
           "matching the same save again doesn't refund or double the fines")
 
@@ -5671,25 +5685,25 @@ def main():
           "Take them out of the save writes a numbered slot the game's Load menu lists, and says to load it")
     fdir_ = os.path.join(profA, "save", fslots_[0])
     new_ = _sgf.read_sii(os.path.join(fdir_, "game.sii"))
-    check(new_ == orig_.replace("money_account: 253000", "money_account: 252260") and new_ != orig_,
-          "the slot is the newest save with only the bank changed (253,000 - 740)")
+    check(new_ == orig_.replace("money_account: 252500", "money_account: 251760") and new_ != orig_,
+          "the slot is the newest save with only the bank changed (252,500 - 740)")
     check(_sm.newest_save(profA)["slot"] == "autosave" and abs(_sm.account_balance(link_) - 251760) < 0.005
           and _sm.fee_state(link_)["pending"] is not None,
           "the slot itself isn't read as a save, and writing it changes nothing in Fleet Manager Pro yet")
     sp_ = c.get("/savegame").get_data(as_text=True)
     check("Waiting for you to load" in sp_, "the page says it waits for the slot to be loaded")
-    check("Fee saves written (1)" in sp_ and "Waiting to be loaded" in sp_, "the fee save history shows the slot waiting")
+    check("Fee saves written (2)" in sp_ and "Waiting to be loaded" in sp_, "the fee save history shows the slot waiting")
     dash_ = c.get("/").get_data(as_text=True)
     check("fee-reminder" in dash_ and 'Load the save "Fleet Manager Pro - Fees paid" in the game' in dash_
           and "Take them out of the save" not in dash_,
           "a slot waiting to be loaded: the Dashboard says to load it, instead of offering to write it again")
     _tm.sleep(0.01)
-    sm_write(profA, "autosave", 253000, 0, encrypt_=True)                 # still playing the old save
+    sm_write(profA, "autosave", 252500, 0, encrypt_=True)                 # still playing the old save
     _sm.process(force=True)
     check(_sm.fee_state(link_)["pending"] is not None and abs(_sm.account_balance(link_) - 251760) < 0.005,
           "playing on in the old save: the fees are still kept on top, nothing is taken as paid")
     _tm.sleep(0.01)
-    sm_write(profA, "autosave", 252260, 0, encrypt_=True)                 # the slot was loaded, then the game saved
+    sm_write(profA, "autosave", 251760, 0, encrypt_=True)                 # the slot was loaded, then the game saved
     _sm.process(force=True)
     fs_ = _sm.fee_state(link_)
     check(fs_["pending"] is None and fs_["paid"] and fs_["paid"]["amount"] == 740 and abs(fs_["owed"]) < 0.005
@@ -5702,19 +5716,20 @@ def main():
     check("Fee saves written" in sp_ and "moved to the Recycle Bin" in sp_ and "740" in sp_,
           "the Save game page lists the fee saves written, with the loaded one marked as moved to the Recycle Bin")
     _tm.sleep(0.01)
-    sm_write(profA, "autosave", 252260, 0, encrypt_=True)
+    sm_write(profA, "autosave", 251760, 0, encrypt_=True)
     _sm.process(force=True)
     check(abs(_sm.account_balance(link_) - 251760) < 0.005, "later saves keep matching without refunding them")
     sp_ = c.get("/savegame").get_data(as_text=True)
     check("That wasn't the Fees paid slot" in sp_, "a paid guess can be undone from the Save game page")
     r_ = post("/savegame/fees/undo", {"key": "company"}, follow_redirects=True)
     fs_ = _sm.fee_state(link_)
-    check("Undone" in r_.get_data(as_text=True) and fs_["paid"] is None and abs(fs_["owed"] - 740) < 0.005
+    check("Undone" in r_.get_data(as_text=True) and fs_["paid"] and fs_["paid"]["amount"] == 500   # the earlier hand-expense slot
+          and abs(fs_["owed"] - 740) < 0.005
           and abs(_sm.account_balance(link_) - 251020) < 0.005,
-          "undo: the fees are kept on top again and the account is matched at once (252,260 - 500 - 740)")
+          "undo: the fees are kept on top again and the account is matched at once (251,760 - 740)")
     post("/savegame/fees", {"key": "company"})
     _tm.sleep(0.01)
-    sm_write(profA, "autosave", 251520, 0, encrypt_=True)                 # this time the slot really was loaded
+    sm_write(profA, "autosave", 251020, 0, encrypt_=True)                 # this time the slot really was loaded
     _sm.process(force=True)
     check(_sm.fee_state(link_)["paid"] and abs(_sm.account_balance(link_) - 251020) < 0.005,
           "paying again after an undo: taken as paid, nothing charged twice")
@@ -5737,11 +5752,11 @@ def main():
     check(abs(_sm.fees_owed(link_) + 3000) < 0.005, "a customer bonus the game never paid: Fleet Manager Pro owes the save 3,000")
     n0_ = db.val("SELECT COUNT(*) FROM notifications WHERE text LIKE '%Fees Received%'", (), 0)
     _tm.sleep(0.01)
-    sm_write(profA, "autosave", 251520, 0, encrypt_=True)                 # the game saves
+    sm_write(profA, "autosave", 251020, 0, encrypt_=True)                 # the game saves
     _sm.process(force=True)
     rs_ = recv_slots_()
     check(len(rs_) == 1 and _sgf.read_sii(os.path.join(profA, "save", rs_[0], "game.sii"))
-          == _sgf.read_sii(os.path.join(profA, "save", "autosave", "game.sii")).replace("money_account: 251520", "money_account: 254520"),
+          == _sgf.read_sii(os.path.join(profA, "save", "autosave", "game.sii")).replace("money_account: 251020", "money_account: 254020"),
           "at the game's next save the Fees Received slot is written by itself: that save with 3,000 added to the bank")
     check(abs(_sm.account_balance(link_) - (acct0_ + 3000)) < 0.005 and _sm.fee_state(link_)["pending"]["amount"] == -3000
           and _sm.newest_save(profA)["slot"] == "autosave",
@@ -5752,12 +5767,12 @@ def main():
     check("Fleet Manager Pro Fees Received" in sp_ and "customer and contract bonuses" in sp_ and "Waiting for you to load" in sp_,
           "the Save game page names the Fees Received slot")
     _tm.sleep(0.01)
-    sm_write(profA, "autosave", 251520, 0, encrypt_=True)                 # played on and saved again: rewritten, not added
+    sm_write(profA, "autosave", 251020, 0, encrypt_=True)                 # played on and saved again: rewritten, not added
     _sm.process(force=True)
     check(recv_slots_() == rs_ and db.val("SELECT COUNT(*) FROM notifications WHERE text LIKE '%Fees Received%'", (), 0) == n0_ + 1,
           "every save rewrites the same slot, and the same amount isn't announced again")
     _tm.sleep(0.01)
-    sm_write(profA, "autosave", 254520, 0, encrypt_=True)                 # the slot was loaded, then the game saved
+    sm_write(profA, "autosave", 254020, 0, encrypt_=True)                 # the slot was loaded, then the game saved
     _sm.process(force=True)
     fs_ = _sm.fee_state(link_)
     check(fs_["pending"] is None and fs_["paid"] and fs_["paid"]["amount"] == -3000 and abs(fs_["owed"]) < 0.005
@@ -5769,7 +5784,7 @@ def main():
     check(db.setting("fees_received_auto") == "0", "the automatic slot can be turned off on the Save game page")
     cb_ = db.insert("ledger", account="company", category="contract bonus", amount=500.0, description="contract bonus", created_at=_tm.time())
     _tm.sleep(0.01)
-    sm_write(profA, "autosave", 254520, 0, encrypt_=True)
+    sm_write(profA, "autosave", 254020, 0, encrypt_=True)
     _sm.process(force=True)
     check(_sm.fee_state(link_)["pending"] is None and abs(_sm.fees_owed(link_) + 500) < 0.005
           and "Put it in the save" in c.get("/savegame").get_data(as_text=True),
@@ -5792,24 +5807,24 @@ def main():
     check(db.setting("fees_paid_auto") == "1", "the Fees paid slot is written by itself unless turned off")
     np0_ = db.val("SELECT COUNT(*) FROM notifications WHERE text LIKE '%Fees paid%'", (), 0)
     _tm.sleep(0.01)
-    sm_write(profA, "autosave", 254520, 0, encrypt_=True)
+    sm_write(profA, "autosave", 254020, 0, encrypt_=True)
     _sm.process(force=True)
     fp_ = _sm.fee_state(link_)["pending"]
     fdirs_ = [d_ for d_ in os.listdir(os.path.join(profA, "save"))
               if d_.isdigit() and _sm._slot_name(os.path.join(profA, "save", d_)) == _sm.FEES_TITLE]
     check(fp_ and fp_["amount"] == 600 and len(fdirs_) == 1
-          and "money_account: 253920" in _sgf.read_sii(os.path.join(profA, "save", fdirs_[0], "game.sii"))
+          and "money_account: 253420" in _sgf.read_sii(os.path.join(profA, "save", fdirs_[0], "game.sii"))
           and abs(_sm.account_balance(link_) - (acct1_ - 600)) < 0.005,
-          "fees past the reminder amount (500): at the game's next save the Fees paid slot is written by itself (254,520 - 600)")
+          "fees past the reminder amount (500): at the game's next save the Fees paid slot is written by itself (254,020 - 600)")
     check(db.val("SELECT COUNT(*) FROM notifications WHERE text LIKE '%Fees paid%'", (), 0) == np0_ + 1,
           "the Owner is told once to load it")
     _tm.sleep(0.01)
-    sm_write(profA, "autosave", 254520, 0, encrypt_=True)
+    sm_write(profA, "autosave", 254020, 0, encrypt_=True)
     _sm.process(force=True)
     check(db.val("SELECT COUNT(*) FROM notifications WHERE text LIKE '%Fees paid%'", (), 0) == np0_ + 1,
           "rewritten at the next save without telling again")
     _tm.sleep(0.01)
-    sm_write(profA, "autosave", 253920, 0, encrypt_=True)                 # the slot was loaded
+    sm_write(profA, "autosave", 253420, 0, encrypt_=True)                 # the slot was loaded
     _sm.process(force=True)
     fs_ = _sm.fee_state(link_)
     check(fs_["pending"] is None and fs_["paid"]["amount"] == 600 and abs(fs_["owed"]) < 0.005
@@ -5822,7 +5837,7 @@ def main():
     check(db.setting("fees_paid_auto") == "1", "and back on")
 
     # hired drivers' trucks from the save, with their permanent wear (the game services them by itself)
-    hsav_ = sm_save(251520).replace(" trucks: 0", " trucks: 2\r\n trucks[0]: _nameless.v1\r\n trucks[1]: _nameless.v2")
+    hsav_ = sm_save(251020).replace(" trucks: 0", " trucks: 2\r\n trucks[0]: _nameless.v1\r\n trucks[1]: _nameless.v2")
     hsav_ = hsav_.replace(" vehicles[0]: null\r\n vehicles[1]: null", " vehicles[0]: _nameless.v1\r\n vehicles[1]: _nameless.v2")
     veh_ = []
     for vid_, plate_, odo_, gone_ in (("v1", "OLD 389", 640000, "0.21"), ("v2", "IDLE 1", 1000, "0.3")):
@@ -5843,7 +5858,7 @@ def main():
           and "IDLE 1" not in fl_.split('id="hired-trucks"')[1].split("</table>")[0],
           "Fleet lists hired drivers' trucks from the save and flags the worn-out one (idle trucks aren't listed)")
     check('id="hired-trucks"' not in uc.get("/fleet").get_data(as_text=True), "drivers don't see it")
-    sm_write(profA, "autosave", 251520, 0, encrypt_=True)
+    sm_write(profA, "autosave", 251020, 0, encrypt_=True)
     tC = sm_write(profA, "fmp_contract_7", 999, 1)
     sm_write(profA, "9", 888, 1, name_="Fleet Manager Pro - Contract #9")
     check(_sm.newest_save(profA)["slot"] == "autosave", "this app's own contract slots are never taken as the newest save")
@@ -5875,7 +5890,7 @@ def main():
 
     # one save for the company and a My Bank (Combined): the game's bank holds both, the difference goes to the company
     _tm.sleep(0.01)
-    sm_write(profA, "autosave", 251520, 0, encrypt_=True)
+    sm_write(profA, "autosave", 251020, 0, encrypt_=True)
     _sm.process(force=True)
     clink_ = lambda: next(x for x in _sm.links() if x["key"] == "company")  # noqa: E731
     dlink_ = lambda: next(x for x in _sm.links() if x["key"] == f"driver:{d_uid_}")  # noqa: E731
@@ -5898,7 +5913,7 @@ def main():
     _sme.post("personal loan", 1000.0, "Loan #9", account="driver", user_id=d_uid_)
     _sme.post("fines", -100.0, "Fine: speeding", account="driver", user_id=d_uid_)          # the game took it too
     _tm.sleep(0.01)
-    sm_write(profA, "autosave", 251420, 0, encrypt_=True)
+    sm_write(profA, "autosave", 250920, 0, encrypt_=True)
     _sm.process(force=True)
     check(abs(_sm.account_balance(clink_()) - (cb0_ - 500)) < 0.005
           and abs(_sm.account_balance(dlink_()) - (db0_ + 500 - 300 + 1000 - 100)) < 0.005
@@ -5908,7 +5923,7 @@ def main():
           and not any(x["key"] == f"driver:{d_uid_}" for x in _sm.reminders()),
           "shared save: the driver's Fleet Manager Pro fines are among the fees taken out of the game's bank")
     _tm.sleep(0.01)
-    sm_write(profA, "autosave", 253420, 0, encrypt_=True)                 # a load paid 2,000 in the game
+    sm_write(profA, "autosave", 252920, 0, encrypt_=True)                 # a load paid 2,000 in the game
     _sm.process(force=True)
     sadj_ = db.one("SELECT * FROM ledger WHERE category='save game' ORDER BY id DESC LIMIT 1")
     check(sadj_["account"] == "company" and abs(sadj_["amount"] - 2000) < 0.005 and "My Bank" in sadj_["description"]
