@@ -851,6 +851,11 @@ class LocalSampler(threading.Thread):
                     trailer_leasing.process()
                     cdl.process()
                     economy.process_upkeep()
+                    try:
+                        from .. import owneroperator
+                        owneroperator.nudge()                   # owning a truck kept paying more: say so
+                    except Exception:  # noqa: BLE001  # never stop the tracker over it
+                        logging.getLogger(__name__).exception("owner-operator nudge")
                 mode = db.setting("telemetry_mode", "auto")
                 uid = local_user()
                 if mode == "off" or not uid:

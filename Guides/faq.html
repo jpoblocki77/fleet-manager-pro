@@ -41,7 +41,8 @@ footer{text-align:center;color:var(--muted);font-size:14px;padding:0 20px 34px}
 </head>
 <body>
 <header><h1>FAQ &amp; Troubleshooting</h1>
-<p>Install steps, common questions and fixes for Fleet Manager Pro, the virtual trucking company manager for American Truck Simulator and Euro Truck Simulator 2</p></header>
+<p>Install steps, common questions and fixes for Fleet Manager Pro, the virtual trucking company manager for American Truck Simulator and Euro Truck Simulator 2</p>
+<p>Not answered here? Ask on our Discord: <a href="https://discord.gg/uZF8HbfyUD" target="_blank" rel="noopener">Join our Discord</a>.</p></header>
 <div class="wrap">
 <nav aria-label="Sections"><b>On this page</b>
 <a href="#install">Install steps</a>
@@ -137,6 +138,8 @@ footer{text-align:center;color:var(--muted);font-size:14px;padding:0 20px 34px}
 <ol><li>Fleet Manager Pro must be running <i>before</i> you deliver. Start it before you drive.</li><li>While driving, <b>Live Cockpit</b> should show "On job".</li><li>Missed one? <b>Logbook &gt; Log a job manually</b>. A manager may have to approve it before it's paid.</li></ol></div></details>
 <details><summary>A delivery says "pending review"</summary><div>
 <p>Its pay is being held: the checks found something unusual (for example, the app was closed for most of the drive, or the truck's position jumped). A manager opens the job and clicks <b>Approve &amp; pay</b> or <b>Reject</b>.</p></div></details>
+<details><summary>A load says "abandoned", but I delivered it</summary><div>
+<p>The tracker closes a load as abandoned when another job starts in the game, or when the job is gone from the game for 15 seconds without a delivery or cancel (a profile change, say). The load's history says which. If it was delivered in the last week, it's found in the game's save and paid by itself.</p><ol><li>For an older one, open the load and press <b>Look in the save</b>, then <b>Mark delivered with these</b>.</li><li>Several of them? Press <b>Check abandoned loads in the save</b> on the <b>Logbook</b>: it looks for every one from the last 90 days at once, and the button says how many it found. The Dashboard also shows <b>Not paid yet</b> when there are some. Tick the ones found and press <b>Pay the ticked loads</b>.</li><li>Really not delivered? The ones the save doesn't show are listed under <b>Not in the save</b>: tick them and press <b>Close the ticked as not delivered</b>, and they aren't asked about again.</li></ol></div></details>
 <details><summary>The page shows no jobs, or the wrong units</summary><div><p>Check the <b>Game</b> box at the top: ATS, ETS2 or Both. Pages show only that game's jobs, in its units.</p></div></details>
 <details><summary>"Send to game" isn't there, or the contract isn't in the game</summary><div>
 <ol><li>Use a browser on the PC where the game is installed.</li><li>The contract needs a From city, To city and Cargo picked from the lists.</li><li>In the game, load the save named <b>Fleet Manager Pro - Contract #N</b>, then take the job at the pickup company.</li><li>It's single-player only; TruckersMP doesn't use your saves.</li></ol></div></details>
@@ -192,6 +195,7 @@ footer{text-align:center;color:var(--muted);font-size:14px;padding:0 20px 34px}
 <p>In one folder named <b>data</b>, next to <b>Fleet Manager Pro.exe</b>. If you used Setup, press <b>Windows + R</b> and paste:</p>
 <pre><code>%LOCALAPPDATA%\Programs\Fleet Manager Pro\data</code></pre></div></details>
 <details><summary>How do I update?</summary><div><p>An Owner or Manager opens <b>Updates</b>, presses <b>Check for updates</b>, then <b>Update now</b>. The app closes and reopens by itself and your data isn't touched.</p></div></details>
+<details><summary>What changed in each update?</summary><div><p>The <a href="whats-new.html">What's new</a> page lists every version and what it added or fixed, newest first. The app also shows the new version's notes on <b>Updates</b> before you install it.</p></div></details>
 <details><summary>How do I move from the zip version to the installed version?</summary><div>
 <ol><li>Close the old copy.</li><li>Run Setup, and untick <b>Start Fleet Manager Pro</b> at the end.</li><li>Copy the <b>data</b> folder from your old folder into <code>%LOCALAPPDATA%\Programs\Fleet Manager Pro</code>.</li><li>Start it from the Start menu and check your company is there.</li></ol></div></details>
 <details><summary>How do I move to another PC?</summary><div>
@@ -199,6 +203,8 @@ footer{text-align:center;color:var(--muted);font-size:14px;padding:0 20px 34px}
 <details><summary>How do I back up?</summary><div><p>Close the app and copy the <b>data</b> folder. While it's running, <b>System &amp; Backups &gt; Back up now</b> saves the company database. It also makes one each day and keeps the newest 14. To keep a copy off this PC, turn on <b>Off-site backups</b> on the same page.</p></div></details>
 <details><summary>Does uninstalling delete my company?</summary><div><p>No. The <b>data</b> folder stays until you delete it yourself.</p></div></details>
 
+<details><summary>What happens to the Fees paid save after I load it?</summary><div>
+<p>Once the game has loaded a <b>Fleet Manager Pro - Fees paid</b> or <b>Fees Received</b> slot, Fleet Manager Pro moves it to the Windows Recycle Bin, so it can't be loaded a second time and pay the fees (or the money) twice. A slot you've saved over since is left alone. <b>Finance &amp; Expenses &gt; Save game &gt; Fee saves written</b> lists every slot it wrote and what happened to it.</p></div></details>
 <h2 id="q-licence">Questions: free and online</h2>
 <details><summary>Is it really free?</summary><div><p>Yes. No key, no activation, no account and nothing to pay.</p></div></details>
 <details><summary>How many PCs can I use?</summary><div><p>As many as you like. Run one company on one PC at a time, and copy its <b>data</b> folder to move it.</p></div></details>
@@ -215,6 +221,8 @@ footer{text-align:center;color:var(--muted);font-size:14px;padding:0 20px 34px}
 <details><summary>What can each role do?</summary><div><ul><li><b>Owner</b>: everything.</li><li><b>Manager</b>: fleet, finance, members and settings.</li><li><b>Dispatcher</b>: contracts, events and announcements.</li><li><b>Driver</b> and <b>Trainee</b>: drive, claim contracts and sign up for events.</li></ul></div></details>
 <details><summary>What happens when I fire a driver?</summary><div><p>Their account is deleted. Their deliveries and pay stay in the books as "Former driver".</p></div></details>
 
+<details><summary>Would a driver earn more as a company driver or an owner-operator?</summary><div>
+<p>Open your own profile: <b>Company driver or owner-operator?</b> works out what your loads of the last 30 days (or 90) would have paid you each way at today's settings, with fuel, repairs, insurance and each truck's lease. Dispatchers, Managers and the Owner see the full breakdown on any driver's profile, and the short answer for every driver on the <b>Drivers</b> page, where <b>Sort by who'd gain most as an owner-operator</b> puts the biggest gain first. The card also says above what distance a week owning a truck pays more, or that it never does at these rates. With owner-operators on, a company driver whose own truck would have paid more in each of the last 4 weeks gets a notification about it, at most once a month.</p></div></details>
 <h2 id="q-company">Questions: running the company</h2>
 <details><summary>How much money does a company start with?</summary><div><p>$300,000. It's the same for every company.</p></div></details>
 <details><summary>How do contracts work?</summary><div><p>A dispatcher posts one on <b>Dispatch</b>, a driver claims it, and a matching delivery completes it by itself.</p></div></details>
@@ -263,7 +271,7 @@ footer{text-align:center;color:var(--muted);font-size:14px;padding:0 20px 34px}
 <p class="note"><b>Never send</b> your password, your <b>data</b> folder, or a driver's token or connection file.</p>
 </main>
 </div>
-<footer>Fleet Manager Pro is (c) 2026 Jeff Poblocki. American Truck Simulator and Euro Truck Simulator 2 are trademarks of SCS Software, which is not affiliated with Fleet Manager Pro.</footer>
+<footer><a href="whats-new.html">What's new</a> &middot; <a href="https://discord.gg/uZF8HbfyUD" target="_blank" rel="noopener">Join our Discord</a> &middot; Fleet Manager Pro is (c) 2026 Jeff Poblocki. American Truck Simulator and Euro Truck Simulator 2 are trademarks of SCS Software, which is not affiliated with Fleet Manager Pro.</footer>
 <script>
 (function () {
   document.documentElement.classList.add("js");

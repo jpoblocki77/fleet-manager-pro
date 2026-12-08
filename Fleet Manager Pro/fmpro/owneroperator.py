@@ -197,14 +197,16 @@ def process(now=None):
 TRUCK_COSTS = ("repairs", "maintenance", "tyres")
 
 
-def compare(uid, days=30):
+def compare(uid, days=30, until=None):
     """What this driver's delivered loads of the last `days` would have paid them as a company driver and as an
     owner-operator, at today's settings: {"loads", "km", "revenue", "company", "share", "fuel", "repairs", "insurance",
-    "weeks", "trucks": [{key, name, weekly, lease, net, diff}], "best"}. None without a delivered load."""
+    "weeks", "trucks": [{key, name, weekly, lease, net, diff, even_km}], "best", "even", "per_week"}. None without a
+    delivered load. until: the end of the window (default now)."""
     from . import fuel_prices
-    since = time.time() - days * 86400
+    until = time.time() if until is None else until
+    since = until - days * 86400
     jobs = db.q("SELECT game, revenue, income, driven_km, planned_km, fuel_used FROM jobs WHERE user_id=? "
-                "AND status='delivered' AND finished_at>=?", (uid, since))
+                "AND status='delivered' AND finished_at>=? AND finished_at<?", (uid, since, until))
     if not jobs:
         return None
     rate = db.val("SELECT pay_per_km FROM users WHERE id=?", (uid,))
@@ -217,20 +219,56 @@ def compare(uid, days=30):
     fuel = round(sum((j["fuel_used"] or 0) * paid.setdefault(j["game"], fuel_prices.last_paid(uid, j["game"]))
                      for j in jobs), 2)
     repairs = round(-(db.val(
-        f"""SELECT SUM(amount) FROM ledger WHERE category IN ({','.join('?' * len(TRUCK_COSTS))}) AND created_at>=?
+        f"""SELECT SUM(amount) FROM ledger WHERE category IN ({','.join('?' * len(TRUCK_COSTS))}) AND created_at>=? AND created_at<?
             AND (driver_id=? OR (account='driver' AND user_id=?)
                  OR job_id IN (SELECT id FROM jobs WHERE user_id=?))""",  # nosec B608  # only ? placeholders are built
-        (*TRUCK_COSTS, since, uid, uid, uid), 0.0) or 0.0), 2)
+        (*TRUCK_COSTS, since, until, uid, uid, uid), 0.0) or 0.0), 2)
     weeks = days / 7
     sh = round(revenue * share() / 100, 2)
     ins = round(insurance() * weeks, 2)
+    # break-even: per distance an owner-operator keeps (share less fuel and repairs) against a company driver's pay;
+    # the weekly lease and insurance have to be won back from the difference
+    own_km = (revenue * share() / 100 - fuel - repairs) / km if km else 0
+    co_km = rate + (revenue / km * comm / 100 if km else 0)
     trucks = []
     for o in offers(uid):
         lease = round(o["weekly"] * weeks, 2)
         net = round(sh - fuel - repairs - ins - lease, 2)
+        even = (insurance() + o["weekly"]) / (own_km - co_km) if own_km > co_km else None
         trucks.append({"key": o["key"], "name": o["name"], "weekly": o["weekly"], "lease": lease, "net": net,
-                       "diff": round(net - company, 2)})
+                       "diff": round(net - company, 2), "even_km": even and round(even, 1)})
     best = max(trucks, key=lambda t: t["net"])
+    even = min((t for t in trucks if t["even_km"]), key=lambda t: t["even_km"], default=None)
     return {"loads": len(jobs), "km": round(km, 1), "revenue": round(revenue, 2), "company": company, "rate": rate,
             "comm": comm, "share_pct": share(), "share": sh, "fuel": fuel, "repairs": repairs, "insurance": ins,
-            "weeks": round(weeks, 1), "days": days, "trucks": trucks, "best": best}
+            "weeks": round(weeks, 1), "days": days, "trucks": trucks, "best": best, "even": even,
+            "per_week": round(km / weeks, 1) if weeks else 0}
+
+
+NUDGE_WEEKS = 4                       # owning would have paid more in each of these last weeks...
+NUDGE_EVERY = 30 * 86400              # ... and a driver is told at most this often
+_nudged = {"t": 0.0}
+
+
+def nudge(now=None):
+    """Tell each company driver (not an owner-operator) once a month when owning their best truck would have paid
+    more in every one of the last NUDGE_WEEKS weeks. Looks at most every 6 hours. Returns who was told."""
+    now = time.time() if now is None else now
+    if not enabled() or now - _nudged["t"] < 6 * 3600:
+        return []
+    _nudged["t"] = now
+    from .reports import money_txt
+    told = []
+    for u in db.q("SELECT id FROM users WHERE status IN ('active','on_leave')"):
+        uid = u["id"]
+        if active(uid) or now - db.setting_f(f"oo_nudge_{uid}", 0) < NUDGE_EVERY:
+            continue
+        weeks = [compare(uid, 7, now - k * 7 * 86400) for k in range(NUDGE_WEEKS)]
+        if not all(w and w["best"]["diff"] > 0 for w in weeks):
+            continue
+        more = sum(w["best"]["diff"] for w in weeks)
+        db.notify(uid, f"Owning a truck would have paid you more in each of the last {NUDGE_WEEKS} weeks "
+                       f"({money_txt(more)} more in all). See how it adds up.", f"/drivers/{uid}#oo-compare", "info")
+        db.set_setting(f"oo_nudge_{uid}", now)
+        told.append(uid)
+    return told

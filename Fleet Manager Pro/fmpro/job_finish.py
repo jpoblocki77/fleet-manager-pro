@@ -108,13 +108,13 @@ def _read_log(s, cache=None):
     return entries
 
 
-def lookup(job, local):
+def lookup(job, local, cache=None):
     """(match or None, the save looked at or None). A save that can't be read counts as no match."""
     s = save_for(job, local)
     if not s:
         return None, None
     try:
-        m = match(job, _read_log(s))
+        m = match(job, _read_log(s, cache))
         if m and job["status"] == "abandoned" and m["n"] <= _taken(job):
             m = None                                 # a later load of the same run already took that pay
         return m, s
@@ -158,6 +158,7 @@ def deliver(jid, by, manager, revenue, km, from_save, auto=False, reopen=False):
     Returns "paid", "held", or None when the load isn't in progress (any more)."""
     from . import bank
     ok = ("in_progress", "abandoned") if reopen else ("in_progress",)
+    _FOUND.clear()                          # what the save still owes has changed
     j = db.one("SELECT * FROM jobs WHERE id=?", (jid,))
     if not j or j["status"] not in ok:
         return None
@@ -231,6 +232,20 @@ def drop(jid, by):
     return True
 
 
+def confirm_lost(jid, by):
+    """A load the tracker closed as abandoned really wasn't delivered: say so in its history, so Check abandoned loads,
+    the Dashboard and the save watcher stop asking about it. Returns False when it isn't such a load."""
+    j = db.one("SELECT * FROM jobs WHERE id=?", (jid,))
+    if not j or j["status"] != "abandoned" or db.val(
+            "SELECT 1 FROM job_events WHERE job_id=? AND kind IN ('abandoned','cancelled')", (jid,)):
+        return False
+    db.insert("job_events", job_id=jid, user_id=j["user_id"], kind="abandoned", amount=0,
+              detail=f"Checked by {economy.user_name(by)}: not delivered in the game", created_at=time.time())
+    db.audit(by, "confirm job not delivered", f"#{jid}")
+    _FOUND.clear()
+    return True
+
+
 # ---------------------------------------------------------------------------------- by itself, and the Dashboard
 AUTO_EVERY = 60          # seconds between looks
 AUTO_AFTER = 120         # a load started this recently isn't looked for yet
@@ -293,6 +308,59 @@ def watch(force=False):
     except Exception:  # noqa: BLE001  # the telemetry loop must keep going
         log.exception("finishing loads from the save failed")
     return done
+
+
+SCAN_DAYS = 90           # Check abandoned loads looks this far back
+SCAN_MAX = 100           # and at most this many loads
+
+
+def abandoned(uid=None):
+    """Loads the tracker closed as abandoned in the last SCAN_DAYS days (newest first): the driver's own, or everyone's
+    when uid is None. Never one a person closed as not delivered or the game cancelled."""
+    sql = ("SELECT jobs.*, u.display_name FROM jobs JOIN users u ON u.id=jobs.user_id WHERE jobs.status='abandoned' "
+           "AND jobs.finished_at>? AND NOT EXISTS (SELECT 1 FROM job_events e "
+           "WHERE e.job_id=jobs.id AND e.kind IN ('abandoned','cancelled'))")
+    args = [time.time() - SCAN_DAYS * 86400]
+    if uid is not None:
+        sql += " AND jobs.user_id=?"
+        args.append(uid)
+    return db.q(sql + " ORDER BY COALESCE(jobs.game_time_start, 0) DESC, jobs.id DESC LIMIT ?",
+                tuple(args) + (SCAN_MAX,))
+
+
+FOUND_TTL = 300                     # a found() answer is kept 5 minutes: the Logbook and Dashboard ask often
+_FOUND = {}
+
+
+def found(uid, local_uid, fresh=False):
+    """scan(abandoned(uid), local_uid), kept for FOUND_TTL seconds while the abandoned loads stay the same (fresh:
+    look again now). Any delivery forgets it."""
+    key = (uid, local_uid)
+    lost = abandoned(uid)
+    ids = tuple(j["id"] for j in lost)
+    hit = _FOUND.get(key)
+    if hit and not fresh and hit[1] == ids and time.time() - hit[0] < FOUND_TTL:
+        return hit[2]
+    res = scan(lost, local_uid) if lost else []
+    _FOUND[key] = (time.time(), ids, res)
+    return res
+
+
+def scan(jobs, local_uid):
+    """Look for each of these abandoned loads (newest first) in its driver's save: [(job, match, save)] for those the
+    save shows delivered. Two loads of the same run never share one pay: a newer one takes it first, as paying them
+    in this order would. local_uid: the driver playing on this PC (None when the request isn't from it)."""
+    cache, used, found = {}, {}, []
+    for j in jobs:
+        m, s = lookup(j, j["user_id"] == local_uid, cache)
+        if not m:
+            continue
+        key = (j["user_id"], j["game"] or "ats", j["source_city"], j["destination_city"], j["cargo_id"] or "")
+        if m["n"] <= _taken(j) + used.get(key, 0):
+            continue
+        used[key] = used.get(key, 0) + 1
+        found.append((j, m, s))
+    return found
 
 
 def stuck(uid):

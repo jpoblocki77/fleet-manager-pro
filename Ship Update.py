@@ -86,6 +86,33 @@ def write_changelog(ver, notes):
         fh.write("\n")
 
 
+GUIDES = os.path.join(DEV, "Guides")
+SYNCED_PAGES = ("features.html", "faq.html")      # kept the same in Guides and on the website
+
+
+def preflight(ver, notes, guides=GUIDES, site=WEBSITE, changelog=CHANGELOG):
+    """What's wrong before building: Guides and website pages that differ, or no release notes for this version
+    (neither --notes nor an entry in changelog.json). [] when it's fine to ship."""
+    import json
+    problems = []
+    for name in SYNCED_PAGES:
+        g, w = os.path.join(guides, name), os.path.join(site, name)
+        if os.path.isfile(g) and os.path.isfile(w):
+            with open(g, "rb") as a, open(w, "rb") as b:
+                if a.read() != b.read():
+                    problems.append(f"{name} in Guides and on the website differ: copy the newer one over the other.")
+    if not note_lines(notes):
+        try:
+            with open(changelog, encoding="utf-8") as fh:
+                has = bool(json.load(fh).get(ver))
+        except (OSError, ValueError):
+            has = False
+        if not has:
+            problems.append(f"No release notes for {ver}: give --notes or --notes-file (one feature per line), "
+                            "or add it to fmpro/changelog.json.")
+    return problems
+
+
 def buyers_from_csv():
     """Unique purchase keys of the older buyer copies (the private ledger of copies built before 1.5.29)."""
     keys = []
@@ -141,6 +168,81 @@ def sha256(path):
     return h.hexdigest()
 
 
+def _shipped_on(ver):
+    """The day this version's notes first went into changelog.json in git, or None (not committed yet)."""
+    try:
+        out = subprocess.run(["git", "log", "--reverse", "--format=%as", "-S", f'"{ver}":', "--",  # nosec B603 B607
+                              os.path.relpath(CHANGELOG, DEV)], cwd=DEV, capture_output=True, text=True, timeout=30)
+        day = out.stdout.split()
+        return datetime.date.fromisoformat(day[0]) if day else None
+    except Exception:
+        return None
+
+
+WHATS_NEW_HEAD = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What's new - Fleet Manager Pro</title>
+<meta name="description" content="Every Fleet Manager Pro update and what it added or fixed, newest first.">
+<style>
+:root{--bg:#f4f7fb;--card:#fff;--ink:#1b2a41;--muted:#4c6283;--line:#d3dcea;--accent:#c8102e}
+@media (prefers-color-scheme:dark){:root{--bg:#071327;--card:#0d203d;--ink:#e8eef8;--muted:#93a7c6;--line:#1d3a66;--accent:#f0556d}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Segoe UI",system-ui,sans-serif}a{color:var(--accent)}
+header{background:linear-gradient(135deg,#050e1c,#15325e);border-bottom:5px solid #c8102e;color:#fff;padding:44px 20px;text-align:center}
+header h1{margin:0;font-size:clamp(28px,5vw,42px);line-height:1.15}header p{margin:8px auto 0;color:#b9cbe6;max-width:62ch}header a{color:#fff}
+main{max-width:860px;margin:0 auto;padding:24px 20px}
+article{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 26px;margin:0 0 14px}
+article h2{margin:0;font-size:22px;color:var(--accent)}.meta{margin:2px 0 10px;color:var(--muted);font-size:14px}
+article ul{margin:0;padding-left:22px}article li{margin:4px 0}
+footer{text-align:center;color:var(--muted);font-size:13px;padding:10px 20px 40px}
+</style>
+</head>
+<body>
+<header><h1>What's new</h1>
+<p>Every update, newest first. Fleet Manager Pro checks for updates by itself and shows these notes when one arrives.</p>
+<p><a href="index.html">Home</a> &middot; <a href="features.html">Features</a> &middot; <a href="faq.html">FAQ</a> &middot; <a href="install.html">Install guide</a> &middot; <a href="https://discord.gg/uZF8HbfyUD" target="_blank" rel="noopener">Join our Discord</a></p></header>
+<main>
+"""
+
+WHATS_NEW_FOOT = """</main>
+<footer><a href="https://discord.gg/uZF8HbfyUD" target="_blank" rel="noopener">Join our Discord</a> &middot; Fleet Manager Pro is (c) 2026 Jeff Poblocki. American Truck Simulator and Euro Truck Simulator 2 are trademarks of SCS Software, which is not affiliated with Fleet Manager Pro.</footer>
+</body>
+</html>
+"""
+
+
+def write_whats_new(site=WEBSITE, changelog=CHANGELOG, dated=True):
+    """Build the website's whats-new.html from fmpro/changelog.json: one card per version, newest first, one
+    bullet per note ("Title: what it does" gets a bold title). Plain ASCII (other characters as HTML entities)."""
+    import html
+    import json
+    with open(changelog, encoding="utf-8") as fh:
+        log = json.load(fh)
+    today = datetime.date.today()
+    parts = [WHATS_NEW_HEAD]
+    for i, (ver, notes) in enumerate(log.items()):
+        notes = [notes] if isinstance(notes, str) else list(notes or [])
+        day = (_shipped_on(ver) or (today if i == 0 else None)) if dated else None
+        when = f'<p class="meta">{day:%B} {day.day}, {day.year}</p>' if day else ""
+        items = []
+        for n in notes:
+            title, sep, rest = str(n).partition(": ")
+            if sep and 0 < len(title) <= 60:
+                items.append(f"<li><b>{html.escape(title)}</b>: {html.escape(rest)}</li>")
+            else:
+                items.append(f"<li>{html.escape(str(n))}</li>")
+        anchor = "v" + re.sub(r"[^0-9A-Za-z]+", "-", ver)
+        parts.append(f'<article id="{anchor}"><h2>{html.escape(ver)}</h2>{when}\n<ul>\n' + "\n".join(items) + "\n</ul></article>\n")
+    parts.append(WHATS_NEW_FOOT)
+    page = "".join(parts).encode("ascii", "xmlcharrefreplace").decode("ascii")
+    out = os.path.join(site, "whats-new.html")
+    with open(out, "w", encoding="ascii", newline="\n") as fh:
+        fh.write(page)
+    return out
+
+
 def update_website(ver, setup, site=WEBSITE):
     """Write the version, download size and SHA-256 into the <!--fmp:ver/mb/sha--> markers of the website's
     index.html, then rebuild Website.zip (same file list) when it's there. Returns the SHA-256."""
@@ -160,6 +262,7 @@ def update_website(ver, setup, site=WEBSITE):
     if os.path.isfile(zpath):
         with zipfile.ZipFile(zpath) as z:
             names = [i.filename for i in z.infolist() if not i.is_dir()]
+        names += [n for n in ("whats-new.html",) if n not in names and os.path.isfile(os.path.join(site, n))]
         tmp = zpath + ".tmp"
         with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
             for n in names:
@@ -201,6 +304,7 @@ def main():
     ap.add_argument("--no-installer", action="store_true", help="don't make the installer")
     ap.add_argument("--dry-run", action="store_true", help="show what would happen, do nothing")
     ap.add_argument("--yes", action="store_true", help="don't ask before starting")
+    ap.add_argument("--force", action="store_true", help="ship even when the pre-ship check finds a problem")
     a = ap.parse_args()
     if a.notes_file:
         with open(a.notes_file, "rb") as fh:
@@ -232,6 +336,14 @@ def main():
     for k in keys:
         print(f"    - {k[:8]}...")
     print("  Then: " + ("the installer, " if not a.no_installer else "") + "the cloud upload zip")
+    problems = preflight(ver, a.notes)
+    if problems:
+        print("\nPre-ship check:")
+        for p in problems:
+            print(f"  - {p}")
+        if not a.force:
+            sys.exit("Fix these first, or add --force to ship anyway. Nothing was built.")
+        print("  (--force: shipping anyway)")
     if a.dry_run:
         print("\n(dry run - nothing done)")
         return
@@ -272,6 +384,10 @@ def main():
             shutil.copy2(SETUP, os.path.join(WEBSITE_DOWNLOAD, os.path.basename(SETUP)))
             print(f"    copied to the website: {WEBSITE_DOWNLOAD}")
             try:
+                print(f"    website What's new page written: {write_whats_new()}")
+            except Exception as e:
+                failed.append(("website whats-new.html", f"error: {e}"))
+            try:
                 update_website(ver, SETUP)
                 print(f"    website index.html updated (version {ver}, size, SHA-256) and Website.zip rebuilt")
             except Exception as e:
@@ -297,7 +413,7 @@ def main():
         print(f"   1. Upload {os.path.basename(cloud)} to the cloud server and unzip it into the")
         print("      License Host folder there (it only adds files under updates\\).")
     if setup_ok and os.path.isdir(WEBSITE_DOWNLOAD):
-        print("   2. Upload the website's index.html (new version, size and SHA-256) and features.html.")
+        print("   2. Upload the website's index.html (new version, size and SHA-256), features.html and whats-new.html.")
         print("      The download itself is the GitHub release (step 3): no need to upload the Setup.")
     if setup_ok:
         print(f"   *. Send the new Setup to Microsoft so Defender doesn't flag it: {WDSI}")

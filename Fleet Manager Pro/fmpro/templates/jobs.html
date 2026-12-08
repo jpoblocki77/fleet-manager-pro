@@ -5,8 +5,47 @@
 <div class="page-head">
   <div><h1>Logbook</h1><p>{{ total }} {{ game_scope()|upper if game_scope() }} jobs. Telemetry jobs log themselves; manual jobs need a manager's approval.</p></div>
   <div class="actions">{% if demo[0] %}<form method="post" action="/jobs/clear-demo" style="display:inline">{{ csrf() }}<input type="hidden" name="confirm" value="1"><input type="hidden" name="back" value="/jobs">
-      <button class="btn" data-confirm="Delete {{ demo[0] }} demo job(s) from the simulator and the {{ demo[1] }} ledger entries they made? Real jobs aren't touched.">Clear demo jobs ({{ demo[0] }})</button></form>{% endif %}<a class="btn" href="/api/export/jobs.csv">{{ icon('download') }}Export CSV</a><a class="btn primary" href="/jobs/new">{{ icon('plus') }}Log a job</a></div>
+      <button class="btn" data-confirm="Delete {{ demo[0] }} demo job(s) from the simulator and the {{ demo[1] }} ledger entries they made? Real jobs aren't touched.">Clear demo jobs ({{ demo[0] }})</button></form>{% endif %}{% if lost %}<a class="btn" href="/jobs?check=1#lost-check" title="Look for the loads the tracker closed as abandoned in the last {{ scan_days }} days in the game's save">{{ icon('refresh') }}Check abandoned loads in the save{% if found_n %} ({{ found_n }} found){% endif %}</a>{% endif %}<a class="btn" href="/api/export/jobs.csv">{{ icon('download') }}Export CSV</a><a class="btn primary" href="/jobs/new">{{ icon('plus') }}Log a job</a></div>
 </div>
+{% if check is not none %}
+<div class="card" id="lost-check" style="margin-bottom:16px">
+  <h2>Abandoned loads found in the save</h2>
+  {% if check %}
+  <p class="muted">The game's save shows these loads were delivered after the tracker closed them as abandoned. The pay and distance come from the game's own log.</p>
+  <form method="post" action="/jobs/abandoned/pay">{{ csrf() }}
+  <div class="table-wrap"><table>
+    <thead><tr><th></th><th>#</th><th>Driver</th><th>Route</th><th>Cargo</th><th class="num">Distance</th><th class="num">Paid in the game</th><th>Closed</th></tr></thead>
+    <tbody>{% for j, m, sv in check %}
+    <tr><td><input type="checkbox" name="ids" value="{{ j.id }}" checked aria-label="Pay load {{ j.id }}"></td>
+      <td><a href="/jobs/{{ j.id }}">{{ j.id }}</a></td><td>{{ j.display_name }}</td>
+      <td>{{ j.source_city or '?' }} → {{ j.destination_city or '?' }}<div class="small faint">{{ (j.game or 'ats')|upper }}</div></td>
+      <td>{{ j.cargo }}</td><td class="num">{{ m.km|dist if m.km else '—' }}</td><td class="num pos">{{ m.revenue|money }}</td>
+      <td class="small">{{ j.finished_at|ago }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  <p style="margin:10px 0 0"><button class="btn primary" data-confirm="Mark the ticked loads delivered and pay them from the save?">{{ icon('money') }}Pay the ticked loads</button>
+    <a class="btn ghost" href="/jobs">Close</a></p>
+  </form>
+  {% else %}
+  <p class="muted">None of the {{ lost }} load(s) the tracker closed as abandoned in the last {{ scan_days }} days are in the save as delivered.
+    Save the game after delivering, then check again. <a href="/jobs">Close</a></p>
+  {% endif %}
+  {% if missing %}
+  <h3 style="margin:18px 0 6px">Not in the save</h3>
+  <p class="small muted">The save doesn't show these delivered. If they really weren't, close them: they stop being asked about and looked for.</p>
+  <form method="post" action="/jobs/abandoned/drop">{{ csrf() }}
+  <div class="table-wrap"><table>
+    <thead><tr><th></th><th>#</th><th>Driver</th><th>Route</th><th>Cargo</th><th>Closed</th></tr></thead>
+    <tbody>{% for j in missing %}
+    <tr><td><input type="checkbox" name="lost" value="{{ j.id }}" aria-label="Close load {{ j.id }}"></td>
+      <td><a href="/jobs/{{ j.id }}">{{ j.id }}</a></td><td>{{ j.display_name }}</td>
+      <td>{{ j.source_city or '?' }} → {{ j.destination_city or '?' }}<div class="small faint">{{ (j.game or 'ats')|upper }}</div></td>
+      <td>{{ j.cargo }}</td><td class="small">{{ j.finished_at|ago }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  <p style="margin:10px 0 0"><button class="btn" data-confirm="Close the ticked loads as not delivered? They won't be looked for in the save again.">Close the ticked as not delivered</button></p>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
 <form class="filters card" method="get">
   <div><label>Search</label><input name="q" value="{{ a.q }}" placeholder="Cargo or city"></div>
   <div><label>Driver</label><select name="driver"><option value="">All</option>{% for d in drivers %}<option value="{{ d.id }}" {{ 'selected' if a.driver == d.id|string }}>{{ d.display_name }}</option>{% endfor %}</select></div>

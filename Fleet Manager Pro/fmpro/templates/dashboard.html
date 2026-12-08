@@ -81,6 +81,14 @@
     <a class="btn sm primary" href="/profile#recovery">Make them</a></span>
 </div>
 {% endif %}
+{% if lost_found %}
+<div class="update-banner app-banner" id="lost-found" role="status">
+  <span class="ub-tag">{{ icon('money') }}Not paid yet</span>
+  <span class="ub-text"><b>{{ lost_found[0] }} abandoned load{{ '' if lost_found[0] == 1 else 's' }} {{ 'was' if lost_found[0] == 1 else 'were' }} delivered in the game: {{ lost_found[1]|money }} not paid yet.</b>
+    <span class="small muted">The tracker closed {{ 'it' if lost_found[0] == 1 else 'them' }} as abandoned, but the game's save shows the delivery.</span></span>
+  <a class="btn sm primary" href="/jobs?check=1#lost-check">Check and pay</a>
+</div>
+{% endif %}
 {% if stuck %}
 <div class="update-banner app-banner" id="stuck-load" role="status">
   <span class="ub-tag">{{ icon('route') }}Load in progress</span>

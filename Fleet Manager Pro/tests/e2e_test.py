@@ -6926,6 +6926,54 @@ def main():
         check(db.val("SELECT status FROM jobs WHERE id=?", (fj10_,)) == "abandoned"
               and db.val("SELECT COUNT(*) FROM ledger WHERE job_id=?", (fj10_,)) == 0,
               "an abandoned load can't be typed in or paid twice from the save")
+        # 2.1.14: Check abandoned loads looks for all of them in the save at once, and pays the ticked ones
+        sii6_ = (sii5_.replace(" stats_data: 5\n", " stats_data: 6\n")
+                 .replace(" stats_data[4]: _nameless.s4\n", " stats_data[4]: _nameless.s4\n stats_data[5]: _nameless.s5\n"))
+        sii6_ = sii6_[:sii6_.rindex("}")] + pent_(5, 7100, 450, 8, "lubbock") + "}\n"
+        open(os.path.join(fprof_, "save", "autosave", "game.sii"), "w", encoding="utf-8").write(sii6_)
+        fj11_ = fjob_(boss_id_, 6, destination_city="Lubbock", status="abandoned", started_at=_ft.time() - 15 * 86400,
+                      finished_at=_ft.time() - 14 * 86400)
+        fj12_ = fjob_(boss_id_, 5, destination_city="Lubbock", status="abandoned", started_at=_ft.time() - 16 * 86400,
+                      finished_at=_ft.time() - 15 * 86400)
+        fjl_ = c.get("/jobs").get_data(as_text=True)
+        check("Check abandoned loads in the save" in fjl_ and "/jobs?check=1" in fjl_,
+              "the Jobs page offers to check the abandoned loads in the save")
+        check("Check abandoned loads in the save (1 found)" in fjl_,
+              "the button says how many the save shows delivered, from a scan kept a few minutes")
+        fdb_ = c.get("/").get_data(as_text=True)
+        check('id="lost-found"' in fdb_ and "1 abandoned load was delivered in the game" in fdb_
+              and "7,100" in fdb_ and "/jobs?check=1#lost-check" in fdb_,
+              "the Dashboard says an abandoned load was delivered in the game and not paid, with what it paid")
+        fjc_ = c.get("/jobs?check=1").get_data(as_text=True)
+        fids_ = set(re.findall(r'name="ids" value="(\d+)"', fjc_))
+        check(str(fj11_) in fids_ and str(fj12_) not in fids_ and str(fj10_) not in fids_ and "7,100" in fjc_,
+              f"it lists the newest load of a run the save shows delivered, never two loads for one pay ({fids_})")
+        post("/jobs/abandoned/pay", {"ids": [str(fj11_), str(fj12_), str(fj10_)]})
+        check(db.val("SELECT status FROM jobs WHERE id=?", (fj11_,)) == "delivered"
+              and db.val("SELECT revenue FROM jobs WHERE id=?", (fj11_,)) == 7100
+              and db.val("SELECT COUNT(*) FROM ledger WHERE job_id=? AND category='freight'", (fj11_,)) == 1
+              and db.val("SELECT status FROM jobs WHERE id=?", (fj12_,)) == "abandoned"
+              and db.val("SELECT COUNT(*) FROM ledger WHERE job_id IN (?,?)", (fj12_, fj10_)) == 0,
+              "Pay the ticked loads pays the one found once, and not the older load of the same run")
+        post("/jobs/abandoned/pay", {"ids": [str(fj11_), str(fj12_)]})
+        check(db.val("SELECT COUNT(*) FROM ledger WHERE job_id IN (?,?) AND category='freight'", (fj11_, fj12_)) == 1,
+              "paying again pays nothing twice")
+        check('id="lost-found"' not in c.get("/").get_data(as_text=True)
+              and "found)" not in c.get("/jobs").get_data(as_text=True),
+              "once paid, the Dashboard card and the found count go away")
+        # 2.1.14: the ones the save doesn't show delivered can be closed as not delivered, and stop being asked about
+        fjm_ = c.get("/jobs?check=1").get_data(as_text=True)
+        check("Not in the save" in fjm_ and str(fj12_) in re.findall(r'name="lost" value="(\d+)"', fjm_),
+              "Check abandoned loads lists the ones the save doesn't show delivered, to close as not delivered")
+        post("/jobs/abandoned/drop", {"lost": [str(fj12_), str(fj11_)]})
+        check(db.val("SELECT COUNT(*) FROM job_events WHERE job_id=? AND kind='abandoned'", (fj12_,)) == 1
+              and fj12_ not in [j_["id"] for j_ in _jf.abandoned(None)]
+              and db.val("SELECT status FROM jobs WHERE id=?", (fj11_,)) == "delivered"
+              and "Delivered in the game after all?" not in c.get(f"/jobs/{fj12_}").get_data(as_text=True),
+              "Close the ticked as not delivered stops asking about a load, and leaves a delivered one alone")
+        check(not _jf.confirm_lost(fj12_, boss_id_), "a load closed as not delivered isn't closed twice")
+        db.ex("DELETE FROM job_events WHERE job_id=?", (fj12_,))
+        db.ex("DELETE FROM jobs WHERE id=?", (fj12_,))
         # the tracker writes why it closed a load as abandoned into the load's history
         lj_ = dict(job, job_delivered=False, job_finished=False, refuel_paid=False)
         t_lost_ = service.JobTracker(uid)
@@ -6955,6 +7003,20 @@ def main():
               and "Company driver or owner-operator?" in dp_ and "Owner-operators are turned off" in dp_
               and f"{oc_['company']:,.0f}" in dp_ and abs(oc_["share"] - oc_["revenue"] * oc_["share_pct"] / 100) < 0.01,
               f"the driver page compares company pay with owning a truck over the last 30 days ({oc_ and oc_['company']})")
+        # 2.1.14: the distance a week above which owning pays more (or that it never does)
+        own_km_ = (oc_["share"] - oc_["fuel"] - oc_["repairs"]) / oc_["km"]
+        evs_ = [t_ for t_ in oc_["trucks"] if t_["even_km"]]
+        check('id="oo-even"' in dp_ and (("pays more above about" in dp_) if oc_["even"] else ("never pays more" in dp_))
+              and all(abs((own_km_ - oc_["company"] / oc_["km"]) * t_["even_km"] / (_oo.insurance() + t_["weekly"]) - 1) < 0.01
+                      for t_ in evs_)
+              and (oc_["even"] or {}).get("even_km") == min((t_["even_km"] for t_ in evs_), default=None)
+              and abs(oc_["per_week"] - oc_["km"] / (oc_["days"] / 7)) < 1,
+              f"the card gives the distance a week above which owning pays more ({oc_['even']}, {oc_['per_week']})")
+        # 2.1.14: the Drivers page shows the owner who'd be paid more, driver by driver
+        dl_ = c.get("/drivers").get_data(as_text=True)
+        dlw_ = "Owner-operator pays" if oc_["best"]["diff"] > 0 else "Company driver pays"
+        check('class="small oo-line"' in dl_ and f"{oc_['company']:,.0f}" in dl_ and dlw_ in dl_,
+              f"the Drivers page shows, for each driver, whether company pay or owning a truck paid more ({dlw_})")
         db.set_setting("owner_operators", "1")
         try:
             dp_ = c.get(f"/drivers/{boss_id_}").get_data(as_text=True)
@@ -6963,6 +7025,61 @@ def main():
         finally:
             db.set_setting("owner_operators", "0")
         check(_oo.compare(boss_id_, days=-1) is None, "no loads in the window: nothing to compare")
+        # 2.1.14: dispatchers and managers see a driver's full breakdown too, over 30 or 90 days
+        from fmpro.auth import create_user as _cu_oo
+        oo_disp_ = _cu_oo("oo_disp", "Dee Dispatch", "oodisp1234", role="dispatcher")
+        odc_ = app.test_client()
+        odc_.get("/login")
+        with odc_.session_transaction() as s_:
+            tok_ = s_["csrf"]
+        odc_.post("/login", data={"username": "oo_disp", "password": "oodisp1234", "csrf": tok_})
+        odp_ = odc_.get(f"/drivers/{boss_id_}").get_data(as_text=True)
+        check('id="oo-compare"' in odp_ and f"{oc_['company']:,.0f}" in odp_ and "/bank#own-truck" not in odp_,
+              "a dispatcher sees another driver's company driver / owner-operator breakdown")
+        oc90_ = _oo.compare(boss_id_, 90)
+        dp90_ = c.get(f"/drivers/{boss_id_}?oo_days=90").get_data(as_text=True)
+        check("in the last 90 days" in dp90_ and "<b>90 days</b>" in dp90_ and f"{oc90_['company']:,.0f}" in dp90_
+              and 'href="?oo_days=30#oo-compare"' in dp90_,
+              "the driver page compares the last 90 days when asked")
+        dl90_ = c.get("/drivers?oo_days=90").get_data(as_text=True)
+        check("90 days: company driver" in dl90_ and 'href="?oo_days=30"' in dl90_
+              and "30 days: company driver" in c.get("/drivers?oo_days=7").get_data(as_text=True),
+              "the Drivers page switches between 30 and 90 days (anything else is 30)")
+        db.ex("DELETE FROM users WHERE id=?", (oo_disp_,))
+        # 2.1.14: a company driver whose own truck would have paid more 4 weeks running is told, once a month
+        nu_ = _cu_oo("oo_nudge", "Nia Nudge", "oonudge1234")
+        nuj_ = [db.insert("jobs", user_id=nu_, game="ats", source="telemetry", status="delivered", cargo="Glass",
+                          revenue=30000, driven_km=200, started_at=_ft.time() - k_ * 7 * 86400 - 7200,
+                          finished_at=_ft.time() - k_ * 7 * 86400 - 3600) for k_ in range(4)]
+        _oo._nudged["t"] = 0
+        check(_oo.nudge() == [], "owner-operators off: nobody is told")
+        dls_ = c.get("/drivers?oo_days=90&sort=oo").get_data(as_text=True)
+        dln_ = c.get("/drivers?oo_days=90").get_data(as_text=True)
+        check("Sorted by who'd gain most as an owner-operator" in dls_ and 'href="?oo_days=30&amp;sort=oo"' in dls_
+              and dls_.index(f'href="/drivers/{nu_}"') < dls_.index(f'href="/drivers/{boss_id_}"')
+              and dln_.index(f'href="/drivers/{nu_}"') > dln_.index(f'href="/drivers/{boss_id_}"')
+              and 'id="oo-sort"' in dln_ and 'href="?oo_days=90&amp;sort=oo"' in dln_,
+              "the Drivers page sorts by who'd gain most as an owner-operator, keeping the 30 or 90 days")
+        db.set_setting("owner_operators", "1")
+        try:
+            _oo._nudged["t"] = 0
+            told_ = _oo.nudge()
+            nn_ = db.one("SELECT * FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 1", (nu_,))
+            check(nu_ in told_ and nn_ and "each of the last 4 weeks" in nn_["text"]
+                  and nn_["link"] == f"/drivers/{nu_}#oo-compare",
+                  f"a driver whose own truck would have paid more 4 weeks running is told, with a link to the card ({told_})")
+            _oo._nudged["t"] = 0
+            check(nu_ not in _oo.nudge(), "and told only once a month")
+            db.set_setting(f"oo_nudge_{nu_}", "0")
+            db.ex("DELETE FROM jobs WHERE id=?", (nuj_[2],))
+            _oo._nudged["t"] = 0
+            check(nu_ not in _oo.nudge(), "a week without a load: not told")
+        finally:
+            db.set_setting("owner_operators", "0")
+            _oo._nudged["t"] = 0
+        for tb_ in ("notifications", "jobs"):
+            db.ex(f"DELETE FROM {tb_} WHERE user_id=?", (nu_,))  # nosec B608
+        db.ex("DELETE FROM users WHERE id=?", (nu_,))
     finally:
         _hub.live.pop(boss_id_, None)
         if live_was_:

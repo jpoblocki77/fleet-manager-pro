@@ -6,6 +6,9 @@
   <div><h1>Drivers</h1><p>{{ rows|length }} members. Roles, divisions, levels and who's on the road.</p></div>
   {% if can('admin') %}<div class="actions"><a class="btn" href="/drivers/connect">{{ icon('live') }}Connect a driver</a><button class="btn" data-open="dlg-div">Divisions</button><button class="btn primary" data-open="dlg-new">{{ icon('plus') }}Add member</button>{% if current_user().role == 'owner' and former %}<form method="post" action="/drivers/purge-former" style="display:inline">{{ csrf() }}<button class="btn danger" title="Members removed with an older version are still in the database" data-confirm="Delete {{ former }} former member(s) from the database for good? Their deliveries and pay stay in the books as Former driver.">Delete {{ former }} former member(s)</button></form>{% endif %}</div>{% endif %}
 </div>
+{% if can('dispatcher') and rows|selectattr('oo')|list %}<p class="small muted oo-days" style="margin:0 0 8px">Company driver or owner-operator, looking back: {% for d in (30, 90) %}{% if d == oo_days %}<b>{{ d }} days</b>{% else %}<a href="?oo_days={{ d }}{% if oo_sort %}&amp;sort=oo{% endif %}">{{ d }} days</a>{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}.
+  {% if oo_sort %}<b>Sorted by who'd gain most as an owner-operator</b> · <a href="?oo_days={{ oo_days }}">Usual order</a>{% else %}<a href="?oo_days={{ oo_days }}&amp;sort=oo" id="oo-sort">Sort by who'd gain most as an owner-operator</a>{% endif %}.
+  Open a driver for the full breakdown.</p>{% endif %}
 <div class="grid g3">
 {% for r in rows %}
   <a class="card" href="/drivers/{{ r.id }}" style="color:inherit;text-decoration:none">
@@ -17,6 +20,8 @@
     <div class="grid g3" style="margin-top:12px;gap:8px;text-align:center">
       <div><div class="small muted">Jobs</div><b>{{ r.jobs }}</b></div><div><div class="small muted">Distance</div><b>{{ r.km|dist }}</b></div><div><div class="small muted">{{ 'Hours left' if r.hours_left is not none else 'Last seen' }}</div><b class="small">{% if r.hours_left is not none %}{{ '%dh %02dm'|format(r.hours_left // 60, r.hours_left % 60) }}{% else %}{{ r.last_seen|ago }}{% endif %}</b></div></div>
     {% if r.holds %}<div class="small" style="margin-top:8px;color:#ff6d86">⛔ {{ r.holds|join('; ') }}</div>{% endif %}
+    {% if r.oo %}<div class="small oo-line" style="margin-top:8px" title="What their {{ r.oo.loads }} load(s) delivered in the last {{ r.oo.days }} days would have paid them, at today's settings">{{ r.oo.days }} days: company driver <b>{{ r.oo.company|money }}</b> · owner-operator <b>{{ r.oo.best.net|money }}</b>{% if r.oo.own %} <span class="faint">(is one)</span>{% endif %}<br>
+      {% if r.oo.best.diff > 0 %}<span class="pos">Owner-operator pays {{ r.oo.best.diff|money }} more</span>{% else %}<span class="neg">Company driver pays {{ (-r.oo.best.diff)|money }} more</span>{% endif %}</div>{% endif %}
   </a>
 {% endfor %}
 </div>

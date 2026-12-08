@@ -192,7 +192,7 @@ def dashboard():
                            prog=economy.progress(u["xp"]), autostart_prompt=_autostart_prompt(), fee_reminders=_fee_reminders(),
                            service=[t for t in fleetplus.service_outlook() if t["status"] != "ok"][:5] if can("admin") else [],
                            nl_card=_is_local(), recovery_prompt=_recovery_prompt(u),
-                           lan_failure=_lan_failure(), stuck=_stuck(u))
+                           lan_failure=_lan_failure(), stuck=_stuck(u), lost_found=_lost_found())
 
 
 def _stuck(u):
@@ -521,8 +521,76 @@ def jobs():
                     WHERE {' AND '.join(where)} ORDER BY j.started_at DESC LIMIT 25 OFFSET ?""",  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
                 tuple(args) + ((page - 1) * 25,))
     from .ops import demo_counts
+    from . import job_finish
+    scope, local = _lost_scope()
+    lost = len(job_finish.abandoned(scope))
+    check = job_finish.found(scope, local, fresh=bool(a.get("check"))) if lost else []
+    missing = None
+    if a.get("check"):                       # the abandoned loads the save doesn't show delivered
+        got = {j["id"] for j, _m, _s in check}
+        missing = [j for j in job_finish.abandoned(scope) if j["id"] not in got]
     return render_template("jobs.html", rows=rows, total=total, page=page, pages=max(1, (total + 24) // 25),
-                           drivers=users_list(), a=a, demo=demo_counts() if can("admin") else (0, 0))
+                           drivers=users_list(), a=a, demo=demo_counts() if can("admin") else (0, 0),
+                           lost=lost, check=check if a.get("check") else None, found_n=len(check),
+                           missing=missing, scan_days=job_finish.SCAN_DAYS)
+
+
+def _lost_scope():
+    """Whose abandoned loads this person checks (None: everyone's, for Managers and the Owner), and the driver
+    playing on this PC (None when the request isn't from it)."""
+    return (None if can("dispatcher") else user()["id"]), (user()["id"] if _is_local() else None)
+
+
+def _lost_found():
+    """Dashboard: the abandoned loads the save shows delivered and not paid yet: (count, what they paid)."""
+    from . import job_finish
+    try:
+        f = job_finish.found(*_lost_scope())
+    except Exception:  # noqa: BLE001  # never break the Dashboard
+        current_app.logger.exception("abandoned loads in the save")
+        return None
+    return (len(f), sum(m["revenue"] or 0 for _j, m, _s in f)) if f else None
+
+
+@bp.route("/jobs/abandoned/pay", methods=["POST"])
+@login_required
+def jobs_abandoned_pay():
+    """Pay the abandoned loads Check abandoned loads found in the save. Each is looked for again first (newest first,
+    so two loads of one run can't both take the same pay)."""
+    from . import job_finish as jf
+    u = user()
+    want = {int(i) for i in request.form.getlist("ids") if i.isdecimal()}
+    mine = jf.abandoned(None if can("dispatcher") else u["id"])
+    paid = held = 0
+    for j in mine:
+        if j["id"] not in want:
+            continue
+        found, _save = jf.lookup(j, _is_local() and j["user_id"] == u["id"])
+        if not found:
+            continue
+        res = jf.deliver(j["id"], u["id"], can("admin"), found["revenue"], found["km"], True, reopen=True)
+        paid += res == "paid"
+        held += res == "held"
+    if paid or held:
+        flash(f"{paid} load(s) delivered and paid" + (f", {held} waiting for a manager's approval" if held else "")
+              + ".", "success")
+    else:
+        flash("None of those loads were found in the save any more.", "error")
+    return redirect(url_for("pages.jobs", check=1))
+
+
+@bp.route("/jobs/abandoned/drop", methods=["POST"])
+@login_required
+def jobs_abandoned_drop():
+    """Close the ticked abandoned loads as not delivered: they stop being asked about and looked for in the save."""
+    from . import job_finish as jf
+    u = user()
+    want = {int(i) for i in request.form.getlist("lost") if i.isdecimal()}
+    mine = {j["id"] for j in jf.abandoned(None if can("dispatcher") else u["id"])}
+    n = sum(jf.confirm_lost(jid, u["id"]) for jid in want & mine)
+    flash(f"{n} load(s) closed as not delivered." if n else "None of those loads could be closed.",
+          "success" if n else "error")
+    return redirect(url_for("pages.jobs", check=1))
 
 
 @bp.route("/jobs/<int:jid>")
@@ -539,6 +607,8 @@ def job_detail(jid):
         from . import job_finish
         fin = {"running": j["status"] == "in_progress" and job_finish.still_running(j), "looked": False,
                "closed": j["status"] == "abandoned"}
+        if fin["closed"] and any(e["kind"] in ("abandoned", "cancelled") for e in events):
+            fin = None                       # a person said it wasn't delivered (or the game cancelled it)
         if request.args.get("save") and not fin["running"]:
             found, save = job_finish.lookup(j, _is_local() and j["user_id"] == user()["id"])
             fin |= {"looked": True, "match": found, "save": save}
@@ -1283,8 +1353,13 @@ def drivers():
         c = compliance.clocks(r["id"], None, db.setting("default_game", "ats")) if db.setting("hos_enabled") == "1" else None
         r["hours_left"] = c["available"] if c else None
         r["holds"] = compliance.holds(r["id"])
+        r["oo"] = _oo_compare(r["id"], _oo_days()) if can("dispatcher") else None   # who'd be paid more lately
+    oo_sort = can("dispatcher") and request.args.get("sort") == "oo"
+    if oo_sort:                              # who'd gain most as an owner-operator first; those who are one, last
+        rows.sort(key=lambda r: (not r["oo"] or bool(r["oo"]["own"]), -(r["oo"]["best"]["diff"] if r["oo"] else 0)))
     former = db.val("SELECT COUNT(*) FROM users WHERE status='removed' AND role!='owner' AND username!='former-drivers'", default=0)
-    return render_template("drivers.html", rows=rows, divisions=db.q("SELECT * FROM divisions ORDER BY name"), former=former)
+    return render_template("drivers.html", rows=rows, divisions=db.q("SELECT * FROM divisions ORDER BY name"), former=former,
+                           oo_days=_oo_days(), oo_sort=oo_sort)
 
 
 @bp.route("/drivers/<int:uid>")
@@ -1321,12 +1396,18 @@ def driver_profile(uid):
                            agent_line=agent_line, agent_where=agent_where,
                            divisions=db.q("SELECT * FROM divisions ORDER BY name"), live=HUB.get(uid),
                            recovery_left=_recovery_left(uid) if uid == user()["id"] else None,
-                           oo_cmp=_oo_compare(uid) if private else None)
+                           oo_cmp=_oo_compare(uid, _oo_days()) if private or can("dispatcher") else None,
+                           oo_days=_oo_days())
 
 
-def _oo_compare(uid):
+def _oo_days():
+    """The company driver / owner-operator comparison looks back 30 days, or 90 with ?oo_days=90."""
+    return 90 if request.args.get("oo_days") == "90" else 30
+
+
+def _oo_compare(uid, days=30):
     from . import owneroperator
-    c = owneroperator.compare(uid)
+    c = owneroperator.compare(uid, days)
     return c and dict(c, on=owneroperator.enabled(), own=bool(owneroperator.active(uid)))
 
 
