@@ -164,7 +164,8 @@ def install(app):
                 return {"ok": False, "error": "Accept the Fleet Manager Pro licence agreement on this PC first."}, 403
             return redirect(url_for("auth.agree"))
         initialized = db.setting("initialized") == "1"
-        if not initialized and ep not in ("auth.setup", "auth.agree", "auth.activate", "static", "move.restore_view"):
+        if not initialized and ep not in ("auth.setup", "auth.agree", "auth.activate", "static", "move.restore_view",
+                                     "move.import_copy_view"):
             return redirect(url_for("auth.setup"))
         if ep == "move.restore_view":                # a move file is far bigger than any form (read before the check below)
             from .move import MAX_FILE
@@ -372,7 +373,8 @@ def setup():
                       pinned=1, author_id=uid, created_at=time.time())
             start_session(uid)
             return redirect(url_for("pages.dashboard"))
-    return render_template("setup.html", error=error)
+    from . import move
+    return render_template("setup.html", error=error, others=move.offer_other_copies())
 
 
 @bp.route("/login", methods=["GET", "POST"])

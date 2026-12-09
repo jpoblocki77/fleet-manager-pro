@@ -4,7 +4,30 @@
 {% block content %}
 <h1>Set up your company</h1>
 <p class="muted">First run. Create your virtual trucking company and the owner account. You can change everything later in Settings.</p>
-{% if error and not restore_error %}<div class="flash error">{{ error }}</div>{% endif %}
+{% if error and not restore_error and not import_error %}<div class="flash error">{{ error }}</div>{% endif %}
+{% if others %}
+<div class="card" id="other-copies" style="margin:10px 0 16px;padding:16px;border-color:var(--accent,#c8102e)">
+  <h3 style="margin:0 0 4px">Already have a company on this PC?</h3>
+  <p class="small muted" style="margin:0 0 10px">This is a new copy of Fleet Manager Pro, so it starts empty: each copy keeps its company in the
+    <b>data</b> folder next to its own program. We found {{ 'another copy' if others|length == 1 else others|length ~ ' other copies' }} on this PC
+    with a company in {{ 'it' if others|length == 1 else 'them' }}. Bring it into this copy and carry on with all your drivers, jobs and money.
+    The other copy isn't changed.</p>
+  {% if import_error and error %}<div class="flash error">{{ error }}</div>{% endif %}
+  <form method="post" action="/setup/import-copy">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    {% for c in others %}
+    <label class="row" style="gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line,#333)">
+      <input type="radio" name="copy" value="{{ loop.index0 }}" {{ 'checked' if loop.first and not c.newer }} {{ 'disabled' if c.newer }} style="margin-top:4px">
+      <span><b>{{ c.company or 'Unnamed company' }}</b> · {{ c.members }} member{{ '' if c.members == 1 else 's' }} · {{ '{:,}'.format(c.jobs) }} job{{ '' if c.jobs == 1 else 's' }}
+        {% if c.version %}· version {{ c.version }}{% endif %}
+        <br><span class="small muted">{{ c.folder }}{% if c.used %} · last used {{ c.used|dt }}{% endif %}</span>
+        {% if c.newer %}<br><span class="small">This copy is newer than this one: update this copy first to bring it in.</span>{% endif %}</span>
+    </label>
+    {% endfor %}
+    <button class="btn primary" style="margin-top:8px">Bring this company in</button>
+    <p class="small muted" style="margin:8px 0 0">Afterwards, sign in with the same username and password, and use only this copy (close the other one).</p>
+  </form></div>
+{% endif %}
 <p class="small" style="margin:0 0 6px"><a href="#restore">Moving a company from another PC? Restore it instead.</a></p>
 <form method="post">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">

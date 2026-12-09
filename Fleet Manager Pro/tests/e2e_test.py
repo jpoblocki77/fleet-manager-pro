@@ -9320,6 +9320,87 @@ def main():
         db.close_all()
         shutil.rmtree(tmp_mv, ignore_errors=True)
 
+    print("First run: bring in the company from another copy on this PC")
+    import sqlite3 as _sq3
+    tmp_oc = tempfile.mkdtemp(prefix="fmp-othercopy-")
+    try:
+        def make_copy(folder, exe=True, version=None, company=True):
+            os.makedirs(os.path.join(folder, "data"))
+            if exe:
+                open(os.path.join(folder, "Fleet Manager Pro.exe"), "wb").close()
+            with zipfile.ZipFile(_mio.BytesIO(move_)) as z_:
+                open(os.path.join(folder, "data", "fleet.db"), "wb").write(z_.read("fleet.db"))
+            k_ = _sq3.connect(os.path.join(folder, "data", "fleet.db"))
+            if version:
+                k_.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('app_version', ?)", (version,))
+            if not company:
+                k_.execute("UPDATE settings SET value='0' WHERE key='initialized'")
+            k_.commit()
+            k_.close()
+            return os.path.join(folder, "data", "fleet.db")
+        search_ = os.path.join(tmp_oc, "Downloads")
+        old_db_ = make_copy(os.path.join(search_, "Fleet Manager Pro old", "Fleet Manager Pro"))
+        make_copy(os.path.join(search_, "newer", "Fleet Manager Pro"), version="99.0.0")
+        make_copy(os.path.join(search_, "empty", "Fleet Manager Pro"), company=False)
+        make_copy(os.path.join(search_, "no program", "Fleet Manager Pro"), exe=False)
+        old_bytes_ = open(old_db_, "rb").read()
+        new_dir_ = os.path.join(search_, "Fleet-Manager-Pro-Windows", "Fleet Manager Pro")
+        os.makedirs(new_dir_)
+        open(os.path.join(new_dir_, "Fleet Manager Pro.exe"), "wb").close()
+        db.close_all()
+        app3 = create_app(os.path.join(new_dir_, "data"), start_telemetry=False, check_licence=False)
+        app3.testing = True
+        app3.config["COPY_SEARCH_DIRS"] = [(search_, 4)]
+        app3.config["SAVE_DIRS"] = [os.path.join(tmp_oc, "Documents")]
+        c3 = app3.test_client()
+        c3.get("/agree")
+
+        def post3(url, data=None, **kw):
+            with c3.session_transaction() as s_:
+                tok_ = s_.get("csrf")
+            return c3.post(url, data=dict(data or {}, csrf=tok_), **kw)
+        post3("/agree", {"agree": "1"})
+        from fmpro import move as _move
+        with app3.test_request_context():
+            found_ = _move.find_other_copies([(search_, 4)])
+        names_ = sorted(os.path.basename(os.path.dirname(f_["folder"])) for f_ in found_)
+        check(names_ == ["Fleet Manager Pro old", "newer"],
+              f"only copies with a program and a company are found, never this one ({names_})")
+        sp_ = c3.get("/setup").get_data(as_text=True)
+        import html as _html
+        miss_ = [k_ for k_ in ('id="other-copies"', 'action="/setup/import-copy"', _html.escape(co_), 'Fleet Manager Pro old') if k_ not in sp_]
+        check(not miss_, f"the first screen offers the company found in the other copy (missing: {miss_})")
+        newer_i_ = next(i_ for i_, f_ in enumerate(found_) if f_["newer"])
+        old_i_ = 1 - newer_i_
+        check(re.search(rf'value="{newer_i_}"\s+disabled', sp_) is not None and "update this copy first" in sp_,
+              "a newer copy is shown but can't be picked")
+        r_ = c3.post("/setup/import-copy", data={"copy": str(old_i_)})
+        check(r_.status_code == 400 and db.setting("initialized") != "1", "the import needs the form's CSRF token")
+        r_ = post3("/setup/import-copy", {"copy": "7"})
+        check(r_.status_code == 400 and "isn&#39;t there any more" in r_.get_data(as_text=True) and db.setting("initialized") != "1",
+              "a copy that wasn't listed can't be picked")
+        r_ = post3("/setup/import-copy", {"copy": os.path.dirname(old_db_)})
+        check(r_.status_code == 400 and db.setting("initialized") != "1", "a folder path sent by the browser is never used")
+        r_ = post3("/setup/import-copy", {"copy": str(newer_i_)})
+        check(r_.status_code == 400 and "newer version" in r_.get_data(as_text=True) and db.setting("initialized") != "1",
+              "a newer copy's company is refused")
+        r_ = post3("/setup/import-copy", {"copy": str(old_i_)})
+        check(r_.status_code == 302 and r_.headers["Location"].endswith("/login") and db.setting("company_name") == co_
+              and db.val("SELECT COUNT(*) FROM jobs") == jobs_n_, "bringing it in gives this copy the same company and jobs")
+        check(open(old_db_, "rb").read() == old_bytes_, "the other copy's database isn't changed")
+        check(any(f_.startswith("before-move-") for f_ in os.listdir(os.path.join(new_dir_, "data"))),
+              "this copy's empty database is kept aside")
+        c3.get("/login")
+        r_ = post3("/login", {"username": "boss", "password": "secret12"})
+        check(r_.status_code == 302 and c3.get("/").status_code == 200, "sign in with the same username and password")
+        n_before_ = db.val("SELECT COUNT(*) FROM jobs")
+        r_ = post3("/setup/import-copy", {"copy": str(old_i_)})
+        check(r_.status_code == 302 and db.val("SELECT COUNT(*) FROM jobs") == n_before_,
+              "a copy with a company can't be imported over")
+    finally:
+        db.close_all()
+        shutil.rmtree(tmp_oc, ignore_errors=True)
+
     db.close_all()
     shutil.rmtree(tmp, ignore_errors=True)
     srv.store.db.close()

@@ -107,7 +107,7 @@ def main():
     posts = sorted({str(r) for r in app.url_map.iter_rules() if "POST" in r.methods and "<" not in str(r)})
     open_posts = []
     for url in posts:
-        if url in ("/login", "/apply", "/setup", "/setup/restore", "/agree", "/activate", "/api/agent/frame", "/logout", "/forgot",
+        if url in ("/login", "/apply", "/setup", "/setup/restore", "/setup/import-copy", "/agree", "/activate", "/api/agent/frame", "/logout", "/forgot",
                    "/forgot/this-pc"):
             continue
         anon.get("/login")
@@ -129,6 +129,11 @@ def main():
     check(r.status_code == 302 and "/setup" not in r.headers.get("Location", "") and db.setting("initialized") == "1"
           and db.setting("company_name") == "SecCo" and db.val("SELECT COUNT(*) FROM users") == users_before,
           "Restore a move file refuses to run over an existing company (no sign-in needed, nothing changes)")
+    anon.get("/login")
+    r = anon.c.post("/setup/import-copy", data={"csrf": anon.token(), "copy": "0"})
+    check(r.status_code == 302 and "/setup" not in r.headers.get("Location", "") and db.setting("company_name") == "SecCo"
+          and db.val("SELECT COUNT(*) FROM users") == users_before,
+          "Bring in another copy's company refuses to run over an existing company (nothing changes)")
 
     print("Translations: hostile text can't slow pages down")
     from fmpro import i18n

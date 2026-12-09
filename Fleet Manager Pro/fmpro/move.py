@@ -77,6 +77,16 @@ def check_file(stream):
     with z.open("fleet.db") as src, open(path, "wb") as out:
         shutil.copyfileobj(src, out)
     try:
+        check_db(path, "move file")
+    except ValueError:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    return path, info
+
+
+def check_db(path, what="move file"):
+    """Check a company database copied out of a move file or another copy. Raises ValueError with a reason."""
+    try:
         c = sqlite3.connect(path)
         ok = c.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
         tables = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -87,15 +97,12 @@ def check_file(stream):
     except sqlite3.Error:
         ok, tables, init, owners, code = False, set(), None, 0, 0
     if code:        # Fleet Manager Pro makes no triggers or views: SQL that would run by itself isn't from a move file
-        shutil.rmtree(tmp, ignore_errors=True)
-        raise ValueError("That move file wasn't made by Fleet Manager Pro (its database has extra code in it).")
+        raise ValueError(f"That {what} wasn't made by Fleet Manager Pro (its database has extra code in it).")
     if not ok or not set(NEEDED) <= tables:
-        shutil.rmtree(tmp, ignore_errors=True)
-        raise ValueError("The company database in the move file is damaged. Make a new move file on the old PC.")
+        raise ValueError(f"The company database in the {what} is damaged."
+                         + (" Make a new move file on the old PC." if what == "move file" else ""))
     if not init or init[0] != "1" or not owners:
-        shutil.rmtree(tmp, ignore_errors=True)
-        raise ValueError("The move file holds no company (it was made before the company was set up).")
-    return path, info
+        raise ValueError(f"The {what} holds no company (it was made before the company was set up).")
 
 
 def _relink_saves(base_dirs=None):
@@ -148,6 +155,119 @@ def restore(src_db, base_dirs=None):
     return kept
 
 
+# ------------------------------------------------------------------------------------------- other copies on this PC
+# A customer who unzips a new download (or installs to a new folder) gets a new, empty company, because each copy keeps
+# its company in the data folder next to its own program. The first screen looks for the older copies on this PC and
+# offers to bring one's company in, so nobody has to find a data folder by hand.
+EXE = "Fleet Manager Pro.exe"
+SKIP_DIRS = {"node_modules", ".git", "$recycle.bin", "windows", "appdata", "__pycache__", "site-packages", "steamapps",
+             "system volume information", "staged"}
+MAX_DIRS = 6000            # a bound on the folders looked at, so the first screen stays quick on a full disk
+
+
+def search_dirs():
+    """(folder, depth) pairs where copies are usually put: the Setup's folder, Program Files, Downloads, Desktop,
+    Documents (OneDrive too), the user folder, and the folders around this copy."""
+    from . import ROOT
+    home, local = os.path.expanduser("~"), os.environ.get("LOCALAPPDATA", "")
+    out = [(os.path.join(local, "Programs"), 2) if local else None,
+           (os.environ.get("ProgramFiles", ""), 2), (os.environ.get("ProgramFiles(x86)", ""), 2)]
+    for sub in ("Downloads", "Desktop", "Documents", os.path.join("OneDrive", "Desktop"),
+                os.path.join("OneDrive", "Documents")):
+        out.append((os.path.join(home, sub), 4))
+    out += [(home, 2), (os.path.dirname(os.path.dirname(os.path.abspath(ROOT))), 3)]
+    return [d for d in out if d and d[0] and os.path.isdir(d[0])]
+
+
+def _same_file(a, b):
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+
+
+def _peek(path):
+    """What a found copy's database holds, read without changing it. None when it holds no company."""
+    try:
+        c = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=2)
+        try:
+            st = dict(c.execute("SELECT key, value FROM settings WHERE key IN "
+                                "('initialized','company_name','app_version')").fetchall())
+            if st.get("initialized") != "1":
+                return None
+            members = c.execute("SELECT COUNT(*) FROM users WHERE status!='removed'").fetchone()[0]
+            jobs = c.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
+        finally:
+            c.close()
+    except sqlite3.Error:
+        return None
+    used = max((os.path.getmtime(path + ext) for ext in ("", "-wal") if os.path.exists(path + ext)), default=0)
+    return {"company": st.get("company_name") or "", "version": st.get("app_version") or "", "members": members,
+            "jobs": jobs, "used": used}
+
+
+def find_other_copies(dirs=None):
+    """Other Fleet Manager Pro copies on this PC that hold a company: a list of dicts (folder, db, company, members,
+    jobs, version, used, newer), most recently used first. This copy is never listed."""
+    from .whatsnew import vtuple
+    here = db.DB_PATH
+    seen, found, budget = set(), [], [MAX_DIRS]
+
+    def walk(folder, depth):
+        if budget[0] <= 0:
+            return
+        budget[0] -= 1
+        key = os.path.normcase(os.path.abspath(folder))
+        if key in seen:
+            return
+        seen.add(key)
+        try:
+            entries = list(os.scandir(folder))
+        except OSError:
+            return
+        names = {e.name.lower() for e in entries}
+        dbp = os.path.join(folder, "data", "fleet.db")
+        if EXE.lower() in names and os.path.isfile(dbp) and not (here and _same_file(dbp, here)):
+            info = _peek(dbp)
+            if info:
+                info.update(folder=folder, db=dbp, newer=vtuple(info["version"]) > vtuple(VERSION))
+                found.append(info)
+            return                       # a program folder: nothing more to find inside it
+        if depth <= 0:
+            return
+        for e in entries:
+            try:
+                if e.is_dir(follow_symlinks=False) and e.name.lower() not in SKIP_DIRS and not e.name.startswith("."):
+                    walk(e.path, depth - 1)
+            except OSError:
+                continue
+
+    for folder, depth in (dirs if dirs is not None else search_dirs()):
+        walk(folder, depth)
+    found.sort(key=lambda x: -x["used"])
+    return found[:8]
+
+
+def copy_out(src_db):
+    """A consistent copy of another copy's database in a temp folder (safe while that copy is running).
+    Returns the temp path; the source is only read."""
+    tmp = tempfile.mkdtemp(prefix="fmp-import-")
+    path = os.path.join(tmp, "fleet.db")
+    try:
+        src = sqlite3.connect(f"file:{src_db}?mode=ro", uri=True, timeout=10)
+        dst = sqlite3.connect(path)
+        try:
+            src.backup(dst)
+        finally:
+            dst.close()
+            src.close()
+    except sqlite3.Error:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise ValueError("That copy's company couldn't be read. Close the other copy of Fleet Manager Pro "
+                         "(right-click its tray icon, Stop) and try again.")
+    return path
+
+
 # ------------------------------------------------------------------------------------------- routes
 @bp.route("/system/move-file")
 @login_required(role="owner")
@@ -185,6 +305,69 @@ def restore_view():
     flash(f"{info.get('company') or 'Your company'} moved to this PC: {info.get('jobs', 0):,} jobs and "
           f"{info.get('members', 0)} members. Sign in as before.", "success")
     return redirect(url_for("auth.login"))
+
+
+@bp.route("/setup/import-copy", methods=["POST"])
+def import_copy_view():
+    import hmac
+    if db.setting("initialized") == "1":
+        return redirect(url_for("pages.dashboard"))      # only on a new copy, never over a company
+    sent = request.form.get("csrf", "")
+    if not sent or not hmac.compare_digest(sent, session.get("csrf", "")):
+        abort(400)
+    offered = session.get("other_copies") or []
+    pick = request.form.get("copy", "")
+    chosen = offered[int(pick)] if pick.isdigit() and int(pick) < len(offered) else None
+    # only a folder the first screen listed, and still a copy with a company now (never a path sent by the browser)
+    match = next((c for c in find_other_copies(current_copy_dirs()) if chosen and _same_file(c["db"], chosen)), None)
+    error = None
+    if not match:
+        error = "That copy isn't there any more. Pick one from the list again."
+    elif match["newer"]:
+        error = (f"That copy is a newer version ({match['version']}) than this one ({VERSION}). "
+                 "Update this copy first (or keep using the other one).")
+    path = None
+    if not error:
+        try:
+            path = copy_out(match["db"])
+            check_db(path, "copy")
+        except ValueError as e:
+            error = str(e)
+            if path:
+                shutil.rmtree(os.path.dirname(path), ignore_errors=True)
+    if error:
+        return render_template("setup.html", error=error, import_error=True,
+                               others=_offer(find_other_copies(current_copy_dirs()))), 400
+    try:
+        restore(path, current_base_dirs())
+    finally:
+        shutil.rmtree(os.path.dirname(path), ignore_errors=True)
+    log.info("company brought in from another copy on this PC: %s (%s); that copy was left as it was",
+             match["company"], match["folder"])
+    session.clear()
+    flash(f"{match['company'] or 'Your company'} is in this copy now: {match['jobs']:,} jobs and {match['members']} "
+          f"members. The other copy was left as it was; use only this one from now on. Sign in as before.", "success")
+    return redirect(url_for("auth.login"))
+
+
+def _offer(copies):
+    """Remember what the first screen listed, so the import can only pick one of those."""
+    session["other_copies"] = [c["db"] for c in copies]
+    return copies
+
+
+def offer_other_copies():
+    """For the first screen: other copies with a company, and remembers them for the import."""
+    try:
+        return _offer(find_other_copies(current_copy_dirs()))
+    except Exception:            # looking around the disk must never stop a first run
+        log.exception("looking for other copies failed")
+        return []
+
+
+def current_copy_dirs():
+    from flask import current_app
+    return current_app.config.get("COPY_SEARCH_DIRS")
 
 
 def current_base_dirs():
