@@ -1,4 +1,8 @@
 {
+ "2.1.19": [
+  "Bring in your company from another copy: when a new copy of Fleet Manager Pro starts with no company, the first screen lists the other copies on this PC that have one, with their members, jobs and when they were last used, and brings the one you pick in with one click (your old copy is left untouched)",
+  "Safer move files: a move file's company database is checked for damage before it is restored"
+ ],
  "2.1.18": [
   "Kudos: give a teammate a 👏 with a short note on their delivered load or their profile (five a day), with Team Player and Crowd Favourite achievements",
   "Driver of the Month: everyone except trainees votes in the last days of each month; the winner gets XP, a 🏆 badge and a Discord post",
