@@ -61,6 +61,7 @@
         ('/household', ep == 'bank.household_page', 'home', 'Household', true, ''),
         ('/savegame', ep.startswith('saves.'), 'data', 'Save game', admin, ''),
         ('/insurance', ep.startswith('insurance.'), 'shield', 'Insurance', true, ''),
+        ('/profit-share', ep.startswith('profitshare.'), 'money', 'Profit Share', admin and S.profit_share_on == '1', ''),
       ]),
       ('Company Growth', [
         ('/training', ep.startswith('training.'), 'medal', 'Training', S.growth_on != '0', ''),
@@ -89,6 +90,7 @@
         ('/events', ep.startswith('pages.event'), 'cal', 'Events &amp; Convoys', true, ''),
         ('/leaderboard', ep == 'pages.leaderboard', 'trophy', 'Leaderboard', true, ''),
         ('/achievements', ep == 'pages.achievements', 'medal', 'Achievements', true, ''),
+        ('/driver-of-the-month', ep.startswith('dotm.'), 'trophy', 'Driver of the Month', S.dotm_on != '0', ''),
         (DISCORD_URL, false, 'chat', 'Join our Discord', true, ''),
       ]),
       ('Setup', [
@@ -117,6 +119,7 @@
     <header class="top">
       <button class="btn ghost sm menu-btn" aria-label="Menu">{{ icon('menu') }}</button>
       <span class="tele-chip" id="tele-chip" title="Local telemetry"><span class="dot"></span><span class="txt">Checking telemetry…</span></span>
+      <button type="button" class="btn ghost sm search-btn" id="search-btn" title="Search (Ctrl+K)" aria-label="Search">{{ icon('search') }}<span class="small muted">Search</span><kbd>Ctrl K</kbd></button>
       <span class="spacer"></span>
       {% set gp = game_pref() %}
       <label class="game-pick" title="The game you play: pages show only that game's jobs, contracts, events, trucks and garages, in its units. Money and Hours of Service are company-wide.">
@@ -233,7 +236,13 @@
     </main>
   </div>
 </div>
+<dialog id="search-dlg" class="search-dlg" aria-label="Search">
+  <input id="search-q" type="search" placeholder="Search jobs, drivers, trucks, customers, events, cities, pages…" autocomplete="off" aria-label="Search" aria-controls="search-res">
+  <div id="search-res" class="search-res" role="listbox"></div>
+  <div class="search-foot small muted">↑ ↓ to pick · Enter to open · Esc to close</div>
+</dialog>
 <script src="{{ url_for('static', filename='js/app.js') }}?v={{ VERSION }}"></script>
+<script src="{{ url_for('static', filename='js/search.js') }}?v={{ VERSION }}"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

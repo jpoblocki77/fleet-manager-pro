@@ -509,6 +509,7 @@
       },
       focus(id) { st.follow = id; const m = st.markers.find((k) => k.id === id); if (m) { st.cx = m.x; st.cz = m.z; st.scale = Math.max(st.scale, 0.02); draw(); } },
       background(b) { st.bg = b; if (!st.userMoved && !st.follow && !st.markers.length) { const p = bgPoints(); if (p.length) fit(p); } draw(); },
+      centre(x, z) { st.userMoved = true; st.follow = null; st.cx = x; st.cz = z; st.scale = Math.max(st.scale, 0.01); draw(); },
       overview() { st.userMoved = true; st.follow = null; const p = (st.bg && st.bg.cities || []).map((c) => ({ x: c.p[0], z: c.p[1] })); if (p.length) fit(p); },
       refit() { st.userMoved = false; st.follow = null; if (!st.markers.length && !st.trails.length && st.bg) return fit(bgPoints()); fit(st.trails.flatMap((t) => t.points).concat(st.markers)); },
     };

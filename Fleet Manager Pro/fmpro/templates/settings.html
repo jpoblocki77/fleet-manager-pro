@@ -6,7 +6,7 @@
 {%- endmacro %}
 {% block content %}
 <div class="page-head"><div><h1>Settings</h1><p>Company, economy, telemetry and integrations.</p></div></div>
-<div class="tabs">{% for t, l in [('company','Company'),('economy','Economy'),('telemetry','Telemetry')] + ([('autostart','Auto start')] if can('owner') else []) + [('compliance','Compliance'),('integrations','Discord'),('recruitment','Recruitment'),('about','About'),('audit','Audit log')] + ([('data','Clear data')] if can('owner') else []) %}
+<div class="tabs">{% for t, l in [('company','Company'),('economy','Economy'),('telemetry','Telemetry')] + ([('autostart','Auto start')] if can('owner') else []) + [('compliance','Compliance'),('integrations','Discord'),('recruitment','Recruitment'),('roles','Roles'),('about','About'),('audit','Audit log')] + ([('data','Clear data')] if can('owner') else []) %}
   <a class="{{ 'on' if tab == t }}" href="?tab={{ t }}">{{ l }}</a>{% endfor %}</div>
 
 {% if tab == 'company' %}
@@ -100,6 +100,12 @@
   {{ check('owner_operators', 'Drivers can become owner-operators', "From My Bank, a driver buys or leases their own truck. They keep a bigger share of each load and pay their own fuel, repairs and truck insurance.") }}
   <div class="fields"><div class="field"><label>Owner-operator share of a load (%)</label><input name="oo_share" type="number" min="40" max="95" step="1" value="{{ S.oo_share }}"><div class="hint">What an owner-operator is paid of each load's pay, instead of the pay per distance and commission.</div></div>
   <div class="field"><label>Owner-operator truck insurance a week</label><input name="oo_insurance" type="number" min="0" max="10000" step="5" value="{{ S.oo_insurance }}"><div class="hint">Taken from the owner-operator's bank account every Friday.</div></div></div>
+  {{ check('oo_apply', 'Owner-operators can apply on contract', "The Apply page offers \"Owner-operator on contract\": they bring their own truck and, once accepted, are paid the owner-operator share from their first load. Needs owner-operators turned on.") }}
+  <div class="fields"><div class="field"><label>Owner-operator contract length (weeks)</label><input name="oo_contract_weeks" type="number" min="0" max="520" step="1" value="{{ S.oo_contract_weeks }}"><div class="hint">0 = no end date. A week before it ends, the owner-operator and Managers are reminded; renew it on their profile.</div></div></div>
+  <div id="profit-share" style="margin:6px 0 14px"><b>Profit share</b>
+  {{ check('profit_share_on', 'Share part of each profitable month with the drivers', "After a month with a profit, a run is prepared on the Profit Share page (Finance menu). Nobody is paid until the Owner or a Manager approves it; the Owner and owner-operators aren't included.") }}
+  <div class="fields"><div class="field"><label>Share of the month's profit (%)</label><input name="profit_share_pct" type="number" min="0" max="50" step="0.5" value="{{ S.profit_share_pct }}"></div>
+  <div class="field"><label>Split it</label><select name="profit_share_split">{% for k, l in (('loads', 'by loads delivered'), ('revenue', 'by revenue earned'), ('equal', 'equally')) %}<option value="{{ k }}" {{ 'selected' if (S.profit_share_split or 'loads') == k }}>{{ l }}</option>{% endfor %}</select></div></div></div>
   <div class="fields"><div class="field"><label>Income tax on drivers' pay (%)</label><input name="income_tax_pct" type="number" min="0" max="60" step="0.5" value="{{ S.income_tax_pct }}"><div class="hint">Taken from each payday and shown on the pay slip and the tax summary. 0 = none.</div></div>
   <div class="field"><label>Company tax on the year's profit (%)</label><input name="company_tax_pct" type="number" min="0" max="60" step="0.5" value="{{ S.company_tax_pct }}"><div class="hint">The yearly return on the Finance page uses it.</div></div></div>
   <div class="fields"><div class="field"><label>Truck insurance a week, per truck ({{ S.currency or '$' }})</label><input name="truck_insurance_weekly" type="number" min="0" max="10000" step="5" value="{{ S.truck_insurance_weekly }}"><div class="hint">The company pays it every Friday for each of its trucks while an insurance policy is in force (Insurance page). This is the price at a 500 deductible and 5% share; more cover costs more. 0 turns it off.</div></div></div>
@@ -234,6 +240,7 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
     <div class="hint">Discord → Server Settings → Integrations → Webhooks → New Webhook → Copy URL.</div></div>
   {{ check('webhook_on_delivery', 'Post every delivery') }}
   {{ check('webhook_on_event', 'Post announcements, events and contracts') }}
+  {{ check('webhook_on_achievement', 'Post when a driver earns an achievement') }}
   {{ check('weekly_recap', 'Post the week in review every week (loads, distance, profit, top driver, records broken)') }}
   <div class="field" style="max-width:260px"><label>Post it on</label><select name="weekly_recap_day">
     {% for d in ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'] %}<option value="{{ loop.index0 }}" {{ 'selected' if (S.weekly_recap_day or '0') == loop.index0|string }}>{{ d }}</option>{% endfor %}</select>
@@ -371,9 +378,55 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
 {% elif tab == 'recruitment' %}
 <form method="post" class="card" style="max-width:820px">{{ csrf() }}<input type="hidden" name="section" value="recruitment">
   {{ check('recruitment_open', 'Accept applications on your online Apply page (link on the Recruitment page)') }}
+  <div id="promote-rules" style="margin:6px 0 14px"><b>Trainee promotion</b>
+  {{ check('promote_on', 'Tell Managers when a trainee is ready to become a Driver', "The role never changes by itself: a Manager presses Promote on the trainee's profile.") }}
+  <div class="fields"><div class="field"><label>Delivered loads needed</label><input name="promote_loads" type="number" min="1" max="1000" value="{{ S.promote_loads }}"></div>
+  <div class="field"><label>Most licence points allowed</label><input name="promote_max_points" type="number" min="0" max="12" value="{{ S.promote_max_points }}"><div class="hint">Only checked when the drivers licence is on.</div></div></div>
+  {{ check('promote_damage_free', 'Only loads with cargo damage under 1% count') }}
+  <div class="fields"><div class="field"><label>Mentor XP per clean trainee load</label><input name="mentor_xp" type="number" min="0" max="10000" value="{{ S.mentor_xp }}"><div class="hint">Pick a trainee's mentor on their profile. 0 = no mentor XP.</div></div></div></div>
+  <div id="referral-rules" style="margin:6px 0 14px"><b>Referral bonus</b>
+  {{ check('referral_on', 'Pay a bonus to members who refer a new driver', "Each member gets a referral link on their profile, and the Apply page asks \"Who referred you?\". The bonus is paid once, on the referrer's next payday, from the company account.") }}
+  <div class="fields"><div class="field"><label>Loads the new driver must deliver</label><input name="referral_loads" type="number" min="1" max="1000" value="{{ S.referral_loads }}"></div>
+  <div class="field"><label>Bonus ({{ S.currency or '$' }})</label><input name="referral_cash" type="number" min="0" step="100" value="{{ S.referral_cash }}"><div class="hint">0 = no cash.</div></div>
+  <div class="field"><label>Bonus XP</label><input name="referral_xp" type="number" min="0" max="100000" value="{{ S.referral_xp }}"></div></div></div>
+  <div id="dotm-rules" style="margin:6px 0 14px"><b>Driver of the Month</b>
+  {{ check('dotm_on', 'Hold a Driver of the Month vote', "In the last days of each month every member except trainees votes for someone who delivered that month. The winner is picked when the month ends.") }}
+  <div class="fields"><div class="field"><label>Voting days at the end of the month</label><input name="dotm_days" type="number" min="1" max="15" value="{{ S.dotm_days }}"></div>
+  <div class="field"><label>Winner's XP</label><input name="dotm_xp" type="number" min="0" max="100000" value="{{ S.dotm_xp }}"></div></div></div>
   <div class="field"><label>Text shown on the application page</label><textarea name="recruitment_text" maxlength="1000">{{ S.recruitment_text }}</textarea></div>
   <button class="btn primary">Save</button></form>
 
+{% elif tab == 'roles' %}
+{% set imp = current_units() == 'imperial' %}{% set owner = can('owner') %}
+<div class="card" style="max-width:900px"><h2>Custom roles</h2>
+  <p class="small muted">Give members your own role names, such as <i>Senior Driver</i> or <i>Fleet Captain</i>. Each role sits on a
+  built-in level and gets exactly that level's permissions; it adds a name, a colour, a description and a default pay rate.
+  A member's own pay rate still comes first. {% if not owner %}Only the Owner can make or change roles on the Manager level.{% endif %}</p>
+  {% for r in custom_roles() %}{% set locked = r.base == 'admin' and not owner %}
+  <form method="post" action="/roles" class="role-row" style="border-top:1px solid var(--line-soft);padding:10px 0">{{ csrf() }}
+    <input type="hidden" name="id" value="{{ r.id }}"><input type="hidden" name="units" value="{{ current_units() }}">
+    <div class="fields">
+      <div class="field"><label>Name</label><input name="name" value="{{ r.name }}" maxlength="32" required {{ 'disabled' if locked }}></div>
+      <div class="field"><label>Level</label><select name="base" {{ 'disabled' if locked }}>{% for b in ['trainee','driver','dispatcher','admin'] if b != 'admin' or owner %}<option value="{{ b }}" {{ 'selected' if b == r.base }}>{{ ROLE_LABELS[b] }}</option>{% endfor %}{% if locked %}<option selected>{{ ROLE_LABELS['admin'] }}</option>{% endif %}</select></div>
+      <div class="field"><label>Colour</label><input name="color" type="color" value="{{ r.color }}" {{ 'disabled' if locked }}></div>
+      <div class="field"><label>Pay per {{ 'mile' if imp else 'km' }} (blank = company's)</label><input name="pay_per_km" type="number" step="0.01" min="0" value="{{ ('%.2f'|format(r.pay_per_km * 1.609344 if imp else r.pay_per_km)) if r.pay_per_km is not none }}" {{ 'disabled' if locked }}></div>
+      <div class="field" style="grid-column:1/-1"><label>Description</label><input name="description" value="{{ r.description }}" maxlength="200" {{ 'disabled' if locked }}></div>
+    </div>
+    <div class="between"><span class="small muted"><span class="role-chip" style="--rc:{{ r.color }}">{{ r.name }}</span> · {{ r.members }} member{{ '' if r.members == 1 else 's' }}</span>
+    {% if not locked %}<span><button class="btn sm primary">Save</button>
+      <button class="btn sm danger" name="delete" value="1" formnovalidate data-confirm="Delete the {{ r.name }} role? {{ r.members }} member(s) will show as {{ ROLE_LABELS[r.base] }} again and keep the same permissions.">Delete</button></span>{% endif %}</div>
+  </form>
+  {% else %}<p class="muted">No custom roles yet.</p>{% endfor %}
+</div>
+<form method="post" action="/roles" class="card" style="max-width:900px">{{ csrf() }}<h2>Add a role</h2><input type="hidden" name="units" value="{{ current_units() }}">
+  <div class="fields">
+    <div class="field"><label>Name *</label><input name="name" maxlength="32" minlength="2" required placeholder="Senior Driver"></div>
+    <div class="field"><label>Level (permissions)</label><select name="base">{% for b in ['trainee','driver','dispatcher','admin'] if b != 'admin' or owner %}<option value="{{ b }}" {{ 'selected' if b == 'driver' }}>{{ ROLE_LABELS[b] }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Colour</label><input name="color" type="color" value="#2a5592"></div>
+    <div class="field"><label>Pay per {{ 'mile' if imp else 'km' }} (blank = company's)</label><input name="pay_per_km" type="number" step="0.01" min="0"></div>
+    <div class="field" style="grid-column:1/-1"><label>Description</label><input name="description" maxlength="200"></div>
+  </div>
+  <button class="btn primary">Add role</button> <span class="small muted">Give a member a role on their profile, under Management.</span></form>
 {% elif tab == 'about' %}
 <div class="grid g2">
 <div class="card accent"><div class="card-head"><h2>About Fleet Manager Pro</h2><span class="right badge ok">free</span></div>

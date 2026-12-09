@@ -18,6 +18,7 @@ TRUCKS = [
     ("new", "New flagship sleeper", 160_000),
 ]
 BY_KEY = {k: (name, price) for k, name, price in TRUCKS}
+BY_KEY["own"] = ("Their own truck", 0)          # brought by an owner-operator hired on contract
 DOWN_PCT, LEASE_WEEKS, LEASE_APR = 10, 104, 7.9
 END_FEE_WEEKS, BUY_BACK_PCT = 4, 50
 MAKE_UP = 52
@@ -34,7 +35,35 @@ CREATE INDEX IF NOT EXISTS ix_oo_trucks ON oo_trucks(user_id, status);
 
 def init():
     db.conn().executescript(SCHEMA)
+    have = {r["name"] for r in db.q("PRAGMA table_info(oo_trucks)")}
+    # 2.1.18: an owner-operator hired on contract brings their own truck (how='contract')
+    for col, decl in (("truck_name", "TEXT DEFAULT ''"), ("contract_until", "REAL"), ("contract_told", "INTEGER DEFAULT 0")):
+        if col not in have:
+            db.conn().execute(f"ALTER TABLE oo_trucks ADD COLUMN {col} {decl}")  # nosec B608  # fixed names
     db.conn().commit()
+
+
+def contract_weeks():
+    """How long an owner-operator's contract runs; 0 = no end date."""
+    return int(max(0, min(520, db.setting_f("oo_contract_weeks", 26))))
+
+
+def applications_open():
+    return db.setting("oo_apply", "1") == "1"
+
+
+def hire(uid, truck_name):
+    """An accepted owner-operator applicant: on contract with their own truck from today. Returns the oo_trucks id."""
+    now = time.time()
+    weeks = contract_weeks()
+    with bank.lock:
+        if active(uid):
+            return active(uid)["id"]
+        tid = db.insert("oo_trucks", user_id=uid, kind="own", how="contract", price=0, truck_name=(truck_name or "")[:100],
+                        next_due=bank.next_payday(now + 3 * 86400), started_at=now,
+                        contract_until=now + weeks * 7 * 86400 if weeks else None)
+    db.audit(uid, "owner-operator", f"#{tid} contract {weeks or 'open'} weeks")
+    return tid
 
 
 def enabled():
@@ -86,7 +115,7 @@ def card(uid):
     from . import drivercredit
     c = drivercredit.info(uid, marks=0)
     if row:
-        row = dict(row, name=BY_KEY.get(row["kind"], (row["kind"], 0))[0])
+        row = dict(row, name=row.get("truck_name") or BY_KEY.get(row["kind"], (row["kind"], 0))[0])
         row["end_fee"] = round(row["weekly"] * END_FEE_WEEKS, 2) if row["how"] == "lease" else 0
         row["buy_back"] = round(row["price"] * BUY_BACK_PCT / 100, 2) if row["how"] != "lease" else 0
     return {"on": enabled(), "row": row, "offers": offers(uid), "ok": c["oo"], "score": c["score"], "share": share(),
@@ -141,8 +170,10 @@ def end(uid):
         row = active(uid)
         if not row:
             return False, "You don't have a truck of your own."
-        name = BY_KEY.get(row["kind"], (row["kind"], 0))[0]
-        if row["how"] == "lease":
+        name = row.get("truck_name") or BY_KEY.get(row["kind"], (row["kind"], 0))[0]
+        if row["how"] == "contract":
+            msg = "Your owner-operator contract has ended; the truck stays yours."
+        elif row["how"] == "lease":
             fee = round(row["weekly"] * END_FEE_WEEKS, 2)
             economy.post("own truck", -fee, f"Own truck #{row['id']}: lease ended early ({END_FEE_WEEKS} weeks' payments)",
                          account="driver", user_id=uid)
@@ -190,6 +221,17 @@ def process(now=None):
                   (due, max(0.0, bal), made, how, row["id"]))
             if how == "owned" and row["how"] == "lease":
                 db.notify(uid, "Your last truck payment is in: the truck is yours.", "/bank#own-truck", "success")
+        # an owner-operator's contract coming to an end: tell them and the Owner and Managers once, a week before
+        for row in db.q("""SELECT * FROM oo_trucks WHERE status='active' AND how='contract' AND contract_until IS NOT NULL
+                           AND contract_told=0 AND contract_until<=?""", (now + 7 * 86400,)):
+            db.ex("UPDATE oo_trucks SET contract_told=1 WHERE id=?", (row["id"],))
+            when = time.strftime("%b %d", time.localtime(row["contract_until"]))
+            who = economy.user_name(row["user_id"])
+            db.notify(row["user_id"], f"Your owner-operator contract ends {when}. Talk to a Manager about renewing it.",
+                      "/bank#own-truck", "info")
+            for m in db.q("SELECT id FROM users WHERE role IN ('admin','owner') AND status!='removed'"):
+                db.notify(m["id"], f"{who}'s owner-operator contract ends {when}: renew it on their profile.",
+                          f"/drivers/{row['user_id']}", "info")
     for uid, kind, tid in done:
         drivercredit.mark(uid, kind, f"truck #{tid}")
 
@@ -209,8 +251,8 @@ def compare(uid, days=30, until=None):
                 "AND status='delivered' AND finished_at>=? AND finished_at<?", (uid, since, until))
     if not jobs:
         return None
-    rate = db.val("SELECT pay_per_km FROM users WHERE id=?", (uid,))
-    rate = db.setting_f("driver_pay_per_km", 0.4) if rate is None else rate
+    from .roles import pay_rate
+    rate = pay_rate(uid)
     comm = db.setting_f("driver_commission_pct", 0)
     revenue = sum((j["revenue"] or j["income"] or 0) for j in jobs)
     km = sum((j["driven_km"] or j["planned_km"] or 0) for j in jobs)

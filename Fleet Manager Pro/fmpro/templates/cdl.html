@@ -60,7 +60,7 @@
 <div class="card flush" style="margin-bottom:16px"><div class="card-head between" style="padding:16px 18px 0"><h2>Everyone's licences</h2>
   {% if on %}<form method="post" action="/cdl/issue-all">{{ csrf() }}<button class="btn sm" data-confirm="Give a licence with all its points to every current member who doesn't have one? They won't have to take the test.">Issue licences to all current drivers</button></form>{% endif %}</div>
 <div class="table-wrap"><table><thead><tr><th>Driver</th><th>Licence</th><th class="num">Points left</th><th>All points back</th><th></th></tr></thead><tbody>
-{% for m in team %}<tr><td>{{ avatar(m.display_name, m.color) }} <a href="/cdl?driver={{ m.id }}#history">{{ m.display_name }}</a> <span class="small faint">{{ ROLE_LABELS[m.role] }}</span></td>
+{% for m in team %}<tr><td>{{ avatar(m.display_name, m.color) }} <a href="/cdl?driver={{ m.id }}#history">{{ m.display_name }}</a> <span class="small faint">{{ role_label(m) }}</span></td>
 <td>{{ badge(m.lic) }}{% if m.lic.test %} <span class="badge info">taking the test</span>{% endif %}<div class="small faint">{{ m.lic.how }}</div></td>
 <td class="num">{{ m.lic.left if m.lic.status == 'valid' else '—' }}</td><td class="small">{{ m.lic.clear_at|dt if m.lic.clear_at else '—' }}</td>
 <td>{% if m.manage and on %}<form method="post" action="/cdl/driver/{{ m.id }}" style="display:flex;gap:6px;flex-wrap:wrap">{{ csrf() }}

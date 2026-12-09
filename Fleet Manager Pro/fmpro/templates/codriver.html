@@ -11,6 +11,8 @@
   <a class="cd-btn" href="/" aria-label="Back to Fleet Manager Pro">&larr; Fleet Manager Pro</a>
   <span class="cd-who" id="cd-who"></span>
   <span class="cd-status" id="cd-status">Connecting…</span>
+  <button type="button" class="cd-btn" id="cd-voice" aria-pressed="false" title="Speak speed limits, low fuel, rest breaks and cargo damage">Voice off</button>
+  <input type="range" id="cd-vol" min="0" max="1" step="0.1" value="1" aria-label="Voice volume" hidden style="width:90px">
   <button type="button" class="cd-btn" id="cd-full">Full screen</button>
 </header>
 
@@ -28,8 +30,10 @@
     <div class="sub">Next rest stop <span data-k="next_rest_stop">—</span></div></section>
   <section class="tile" data-k="cargo_damage"><div class="lbl">Cargo damage</div><div class="val">—</div>
     <div class="sub">Truck <span data-k="truck_damage_pct">—</span></div></section>
+  <section class="tile" data-k="streak" title="Loads in a row with under 1% cargo damage and no fines"><div class="lbl">Clean run</div><div class="val">—</div></section>
   <a class="tile link" id="cd-next" href="/next-load" hidden><div class="lbl">Not on a job</div><div class="val">Find next load &rarr;</div></a>
 </main>
 <div class="cd-off" id="cd-off" hidden><b>Game not running</b><span>The screen fills in as soon as you start driving.</span></div>
+<script src="{{ url_for('static', filename='js/codriver_voice.js') }}?v={{ VERSION }}"></script>
 <script src="{{ url_for('static', filename='js/codriver.js') }}?v={{ VERSION }}"></script>
 </body></html>

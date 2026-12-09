@@ -7,8 +7,9 @@
 <div class="hero" style="margin-bottom:16px">
   <div class="row" style="position:relative;z-index:1">
     {{ avatar(p.display_name, p.color, 'lg') }}
-    <div><h1>{{ p.display_name }} {% if live %}<span class="badge ok">● driving now</span>{% endif %}</h1>
-      <p>{{ ROLE_LABELS[p.role] }}{% if p.division %} · {{ p.division }}{% endif %} · @{{ p.username }}{% if p.country %} · {{ p.country }}{% endif %} · joined {{ p.created_at|dt('%b %Y') }}</p>
+    <div><h1>{{ p.display_name }} {% if live %}<span class="badge ok">● driving now</span>{% endif %}{% if off_now %} <span class="badge warn" id="off-badge" title="{{ off_now.note }}">On leave until {{ off_now.end_day }}</span>{% endif %}</h1>
+      <p>{% if role_color(p) %}<span class="role-chip" style="--rc:{{ role_color(p) }}">{{ role_label(p) }}</span>{% else %}{{ role_label(p) }}{% endif %}{% if p.division %} · {{ p.division }}{% endif %} · @{{ p.username }}{% if p.country %} · {{ p.country }}{% endif %} · joined {{ p.created_at|dt('%b %Y') }}</p>
+      {% for m in dotm.wins(p.id) %}<span class="badge ok dotm-badge" title="Voted Driver of the Month">🏆 Driver of the Month, {{ dotm.label(m) }}</span> {% endfor %}
       {% if p.bio %}<p style="margin-top:6px">{{ p.bio }}</p>{% endif %}</div>
     <div style="margin-left:auto;text-align:right;min-width:220px">
       <div class="row" style="justify-content:flex-end">{{ lvl(prog) }}<div><b style="color:{{ prog.rank.color }}">{{ prog.rank.name }}</b><div class="small" style="color:#c3d1e8">{{ "{:,}".format(prog.xp) }} / {{ "{:,}".format(prog.next) }} XP</div></div></div>
@@ -33,10 +34,53 @@
   <div class="stack">
     <div class="card"><div class="card-head"><h2>Achievements</h2><a class="right small" href="/achievements?user={{ p.id }}">All →</a></div>
       <div class="row" style="gap:6px;font-size:24px">{% for a in ach %}<span title="{{ a.name }} — {{ a|ach_desc }}">{{ a.icon }}</span>{% else %}<span class="muted small">None yet.</span>{% endfor %}</div></div>
-    <div class="card"><h2>Records</h2><dl class="kv"><dt>Longest job</dt><dd>{{ st.longest|dist }}</dd><dt>Fuel burnt</dt><dd>{{ st.fuel|liquid }}</dd><dt>Fines paid</dt><dd>{{ st.fines|money }}</dd>
+    {% if current_user() and current_user().id == p.id and S.referral_on != '0' %}{% set refs = referral.referred(p.id) %}
+    <div class="card" id="referral"><h2>🤝 Your referral link</h2>
+      <p class="small muted">Know a good driver? Send them this link{% if S.recruit_url %} (or ask them to name you under “Who referred you?”){% endif %}. Once they're hired and have delivered {{ referral.target() }} loads, you get {{ (S.referral_cash or 5000)|float|money(0) }}{% if (S.referral_xp or '500')|int > 0 %} and {{ S.referral_xp or 500 }} XP{% endif %}.</p>
+      <div class="row" style="flex-wrap:nowrap;gap:6px"><input id="ref-url" value="{{ referral.share_url(p.id) }}" readonly style="flex:1" aria-label="Your referral link">
+        <button type="button" class="btn sm" id="copy-ref">Copy</button></div>
+      {% if refs %}<ul class="feed" style="margin-top:8px">{% for r in refs %}<li><a href="/drivers/{{ r.id }}">{{ r.display_name }}</a><span style="margin-left:auto" class="small muted">{% if r.referral_paid_at %}bonus paid ✓{% else %}{{ r.loads }} / {{ referral.target() }} loads{% endif %}</span></li>{% endfor %}</ul>{% endif %}
+      <script>document.getElementById("copy-ref").addEventListener("click",function(){var i=document.getElementById("ref-url");i.select();(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.resolve(document.execCommand("copy"))).then(()=>{this.textContent="Copied";});});</script></div>
+    {% endif %}
+    {% set kc = kudos.count(p.id) %}<div class="card" id="kudos"><div class="between"><h2>Kudos</h2><span class="badge">👏 {{ kc }}</span></div>
+      {% for k in kudos.recent(p.id) %}<div class="small" style="padding:3px 0"><b>{{ k.from_name }}</b>{% if k.note %}: {{ k.note }}{% endif %} <span class="faint">{{ k.created_at|dt('%b %d') }}</span></div>
+      {% else %}<p class="small muted">No kudos yet.</p>{% endfor %}
+      {% if not is_self %}<form method="post" action="/kudos" class="row" style="gap:8px;margin-top:8px">{{ csrf() }}<input type="hidden" name="to" value="{{ p.id }}">
+        <input name="note" maxlength="140" placeholder="Thanks for… (optional)" aria-label="Kudos note"><button class="btn sm">👏 Kudos</button></form>{% endif %}</div>
+    <div class="card"><h2>Records</h2><dl class="kv"><dt>Longest job</dt><dd>{{ st.longest|dist }}</dd><dt>Fuel burnt</dt><dd>{{ st.fuel|liquid }}</dd><dt>Fines paid</dt><dd>{{ st.fines|money }}</dd><dt>Clean run now</dt><dd id="streak-now">{{ streak[0] }} load{{ "" if streak[0] == 1 else "s" }}</dd><dt title="Loads in a row with under 1% cargo damage and no fines">Best clean run</dt><dd id="streak-best">{{ streak[1] }} load{{ "" if streak[1] == 1 else "s" }}</dd>
       {% if p.discord %}<dt>Discord</dt><dd>{{ p.discord }}</dd>{% endif %}{% if p.truckersmp_id %}<dt>TruckersMP</dt><dd>{{ p.truckersmp_id }}</dd>{% endif %}{% if p.steam_id %}<dt>Steam</dt><dd>{{ p.steam_id }}</dd>{% endif %}
       {% set imp = current_units() == 'imperial' %}{% set rate_km = p.pay_per_km if p.pay_per_km is not none else S.driver_pay_per_km|float %}
       <dt>Pay rate</dt><dd>{{ (rate_km * 1.609344 if imp else rate_km)|money(2) }}/{{ 'mi' if imp else 'km' }}</dd></dl></div>
+    {% if is_self or can('admin') or time_off %}<div class="card" id="time-off"><h2>Time off</h2>
+      {% for t in time_off %}<div class="between small" style="padding:4px 0"><span><b>{{ t.start_day }}</b>{% if t.end_day != t.start_day %} to <b>{{ t.end_day }}</b>{% endif %}{% if t.note %} · {{ t.note }}{% endif %}</span>
+        {% if is_self or can('admin') %}<form method="post" action="/time-off/{{ t.id }}/delete">{{ csrf() }}<button class="btn sm ghost" aria-label="Remove time off">Remove</button></form>{% endif %}</div>
+      {% else %}<p class="small muted">No time off booked.</p>{% endfor %}
+      {% if is_self or can('admin') %}<form method="post" action="/drivers/{{ p.id }}/time-off" style="margin-top:8px">{{ csrf() }}
+        <div class="fields"><div class="field"><label>From</label><input type="date" name="start_day" min="{{ today }}" required></div>
+        <div class="field"><label>To</label><input type="date" name="end_day" min="{{ today }}"></div></div>
+        <div class="field"><label>Note</label><input name="note" maxlength="200" placeholder="Optional"></div>
+        <button class="btn sm">Book time off</button><span class="hint small muted"> Dispatch won't give {{ 'you' if is_self else 'them' }} loads on these days.</span></form>{% endif %}</div>{% endif %}
+    {% if mentor or mentees or mentor_choices %}<div class="card" id="mentor"><h2>Mentoring</h2>
+      {% if mentor %}<p class="small">{{ 'Your' if is_self else 'Their' }} mentor: <a href="/drivers/{{ mentor.id }}"><b>{{ mentor.display_name }}</b></a></p>{% endif %}
+      {% if mentor_choices and can('admin') and not is_self %}<form method="post" action="/drivers/{{ p.id }}/mentor" class="row" style="gap:8px">{{ csrf() }}
+        <select name="mentor_id" style="width:auto" aria-label="Mentor"><option value="">No mentor</option>{% for m in mentor_choices %}<option value="{{ m.id }}"{{ ' selected' if mentor and mentor.id == m.id }}>{{ m.display_name }}</option>{% endfor %}</select>
+        <button class="btn sm">Save mentor</button></form>{% endif %}
+      {% if mentees %}<p class="small muted" style="margin-top:6px">{{ 'You mentor' if is_self else 'Mentors' }} {{ mentees|length }} member{{ '' if mentees|length == 1 else 's' }} · {{ mentor_xp }} XP for each clean load they deliver as a trainee.</p>
+      <table class="small mentees"><thead><tr><th>Member</th><th class="num">Loads</th><th class="num">Avg damage</th><th>Promotion</th><th class="num">XP earned</th></tr></thead><tbody>
+      {% for t in mentees %}<tr><td><a href="/drivers/{{ t.id }}">{{ t.display_name }}</a></td><td class="num">{{ t.loads }}</td><td class="num">{{ '%.1f'|format((t.dmg or 0) * 100) }}%</td>
+        <td>{% if t.promo %}{{ t.promo.loads }}/{{ t.promo.need }}{% if t.promo.ready %} 🎓{% endif %}{% else %}<span class="muted">promoted</span>{% endif %}</td><td class="num">{{ t.xp }}</td></tr>{% endfor %}</tbody></table>{% endif %}</div>{% endif %}
+    {% if promo %}<div class="card" id="promotion"><div class="between"><h2>Promotion to Driver</h2>{% if promo.ready %}<span class="badge ok">🎓 Ready for promotion</span>{% endif %}</div>
+      <p class="small">{{ promo.loads }} of {{ promo.need }} {{ 'damage-free ' if promo.damage_free }}loads delivered{% if promo.points is not none %} · {{ promo.points }} licence point{{ '' if promo.points == 1 else 's' }} (at most {{ promo.max_points }}){% endif %}.{% if not promo.on %} <span class="muted">Promotion notices are off in Settings.</span>{% endif %}</p>
+      <div class="bar" style="margin:4px 0 8px"><i style="width:{{ promo.pct }}%"></i></div>
+      {% if can('admin') and not is_self %}<form method="post" action="/drivers/{{ p.id }}/promote" class="row" style="gap:8px">{{ csrf() }}
+        {% if promo_roles %}<select name="custom_role_id" style="width:auto" aria-label="New role"><option value="">Driver</option>{% for r in promo_roles %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}</select>{% endif %}
+        <button class="btn primary sm" data-confirm="Promote {{ p.display_name }} to Driver?{{ '' if promo.ready else ' They have not met the rules yet.' }}">Promote</button></form>{% endif %}</div>{% endif %}
+    {% if oo_contract %}{% set t = oo_contract %}<div class="card" id="oo-contract"><div class="between"><h2>Owner-operator contract</h2><span class="badge">On contract</span></div>
+      <p class="small">{{ 'You drive' if is_self else 'Drives' }} {{ t.truck_name or 'their own truck' }} for {{ S.company_name or 'the company' }} since {{ t.started_at|dt('%b %d, %Y') }},
+        {% if t.contract_until %}until <b>{{ t.contract_until|dt('%b %d, %Y') }}</b>{% else %}with no end date{% endif %}.</p>
+      {% if can('admin') and not is_self %}<form method="post" action="/drivers/{{ p.id }}/oo-contract" class="row" style="gap:8px">{{ csrf() }}
+        <input name="weeks" type="number" min="1" max="520" value="{{ t.weeks_default or 26 }}" style="width:90px" aria-label="Weeks"> <button class="btn sm" name="action" value="renew">Renew</button>
+        <button class="btn ghost sm" name="action" value="end" data-confirm="End this owner-operator contract? They keep their truck and become a company driver.">End contract</button></form>{% endif %}</div>{% endif %}
     {% if oo_cmp %}{% set o = oo_cmp %}<div class="card" id="oo-compare"><div class="between"><h2>Company driver or owner-operator?</h2><span class="small oo-days">{% for d in (30, 90) %}{% if d == oo_days %}<b>{{ d }} days</b>{% else %}<a href="?oo_days={{ d }}#oo-compare">{{ d }} days</a>{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}</span></div>
       <p class="small muted">{{ o.loads }} load{{ '' if o.loads == 1 else 's' }} delivered in the last {{ o.days }} days ({{ o.km|dist }}, {{ o.revenue|money }} in load pay), paid at today's settings.</p>
       <dl class="kv"><dt>As a company driver</dt><dd><b>{{ o.company|money }}</b></dd>
@@ -85,7 +129,7 @@
     <div class="field"><label>Bio</label><textarea name="bio" maxlength="600">{{ p.bio }}</textarea></div>
     {% if can('admin') and not is_self and p.role != 'owner' %}
     <h3>Management</h3><div class="fields">
-      <div class="field"><label>Role</label><select name="role">{% for r in ROLES if r != 'owner' and (r != 'admin' or me.role == 'owner') %}<option value="{{ r }}" {{ 'selected' if r == p.role }}>{{ ROLE_LABELS[r] }}</option>{% endfor %}</select></div>
+      <div class="field"><label>Role</label><select name="role">{% set cur = role_picked(p) %}{% for v, l in role_choices(me.role == 'owner') %}<option value="{{ v }}" {{ 'selected' if v == cur }}>{{ l }}</option>{% endfor %}</select></div>
       <div class="field"><label>Status</label><select name="status">{% for s in ['active','on_leave','inactive'] %}<option value="{{ s }}" {{ 'selected' if s == p.status }}>{{ s|replace('_',' ') }}</option>{% endfor %}</select></div>
       <div class="field"><label>Division</label><select name="division_id"><option value="">—</option>{% for d in divisions %}<option value="{{ d.id }}" {{ 'selected' if d.id == p.division_id }}>{{ d.name }}</option>{% endfor %}</select></div>
       {% set imp = current_units() == 'imperial' %}<input type="hidden" name="units" value="{{ current_units() }}">

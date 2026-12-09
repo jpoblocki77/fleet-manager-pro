@@ -23,10 +23,18 @@
 {% for a in rows %}
 <div class="card {{ 'accent' if a.status == 'pending' }}">
   <div class="between"><div><b style="font-size:16px">{{ a.name }}</b> {{ status(a.status) }}
+    {% if a.kind == 'owner_operator' %}<span class="badge warn" title="Brings their own truck; accepting hires them on an owner-operator contract">Owner-operator</span>{% endif %}
     <div class="small muted">{% if a.source == 'online' %}<span class="badge info">online</span> {% endif %}{% if a.found_via %}<span class="badge" title="How they reached your Apply form">{{ 'VTC Finder' if a.found_via == 'finder' else 'shared link' }}</span> {% endif %}{{ a.contact }}{% if a.discord %} · Discord {{ a.discord }}{% endif %}{% if a.age %} · {{ a.age }} y/o{% endif %}{% if a.country %} · {{ a.country }}{% endif %} · {{ (a.games or '')|upper }} · {{ a.created_at|ago }}</div></div>
     <div class="row" style="gap:8px;align-items:center">{% if a.reviewer %}<span class="small faint">reviewed by {{ a.reviewer }}</span>{% endif %}
       <form method="post" action="/recruitment/{{ a.id }}/delete" class="inline">{{ csrf() }}<button class="btn ghost sm"
         data-confirm="Delete the application from {{ a.name }}? This can't be undone.">Delete</button></form></div></div>
+  {% if a.kind == 'owner_operator' %}<p class="oo-app"><b class="small muted">Their truck</b><br>{{ a.oo_truck or '(not given)' }}
+    <span class="small muted">· accepting with an account hires them as a Driver on an owner-operator contract</span></p>{% endif %}
+  {% if referral_on and (a.referred_by or a.referred_text or a.status != 'accepted') %}<div class="row ref-app" style="gap:8px;align-items:center;margin:6px 0">
+    <span class="small">🤝 {% if a.referrer %}Referred by <b>{{ a.referrer }}</b>{% elif a.referred_text %}They wrote <b>“{{ a.referred_text }}”</b> under Who referred you?, with no match{% else %}<span class="muted">No referrer</span>{% endif %}</span>
+    {% if a.status != 'accepted' %}<form method="post" action="/recruitment/{{ a.id }}/referrer" class="row" style="gap:6px">{{ csrf() }}
+      <select name="referred_by" style="width:auto" aria-label="Who referred {{ a.name }}"><option value="">nobody</option>{% for m in members %}<option value="{{ m.id }}"{{ ' selected' if m.id == a.referred_by }}>{{ m.display_name }}</option>{% endfor %}</select>
+      <button class="btn ghost sm">Set referrer</button></form>{% endif %}</div>{% endif %}
   {% if a.experience %}<p><b class="small muted">Experience</b><br>{{ a.experience }}</p>{% endif %}
   {% for q, ans in a.answer_rows %}<p><b class="small muted">{{ q }}</b><br>{{ ans }}</p>{% endfor %}
   {% if a.message %}<p><b class="small muted">Message</b><br>{{ a.message }}</p>{% endif %}

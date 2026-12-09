@@ -577,6 +577,14 @@ class JobTracker:
                     if getattr(self, "_pickup", None):
                         self._remember_place(*self._pickup)
                     self._remember_place(v["game"], dest, v["x"], v["z"])
+                    if not getattr(self, "demo", False):
+                        try:
+                            from .. import explore
+                            src = db.val("SELECT source_city FROM jobs WHERE id=?", (self.job_id,))
+                            for city in (src, dest):
+                                explore.visit(v["game"], city, self.user_id)
+                        except Exception:
+                            jlog.exception("driver #%s: couldn't record the cities visited", self.user_id)
                 self._pickup = None
                 hold_all = self.remote and db.setting("agent_jobs_need_approval") == "1"
                 jlog.info("driver #%s: job #%s DELIVERED: revenue %s, xp %s, cargo damage %.1f%%, %.1f km, autopark %s, "
@@ -856,6 +864,13 @@ class LocalSampler(threading.Thread):
                         owneroperator.nudge()                   # owning a truck kept paying more: say so
                     except Exception:  # noqa: BLE001  # never stop the tracker over it
                         logging.getLogger(__name__).exception("owner-operator nudge")
+                    from .. import dotm, milestones, profitshare
+                    for name, fn in (("driver of the month", dotm.process), ("anniversaries", milestones.daily),
+                                     ("profit share", profitshare.process)):
+                        try:
+                            fn()
+                        except Exception:  # noqa: BLE001  # never stop the tracker over it
+                            logging.getLogger(__name__).exception(name)
                 mode = db.setting("telemetry_mode", "auto")
                 uid = local_user()
                 if mode == "off" or not uid:

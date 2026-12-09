@@ -71,8 +71,8 @@ def info(game, now=None, rates=None, uid=None):
     r = rates or nextload.rates(g, now)
     pay = r["pay"]
     if uid is not None:
-        p = db.val("SELECT pay_per_km FROM users WHERE id=?", (uid,))
-        pay = db.setting_f("driver_pay_per_km", 0.4) if p is None else p
+        from .roles import pay_rate
+        pay = pay_rate(uid)
     var = {"Fuel": r["fuel"] or 0.0, "Wear and repairs": r["wear"] or 0.0, "Driver pay": pay or 0.0,
            "Tolls": advisor._toll_per_km()}
     vk = sum(var.values())

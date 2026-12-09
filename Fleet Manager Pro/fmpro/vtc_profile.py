@@ -65,7 +65,7 @@ def link_ok(kind, v):
 
 def blank():
     return {"about": "", "games": "both", "region": "world", "languages": [], "styles": [], "plays": [],
-            "asks": {"age": 0, "km_week": 0, "mic": False, "dlc": "", "trial": "", "text": ""}, "offers": [],
+            "asks": {"age": 0, "km_month": 0, "mic": False, "dlc": "", "trial": "", "text": ""}, "offers": [],
             "links": {k: "" for k in LINKS}, "questions": []}
 
 
@@ -80,6 +80,10 @@ def load():
         for k, v in out.items():
             if isinstance(d.get(k), type(v)):
                 out[k] = {**v, **d[k]} if isinstance(v, dict) else d[k]
+    a = out["asks"]
+    wk = a.pop("km_week", None)                      # saved before 2.1.18: a weekly distance
+    if not a.get("km_month") and isinstance(wk, (int, float)) and not isinstance(wk, bool) and wk > 0:
+        a["km_month"] = min(250_000, round(wk * 52 / 12))
     return out
 
 
@@ -102,8 +106,8 @@ def from_form(f):
     p["languages"], p["styles"], p["plays"] = many("languages", LANGS), many("styles", STYLES), many("plays", PLAYS)
     if len(p["languages"]) > MAX_LANGS:
         problems.append(f"Choose at most {MAX_LANGS} languages.")
-    km = whole("week", 60_000)
-    p["asks"] = {"age": whole("age", 99), "km_week": round(km * 1.609344) if f.get("units") == "imperial" else km,
+    km = whole("month", 250_000)
+    p["asks"] = {"age": whole("age", 99), "km_month": round(km * 1.609344) if f.get("units") == "imperial" else km,
                  "mic": f.get("mic") == "1", "dlc": clean_text(f.get("dlc"), LIMITS["dlc"]),
                  "trial": clean_text(f.get("trial"), LIMITS["trial"]), "text": clean_text(f.get("asks_text"), LIMITS["text"], True)}
     p["offers"] = [x for x in (clean_text(o, LIMITS["offer"]) for o in f.getlist("offer")) if x][:MAX_OFFERS]

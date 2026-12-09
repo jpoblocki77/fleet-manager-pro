@@ -1,5 +1,8 @@
 # Posts each published release, with its notes, to Discord.
-# Needs the repo secret DISCORD_WEBHOOK: the plain Discord webhook address (no /github on the end).
+# Needs the repo secret DISCORD_WEBHOOK: the Discord webhook address
+# (Discord: Server Settings > Integrations > Webhooks > Copy Webhook URL).
+# Common pasting mistakes are forgiven: spaces, line breaks, quote marks,
+# <angle brackets>, and /github or /slack or ?query on the end.
 name: Release notes to Discord
 
 on:
@@ -22,9 +25,20 @@ jobs:
           BODY: ${{ github.event.release.body }}
           DOWNLOAD: https://github.com/${{ github.repository }}/releases/latest/download/Fleet-Manager-Pro-Setup.exe
         run: |
+          HOWTO="Copy it again in Discord (Server Settings > Integrations > Webhooks > Copy Webhook URL) and paste it into the repo's Settings > Secrets and variables > Actions > DISCORD_WEBHOOK, then re-run this job."
           if [ -z "$WEBHOOK" ]; then
-            echo "::error::The DISCORD_WEBHOOK secret is not set"; exit 1
+            echo "::error::The DISCORD_WEBHOOK secret is not set. $HOWTO"; exit 1
           fi
+
+          # Clean up the pasted address. Never print it: only the original secret is masked automatically.
+          W=$(printf '%s' "$WEBHOOK" | tr -d " \t\r\n\"'<>")
+          W=${W%%\?*}; W=${W%%#*}; W=${W%/}
+          W=${W%/github}; W=${W%/slack}; W=${W%/}
+          echo "::add-mask::$W"
+          if ! [[ "$W" =~ ^https://(ptb\.|canary\.)?discord(app)?\.com/api/webhooks/[0-9]{15,22}/[A-Za-z0-9_-]{50,100}$ ]]; then
+            echo "::error::The DISCORD_WEBHOOK secret is not a Discord webhook address. $HOWTO"; exit 1
+          fi
+
           # Drop the "## What's new in ..." heading (the title says it) and keep within Discord's 4096 limit.
           NOTES=$(printf '%s' "$BODY" | sed '/^## What.s new in/d' | sed '/./,$!d')
           if [ ${#NOTES} -gt 3900 ]; then NOTES="${NOTES:0:3900}…"; fi
@@ -32,7 +46,28 @@ jobs:
           jq -n --arg title "${NAME:-$TAG}" --arg url "$URL" --arg desc "$NOTES" \
             '{username: "Fleet Manager Pro", allowed_mentions: {parse: []},
               embeds: [{title: $title, url: $url, description: $desc, color: 3447003}]}' > payload.json
-          code=$(curl -sS -o response.txt -w '%{http_code}' -H 'Content-Type: application/json' \
-            --data @payload.json "$WEBHOOK")
-          echo "Discord answered $code"
-          if [ "$code" -ge 300 ]; then cat response.txt; exit 1; fi
+
+          # Try up to 3 times; wait and retry when Discord is busy (429) or down (5xx).
+          for try in 1 2 3; do
+            code=$(curl -sS --max-time 30 -o response.txt -w '%{http_code}' \
+              -H 'Content-Type: application/json' --data @payload.json "$W" || echo 000)
+            echo "Discord answered $code (try $try)"
+            if [ "$code" -ge 200 ] && [ "$code" -lt 300 ]; then exit 0; fi
+            if [ "$code" = 429 ]; then
+              wait=$(jq -r '.retry_after // 5' response.txt 2>/dev/null || echo 5)
+              sleep "$(printf '%.0f' "$wait")"; sleep 1; continue
+            fi
+            if [ "$code" = 000 ] || [ "$code" -ge 500 ]; then sleep $((try * 10)); continue; fi
+            break
+          done
+
+          dcode=$(jq -r '.code // empty' response.txt 2>/dev/null || true)
+          case "$code/$dcode" in
+            404/10015) echo "::error::Discord says this webhook was deleted. Make a new one in Discord. $HOWTO" ;;
+            401/*|403/*|404/50027) echo "::error::Discord rejected the webhook's token, so the address is cut off or changed. $HOWTO" ;;
+            404/*) echo "::error::Discord doesn't know this webhook address. $HOWTO" ;;
+            400/*) echo "::error::Discord refused the message itself (answer below). The release notes may be too long or contain something Discord doesn't accept." ;;
+            *) echo "::error::Discord could not be reached or kept failing (last answer $code). Re-run this job later." ;;
+          esac
+          cat response.txt 2>/dev/null; echo
+          exit 1

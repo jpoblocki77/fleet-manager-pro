@@ -42,8 +42,11 @@
     try {
       const r = await fetch("/api/codriver", { cache: "no-store", credentials: "same-origin" });
       if (r.status === 401 || r.redirected) { location.href = "/login?next=/codriver"; return; }
-      paint(await r.json());
+      const d = await r.json();
+      paint(d);
+      if (window.FMPVoice) window.FMPVoice.frame(d);
     } catch (e) {
+      if (window.FMPVoice) window.FMPVoice.frame(null);
       status.textContent = "No connection";
       status.className = "cd-status bad";
     } finally { busy = false; }

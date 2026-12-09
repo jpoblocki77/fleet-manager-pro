@@ -8,6 +8,14 @@
   <div class="actions">{{ status(j.status) }}{% for f in (j.flags or '').split(',') if f %} <span class="badge {{ 'info' if f in ('demo', 'joined-late') else 'flag' }}" title="{{ 'Tracking started after the job was already loaded' if f == 'joined-late' else '' }}">{{ f }}</span>{% endfor %}</div>
 </div>
 
+{% if j.status == 'delivered' %}{% set kn = kudos.on_job(j.id) %}{% set me_id = current_user().id %}
+{% if j.user_id != me_id or kn %}<div class="card kudos-card" id="kudos" style="margin-bottom:16px"><div class="between">
+  <span>👏 <b>{{ kn }}</b> kudos on this load</span>
+  {% if j.user_id != me_id %}{% if kudos.given_on(me_id, j.id) %}<span class="small muted">You gave kudos for this load.</span>
+  {% else %}<form method="post" action="/kudos" class="row" style="gap:8px">{{ csrf() }}<input type="hidden" name="to" value="{{ j.user_id }}"><input type="hidden" name="job" value="{{ j.id }}">
+    <input name="note" maxlength="140" placeholder="Nice job on… (optional)" aria-label="Kudos note" style="width:240px"><button class="btn sm">👏 Give kudos</button></form>{% endif %}{% endif %}
+</div></div>{% endif %}{% endif %}
+
 {% set real_flags = (j.flags or '').split(',')|reject('in', ['', 'joined-late', 'demo'])|list %}
 {# the money on a job is for its own driver and for Dispatchers and up #}
 {% set money = can('dispatcher') or j.user_id == current_user().id %}

@@ -88,8 +88,8 @@ def advise(uid, v, job=None):
 
     lpk, lpk_src = _l_per_km(v, uid, truck_id)
     price, place, _src = fuel_prices.diesel(game, v.get("x", 0), v.get("z", 0))
-    rate = db.val("SELECT pay_per_km FROM users WHERE id=?", (uid,))
-    rate = db.setting_f("driver_pay_per_km", 0.4) if rate is None else rate
+    from .roles import pay_rate
+    rate = pay_rate(uid)
     pay = total * rate + income * db.setting_f("driver_commission_pct", 0) / 100
     fuel = total * lpk * price
     tolls = (job.get("tolls") or 0) + left * _toll_per_km()

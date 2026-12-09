@@ -17,6 +17,13 @@
   </div>
 </div>
 
+{% set dv = dotm.banner() %}{% if dv %}<div class="update-banner app-banner dotm-banner" role="status">
+  <span class="ub-tag">🏆 Vote</span><span class="ub-text"><b>Driver of the Month voting is open</b>
+    <span class="small muted">{{ dv.days_left }} day{{ '' if dv.days_left == 1 else 's' }} left{% if dv.voted %} · you've voted{% elif not dv.can %} · trainees can't vote yet{% endif %}</span></span>
+  <a class="btn sm" href="/driver-of-the-month">{{ 'See the ballot' if dv.voted or not dv.can else 'Vote now' }}</a></div>{% endif %}
+{% set cel = milestones.celebrations() %}{% if cel %}<div class="card celebrations" id="celebrations" style="margin-top:16px"><h2>🎉 Celebrations this week</h2>
+  <ul class="feed">{% for c in cel %}<li>{{ c.icon }} <a href="/drivers/{{ c.user_id }}"><b>{{ c.name }}</b></a>&nbsp;{{ c.text }}<span style="margin-left:auto" class="muted small">{{ c.when }}</span></li>{% endfor %}</ul></div>{% endif %}
+
 {% for f in fee_reminders %}{% set who = 'Company account' if f.account == 'company' else f.label ~ "'s bank" %}
 <div class="update-banner app-banner fee-reminder" role="status">
   {% if f.kind == 'waiting' %}
@@ -124,6 +131,25 @@
   {{ stat('Distance · 30 days', stats.km|dist, stats.jobs ~ ' deliveries') }}
   {{ stat('Avg. driving score', '%.0f'|format(stats.score), 'out of 100') }}
 </div>
+{% if time_off_week %}
+<div class="card" id="time-off-week" style="margin-bottom:16px">
+  <div class="card-head"><h2>Time off · this week</h2></div>
+  <ul class="feed">{% for t in time_off_week %}<li><a href="/drivers/{{ t.user_id }}">{{ t.display_name }}</a>
+    <span style="margin-left:auto" class="small {{ 'warn' if t.now else 'muted' }}">{{ 'Off now, back after ' ~ t.to_nice if t.now else t.from_nice ~ ' to ' ~ t.to_nice }}</span></li>{% endfor %}</ul>
+</div>
+{% endif %}
+{% if goals %}
+<div class="card" id="month-goals" style="margin-bottom:16px">
+  <div class="card-head"><h2>{{ icon('chart') }} Goals · {{ goals_month }}</h2><span class="small muted" style="margin-left:8px">{{ '%.0f'|format(goals_pace * 100) }}% of the month gone</span><a class="right small" href="/reports#goals">Reports →</a></div>
+  <div class="grid g4" style="gap:14px">
+  {% for t in goals %}<div class="goal">
+    <div class="between"><span>{{ t.label }}</span><b class="{{ 'pos' if t.met else ('neg' if t.kind == 'at most' else '') }}">{{ t.have|money if t.money else '{:,.0f}'.format(t.have) }}{% if t.met and t.kind == 'at least' %} ✓{% endif %}</b></div>
+    <div class="bar {{ 'navy' if t.met else '' }}"><i style="width:{{ t.pct }}%"></i></div>
+    <div class="small muted">{{ t.kind }} {{ t.goal|money if t.money else '{:,.0f}'.format(t.goal) }}{% if t.kind == 'at least' and not t.met %} · {{ 'on pace' if t.pct / 100 >= goals_pace else 'behind pace' }}{% elif t.kind == 'at most' %} · {{ 'within the limit' if t.met else 'over the limit' }}{% endif %}</div>
+  </div>{% endfor %}
+  </div>
+</div>
+{% endif %}
 
 <div class="grid g3" style="margin-bottom:16px">
   <div class="card span2">

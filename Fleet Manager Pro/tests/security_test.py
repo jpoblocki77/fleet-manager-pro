@@ -173,6 +173,31 @@ def main():
         check(drv.get(u).status_code == 403, f"driver can't open {u}")
     check((db.val("SELECT COUNT(*) FROM ledger"), db.val("SELECT COUNT(*) FROM users")) == before, "nothing changed by refused requests")
 
+    print("Kudos, Driver of the Month, referral, profit share")
+    db.set_setting("profit_share_on", "1")
+    db.ex("INSERT OR IGNORE INTO profit_share_runs(month, profit, pct, pool, split, status, created_at) VALUES "
+          "('2024-07', 1000, 10, 100, 'loads', 'pending', ?)", (time.time(),))
+    check(drv.get("/profit-share").status_code == 403, "driver can't open the profit share")
+    for u in ("/profit-share/approve", "/profit-share/skip"):
+        check(drv.post(u, {"month": "2024-07"}).status_code == 403, f"driver can't post {u}")
+    check(db.val("SELECT status FROM profit_share_runs WHERE month='2024-07'") == "pending", "the run is untouched")
+    check(boss.c.post("/profit-share/approve", data={"month": "2024-07"}).status_code in (400, 403)
+          and db.val("SELECT status FROM profit_share_runs WHERE month='2024-07'") == "pending", "approving needs the form token")
+    ap_ = db.insert("applications", name="Sec Ref", contact="x", status="pending", created_at=time.time())
+    check(drv.post(f"/recruitment/{ap_}/referrer", {"referred_by": str(drv_id)}).status_code == 403
+          and db.val("SELECT referred_by FROM applications WHERE id=?", (ap_,)) is None, "driver can't set a referrer")
+    n_k = db.val("SELECT COUNT(*) FROM kudos")
+    check(drv.c.post("/kudos", data={"to": str(boss_id)}).status_code in (400, 403) and db.val("SELECT COUNT(*) FROM kudos") == n_k,
+          "kudos need the form token")
+    check(drv.c.post("/driver-of-the-month/vote", data={"nominee": str(boss_id)}).status_code in (400, 403),
+          "a vote needs the form token")
+    for u in ("/kudos", "/driver-of-the-month/vote", "/profit-share/approve"):
+        r_ = Browser(app).c.post(u, data={})
+        check(r_.status_code in (302, 400, 401, 403), f"{u} needs a login")
+    for u in ("/driver-of-the-month", "/profit-share"):
+        check(Browser(app).get(u).status_code in (302, 401), f"{u} needs a login")
+    db.set_setting("profit_share_on", "0")
+
     print("System & Backups")
     from fmpro import insights
     for u in ("/system", "/system/logs.zip"):

@@ -1,5 +1,6 @@
 """HTML pages."""
 import hashlib
+import logging
 import math
 import os
 import re
@@ -9,8 +10,8 @@ import time
 
 from flask import Blueprint, current_app, abort, flash, make_response, redirect, render_template, request, url_for
 
-from . import RES, bank, db, economy, fleetplus, licensing, online_id, updater
-from .auth import PASSWORD_RULE, ROLES, game_scope, game_sql, can, create_user, login_required, role_level, units_for, user, valid_password
+from . import RES, bank, db, economy, fleetplus, licensing, online_id, streaks, timeoff, updater
+from .auth import PASSWORD_RULE, game_scope, game_sql, can, create_user, login_required, role_level, units_for, user, valid_password
 from .telemetry import layout
 from .telemetry.reader import field_count
 from .telemetry.service import HUB, local_user
@@ -192,7 +193,19 @@ def dashboard():
                            prog=economy.progress(u["xp"]), autostart_prompt=_autostart_prompt(), fee_reminders=_fee_reminders(),
                            service=[t for t in fleetplus.service_outlook() if t["status"] != "ok"][:5] if can("admin") else [],
                            nl_card=_is_local(), recovery_prompt=_recovery_prompt(u),
-                           lan_failure=_lan_failure(), stuck=_stuck(u), lost_found=_lost_found())
+                           lan_failure=_lan_failure(), stuck=_stuck(u), lost_found=_lost_found(),
+                           time_off_week=timeoff.week(), **_month_goals())
+
+
+def _month_goals():
+    """Dashboard (and so the phone app, which opens on it): this month's targets from Reports, with progress bars."""
+    from . import reports
+    try:
+        start, end, label = reports.month_bounds(reports.month_key())
+        return {"goals": reports.target_status(start, end), "goals_month": label, "goals_pace": reports.month_progress()}
+    except Exception:  # noqa: BLE001  # the goals card must never stop the dashboard opening
+        logging.getLogger(__name__).exception("dashboard goals failed")
+        return {"goals": [], "goals_month": "", "goals_pace": 0}
 
 
 def _stuck(u):
@@ -778,7 +791,7 @@ def dispatch():
     for c in rows:
         c["rep_from"] = customers.rep_of(table, c["game"], c["source_company"])
         c["rep_to"] = customers.rep_of(table, c["game"], c["destination_company"])
-    return render_template("dispatch.html", rows=rows, drivers=users_list(), cargo=cargo_options(),
+    return render_template("dispatch.html", rows=rows, drivers=users_list(), cargo=cargo_options(), off_ids=timeoff.off_ids(),
                            form_game=game_scope() or db.setting("default_game", "ats"), profiles=profiles)
 
 
@@ -882,6 +895,9 @@ def dispatch_new():
         return redirect(url_for("pages.dispatch"))
     hours = num("deadline_hours", 0, 24 * 90)
     assignee = opt_id("assigned_user_id", "users")
+    if assignee and timeoff.refusal(assignee):
+        flash(timeoff.refusal(assignee) + " Leave the load open or pick someone else.", "error")
+        return redirect(url_for("pages.dispatch"))
     pick = request.form.get("cargo_pick", "")
     cargo_id, cargo_name = "", ""
     if pick == "__other":
@@ -958,6 +974,9 @@ def dispatch_action(cid, action):
         hold = compliance.holds(u["id"], c["game"])
         if hold:
             flash("Dispatch blocked: " + "; ".join(hold), "error")
+            return redirect(url_for("pages.dispatch"))
+        if timeoff.refusal(u["id"]):
+            flash("You're on time off, so you can't claim loads: " + timeoff.refusal(u["id"]), "error")
             return redirect(url_for("pages.dispatch"))
         db.update("contracts", cid, assigned_user_id=u["id"], status="assigned")
     elif action == "release" and c["assigned_user_id"] == u["id"] and c["status"] == "assigned":
@@ -1423,7 +1442,8 @@ def driver_profile(uid):
                            divisions=db.q("SELECT * FROM divisions ORDER BY name"), live=HUB.get(uid),
                            recovery_left=_recovery_left(uid) if uid == user()["id"] else None,
                            oo_cmp=_oo_compare(uid, _oo_days()) if private or can("dispatcher") else None,
-                           oo_days=_oo_days())
+                           oo_days=_oo_days(), streak=streaks.runs(uid), oo_contract=_oo_contract(uid), **_promo_ctx(uid), **_mentor_ctx(uid),
+                           time_off=timeoff.upcoming(uid), off_now=timeoff.off_on(uid), today=timeoff.today())
 
 
 def _oo_days():
@@ -1446,9 +1466,8 @@ def _recovery_left(uid):
 @login_required(role="admin")
 def driver_new():
     un, pw = txt("username", 32), request.form.get("password", "")
-    role = request.form.get("role", "driver")
-    if role not in ROLES or role == "owner" or (role == "admin" and not can("owner")):
-        role = "driver"
+    from . import roles
+    role, crole = roles.resolve(request.form.get("role", "driver"), can("owner")) or ("driver", None)
     if not re.fullmatch(r"[A-Za-z0-9_.\- ]{2,32}", un or ""):
         flash("Username: 2-32 letters, numbers, spaces, _ . -", "error")
     elif not valid_password(pw, un):
@@ -1459,6 +1478,8 @@ def driver_new():
         color = txt("color", 7)
         uid = create_user(un, txt("display_name", 48), pw, role=role, division_id=opt_id("division_id", "divisions"),
                           color=color if re.fullmatch(r"#[0-9a-fA-F]{6}", color) else "#c8102e")
+        if crole:
+            db.update("users", uid, custom_role_id=crole)
         db.audit(user()["id"], "add member", un)
         flash(f"{un} added.", "success")
         return redirect(url_for("pages.driver_profile", uid=uid))
@@ -1486,9 +1507,10 @@ def driver_edit(uid):
     if re.fullmatch(r"#[0-9a-fA-F]{6}", color):
         cols["color"] = color
     if manager and not is_self:
-        role = request.form.get("role", p["role"])
-        if role in ROLES and role != "owner" and (role != "admin" or me["role"] == "owner"):
-            cols["role"] = role
+        from . import roles
+        picked = roles.resolve(request.form.get("role", ""), me["role"] == "owner")
+        if picked and (p["role"] != "admin" or me["role"] == "owner"):
+            cols["role"], cols["custom_role_id"] = picked
         st = request.form.get("status", p["status"])
         if st in ("active", "on_leave", "inactive"):
             cols["status"] = st
@@ -1693,39 +1715,129 @@ def driver_agent_bat(uid):
 
 
 # ------------------------------------------------------------------ recruitment
+def _promo_ctx(uid):
+    from . import promotion, roles
+    u = db.one("SELECT role, promo_ready_at FROM users WHERE id=?", (uid,))
+    if not u or u["role"] != "trainee":
+        return {"promo": None}
+    return {"promo": dict(promotion.progress(uid), on=promotion.enabled(), ready_at=u["promo_ready_at"]),
+            "promo_roles": [r for r in roles.all_roles() if r["base"] == "driver"]}
+
+
+def _mentor_ctx(uid):
+    from . import mentors
+    u = db.one("SELECT role, mentor_id FROM users WHERE id=?", (uid,))
+    m = db.one("SELECT id, display_name FROM users WHERE id=?", (u["mentor_id"],)) if u and u["mentor_id"] else None
+    return {"mentor": m, "mentees": mentors.mentees(uid), "mentor_xp": mentors.xp_per_load(),
+            "mentor_choices": [c for c in mentors.candidates() if c["id"] != uid] if u and u["role"] == "trainee" else []}
+
+
+@bp.route("/drivers/<int:uid>/time-off", methods=["POST"])
+@login_required
+def time_off_add(uid):
+    me = user()
+    if uid != me["id"] and not can("admin"):
+        abort(403)
+    if not db.val("SELECT 1 FROM users WHERE id=? AND status!='removed'", (uid,)):
+        abort(404)
+    ok, msg = timeoff.add(uid, request.form.get("start_day"), request.form.get("end_day"), request.form.get("note"), me["id"])
+    flash(msg, "success" if ok else "error")
+    return redirect(url_for("pages.driver_profile", uid=uid) + "#time-off")
+
+
+@bp.route("/time-off/<int:toid>/delete", methods=["POST"])
+@login_required
+def time_off_delete(toid):
+    uid = db.val("SELECT user_id FROM time_off WHERE id=?", (toid,))
+    ok, msg = timeoff.remove(toid, user()["id"], admin=can("admin"))
+    flash(msg, "success" if ok else "error")
+    return redirect(url_for("pages.driver_profile", uid=uid) + "#time-off" if uid else url_for("pages.dashboard"))
+
+
+@bp.route("/drivers/<int:uid>/mentor", methods=["POST"])
+@login_required(role="admin")
+def set_mentor(uid):
+    from . import mentors
+    mid = request.form.get("mentor_id", type=int)
+    ok, msg = mentors.assign(uid, mid or None, user()["id"])
+    flash(msg, "success" if ok else "error")
+    return redirect(url_for("pages.driver_profile", uid=uid) + "#mentor")
+
+
+@bp.route("/drivers/<int:uid>/promote", methods=["POST"])
+@login_required(role="admin")
+def promote(uid):
+    from . import promotion
+    if uid == user()["id"]:
+        abort(403)
+    ok, msg = promotion.promote(uid, user()["id"], request.form.get("custom_role_id", type=int))
+    flash(msg, "success" if ok else "error")
+    return redirect(url_for("pages.driver_profile", uid=uid))
+
+
+def _oo_apply_open():
+    from . import owneroperator
+    return owneroperator.enabled() and owneroperator.applications_open()
+
+
+def _oo_contract(uid):
+    from . import owneroperator
+    row = owneroperator.active(uid)
+    return dict(row, weeks_default=owneroperator.contract_weeks()) if row and row["how"] == "contract" else None
+
+
 @bp.route("/apply", methods=["GET", "POST"])
 def apply():
     if db.setting("recruitment_open") != "1":
         return render_template("apply.html", closed=True)
+    oo_open = _oo_apply_open()
+    if oo_open:
+        from . import owneroperator
+        g = {"oo_open": True, "oo_share": owneroperator.share(), "oo_weeks": owneroperator.contract_weeks(),
+             "oo_insurance": owneroperator.insurance()}
+    else:
+        g = {"oo_open": False}
+    if request.method == "GET":
+        return render_template("apply.html", **g)
     if request.method == "POST":
         name, contact = txt("name", 48), txt("contact", 100)
         if request.form.get("website"):  # honeypot
             return render_template("apply.html", done=True)
         if not name or not contact:
-            return render_template("apply.html", error="Name and contact are required.", f=request.form)
+            return render_template("apply.html", error="Name and contact are required.", f=request.form, **g)
+        kind = "owner_operator" if request.form.get("kind") == "owner_operator" and oo_open else "driver"
+        oo_truck = txt("oo_truck", 100) if kind == "owner_operator" else ""
+        if kind == "owner_operator" and not oo_truck:
+            return render_template("apply.html", error="Tell us which truck you'd bring as an owner-operator.",
+                                   f=request.form, **g)
         recent = db.val("SELECT COUNT(*) FROM applications WHERE created_at>?", (time.time() - 3600,), 0)
         if recent > 30:
-            return render_template("apply.html", error="Too many applications right now, try later.", f=request.form)
+            return render_template("apply.html", error="Too many applications right now, try later.", f=request.form, **g)
         age = int(num("age", 0, 120))
         from .recruit import MIN_AGE
         if age < MIN_AGE:
-            return render_template("apply.html", error=f"You must be at least {MIN_AGE} to apply.", f=request.form)
+            return render_template("apply.html", error=f"You must be at least {MIN_AGE} to apply.", f=request.form, **g)
+        from . import referral
+        ref_id, ref_text = referral.for_application(request.form.get("ref", ""), request.form.get("referred_text", ""))
         db.insert("applications", name=name, contact=contact, discord=txt("discord", 64), age=age or None,
                   country=txt("country", 48), games=",".join(g for g in request.form.getlist("games") if g in ("ats", "ets2")),
-                  experience=txt("experience", 1000), message=txt("message", 2000), created_at=time.time())
+                  experience=txt("experience", 1000), message=txt("message", 2000), created_at=time.time(),
+                  kind=kind, oo_truck=oo_truck, referred_by=ref_id, referred_text=ref_text)
+        what = "owner-operator application" if kind == "owner_operator" else "driver application"
         for m in db.q("SELECT id FROM users WHERE role IN ('admin','owner')"):
-            db.notify(m["id"], f"New driver application from {name}.", "/recruitment", "info")
+            db.notify(m["id"], f"New {what} from {name}.", "/recruitment", "info")
         games_ = " / ".join(g.upper() for g in request.form.getlist("games") if g in ("ats", "ets2"))
-        economy.webhook("application", f"📝 New driver application from **{name}**" + (f" ({games_})" if games_ else "")
+        economy.webhook("application", f"📝 New {what} from **{name}**" + (f" ({games_})" if games_ else "")
+                        + (f", bringing their own truck ({oo_truck})" if oo_truck else "")
                         + " - review it on the Recruitment page.")
-        return render_template("apply.html", done=True)
-    return render_template("apply.html")
+        return render_template("apply.html", done=True, **g)
 
 
 @bp.route("/recruitment")
 @login_required(role="admin")
 def recruitment():
-    rows = db.q("""SELECT a.*, u.display_name reviewer FROM applications a LEFT JOIN users u ON u.id=a.reviewed_by
+    rows = db.q("""SELECT a.*, u.display_name reviewer, r.display_name referrer FROM applications a
+                   LEFT JOIN users u ON u.id=a.reviewed_by LEFT JOIN users r ON r.id=a.referred_by
                    ORDER BY a.status='pending' DESC, a.created_at DESC""")
     from . import recruit
     for r in rows:
@@ -1733,7 +1845,8 @@ def recruitment():
     synced = float(db.setting("recruit_synced", "0") or 0)
     reviewed = sum(1 for r in rows if r["status"] in ("accepted", "rejected"))
     return render_template("recruitment.html", rows=rows, divisions=db.q("SELECT * FROM divisions ORDER BY name"),
-                           reviewed=reviewed,
+                           reviewed=reviewed, referral_on=db.setting("referral_on", "1") == "1",
+                           members=db.q("SELECT id, display_name FROM users WHERE status!='removed' ORDER BY display_name COLLATE NOCASE"),
                            apply_url=db.setting("recruit_url", ""), synced=synced or None,
                            sync_error=db.setting("recruit_error", ""))
 
@@ -1767,9 +1880,22 @@ def recruitment_review(aid):
                 n += 1
                 un = f"{base}{n}"
             pw = secrets.token_urlsafe(6)
-            create_user(un, a["name"], pw, role="trainee", division_id=opt_id("division_id", "divisions"),
-                        discord=a["discord"] or "", country=a["country"] or "")
-            flash(f"Account created — username {un}, temporary password {pw} (shown once; send it to them).", "success")
+            oo = a.get("kind") == "owner_operator"
+            new_id = create_user(un, a["name"], pw, role="driver" if oo else "trainee",
+                                 division_id=opt_id("division_id", "divisions"),
+                                 discord=a["discord"] or "", country=a["country"] or "",
+                                 referred_by=a.get("referred_by") or None)
+            extra = ""
+            if oo:
+                from . import owneroperator
+                owneroperator.hire(new_id, a.get("oo_truck") or "")
+                weeks = owneroperator.contract_weeks()
+                extra = (f" Hired as an owner-operator on contract ({weeks} weeks" if weeks else
+                         " Hired as an owner-operator on contract (no end date") + \
+                        f", {owneroperator.share():g}% of each load's pay)."
+                if not owneroperator.enabled():
+                    extra += " Owner-operators are turned off in Settings, so they're paid as a company driver until you turn them on."
+            flash(f"Account created — username {un}, temporary password {pw} (shown once; send it to them).{extra}", "success")
         else:
             flash(f"Application marked {action}.", "success")
     return redirect(url_for("pages.recruitment"))
@@ -1785,6 +1911,30 @@ def recruitment_delete(aid):
     db.audit(user()["id"], "application deleted", f"{a['name']} ({a['status']})")
     flash(f"Application from {a['name']} deleted.", "success")
     return redirect(url_for("pages.recruitment"))
+
+
+@bp.route("/drivers/<int:uid>/oo-contract", methods=["POST"])
+@login_required(role="admin")
+def oo_contract(uid):
+    """Renew or end an owner-operator's contract (Owner and Managers)."""
+    from . import owneroperator
+    row = owneroperator.active(uid)
+    if not row or row["how"] != "contract":
+        abort(404)
+    if request.form.get("action") == "end":
+        ok, msg = owneroperator.end(uid)
+        db.audit(user()["id"], "owner-operator contract ended", f"user #{uid}")
+        flash(msg.replace("Your", "Their").replace("You're", "They're") if ok else msg, "success" if ok else "error")
+    else:
+        weeks = int(num("weeks", 1, 520) or owneroperator.contract_weeks() or 26)
+        start = max(time.time(), row["contract_until"] or time.time())
+        until = start + weeks * 7 * 86400
+        db.ex("UPDATE oo_trucks SET contract_until=?, contract_told=0 WHERE id=?", (until, row["id"]))
+        db.audit(user()["id"], "owner-operator contract renewed", f"user #{uid} +{weeks} weeks")
+        db.notify(uid, f"Your owner-operator contract was renewed until {time.strftime('%b %d, %Y', time.localtime(until))}.",
+                  "/bank#own-truck", "success")
+        flash(f"Contract renewed until {time.strftime('%b %d, %Y', time.localtime(until))}.", "success")
+    return redirect(url_for("pages.driver_profile", uid=uid) + "#oo-contract")
 
 
 @bp.route("/recruitment/banner/hide", methods=["POST"])
@@ -1831,7 +1981,9 @@ def events():
                    ORDER BY e.start_at >= ? DESC,
                    CASE WHEN e.start_at >= ? THEN e.start_at END ASC, e.start_at DESC""", game_sql()[1] + (now - 3 * 3600, now - 3 * 3600))  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
     mine = {r["event_id"]: r["status"] for r in db.q("SELECT * FROM event_rsvps WHERE user_id=?", (user()["id"],))}
-    return render_template("events.html", rows=rows, mine=mine)
+    from . import calfeed
+    cal_url = request.host_url.rstrip("/") + url_for("calfeed.feed", token=calfeed.token_for(user()["id"]))
+    return render_template("events.html", rows=rows, mine=mine, cal_url=cal_url)
 
 
 @bp.route("/events/<int:eid>")
@@ -1979,7 +2131,13 @@ METRICS = {
     "jobs": ("Deliveries", "COUNT(*)"), "mass": ("Tonnage", "SUM(j.cargo_mass)/1000.0"),
     "score": ("Avg. score", "AVG(j.score)"), "xp": ("XP earned", "SUM(j.xp)"),
     "realism": ("Realism", "SUM(j.driven_km * (j.score/100.0) * (j.score/100.0) * (1 - j.cargo_damage))"),
+    # 0-100, weighted by distance: the share of driving time within the speed limit, times the cargo's condition;
+    # a load with a fine counts half. So a long clean career outranks one short lucky trip on equal scores.
+    "safety": ("Safety", "100.0 * SUM(j.driven_km * (1 - MIN(1.0, COALESCE(j.speeding_s / NULLIF(j.driving_s, 0), 0)))"
+                         " * (1 - MIN(1.0, MAX(0.0, COALESCE(j.cargo_damage, 0))))"
+                         " * (CASE WHEN COALESCE(j.fines, 0) > 0 THEN 0.5 ELSE 1 END)) / NULLIF(SUM(j.driven_km), 0)"),
 }
+GLOBAL_METRICS = {k: v for k, v in METRICS.items() if k != "safety"}   # the global board doesn't collect safety
 
 
 @bp.route("/leaderboard")
@@ -1994,22 +2152,26 @@ def leaderboard():
     if game in ("ats", "ets2"):
         gsql = "AND j.game=?"
         args.append(game)
-    rows = db.q(f"""SELECT u.id, u.display_name, u.color, u.xp, {METRICS[metric][1]} value, COUNT(*) jobs,
+    rows = db.q(f"""SELECT u.id, u.display_name, u.color, u.xp, u.role, u.custom_role_id, {METRICS[metric][1]} value, COUNT(*) jobs,
                     SUM(j.driven_km) km FROM jobs j JOIN users u ON u.id=j.user_id
                     WHERE j.status='delivered' AND j.finished_at>=? {gsql} AND u.status!='removed'
-                    GROUP BY u.id ORDER BY value DESC LIMIT 50""", tuple(args))  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
+                    GROUP BY u.id ORDER BY value DESC, km DESC LIMIT 50""", tuple(args))  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
     for r in rows:
         r["prog"] = economy.progress(r["xp"])
     if request.args.get("view") == "global":
         from . import global_board
+        metric = metric if metric in GLOBAL_METRICS else "km"
         companies, drivers = global_board.board(metric, period, game or "all")
         synced = float(db.setting("global_board_synced", "0") or 0)
         return render_template("leaderboard_global.html", companies=companies, drivers=drivers, metric=metric,
-                               metrics=METRICS, period=period, game=game, synced=synced or None,
+                               metrics=GLOBAL_METRICS, period=period, game=game, synced=synced or None,
                                error=db.setting("global_board_error", ""), joined=global_board.joined(),
                                share=db.setting("global_board_drivers", "0") == "1",
                                page_url=db.setting("global_board_url", ""))
-    return render_template("leaderboard.html", rows=rows, metric=metric, metrics=METRICS, period=period, game=game)
+    from . import kudos, reports
+    kudos_top = kudos.top(reports.month_bounds(reports.month_key())[0])
+    return render_template("leaderboard.html", rows=rows, metric=metric, metrics=METRICS, period=period, game=game,
+                           kudos_top=kudos_top)
 
 
 @bp.route("/leaderboard/global/sync", methods=["POST"])
@@ -2176,8 +2338,8 @@ SETTING_FIELDS = {
     "maint_price_inspection": ("num", (0, 1e6)), "maint_price_upgrade": ("num", (0, 1e6)), "maint_price_wash": ("num", (0, 1e6)),
     "dvir_repair_per_defect": ("num", (0, 1e6)),
     "auto_create_trucks": ("bool", None), "auto_charge_repairs": ("bool", None),
-    "personal_loans": ("bool", None), "bank_opening": ("num", (0, 1e6)), "drivers_pay_fines": ("bool", None), "household_bills": ("bool", None), "household_scale": ("num", (0, 10)), "household_home_bonus": ("num", (0, 10000)), "owner_operators": ("bool", None), "oo_share": ("num", (40, 95)), "oo_insurance": ("num", (0, 10000)), "income_tax_pct": ("num", (0, 60)), "company_tax_pct": ("num", (0, 60)), "truck_insurance_weekly": ("num", (0, 10000)), "per_diem": ("num", (0, 10000)), "invoice_terms": ("choice", ("0", "7", "15", "30", "60")), "invoice_factor_pct": ("num", (0, 20)), "retire_match_pct": ("num", (0, 200)), "retire_match_cap": ("num", (0, 15)), "retire_return": ("num", (0, 15)), "retire_vest_weeks": ("num", (0, 260)), "brokers_on": ("bool", None), "growth_on": ("bool", None), "reserve_target": ("num", (0, 1e8)), "pwa_on": ("bool", None), "push_on": ("bool", None), "push_contact": ("str", 120), "savings_apr": ("num", (0, 20)), "savings_credit_min": ("num", (0, 1e7)), "require_manual_approval": ("bool", None), "agent_jobs_need_approval": ("bool", None), "telemetry_mode": ("choice", ("auto", "demo", "off")),
-    "discord_webhook": ("url", 300), "webhook_on_delivery": ("bool", None), "webhook_on_event": ("bool", None),
+    "personal_loans": ("bool", None), "bank_opening": ("num", (0, 1e6)), "drivers_pay_fines": ("bool", None), "household_bills": ("bool", None), "household_scale": ("num", (0, 10)), "household_home_bonus": ("num", (0, 10000)), "owner_operators": ("bool", None), "oo_share": ("num", (40, 95)), "oo_apply": ("bool", None), "dotm_on": ("bool", None), "dotm_days": ("num", (1, 15)), "dotm_xp": ("num", (0, 100000)), "referral_on": ("bool", None), "referral_loads": ("num", (1, 1000)), "referral_xp": ("num", (0, 100000)), "referral_cash": ("num", (0, 1e7)), "profit_share_on": ("bool", None), "profit_share_pct": ("num", (0, 50)), "profit_share_split": ("choice", ("loads", "revenue", "equal")), "oo_contract_weeks": ("num", (0, 520)), "promote_on": ("bool", None), "mentor_xp": ("num", (0, 10000)), "promote_loads": ("num", (1, 1000)), "promote_damage_free": ("bool", None), "promote_max_points": ("num", (0, 12)), "oo_insurance": ("num", (0, 10000)), "income_tax_pct": ("num", (0, 60)), "company_tax_pct": ("num", (0, 60)), "truck_insurance_weekly": ("num", (0, 10000)), "per_diem": ("num", (0, 10000)), "invoice_terms": ("choice", ("0", "7", "15", "30", "60")), "invoice_factor_pct": ("num", (0, 20)), "retire_match_pct": ("num", (0, 200)), "retire_match_cap": ("num", (0, 15)), "retire_return": ("num", (0, 15)), "retire_vest_weeks": ("num", (0, 260)), "brokers_on": ("bool", None), "growth_on": ("bool", None), "reserve_target": ("num", (0, 1e8)), "pwa_on": ("bool", None), "push_on": ("bool", None), "push_contact": ("str", 120), "savings_apr": ("num", (0, 20)), "savings_credit_min": ("num", (0, 1e7)), "require_manual_approval": ("bool", None), "agent_jobs_need_approval": ("bool", None), "telemetry_mode": ("choice", ("auto", "demo", "off")),
+    "discord_webhook": ("url", 300), "webhook_on_delivery": ("bool", None), "webhook_on_event": ("bool", None), "webhook_on_achievement": ("bool", None),
     "webhook_applications": ("url", 300), "webhook_on_application": ("bool", None),
     "weekly_recap": ("bool", None), "weekly_recap_day": ("choice", ("0", "1", "2", "3", "4", "5", "6")),
     "recruitment_open": ("bool", None), "recruitment_text": ("str", 1000),

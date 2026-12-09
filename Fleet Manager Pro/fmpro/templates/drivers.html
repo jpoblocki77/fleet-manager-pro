@@ -14,8 +14,8 @@
   <a class="card" href="/drivers/{{ r.id }}" style="color:inherit;text-decoration:none">
     <div class="row">{{ avatar(r.display_name, r.color, 'lg') }}
       <div style="flex:1;min-width:0"><div class="between"><b style="font-size:16px">{{ r.display_name }}</b>{% if r.online %}<span class="badge ok">● driving</span>{% endif %}</div>
-        <div class="role">{{ ROLE_LABELS[r.role] }}{% if r.division %} · <span style="color:{{ r.division_color }}">{{ r.division }}</span>{% endif %}</div>
-        <div class="small muted">{{ r.prog.rank.name }} · Level {{ r.prog.level }}{% if r.status != 'active' %} · {{ r.status|replace('_',' ') }}{% endif %}</div>
+        <div class="role">{% if role_color(r) %}<span class="role-chip" style="--rc:{{ role_color(r) }}">{{ role_label(r) }}</span>{% else %}{{ role_label(r) }}{% endif %}{% if r.division %} · <span style="color:{{ r.division_color }}">{{ r.division }}</span>{% endif %}</div>
+        <div class="small muted">{{ r.prog.rank.name }} · Level {{ r.prog.level }}{% if r.status != 'active' %} · {{ r.status|replace('_',' ') }}{% endif %}{% if r.role == 'trainee' and r.promo_ready_at %} <span class="badge ok promo-ready">🎓 Ready for promotion</span>{% endif %}</div>
         <div class="bar" style="margin-top:6px"><i style="width:{{ r.prog.pct }}%"></i></div></div></div>
     <div class="grid g3" style="margin-top:12px;gap:8px;text-align:center">
       <div><div class="small muted">Jobs</div><b>{{ r.jobs }}</b></div><div><div class="small muted">Distance</div><b>{{ r.km|dist }}</b></div><div><div class="small muted">{{ 'Hours left' if r.hours_left is not none else 'Last seen' }}</div><b class="small">{% if r.hours_left is not none %}{{ '%dh %02dm'|format(r.hours_left // 60, r.hours_left % 60) }}{% else %}{{ r.last_seen|ago }}{% endif %}</b></div></div>
@@ -32,7 +32,7 @@
     <div class="field"><label>Username *</label><input name="username" required maxlength="32"></div>
     <div class="field"><label>Display name</label><input name="display_name" maxlength="48"></div>
     <div class="field"><label>Temporary password *</label><input name="password" required minlength="8"></div>
-    <div class="field"><label>Role</label><select name="role">{% for r in ROLES if r != 'owner' and (r != 'admin' or can('owner')) %}<option value="{{ r }}" {{ 'selected' if r == 'driver' }}>{{ ROLE_LABELS[r] }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Role</label><select name="role">{% for v, l in role_choices(can('owner')) %}<option value="{{ v }}" {{ 'selected' if v == 'driver' }}>{{ l }}</option>{% endfor %}</select></div>
     <div class="field"><label>Division</label><select name="division_id"><option value="">—</option>{% for d in divisions %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></div>
     <div class="field"><label>Colour</label><input name="color" type="color" value="#c8102e"></div>
   </div></div>

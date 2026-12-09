@@ -102,9 +102,8 @@ def settle_job(job_id):
     revenue = job["revenue"] or job["income"] or 0
     from . import bank, fuel_prices
     fuel_cost = round(job["fuel_used"] * fuel_prices.last_paid(job["user_id"], job["game"]), 2)
-    pay_rate = db.val("SELECT pay_per_km FROM users WHERE id=?", (job["user_id"],))
-    if pay_rate is None:
-        pay_rate = db.setting_f("driver_pay_per_km", 0.4)
+    from .roles import pay_rate as _role_pay
+    pay_rate = _role_pay(job["user_id"])
     driver_pay = round(km * pay_rate + revenue * db.setting_f("driver_commission_pct", 0) / 100, 2)
     from . import owneroperator
     own = owneroperator.active(job["user_id"])
@@ -153,6 +152,31 @@ def settle_job(job_id):
               score=score, xp=xp)
     add_xp(job["user_id"], xp, f"job #{job_id}")
     check_achievements(job["user_id"])
+    try:
+        from . import streaks
+        streaks.on_delivery(job)                         # a long clean run ended / a new company record
+    except Exception:  # noqa: BLE001  # a notice must never stop a delivery being paid
+        logging.getLogger(__name__).exception("streak check failed for job #%s", job_id)
+    try:
+        from . import mentors
+        mentors.on_delivery(job)                         # XP for a trainee's mentor
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).exception("mentor bonus failed for job #%s", job_id)
+    try:
+        from . import promotion
+        promotion.check(job["user_id"])                  # a trainee who now meets the promotion rules
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).exception("promotion check failed for job #%s", job_id)
+    try:
+        from . import milestones
+        milestones.check(job["user_id"])                 # 100th load, 50,000 miles ...
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).exception("milestone check failed for job #%s", job_id)
+    try:
+        from . import referral
+        referral.on_delivery(job["user_id"])             # the bonus for whoever referred this driver
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).exception("referral bonus failed for job #%s", job_id)
     if job["truck_id"]:
         db.ex("UPDATE trucks SET odometer = MAX(odometer, ?) WHERE id=?", (job["odo_end"] or 0, job["truck_id"]))
         try:
@@ -269,10 +293,23 @@ ACHIEVEMENTS = [
     ("special", "Special Transport", "Deliver a special transport job.", "⚠️", "special", 1),
     ("convoy", "Convoy Crew", "Attend a company event.", "🚛", "events", 1),
     ("contract", "Dispatcher's Favourite", "Complete 5 dispatch contracts.", "📋", "contracts", 5),
+    ("streak_10", "Clean Run", "Deliver 10 loads in a row with under 1% cargo damage and no fines.", "🧼", "streak_best", 10),
+    ("streak_25", "Steady Hands", "Deliver 25 loads in a row with under 1% cargo damage and no fines.", "🤲", "streak_best", 25),
+    ("streak_50", "Spotless", "Deliver 50 loads in a row with under 1% cargo damage and no fines.", "✨", "streak_best", 50),
+    ("kudos_10", "Team Player", "Get 10 kudos from other members.", "👏", "kudos", 10),
+    ("kudos_50", "Crowd Favourite", "Get 50 kudos from other members.", "🙌", "kudos", 50),
+    ("dotm_1", "Driver of the Month", "Be voted Driver of the Month.", "🏆", "dotm", 1),
 ]
 
 
 def _metric(uid, m):
+    if m == "streak_best":
+        from . import streaks
+        return streaks.best(uid)
+    if m == "kudos":
+        return db.val("SELECT COUNT(*) FROM kudos WHERE to_id=?", (uid,), 0) or 0
+    if m == "dotm":
+        return db.val("SELECT COUNT(*) FROM dotm_winners WHERE user_id=?", (uid,), 0) or 0
     D = "status='delivered' AND user_id=?"
     sql = {
         "jobs": f"SELECT COUNT(*) FROM jobs WHERE {D}",  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
@@ -292,6 +329,7 @@ def _metric(uid, m):
 
 def check_achievements(uid):
     have = {r["code"] for r in db.q("SELECT code FROM user_achievements WHERE user_id=?", (uid,))}
+    earned = []
     for code, name, _desc, icon, metric, need in ACHIEVEMENTS:
         if code in have:
             continue
@@ -300,6 +338,16 @@ def check_achievements(uid):
                   (uid, code, time.time()))
             add_xp(uid, 250, f"achievement {code}")
             db.notify(uid, f"Achievement unlocked: {icon} {name} (+250 XP)", "/achievements", "success")
+            earned.append(f"{icon} {name}")
+    if earned:
+        webhook("achievement", achievement_post_text(user_name(uid), earned))
+
+
+def achievement_post_text(who, earned):
+    """One Discord message for everything a driver earned at once (a big first delivery can earn several)."""
+    if len(earned) == 1:
+        return f"🏆 **{who}** earned the **{earned[0]}** achievement!"
+    return f"🏆 **{who}** earned {len(earned)} achievements: " + ", ".join(f"**{e}**" for e in earned)
 
 
 ACH_UNITS = {"km": "dist", "max_km": "dist", "max_mass": "mass", "revenue": "money"}   # how each metric is shown
@@ -328,6 +376,8 @@ def webhook(kind, text):
     if kind == "delivery" and db.setting("webhook_on_delivery") != "1":
         return
     if kind == "event" and db.setting("webhook_on_event") != "1":
+        return
+    if kind == "achievement" and db.setting("webhook_on_achievement", "1") != "1":
         return
     if kind == "application" and db.setting("webhook_on_application", "1") != "1":
         return

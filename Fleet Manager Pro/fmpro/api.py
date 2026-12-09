@@ -167,7 +167,12 @@ def map_data():
     if len(cur) > 2:
         roads.append(cur)
     places = db.q("SELECT name n, x, z, visits FROM map_places WHERE game=? ORDER BY visits DESC LIMIT 2000", (game,))
-    return jsonify(game=game, roads=roads, places=places, road_points=len(pts))
+    from . import explore
+    driver = request.args.get("driver", type=int)
+    if driver and not db.val("SELECT 1 FROM users WHERE id=? AND status!='removed'", (driver,)):
+        driver = None
+    return jsonify(game=game, roads=roads, places=places, road_points=len(pts), explored=explore.stats(game, driver),
+                   driver=driver)
 
 
 @bp.route("/overlay")
@@ -285,7 +290,30 @@ def codriver():
         out["over_limit"] = abs(sp) > lim + 1
     if out["over_limit"]:
         out["tiles"]["speed_kmh"]["state"] = "bad"
+    from . import streaks
+    run = streaks.current(uid)
+    out["tiles"]["streak"] = {"label": "Clean run", "text": f"{run} load{'' if run == 1 else 's'}", "state": ""}
+    out["say"] = _codriver_say(v, hud, imperial)
     return jsonify(out)
+
+
+def _codriver_say(v, hud, imperial):
+    """Plain numbers for the spoken alerts, in the screen's units: the speed limit, fuel %, minutes until a rest
+    break is due (Hours of Service) and cargo damage %. None where the game or the logbook doesn't say."""
+    def num(x):
+        return x if isinstance(x, (int, float)) and math.isfinite(x) else None
+    lim = num(v.get("speed_limit_kmh"))
+    limit = round(lim * 0.621371 / 5) * 5 if lim and imperial else (round(lim) if lim else None)
+    if limit is not None and limit < 5:
+        limit = None
+    fuel, dmg = num(v.get("fuel_pct")), num(v.get("cargo_damage"))
+    rest = None
+    h = hud.get("hos")
+    if h:
+        left = [x for x in (num(h.get("break_left")), num(h.get("available"))) if x is not None]
+        rest = max(0, round(min(left))) if left else None
+    return {"limit": limit, "unit": "mph" if imperial else "km/h", "fuel_pct": round(fuel, 1) if fuel is not None else None,
+            "rest_due_min": rest, "damage_pct": round(dmg * 100, 1) if dmg is not None and v.get("on_job") else None}
 
 
 @bp.route("/agent/frame", methods=["POST"])

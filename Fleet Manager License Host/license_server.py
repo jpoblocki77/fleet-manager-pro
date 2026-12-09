@@ -253,6 +253,7 @@ def vtc_clean(p):
         vals = p.get(name) if isinstance(p.get(name), list) else []
         out[name] = [k for k in known if k in [v for v in vals if isinstance(v, str)]][:most]
     out["asks"] = {"age": _vtc_int(asks.get("age"), 99), "km_week": _vtc_int(asks.get("km_week"), 100_000),
+                   "km_month": _vtc_int(asks.get("km_month"), 400_000),
                    "mic": asks.get("mic") is True, "dlc": vtc_text(asks.get("dlc"), 120),
                    "trial": vtc_text(asks.get("trial"), 120), "text": vtc_text(asks.get("text"), 400, True)}
     offers = p.get("offers") if isinstance(p.get("offers"), list) else []
@@ -1383,7 +1384,8 @@ class Server:
                 f'<h2>About</h2><p class="wrap">{para(c["about"])}</p>')
         a = c["asks"]
         asks = ([f"At least {a['age']} years old"] if a["age"] else []) + \
-            ([f"{a['km_week']:,} km ({a['km_week'] / 1.609344:,.0f} mi) a week"] if a["km_week"] else []) + \
+            ([f"{a['km_month']:,} km ({a['km_month'] / 1.609344:,.0f} mi) a month"] if a.get("km_month") else
+             [f"{a['km_week']:,} km ({a['km_week'] / 1.609344:,.0f} mi) a week"] if a["km_week"] else []) + \
             (["A microphone"] if a["mic"] else []) + ([f"DLC: {esc(a['dlc'])}"] if a["dlc"] else []) + \
             ([f"Trial period: {esc(a['trial'])}"] if a["trial"] else [])
         if asks or a["text"]:

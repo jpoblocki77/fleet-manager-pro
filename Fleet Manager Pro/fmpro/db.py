@@ -257,7 +257,7 @@ DEFAULT_SETTINGS = {
     "require_manual_approval": "1",     # manual (non-telemetry) jobs wait for approval
     "telemetry_mode": "auto",           # auto | demo | off
     "telemetry_user_id": "",            # who local telemetry is credited to
-    "discord_webhook": "", "webhook_on_delivery": "1", "webhook_on_event": "1",
+    "discord_webhook": "", "webhook_on_delivery": "1", "webhook_on_event": "1", "webhook_on_achievement": "1",
     "webhook_applications": "", "webhook_on_application": "1",   # new driver applications: own channel optional
     "weekly_recap": "0", "weekly_recap_day": "0",                # Settings > Discord: the week in review every week
     "recruitment_open": "1", "recruitment_text": "We're hiring professional, friendly drivers!",
@@ -279,6 +279,12 @@ DEFAULT_SETTINGS = {
     "household_scale": "1",                              # household costs x this
     "household_home_bonus": "100",                       # paid on payday when the week's last drive ended at home
     "owner_operators": "0",                              # drivers can buy or lease their own truck (owneroperator.py)
+    "mentor_xp": "100",                                  # mentors.py: XP a mentor gets per clean trainee load
+    "promote_on": "1", "promote_loads": "10", "promote_damage_free": "1", "promote_max_points": "3",  # promotion.py
+    "oo_apply": "1", "oo_contract_weeks": "26",           # owner-operators may apply with their own truck, on contract
+    "dotm_on": "1", "dotm_days": "5", "dotm_xp": "500",  # dotm.py: Driver of the Month vote
+    "referral_on": "1", "referral_loads": "5", "referral_xp": "500", "referral_cash": "5000",  # referral.py
+    "profit_share_on": "0", "profit_share_pct": "10", "profit_share_split": "loads",  # profitshare.py (Manager approves)
     "oo_share": "72",                                    # % of a load's pay an owner-operator keeps
     "oo_insurance": "120",                               # an owner-operator's truck insurance a week
     "income_tax_pct": "0",                               # income tax taken from each payday (taxes.py)
@@ -325,6 +331,11 @@ def init(path):
                              # 1.5.22: the new-application banner (hidden up to this time), VTC Finder applications
                              ("users", "apps_seen", "REAL DEFAULT 0"), ("applications", "answers", "TEXT DEFAULT ''"),
                              ("applications", "found_via", "TEXT DEFAULT ''"),
+                             # 2.1.18: owner-operators apply with their own truck, on a contract
+                             ("applications", "kind", "TEXT DEFAULT 'driver'"), ("applications", "oo_truck", "TEXT DEFAULT ''"),
+                             # 2.1.18: referral bonus
+                             ("users", "ref_code", "TEXT"), ("users", "referred_by", "INTEGER"), ("users", "referral_paid_at", "REAL"),
+                             ("applications", "referred_by", "INTEGER"), ("applications", "referred_text", "TEXT DEFAULT ''"),
                              # 1.4.4: a simulated rest (minutes) - a zero-length marker line the HOS clocks count as rest
                              ("hos_logs", "sim_rest", "INTEGER DEFAULT 0"),
                              # 2.1.13: a loaded Fees paid / Fees Received slot moved to the Recycle Bin (savemoney.py)
@@ -372,6 +383,23 @@ def init(path):
     fuelcontracts.init()
     perks.init()
     investments.init()
+    from . import roles
+    roles.init()
+    from . import streaks
+    streaks.init()
+    from . import promotion
+    promotion.init()
+    from . import mentors
+    mentors.init()
+    from . import timeoff
+    timeoff.init()
+    from . import calfeed
+    calfeed.init()
+    from . import explore
+    explore.init()
+    from . import kudos, dotm, milestones, referral, profitshare
+    for m in (kudos, dotm, milestones, referral, profitshare):
+        m.init()
     if setting("repair_cost_lowered") != "1":            # 0.02: 180 per 1% wear made repairs cost far too much
         if setting("repair_cost_per_pct") == "180":
             set_setting("repair_cost_per_pct", "40")

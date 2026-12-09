@@ -131,8 +131,8 @@ def rates(game, now=None, hired=None):
                     (since,), 0) or 0
     upkeep = db.val("SELECT SUM(cost) FROM maintenance WHERE created_at >= ?", (since,), 0) or 0
     wear = upkeep / km_all if km_all else 0.0
-    pay = db.val("SELECT pay_per_km FROM users WHERE id=?", (user()["id"],)) if user() else None
-    pay = db.setting_f("driver_pay_per_km", 0.4) if pay is None else pay
+    from .roles import pay_rate
+    pay = pay_rate(user()["id"] if user() else None)
     return {"cargo": by_cargo, "avg": avg, "fuel": l_per_km * price, "wear": wear, "pay": pay, "loads": n_own,
             "hired_loads": hired.get("loads", 0) if hired.get("km") else 0, "hired_drivers": hired.get("drivers", 0)}
 

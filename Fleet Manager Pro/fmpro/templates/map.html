@@ -31,6 +31,11 @@
     <div class="card"><div class="card-head"><h2>On the road</h2><span class="right badge" id="count">0</span></div><div id="list" class="stack"></div></div>
     <div class="card"><h2>Map knowledge</h2><dl class="kv small"><dt>Road driven</dt><dd id="k-roads">—</dd><dt>Places visited</dt><dd id="k-places">—</dd></dl>
       <p class="small muted">Roads and exact city positions are learned as your drivers drive: the map fills in the more you haul.</p></div>
+    <div class="card" id="explored"><div class="card-head"><h2>Explored</h2>
+      <select id="ex-driver" class="right" aria-label="Whose cities" style="width:auto"><option value="">Whole company</option>{% for d in drivers %}<option value="{{ d.id }}">{{ d.display_name }}</option>{% endfor %}</select></div>
+      <p style="margin:0"><b id="ex-count">—</b> <span class="small muted" id="ex-pct"></span></p>
+      <div class="bar" style="margin:6px 0"><i id="ex-bar" style="width:0"></i></div>
+      <details><summary class="small">Never visited (<span id="ex-never-n">0</span>)</summary><div id="ex-never" class="small" style="max-height:220px;overflow:auto;margin-top:6px"></div></details></div>
   </div>
 </div>
 {% endblock %}
@@ -63,9 +68,22 @@ fetch("/static/map/" + GAME + ".json?v={{ VERSION }}").then(r => r.json()).then(
   document.getElementById("map-note").textContent = d.note;
   map.background(bg);
 }).catch(() => {});
+const exDriver = document.getElementById("ex-driver");
+exDriver.onchange = learned;
 function learned() {
-  FMP.get("/api/map?game=" + GAME).then(d => {
-    bg.roads = d.roads; bg.places = d.places;
+  FMP.get("/api/map?game=" + GAME + (exDriver.value ? "&driver=" + exDriver.value : "")).then(d => {
+    const ex = d.explored, mine = new Set(ex.names.map(n => n.toLowerCase()));
+    bg.roads = d.roads; bg.places = d.driver ? d.places.filter(p => mine.has(p.n.toLowerCase())) : d.places;
+    document.getElementById("ex-count").textContent = ex.visited + " of " + ex.total + " cities";
+    document.getElementById("ex-pct").textContent = "(" + ex.pct + "%)";
+    document.getElementById("ex-bar").style.width = ex.pct + "%";
+    document.getElementById("ex-never-n").textContent = ex.never.length;
+    const box = document.getElementById("ex-never");
+    box.replaceChildren(...ex.never.map(c => {
+      const a = document.createElement("a"); a.href = "#map"; a.textContent = c.n; a.style.marginRight = "10px"; a.style.display = "inline-block";
+      a.onclick = (e) => { e.preventDefault(); map.centre(c.x, c.z); document.getElementById("map").scrollIntoView({ block: "center" }); };
+      return a;
+    }));
     map.background(bg);
     document.getElementById("k-roads").textContent = FMP.dist(d.road_points * 0.4 * (GAME === "ets2" ? 19 : 20), 0) + " (real-world)";
     document.getElementById("k-places").textContent = d.places.length;

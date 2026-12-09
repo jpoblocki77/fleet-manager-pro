@@ -47,7 +47,7 @@
   <p class="hint" style="margin-top:0">All optional. Leave a box empty to leave it out.</p>
   <div class="fields">
     <div class="field"><label>Minimum age</label><input name="age" inputmode="numeric" maxlength="2" value="{{ p.asks.age or '' }}"></div>
-    <div class="field"><label>Distance a week ({{ 'mi' if units == 'imperial' else 'km' }})</label><input name="week" inputmode="numeric" maxlength="7" value="{{ ((p.asks.km_week / 1.609344) if units == 'imperial' else p.asks.km_week)|round|int or '' }}"></div>
+    <div class="field"><label>Distance a month ({{ 'mi' if units == 'imperial' else 'km' }})</label><input name="month" inputmode="numeric" maxlength="7" value="{{ ((p.asks.km_month / 1.609344) if units == 'imperial' else p.asks.km_month)|round|int or '' }}"></div>
     <div class="field"><label>DLC needed</label><input name="dlc" maxlength="{{ LIMITS.dlc }}" value="{{ p.asks.dlc }}"></div>
     <div class="field"><label>Trial period</label><input name="trial" maxlength="{{ LIMITS.trial }}" value="{{ p.asks.trial }}" placeholder="2 weeks"></div>
   </div>
@@ -82,8 +82,8 @@
       {% for k in p.languages %}<span class="badge">{{ LANGS[k] }}</span>{% endfor %}{% for k in p.styles %}<span class="badge">{{ STYLES[k] }}</span>{% endfor %}{% for k in p.plays %}<span class="badge">{{ PLAYS[k] }}</span>{% endfor %}
       <div class="small muted">{{ drivers }} driver{{ '' if drivers == 1 else 's' }}</div></div></div>
   <h3>About</h3><p style="white-space:pre-line">{{ p.about or 'Nothing written yet.' }}</p>
-  {% if p.asks.age or p.asks.km_week or p.asks.mic or p.asks.dlc or p.asks.trial or p.asks.text %}<h3>What we ask for</h3><ul>
-    {% if p.asks.age %}<li>At least {{ p.asks.age }} years old</li>{% endif %}{% if p.asks.km_week %}<li>{{ '{:,}'.format(p.asks.km_week) }} km ({{ '{:,.0f}'.format(p.asks.km_week / 1.609344) }} mi) a week</li>{% endif %}
+  {% if p.asks.age or p.asks.km_month or p.asks.mic or p.asks.dlc or p.asks.trial or p.asks.text %}<h3>What we ask for</h3><ul>
+    {% if p.asks.age %}<li>At least {{ p.asks.age }} years old</li>{% endif %}{% if p.asks.km_month %}<li>{{ '{:,}'.format(p.asks.km_month) }} km ({{ '{:,.0f}'.format(p.asks.km_month / 1.609344) }} mi) a month</li>{% endif %}
     {% if p.asks.mic %}<li>A microphone</li>{% endif %}{% if p.asks.dlc %}<li>DLC: {{ p.asks.dlc }}</li>{% endif %}{% if p.asks.trial %}<li>Trial period: {{ p.asks.trial }}</li>{% endif %}</ul>
     {% if p.asks.text %}<p style="white-space:pre-line">{{ p.asks.text }}</p>{% endif %}{% endif %}
   {% if p.offers %}<h3>What we offer</h3><ul>{% for o in p.offers %}<li>{{ o }}</li>{% endfor %}</ul>{% endif %}

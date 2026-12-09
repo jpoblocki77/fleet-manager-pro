@@ -158,6 +158,18 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     for m in (training, marketing, upgrades, fuelcontracts, perks, investments):
         app.register_blueprint(m.bp)
     app.register_blueprint(pwa.bp)
+    from . import calfeed
+    app.register_blueprint(calfeed.bp)
+    from . import search
+    app.register_blueprint(search.bp)
+    from . import kudos, dotm, referral, profitshare
+    for m in (kudos, dotm, referral, profitshare):
+        app.register_blueprint(m.bp)
+    from . import milestones
+    app.jinja_env.globals.update(kudos=kudos, dotm=dotm, referral=referral, milestones=milestones)
+    from . import roles
+    app.register_blueprint(roles.bp)
+    roles.install(app)
     pwa.install()                       # notifications go to members' phones too
     auth.install(app)
     _filters(app)

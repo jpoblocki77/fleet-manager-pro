@@ -2319,6 +2319,8 @@ def main():
           and app.test_client().get("/api/codriver").status_code in (302, 401), "the co-driver screen needs a signed-in member")
     page_ = tab3.get("/codriver").get_data(as_text=True)
     check('id="cd-grid"' in page_ and "codriver.js" in page_ and "Find next load" in page_, "the co-driver screen opens on a tablet")
+    check('id="cd-voice"' in page_ and "codriver_voice.js" in page_ and 'aria-pressed="false"' in page_,
+          "the co-driver screen has the Voice toggle, off until tapped")
     check(b"/codriver" in c.get("/app").data and "/codriver" in json.dumps(c.get("/manifest.webmanifest").get_json(silent=True) or
           json.loads(c.get("/manifest.webmanifest").data)), "the phone app page and the home-screen icon link to the co-driver screen")
     d_ = tab3.get("/api/codriver").get_json()
@@ -2341,11 +2343,16 @@ def main():
         blob_ = json.dumps(d_)
         check("99999" not in blob_ and "88888" not in blob_ and "77777" not in blob_ and "income" not in blob_ and "profit" not in blob_,
               "the co-driver screen never sends pay or profit")
+        sy_ = d_["say"]
+        check(sy_["limit"] == (50 if imp_ else 80) and sy_["unit"] == ("mph" if imp_ else "km/h") and sy_["fuel_pct"] == 15.0
+              and sy_["damage_pct"] == 1.0 and (sy_["rest_due_min"] is None or sy_["rest_due_min"] >= 0),
+              f"the spoken alerts get the limit, fuel, rest and damage in the screen's units ({sy_})")
         _CHUB.live[drv_] = {"frame": {"values": dict(_vals, speed_kmh=79.0, speed_mph=49.0, fuel_pct=60.0, on_job=False)},
                             "t": __import__("time").time(), "source": "test"}
         d_ = tab3.get("/api/codriver").get_json()
         check(not d_["over_limit"] and d_["tiles"]["speed_kmh"]["state"] == "" and d_["tiles"]["fuel_pct"]["state"] == ""
               and not d_["on_job"] and d_["tiles"]["route"]["text"] == "Free roam", "under the limit, off a job: no warnings, free roam")
+        check(d_["say"]["damage_pct"] is None and d_["say"]["fuel_pct"] == 60.0, "no damage alert off a job")
     finally:
         if _old_live is None:
             _CHUB.live.pop(drv_, None)
@@ -3781,7 +3788,7 @@ def main():
     db.set_setting("company_tag", "CRI")
     db.set_setting("company_motto", "Steel & <wheels>")
     form = {"listed": "1", "about": "We drive <b>carefully</b>.\r\nEvery week.", "games": "ats", "region": "na", "languages": ["en", "de"],
-            "styles": ["realistic"], "plays": ["convoy", "tmp"], "age": "18", "week": "500", "units": "imperial", "mic": "1",
+            "styles": ["realistic"], "plays": ["convoy", "tmp"], "age": "18", "month": "2000", "units": "imperial", "mic": "1",
             "dlc": "Texas <DLC>", "trial": "2 weeks", "asks_text": "Be kind", "offer": ["Weekly convoys", "", "<i>Awards</i>"],
             "discord": "https://discord.gg/crimson", "website": "https://crimson.example.com/a?b=1&c=2", "truckersmp": "https://truckersmp.com/vtc/1",
             "question": ["Why <us>?", "Do you have a mic?", "", ""], "question_type": ["text", "yesno", "text", "text"], "action": "save"}
@@ -3802,13 +3809,18 @@ def main():
     own_ = c.get("/find-vtc").get_data(as_text=True)
     check("Your company is in the VTC Finder" in own_ and f"/vtc/{code}" in own_, "Find a VTC then shows its page")
     check("Your company is in the VTC Finder" in page and f"/vtc/{code}" in page, "saving lists the company straight away and shows its link")
-    check(">500<" in page or 'value="500"' in page, "the weekly distance comes back in the units it was typed in")
+    check('value="2000"' in page and "Distance a month" in page, "the monthly distance comes back in the units it was typed in")
     st, pub = web(f"/vtc/{code}")
     check(st == 200 and "Crimson &lt;Line&gt; &amp; Co" in pub and "&lt;b&gt;carefully&lt;/b&gt;.<br>Every week." in pub and "<b>carefully" not in pub
           and "Steel &amp; &lt;wheels&gt;" in pub and "&lt;i&gt;Awards&lt;/i&gt;" in pub and "Texas &lt;DLC&gt;" in pub, "the profile page shows everything, escaped")
-    check("At least 18" in pub and "805 km (500 mi) a week" in pub and "A microphone" in pub and "2 weeks" in pub, "with what the company asks for")
+    check("At least 18" in pub and "3,219 km (2,000 mi) a month" in pub and "A microphone" in pub and "2 weeks" in pub, "with what the company asks for")
     check('href="https://crimson.example.com/a?b=1&amp;c=2" target="_blank" rel="nofollow noopener noreferrer"' in pub
           and "https://discord.gg/crimson" in pub, "links are safe ones")
+    _vp_saved = db.setting("vtc_profile", "")
+    db.set_setting("vtc_profile", '{"asks": {"age": 18, "km_week": 1200}}')
+    check(vtc_profile.load()["asks"].get("km_month") == 5200 and "km_week" not in vtc_profile.load()["asks"],
+          "a weekly distance saved before becomes a monthly one")
+    db.set_setting("vtc_profile", _vp_saved)
     check(f'/apply/{code}?via=finder' in pub and "Open to drivers" in pub, "with an Apply button")
     check(lic.key not in pub and lic.machine not in pub and "<script" not in pub.lower() and "revenue" not in pub.lower(), "no key, PC, money or script on it")
     hdr = _ur.urlopen(base + "/vtcs").headers
@@ -4235,6 +4247,699 @@ def main():
     check("Alpha Hauler" not in board("metric=km&period=all"), "removed members don't appear")
     db.update("users", la, status="active")
     check(c.get("/leaderboard?metric=bogus&period=nope&game=xyz").status_code == 200, "odd filter values fall back safely")
+    check(board("metric=safety&period=week")[0] == "Bravo Hauler", "safety: undamaged cargo ranks above a damaged load")
+    _sp = db.insert("jobs", user_id=lb, game="ets2", source="manual", status="delivered", cargo="Test", driven_km=8e7, revenue=1,
+                    score=100, cargo_damage=0, speeding_s=3000, driving_s=3600, started_at=t_ - 3600, finished_at=t_)
+    check(board("metric=safety&period=week")[0] == "Alpha Hauler", "safety: a long load mostly over the speed limit drags a driver down")
+    db.ex("UPDATE jobs SET speeding_s=0, fines=500 WHERE id=?", (_sp,))
+    _sb = c.get("/leaderboard?metric=safety&period=week").get_data(as_text=True)
+    check("a load with a fine counts half" in _sb and "%</b>" in _sb, "the Safety board explains itself and shows percentages")
+    db.ex("DELETE FROM jobs WHERE id=?", (_sp,))
+    _gb = c.get("/leaderboard?metric=safety&period=week&view=global").get_data(as_text=True)
+    check(">Safety<" not in _gb, "the global board (which has no safety data) doesn't offer Safety")
+    from fmpro import economy as _ach
+    check(_ach.achievement_post_text("Ann", ["🚚 First load"]) == "🏆 **Ann** earned the **🚚 First load** achievement!"
+          and _ach.achievement_post_text("Ann", ["a", "b"]) == "🏆 **Ann** earned 2 achievements: **a**, **b**",
+          "achievement Discord posts: one message, however many were earned at once")
+    _posted = []
+    _real_hook = _ach.webhook
+    _ach.webhook = lambda kind, text: _posted.append((kind, text))
+    try:
+        db.ex("DELETE FROM user_achievements WHERE user_id=?", (lb,))
+        _ach.check_achievements(lb)
+        _got = db.val("SELECT COUNT(*) FROM user_achievements WHERE user_id=?", (lb,), 0)
+        check(_got >= 1 and len(_posted) == 1 and _posted[0][0] == "achievement" and "Bravo Hauler" in _posted[0][1],
+              "earning achievements posts once to Discord, naming the driver")
+        _posted.clear()
+        _ach.check_achievements(lb)
+        check(not _posted and db.val("SELECT COUNT(*) FROM user_achievements WHERE user_id=?", (lb,), 0) == _got,
+              "achievements already earned aren't posted or paid again")
+    finally:
+        _ach.webhook = _real_hook
+    _sent = []
+    _real_thread = _ach.threading.Thread
+    class _NoThread:
+        def __init__(self, target=None, args=(), daemon=None, **k): _sent.append(1)
+        def start(self): pass
+    _ach.threading.Thread = _NoThread
+    try:
+        db.set_setting("discord_webhook", "https://discord.example/api/webhooks/company")
+        db.set_setting("webhook_on_achievement", "0")
+        _ach.webhook("achievement", "x")
+        check(not _sent, "switching achievement posts off stops them")
+        db.set_setting("webhook_on_achievement", "1")
+        _ach.webhook("achievement", "x")
+        check(_sent, "achievement posts go out when switched on")
+    finally:
+        _ach.threading.Thread = _real_thread
+        db.set_setting("discord_webhook", "")
+    check("webhook_on_achievement" in c.get("/settings?tab=integrations").get_data(as_text=True), "Settings has the achievement post switch")
+    print("Dashboard: this month's goals")
+    check('id="month-goals"' not in c.get("/").get_data(as_text=True), "no goals card until targets are set")
+    db.set_setting("target_loads", "5000")
+    db.set_setting("target_fines", "1")
+    _dash = c.get("/?source=app").get_data(as_text=True)
+    check('id="month-goals"' in _dash and ("behind pace" in _dash or "on pace" in _dash), "the dashboard (and phone app) show this month's targets")
+    check("within the limit" in _dash or "over the limit" in _dash, "an 'at most' target says whether it's within the limit")
+    db.set_setting("target_loads", "0")
+    db.set_setting("target_fines", "0")
+    # ---- 2.1.18 features
+    print("Custom roles")
+    from fmpro import roles as _roles
+    from fmpro.auth import create_user as _cu_r
+
+    def _signin(un, pw):
+        cl_ = app.test_client()
+        cl_.get("/login")
+        with cl_.session_transaction() as s_:
+            t_ = s_.get("csrf")
+        cl_.post("/login", data={"username": un, "password": pw, "csrf": t_})
+
+        def p_(url, data=None, **kw):
+            with cl_.session_transaction() as s_:
+                tk_ = s_.get("csrf")
+            return cl_.post(url, data=dict(data or {}, csrf=tk_), **kw)
+        cl_.p = p_
+        return cl_
+    post("/roles", {"name": "Senior Driver", "base": "driver", "color": "#118844", "description": "5 years", "pay_per_km": "0.5"})
+    sr_ = db.one("SELECT * FROM custom_roles WHERE name='Senior Driver'")
+    check(sr_ and sr_["base"] == "driver" and sr_["color"] == "#118844" and abs(sr_["pay_per_km"] - 0.5) < 1e-9,
+          "the Owner adds a custom role on the Driver level")
+    post("/roles", {"name": "senior driver", "base": "trainee"})
+    post("/roles", {"name": "Manager", "base": "driver"})
+    post("/roles", {"name": "x", "base": "driver"})
+    post("/roles", {"name": "Boss Hog", "base": "owner"})
+    check(db.val("SELECT COUNT(*) FROM custom_roles") == 1, "duplicate, built-in, too-short and owner-level roles are refused")
+    _cu_r("role_mgr", "Role Manager", "rolemgrpw12", role="admin")
+    mg_ = _signin("role_mgr", "rolemgrpw12")
+    mg_.p("/roles", {"name": "Fleet Captain", "base": "admin"})
+    check(not db.val("SELECT id FROM custom_roles WHERE name='Fleet Captain'"), "a Manager can't make a Manager-level role")
+    post("/roles", {"name": "Fleet Captain", "base": "admin"})
+    fc_ = db.val("SELECT id FROM custom_roles WHERE name='Fleet Captain'")
+    check(fc_, "the Owner can")
+    check(mg_.p("/roles", {"id": fc_, "name": "Fleet Boss", "base": "admin"}).status_code == 403
+          and mg_.p("/roles", {"id": fc_, "delete": "1"}).status_code == 403, "a Manager can't edit or delete it either")
+    check(app.test_client().post("/roles", data={"name": "Anon", "base": "driver"}).status_code in (302, 400, 401, 403)
+          and not db.val("SELECT id FROM custom_roles WHERE name='Anon'"), "adding a role needs a sign-in and the CSRF token")
+    mg_.p("/drivers/new", {"username": "role_drv", "password": "roledrvpw12", "role": f"c{sr_['id']}"})
+    rd_ = db.one("SELECT * FROM users WHERE username='role_drv'")
+    check(rd_ and rd_["role"] == "driver" and rd_["custom_role_id"] == sr_["id"], "a new member can be given a custom role")
+    mg_.p("/drivers/new", {"username": "role_sneak", "password": "rolesnkpw12", "role": f"c{fc_}"})
+    check(db.val("SELECT role FROM users WHERE username='role_sneak'") == "driver"
+          and not db.val("SELECT custom_role_id FROM users WHERE username='role_sneak'"),
+          "a Manager can't hand out a Manager-level custom role (falls back to Driver)")
+    with app.test_request_context():
+        check(_roles.label(rd_) == "Senior Driver" and _roles.label({"role": "admin"}) == "Manager", "the member shows the role's name")
+    check("Senior Driver" in c.get("/drivers").get_data(as_text=True) and "Senior Driver" in c.get(f"/drivers/{rd_['id']}").get_data(as_text=True),
+          "the drivers list and the profile show it")
+    rdc_ = _signin("role_drv", "roledrvpw12")
+    check(rdc_.get("/settings").status_code == 403 and rdc_.get("/").status_code == 200,
+          "a Driver-level custom role has exactly a Driver's access")
+    check(abs(_roles.pay_rate(rd_["id"]) - 0.5) < 1e-9, "pay: the role's rate when the member has none")
+    db.update("users", rd_["id"], pay_per_km=0.7)
+    check(abs(_roles.pay_rate(rd_["id"]) - 0.7) < 1e-9, "pay: the member's own rate comes first")
+    db.update("users", rd_["id"], pay_per_km=None)
+    post("/roles", {"id": sr_["id"], "name": "Senior Driver", "base": "dispatcher", "color": "#118844", "pay_per_km": ""})
+    check(db.val("SELECT role FROM users WHERE id=?", (rd_["id"],)) == "dispatcher"
+          and abs(_roles.pay_rate(rd_["id"]) - db.setting_f("driver_pay_per_km", 0.4)) < 1e-9,
+          "moving a role to another level moves its members; no role rate -> the company's")
+    check(db.val("SELECT COUNT(*) FROM audit_log WHERE action='edit role'") >= 1, "the change is in the audit log")
+    mg_.p(f"/drivers/{rd_['id']}/edit", {"display_name": "Role Driver", "role": "driver"})
+    check(db.one("SELECT role, custom_role_id FROM users WHERE id=?", (rd_["id"],)) == {"role": "driver", "custom_role_id": None},
+          "picking a built-in role clears the custom one")
+    mg_.p(f"/drivers/{rd_['id']}/edit", {"display_name": "Role Driver", "role": f"c{sr_['id']}"})
+    post("/roles", {"id": sr_["id"], "delete": "1"})
+    check(not db.val("SELECT id FROM custom_roles WHERE id=?", (sr_["id"],))
+          and db.one("SELECT role, custom_role_id FROM users WHERE id=?", (rd_["id"],)) == {"role": "dispatcher", "custom_role_id": None},
+          "deleting a role keeps its members' level and shows the built-in name")
+    check("Add a role" in c.get("/settings?tab=roles").get_data(as_text=True), "Settings has a Roles tab")
+    print("Damage-free streaks")
+    from fmpro import streaks as _stk
+    _sk_u = _cu_r("streak_drv", "Streak Driver", "streakdrvpw12", role="driver")
+    _sk_u = _sk_u if isinstance(_sk_u, int) else db.val("SELECT id FROM users WHERE username='streak_drv'")
+    _sk_t = [_time.time() - 100000]
+
+    def _sk_load(dmg=0.0, fines=0):
+        _sk_t[0] += 60
+        return db.insert("jobs", user_id=_sk_u, status="delivered", game="ats", source_city="A", destination_city="B",
+                         cargo="Test", driven_km=100, cargo_damage=dmg, fines=fines, started_at=_sk_t[0] - 30, finished_at=_sk_t[0])
+    for _ in range(4):
+        _sk_load()
+    _sk_load(dmg=0.02)
+    for _ in range(3):
+        _sk_load()
+    _sk_load(fines=300)
+    _sk_load(dmg=0.009)
+    check(_stk.runs(_sk_u) == (1, 4), f"a damaged or fined load restarts the count; under 1% damage still counts ({_stk.runs(_sk_u)})")
+    _sk_posts = []
+    _sk_real = _ach.webhook
+    _ach.webhook = lambda kind, text: _sk_posts.append((kind, text))
+    try:
+        db.set_setting("streak_record", "10")
+        db.set_setting("streak_record_run", "")
+        for _ in range(9):
+            _sk_load()
+        _ach.check_achievements(_sk_u)
+        check(db.val("SELECT 1 FROM user_achievements WHERE user_id=? AND code='streak_10'", (_sk_u,)),
+              "10 clean loads in a row earns Clean Run")
+        _sk_posts.clear()
+        _stk.on_delivery({"user_id": _sk_u, "id": _sk_load()})
+        check(_stk.current(_sk_u) == 11 and len([p_ for p_ in _sk_posts if "company record" in p_[1]]) == 1
+              and "Streak Driver" in _sk_posts[-1][1] and db.setting("streak_record") == "11", "beating the company record posts once")
+        _stk.on_delivery({"user_id": _sk_u, "id": _sk_load()})
+        check(db.setting("streak_record") == "12" and len([p_ for p_ in _sk_posts if "company record" in p_[1]]) == 1,
+              "the record keeps growing without another post for the same run")
+        _sk_n0 = db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '%clean run ended%'", (_sk_u,), 0)
+        _stk.on_delivery({"user_id": _sk_u, "id": _sk_load(dmg=0.5)})
+        check(db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '%clean run ended at 12%'", (_sk_u,), 0) == _sk_n0 + 1,
+              "the driver is told when a run of 10 or more ends")
+    finally:
+        _ach.webhook = _sk_real
+    _sk_pg = c.get(f"/drivers/{_sk_u}").get_data(as_text=True)
+    check('id="streak-best"' in _sk_pg and "12 loads" in _sk_pg, "the profile shows the best clean run")
+    check('data-k="streak"' in c.get("/codriver").get_data(as_text=True), "the co-driver screen has a Clean run tile")
+    # owner-operators apply on contract with the company
+    from fmpro import owneroperator as _oo_
+    db.set_setting("owner_operators", "0")
+    _anon = app.test_client()
+    check(b"apply-kind" not in _anon.get("/apply").data, "no owner-operator choice on Apply while owner-operators are off")
+    db.set_setting("owner_operators", "1"); db.set_setting("oo_apply", "1"); db.set_setting("oo_contract_weeks", "26")
+    _ap = _anon.get("/apply").data
+    check(b"apply-kind" in _ap and b"Owner-operator on contract with" in _ap and b"oo-terms" in _ap,
+          "the Apply page offers Owner-operator on contract with the terms")
+    def _anon_post(data):
+        with _anon.session_transaction() as s_:
+            tk_ = s_.get("csrf")
+        return _anon.post("/apply", data=dict(data, csrf=tk_))
+    _anon_post({"age": "30", "name": "Owen Op", "contact": "owen@example.com", "kind": "owner_operator", "games": "ats"})
+    check(not db.val("SELECT id FROM applications WHERE name='Owen Op'"), "an owner-operator must name the truck they bring")
+    _anon.get("/apply")
+    _anon_post({"age": "30", "name": "Owen Op", "contact": "owen@example.com", "kind": "owner_operator",
+                "oo_truck": "Peterbilt 389", "games": "ats"})
+    _oa = db.one("SELECT * FROM applications WHERE name='Owen Op'")
+    check(_oa and _oa["kind"] == "owner_operator" and _oa["oo_truck"] == "Peterbilt 389", "owner-operator application saved")
+    check(db.val("SELECT COUNT(*) FROM notifications WHERE text LIKE 'New owner-operator application from Owen Op%'", (), 0) >= 1,
+          "Managers are told it's an owner-operator application")
+    _rp = c.get("/recruitment").data
+    check(b"Owner-operator</span>" in _rp and b"Peterbilt 389" in _rp, "Recruitment shows the badge and their truck")
+    db.set_setting("oo_apply", "0")
+    _anon.get("/apply")
+    _anon_post({"age": "30", "name": "Sneaky Sam", "contact": "sam@example.com", "kind": "owner_operator", "oo_truck": "W900"})
+    check((db.one("SELECT kind FROM applications WHERE name='Sneaky Sam'") or {}).get("kind") == "driver",
+          "with owner-operator applications off, kind=owner_operator is saved as a driver application")
+    db.set_setting("oo_apply", "1")
+    post(f"/recruitment/{_oa['id']}", {"action": "accepted", "create_account": "1", "notes": ""})
+    _ou = db.one("SELECT * FROM users WHERE display_name='Owen Op'")
+    _ot = _oo_.active(_ou["id"]) if _ou else None
+    check(_ou and _ou["role"] == "driver" and _ot and _ot["how"] == "contract" and _ot["truck_name"] == "Peterbilt 389"
+          and _ot["price"] == 0 and abs(_ot["contract_until"] - _ot["started_at"] - 26 * 7 * 86400) < 5,
+          "accepting hires them as a Driver on a 26-week owner-operator contract with their own truck")
+    check(db.val("SELECT COUNT(*) FROM audit_log WHERE action='owner-operator' AND detail LIKE ?", (f"#{_ot['id']} contract%",), 0) == 1,
+          "the hire is in the audit log")
+    _pp = c.get(f"/drivers/{_ou['id']}").data
+    check(b'id="oo-contract"' in _pp and b"Renew" in _pp, "their profile shows the contract with Renew")
+    # renew: +10 weeks from the current end
+    _old = _ot["contract_until"]
+    post(f"/drivers/{_ou['id']}/oo-contract", {"action": "renew", "weeks": "10"})
+    check(abs(_oo_.active(_ou["id"])["contract_until"] - _old - 10 * 7 * 86400) < 5, "Renew adds the weeks to the end date")
+    # a week before the end: told once
+    db.ex("UPDATE oo_trucks SET contract_until=? WHERE id=?", (time_now_ := _time.time() + 3 * 86400, _ot["id"]))
+    _oo_.process(); _oo_.process()
+    check(db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE 'Your owner-operator contract ends%'",
+                 (_ou["id"],), 0) == 1, "the owner-operator is reminded once a week before the contract ends")
+    # their own truck: no lease charge, pay share; a driver can't renew
+    _oc = _signin(_ou["username"], "x")  # not signed in: wrong password
+    r_ = _oc.p(f"/drivers/{_ou['id']}/oo-contract", {"action": "renew", "weeks": "52"})
+    check(r_.status_code in (302, 403) and abs(_oo_.active(_ou["id"])["contract_until"] - time_now_) < 5,
+          "only a Manager can renew a contract")
+    post(f"/drivers/{_ou['id']}/oo-contract", {"action": "end"})
+    check(not _oo_.active(_ou["id"]), "End contract makes them a company driver")
+    check(not db.val("SELECT COUNT(*) FROM ledger WHERE description LIKE ?", (f"Own truck #{_ot['id']}: %sold back%",), 0),
+          "ending a contract doesn't buy their truck back")
+    db.set_setting("owner_operators", "0")
+    # trainee -> driver promotion
+    from fmpro import promotion as _pr_
+    _tr_id = _cu_r("promo_tr", "Promo Trainee", "pw-Promo-123x", role="trainee")
+    for k_, v_ in (("promote_on", "1"), ("promote_loads", "3"), ("promote_damage_free", "1"), ("licence_enabled", "0")):
+        db.set_setting(k_, v_)
+    def _pr_load(dmg):
+        jid_ = db.insert("jobs", user_id=_tr_id, status="delivered", cargo_damage=dmg, fines=0, revenue=1000, income=1000,
+                         started_at=_time.time(), finished_at=_time.time(), game="ats")
+        return jid_
+    _pr_load(0.0); _pr_load(0.0); _pr_load(0.2)
+    check(_pr_.progress(_tr_id)["loads"] == 2 and not _pr_.check(_tr_id), "a damaged load doesn't count towards promotion")
+    _pr_load(0.0)
+    _n0 = db.val("SELECT COUNT(*) FROM notifications WHERE text='Promo Trainee is ready for promotion to Driver.'", (), 0)
+    check(_pr_.check(_tr_id) and not _pr_.check(_tr_id), "a trainee meeting the rules is marked ready once")
+    check(db.val("SELECT COUNT(*) FROM notifications WHERE text='Promo Trainee is ready for promotion to Driver.'", (), 0) > _n0,
+          "Managers are told the trainee is ready")
+    check(db.val("SELECT role FROM users WHERE id=?", (_tr_id,)) == "trainee", "being ready never changes the role by itself")
+    check(b"promo-ready" in c.get("/drivers").data, "the Drivers page shows Ready for promotion")
+    _tp = c.get(f"/drivers/{_tr_id}").data
+    check(b'id="promotion"' in _tp and b"3 of 3 damage-free loads" in _tp, "the trainee's profile shows promotion progress")
+    # rules off: no notice for another trainee
+    _tr2 = _cu_r("promo_tr2", "Promo Two", "pw-Promo-123x", role="trainee")
+    db.set_setting("promote_on", "0")
+    for _ in range(3):
+        db.insert("jobs", user_id=_tr2, status="delivered", cargo_damage=0, fines=0, revenue=1, income=1,
+                  started_at=_time.time(), finished_at=_time.time(), game="ats")
+    check(not _pr_.check(_tr2), "with promotion notices off nobody is marked ready")
+    db.set_setting("promote_on", "1")
+    # licence points over the limit
+    db.set_setting("licence_enabled", "1")
+    from fmpro import cdl as _cdl_
+    _orig_info = _cdl_.info
+    _cdl_.info = lambda uid, now=None: {"used": 5}
+    try:
+        check(not _pr_.progress(_tr2)["ready"], "too many licence points: not ready")
+    finally:
+        _cdl_.info = _orig_info
+        db.set_setting("licence_enabled", "0")
+    # only a Manager can promote; a trainee can't promote themselves
+    _tc = _signin("promo_tr", "pw-Promo-123x")
+    _tc.p(f"/drivers/{_tr_id}/promote")
+    check(db.val("SELECT role FROM users WHERE id=?", (_tr_id,)) == "trainee", "a trainee can't promote themselves")
+    _dc = _signin("streak_drv", "streakdrvpw12") if db.val("SELECT id FROM users WHERE username='streak_drv'") else None
+    if _dc:
+        _dc.p(f"/drivers/{_tr_id}/promote")
+        check(db.val("SELECT role FROM users WHERE id=?", (_tr_id,)) == "trainee", "a driver can't promote anyone")
+    _hooks_pr = []
+    _real_wh = _ach.webhook
+    _ach.webhook = lambda kind, text, *a, **k: _hooks_pr.append((kind, text))
+    try:
+        post(f"/drivers/{_tr_id}/promote", {})
+    finally:
+        _ach.webhook = _real_wh
+    check(db.val("SELECT role FROM users WHERE id=?", (_tr_id,)) == "driver", "a Manager promotes the trainee to Driver")
+    check(any(k == "event" and "promoted to **Driver**" in t for k, t in _hooks_pr), "the promotion is posted to Discord")
+    check(db.val("SELECT COUNT(*) FROM audit_log WHERE action='promoted' AND detail LIKE 'Promo Trainee%'", (), 0) == 1,
+          "the promotion is in the audit log")
+    post(f"/drivers/{_tr_id}/promote", {})
+    check(db.val("SELECT COUNT(*) FROM audit_log WHERE action='promoted' AND detail LIKE 'Promo Trainee%'", (), 0) == 1,
+          "a Driver can't be promoted again")
+    post("/roles", {"name": "Road Ranger", "base": "driver"})
+    _rr = db.val("SELECT id FROM custom_roles WHERE name='Road Ranger'")
+    post(f"/drivers/{_tr2}/promote", {"custom_role_id": str(_rr)})
+    check(tuple(db.one("SELECT role, custom_role_id FROM users WHERE id=?", (_tr2,)).values()) == ("driver", _rr),
+          "promote straight to a Driver-level custom role")
+    # mentors
+    from fmpro import mentors as _mn_
+    _mt = _cu_r("mentee_tr", "Mentee Trainee", "menteepw1234", role="trainee")
+    _mm = db.val("SELECT id FROM users WHERE username='streak_drv'")
+    post(f"/drivers/{_mt}/mentor", {"mentor_id": str(_mt)})
+    check(not db.val("SELECT mentor_id FROM users WHERE id=?", (_mt,)), "nobody can mentor themselves")
+    _mc = _signin("streak_drv", "streakdrvpw12")
+    _mc.p(f"/drivers/{_mt}/mentor", {"mentor_id": str(_mm)})
+    check(not db.val("SELECT mentor_id FROM users WHERE id=?", (_mt,)), "only a Manager can pair a mentor")
+    post(f"/drivers/{_mt}/mentor", {"mentor_id": str(_mm)})
+    check(db.val("SELECT mentor_id FROM users WHERE id=?", (_mt,)) == _mm, "a Manager pairs a trainee with a mentor")
+    db.set_setting("mentor_xp", "100")
+    def _mn_load(dmg=0.0, fines=0):
+        return db.insert("jobs", user_id=_mt, status="delivered", game="ats", source_city="A", destination_city="B",
+                         cargo="Test", driven_km=100, revenue=1000, cargo_damage=dmg, fines=fines,
+                         started_at=_time.time(), finished_at=_time.time())
+    _xp0 = db.val("SELECT xp FROM users WHERE id=?", (_mm,), 0)
+    _j1 = _mn_load()
+    _ach.settle_job(_j1)
+    check(db.val("SELECT xp FROM users WHERE id=?", (_mm,), 0) == _xp0 + 100, "a clean trainee load gives the mentor XP")
+    _mn_.on_delivery(db.one("SELECT * FROM jobs WHERE id=?", (_j1,)))
+    check(db.val("SELECT xp FROM users WHERE id=?", (_mm,), 0) == _xp0 + 100, "the mentor XP is paid once per load")
+    _ach.settle_job(_mn_load(dmg=0.05))
+    _ach.settle_job(_mn_load(fines=200))
+    check(db.val("SELECT xp FROM users WHERE id=?", (_mm,), 0) == _xp0 + 100, "no mentor XP for a damaged or fined load")
+    _mp = c.get(f"/drivers/{_mm}").data
+    check(b'class="small mentees"' in _mp and b"Mentee Trainee" in _mp, "the mentor's profile lists their trainee")
+    check(b"Their mentor: <a" in c.get(f"/drivers/{_mt}").data, "the trainee's profile shows their mentor")
+    db.ex("UPDATE users SET role='driver' WHERE id=?", (_mt,))
+    _ach.settle_job(_mn_load())
+    check(db.val("SELECT xp FROM users WHERE id=?", (_mm,), 0) == _xp0 + 100, "no mentor XP once the trainee is promoted")
+    check(b"promoted" in c.get(f"/drivers/{_mm}").data, "the pairing stays in the mentor's list after promotion")
+    # driver time off
+    import datetime as _dtt
+    from fmpro import timeoff as _to_
+    _today = _dtt.date.today()
+    _d = lambda n: (_today + _dtt.timedelta(days=n)).isoformat()
+    _sk = db.val("SELECT id FROM users WHERE username='streak_drv'")
+    _skc = _signin("streak_drv", "streakdrvpw12")
+    _skc.p(f"/drivers/{_sk}/time-off", {"start_day": _d(3), "end_day": _d(1)})
+    _skc.p(f"/drivers/{_sk}/time-off", {"start_day": _d(0), "end_day": _d(70)})
+    check(not db.val("SELECT COUNT(*) FROM time_off WHERE user_id=?", (_sk,)), "time off: end before start or over 60 days is refused")
+    _skc.p(f"/drivers/{_sk}/time-off", {"start_day": _d(0), "end_day": _d(2), "note": "Family trip"})
+    check(_to_.is_off(_sk) and _to_.is_off(_sk, _d(2)) and not _to_.is_off(_sk, _d(3)), "a member books their own time off")
+    _skc.p(f"/drivers/{_sk}/time-off", {"start_day": _d(1), "end_day": _d(4)})
+    check(db.val("SELECT COUNT(*) FROM time_off WHERE user_id=?", (_sk,)) == 1, "overlapping time off is refused")
+    _other = db.val("SELECT id FROM users WHERE username='mentee_tr'")
+    check(_skc.p(f"/drivers/{_other}/time-off", {"start_day": _d(0)}).status_code == 403, "a member can't book someone else's time off")
+    _to_row = db.val("SELECT id FROM time_off WHERE user_id=?", (_sk,))
+    _mtc = _signin("mentee_tr", "menteepw1234")
+    _mtc.p(f"/time-off/{_to_row}/delete")
+    check(db.val("SELECT COUNT(*) FROM time_off WHERE user_id=?", (_sk,)) == 1, "a member can't remove someone else's time off")
+    _pg = c.get(f"/drivers/{_sk}").data
+    check(b'id="off-badge"' in _pg and b"Family trip" in _pg, "the profile shows On leave and the booked days")
+    _cid = db.insert("contracts", title="Off test", game="ats", destination_city="Reno", status="open", created_at=_time.time())
+    _skc.p(f"/dispatch/{_cid}/claim")
+    check(db.val("SELECT status FROM contracts WHERE id=?", (_cid,)) == "open", "a member on time off can't claim a load")
+    _n_before = db.val("SELECT COUNT(*) FROM contracts", (), 0)
+    post("/dispatch/new", {"destination_city": "Reno", "game": "ats", "assigned_user_id": str(_sk)})
+    check(db.val("SELECT COUNT(*) FROM contracts", (), 0) == _n_before, "dispatch won't assign a load to someone on time off")
+    check(b" (off)</option>" in c.get("/dispatch").data, "the assignee list marks who's off")
+    _dash = c.get("/").data
+    check(b'id="time-off-week"' in _dash and b"Streak Driver" in _dash, "the dashboard lists who's off this week")
+    db.ex("UPDATE time_off SET start_day=?, end_day=? WHERE id=?", (_d(-3), _d(-1), _to_row))
+    _skc.p(f"/dispatch/{_cid}/claim")
+    check(db.val("SELECT assigned_user_id FROM contracts WHERE id=?", (_cid,)) == _sk, "back from time off: claiming works again")
+    db.ex("UPDATE time_off SET start_day=?, end_day=? WHERE id=?", (_d(5), _d(6), _to_row))
+    post(f"/time-off/{_to_row}/delete", {})
+    check(not db.val("SELECT COUNT(*) FROM time_off WHERE user_id=?", (_sk,)), "a Manager can remove anyone's time off")
+    post(f"/drivers/{_sk}/time-off", {"start_day": _d(10), "end_day": _d(11)})
+    check(db.val("SELECT COUNT(*) FROM time_off WHERE user_id=?", (_sk,)) == 1, "a Manager can book time off for anyone")
+    # calendar feed (.ics)
+    _evp = c.get("/events").data.decode()
+    check('id="cal-feed"' in _evp and "/calendar/" in _evp, "the Events page shows the calendar link")
+    _ctok = db.val("SELECT cal_token FROM users WHERE cal_token IS NOT NULL ORDER BY id LIMIT 1")
+    _agt = db.val("SELECT agent_token FROM users WHERE cal_token=?", (_ctok,))
+    check(_ctok and _ctok != _agt, "the calendar link has its own token, not the telemetry one")
+    _anon = app.test_client()
+    check(_anon.get("/calendar/not-a-real-token-at-all-xx.ics").status_code == 404, "a wrong calendar token is 404")
+    _ev1 = db.insert("events", title="Convoy, to; Reno\\ with a very long name that goes past seventy five octets for folding ✓✓✓",
+                     kind="convoy", game="ats", start_at=_time.time() + 86400, status="scheduled", created_at=_time.time())
+    _ev2 = db.insert("events", title="Cancelled run", kind="convoy", game="ats", start_at=_time.time() + 86400,
+                     status="cancelled", created_at=_time.time())
+    _owner_id = db.val("SELECT id FROM users WHERE cal_token=?", (_ctok,))
+    _mine_c = db.insert("contracts", title="Mine", game="ats", destination_city="Elko", cargo="Logs", status="assigned",
+                        assigned_user_id=_owner_id, deadline=_time.time() + 7200, created_at=_time.time())
+    db.insert("contracts", title="Theirs", game="ats", destination_city="Ely", cargo="Hidden cargo", status="assigned",
+              assigned_user_id=db.val("SELECT id FROM users WHERE username='streak_drv'"),
+              deadline=_time.time() + 7200, created_at=_time.time())
+    _r = _anon.get(f"/calendar/{_ctok}.ics")
+    _ics = _r.data.decode("utf-8")
+    check(_r.status_code == 200 and _r.mimetype == "text/calendar", "the calendar feed opens without signing in")
+    check(_ics.startswith("BEGIN:VCALENDAR\r\n") and _ics.rstrip().endswith("END:VCALENDAR")
+          and _ics.count("BEGIN:VEVENT") == _ics.count("END:VEVENT"), "the .ics file is well formed")
+    check(all(len(l.encode("utf-8")) <= 75 for l in _ics.split("\r\n")), "long .ics lines are folded at 75 octets")
+    _unf = _ics.replace("\r\n ", "")
+    check("SUMMARY:Convoy\\, to\\; Reno\\\\ with" in _unf, "commas, semicolons and backslashes are escaped")
+    check(f"UID:event-{_ev1}@" in _ics and f"UID:event-{_ev2}@" not in _ics, "a cancelled event isn't in the feed")
+    check(f"UID:load-{_mine_c}@" in _ics and "Hidden cargo" not in _unf, "only your own load deadlines are in the feed")
+    check("$" not in _unf and "revenue" not in _unf.lower(), "no money in the calendar feed")
+    c.post("/calendar/new-link", data={})
+    check(db.val("SELECT cal_token FROM users WHERE id=?", (_owner_id,)) == _ctok, "making a new calendar link needs CSRF")
+    post("/calendar/new-link", {})
+    check(db.val("SELECT cal_token FROM users WHERE id=?", (_owner_id,)) != _ctok
+          and _anon.get(f"/calendar/{_ctok}.ics").status_code == 404, "New link turns the old calendar link off")
+    # cities explored
+    from fmpro import explore as _ex
+    check('id="explored"' in c.get("/map?game=ats").data.decode(), "the Fleet Map has the Explored card")
+    _m = c.get("/api/map?game=ats").get_json()["explored"]
+    check(_m["total"] == len(_ex.cities("ats")) > 100 and _m["visited"] + len(_m["never"]) == _m["total"]
+          and _m["pct"] == round(100 * _m["visited"] / _m["total"]), "Explored counts the map's cities and the percent")
+    _sd = db.val("SELECT id FROM users WHERE username='streak_drv'")
+    _rm = db.val("SELECT id FROM users WHERE username='role_mgr'")
+    db.ex("DELETE FROM city_visits WHERE game='ats' AND name='Yuma'")
+    _ex_posts, _real_ex = [], _ach.webhook
+    _ach.webhook = lambda kind, text, *a, **k: _ex_posts.append((kind, text))
+    try:
+        _n0 = db.val("SELECT COUNT(*) FROM notifications WHERE kind='explore'")
+        check(_ex.visit("ats", "Yuma", _sd) is True, "the first visit to a city is noticed")
+        check(_ex.visit("ats", "Yuma", _sd) is False and _ex.visit("ats", "yuma", _rm) is False,
+              "the first-visit notice fires only once per city")
+    finally:
+        _ach.webhook = _real_ex
+    check(db.val("SELECT COUNT(*) FROM notifications WHERE kind='explore'") == _n0 + 1
+          and any(k == "event" and "Yuma" in t for k, t in _ex_posts) and len(_ex_posts) == 1,
+          "the first visit notifies the driver and posts once")
+    _m2 = c.get(f"/api/map?game=ats&driver={_sd}").get_json()
+    check("Yuma" in _m2["explored"]["names"] and _m2["driver"] == _sd, "the driver filter shows that driver's cities")
+    db.ex("DELETE FROM city_visits WHERE user_id=? AND name='Yuma'", (_rm,))
+    _m3 = c.get(f"/api/map?game=ats&driver={_rm}").get_json()["explored"]
+    check("Yuma" not in _m3["names"] and any(x["n"] == "Yuma" for x in _m3["never"]), "another driver's cities aren't counted for them")
+    check(c.get("/api/map?game=ats&driver=999999").get_json()["driver"] is None, "an unknown driver falls back to the company")
+    _rows0 = db.val("SELECT COUNT(*) FROM city_visits")
+    db.ex("DELETE FROM city_visits")
+    db.set_setting("city_visits_backfilled", "0")
+    _n1 = db.val("SELECT COUNT(*) FROM notifications")
+    _ex.init()
+    check(db.val("SELECT COUNT(*) FROM notifications") == _n1 and db.setting("city_visits_backfilled") == "1",
+          "filling in old cities sends no notices")
+    check(db.val("SELECT COUNT(*) FROM city_visits") > 0 or _rows0 == 0, "old deliveries count as visited cities")
+    _anon_m = app.test_client().get("/api/map?game=ats")
+    check(_anon_m.status_code in (302, 401), "the map data needs a login")
+    # Ctrl+K search
+    _hp = c.get("/").get_data(as_text=True)
+    check('id="search-btn"' in _hp and 'id="search-dlg"' in _hp and "search.js" in _hp, "every page has the search button and box")
+    _sa = app.test_client().get("/api/search?q=test")
+    check(_sa.status_code in (302, 401), "search needs a login")
+    check(c.get("/api/search?q=a").get_json()["results"] == [], "one letter finds nothing")
+    _sid = db.insert("users", username="zz_srch_drv", display_name="Zeta Searchable", password_hash="x",
+                    role="driver", created_at=_time.time())
+    try:
+        _r = c.get("/api/search?q=Zeta Search").get_json()["results"]
+        check(any(x["group"] == "Drivers" and x["url"] == f"/drivers/{_sid}" for x in _r), "search finds a driver by name")
+        db.update("users", _sid, status="removed")
+        check(not any(x["group"] == "Drivers" for x in c.get("/api/search?q=Zeta Search").get_json()["results"]),
+              "removed members don't show up")
+    finally:
+        db.ex("DELETE FROM users WHERE id=?", (_sid,))
+    for _bad in ("%", "%%", "_x", "a'b", "\%", "' OR 1=1 --"):
+        _rr = c.get("/api/search", query_string={"q": _bad})
+        check(_rr.status_code == 200 and isinstance(_rr.get_json()["results"], list), f"odd search text is safe ({_bad!r})")
+    check(c.get("/api/search?q=%25%25").get_json()["results"] == [], "% is matched literally, not as everything")
+    _j = db.one("SELECT id, cargo, game FROM jobs WHERE cargo!='' AND length(cargo)>=3 ORDER BY id DESC LIMIT 1")
+    if _j:
+        _r = c.get("/api/search", query_string={"q": f"#{_j['id']}"}).get_json()["results"]
+        check(_r and _r[0]["url"] == f"/jobs/{_j['id']}", "#id finds that job first")
+        _me = db.one("SELECT id, game_pref FROM users WHERE username='boss'") or db.one("SELECT id, game_pref FROM users WHERE role='owner'")
+        _other = "ets2" if _j["game"] == "ats" else "ats"
+        db.update("users", _me["id"], game_pref=_other)
+        try:
+            check(not any(x["url"] == f"/jobs/{_j['id']}" for x in c.get("/api/search", query_string={"q": f"#{_j['id']}"}).get_json()["results"]),
+                  "search keeps to the game you play")
+        finally:
+            db.update("users", _me["id"], game_pref=_me["game_pref"])
+    _dcs = _signin("streak_drv", "streakdrvpw12")
+    _ds = _dcs.get("/api/search?q=an").get_data(as_text=True)
+    check(_dcs.get("/api/search?q=an").status_code == 200 and not any(k_ in _ds for k_ in ('"pay"', '"revenue"', '"income"', '"profit"', '"price"')),
+          "drivers can search, and no money comes back")
+    # ---- people features: kudos, Driver of the Month, milestones, referral, profit share
+    import datetime as _pdt
+    from fmpro import kudos as _kd, dotm as _dm, milestones as _ms, referral as _rf, profitshare as _ps, economy as _pe
+    _hooks_p = []
+    _real_hook = _pe.webhook
+    _pe.webhook = lambda kind, text: _hooks_p.append((kind, text))
+    _mk = lambda y, m, d, h=12: _time.mktime((y, m, d, h, 0, 0, 0, 0, -1))
+    _pj_n = [0]
+
+    def _pjob(uid_, when, revenue=1000, km=100, status="delivered"):
+        _pj_n[0] += 1
+        return db.insert("jobs", user_id=uid_, game="ats", source="manual", status=status, cargo=f"PeopleCargo{_pj_n[0]}",
+                         source_city="Reno", destination_city="Elko", income=revenue, revenue=revenue, driven_km=km,
+                         cargo_damage=0, started_at=when - 600, finished_at=when)
+    try:
+        print("Kudos")
+        _ka = _cu_r("kudos_a", "Kudos Alice", "kudosalicepw12", role="driver")
+        _kb = _cu_r("kudos_b", "Kudos Bob", "kudosbobpw12", role="driver")
+        _kt = _cu_r("kudos_t", "Kudos Trainee", "kudostraineepw12", role="trainee")
+        check(_kd.give(_ka, _ka, "me")[0] is False, "you can't give yourself kudos")
+        _kj = _pjob(_kb, _time.time())
+        _ku = _pjob(_kb, _time.time(), status="active")
+        _kac = _signin("kudos_a", "kudosalicepw12")
+        _kac.get("/")                               # a page load hands out the form token
+        r = _kac.p("/kudos", {"to": _kb, "job": _kj, "note": "<b>nice</b> " + "x" * 300})
+        k_ = db.one("SELECT * FROM kudos WHERE from_id=? AND job_id=?", (_ka, _kj))
+        check(r.status_code == 302 and k_ and len(k_["note"]) == 140, "kudos on a delivered load, note cut to 140")
+        check(db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '%Kudos from Kudos Alice%'", (_kb,)) == 1,
+              "the member is told who sent kudos")
+        _kp = _kac.get(f"/drivers/{_kb}").get_data(as_text=True)
+        check("&lt;b&gt;nice" in _kp and "<b>nice</b>" not in _kp, "the kudos note is escaped on the profile")
+        check(_kd.give(_ka, _kb, "again", _kj)[0] is False, "one kudos per load")
+        check(_kd.give(_ka, _kb, "x", _ku)[0] is False, "no kudos on a load that isn't delivered")
+        check(_kd.give(_ka, _kt, "x", _kj)[0] is False, "kudos on a load must be that member's load")
+        for _ in range(4):
+            _kd.give(_ka, _kb, "great")
+        check(_kd.left_today(_ka) == 0 and _kd.give(_ka, _kt, "sixth")[0] is False, "five kudos a day")
+        check(_kac.post("/kudos", data={"to": _kb}).status_code in (400, 403), "giving kudos needs the form token")
+        check(_kac.p("/kudos", {"to": "abc"}).status_code == 400, "a bad member id is refused")
+        check(app.test_client().post("/kudos", data={"to": _kb}).status_code in (302, 400, 401, 403)
+              and _kd.count(_kb) == 5, "kudos need a login")
+        for i_ in range(5):
+            db.insert("kudos", from_id=_kt, to_id=_kb, note="", created_at=_time.time() - 86400 * (i_ + 2))
+        _pe.check_achievements(_kb)
+        check(db.val("SELECT 1 FROM user_achievements WHERE user_id=? AND code='kudos_10'", (_kb,)) == 1,
+              "10 kudos unlock Team Player")
+        check("Kudos Bob" in c.get("/leaderboard").get_data(as_text=True), "the leaderboard shows the most kudos")
+
+        print("Driver of the Month")
+        _vt = _mk(2024, 10, 29)                     # inside the last 5 days of October 2024
+        _pjob(_ka, _mk(2024, 10, 5)); _pjob(_ka, _mk(2024, 10, 6)); _pjob(_kb, _mk(2024, 10, 7))
+        _ua = db.one("SELECT * FROM users WHERE id=?", (_ka,))
+        _ub = db.one("SELECT * FROM users WHERE id=?", (_kb,))
+        _ut = db.one("SELECT * FROM users WHERE id=?", (_kt,))
+        check(_dm.window(_mk(2024, 10, 20))["open"] is False and _dm.vote(_ua, _kb, _mk(2024, 10, 20))[0] is False,
+              "voting is closed before the last days of the month")
+        check(_dm.window(_vt)["open"] and _dm.window(_vt)["days_left"] == 3, "voting opens for the last five days")
+        check(_dm.vote(_ua, _ka, _vt)[0] is False, "no voting for yourself")
+        check(_dm.vote(_ut, _kb, _vt)[0] is False, "trainees can't vote")
+        check(_dm.vote(_ua, _kt, _vt)[0] is False, "only members who delivered that month can be voted for")
+        check(_dm.vote(_ua, _kb, _vt)[0] and _dm.vote(_ub, _ka, _vt + 60)[0], "members vote")
+        check(_dm.vote(_ua, _kb, _vt + 120)[0] and db.val("SELECT COUNT(*) FROM dotm_votes WHERE month='2024-10' AND voter_id=?", (_ka,)) == 1,
+              "changing your vote replaces it")
+        # 1-1 tie: Alice has more loads in October, so she wins
+        _hooks_p.clear()
+        _xp0 = db.val("SELECT xp FROM users WHERE id=?", (_ka,)) or 0
+        check(_dm.process(_mk(2024, 11, 1, 1)) == _ka, "a tie goes to more loads that month")
+        check((db.val("SELECT xp FROM users WHERE id=?", (_ka,)) or 0) >= _xp0 + 500, "the winner gets the XP")
+        check(_dm.process(_mk(2024, 11, 2)) is None and db.val("SELECT COUNT(*) FROM dotm_winners WHERE month='2024-10'") == 1,
+              "the month is decided once")
+        check([h for h in _hooks_p if "Driver of the Month for October 2024" in h[1] and "Kudos Alice" in h[1]] and
+              len([h for h in _hooks_p if "Driver of the Month for" in h[1]]) == 1, "one Discord post for the winner")
+        check(db.val("SELECT 1 FROM user_achievements WHERE user_id=? AND code='dotm_1'", (_ka,)) == 1, "the Driver of the Month achievement")
+        check(_dm.process(_mk(2024, 12, 2)) is None and not db.val("SELECT 1 FROM dotm_winners WHERE month='2024-11'"),
+              "a month with no votes has no winner")
+        check("October 2024" in c.get("/driver-of-the-month").get_data(as_text=True)
+              and "🏆" in c.get(f"/drivers/{_ka}").get_data(as_text=True), "the winner shows on the page and the profile")
+        check(_kac.post("/driver-of-the-month/vote", data={"nominee": _kb}).status_code in (400, 403), "voting needs the form token")
+        check(_kac.p("/driver-of-the-month/vote", {"nominee": "x"}).status_code == 400, "a bad nominee is refused")
+
+        print("Anniversaries and milestones")
+        _mu = _cu_r("mile_drv", "Mile Driver", "miledriverpw12", role="driver")
+        for i_ in range(99):
+            _pjob(_mu, _time.time() - 3600 - i_, km=1)
+        _ms.check(_mu, quiet=True)
+        _n0 = db.val("SELECT COUNT(*) FROM notifications WHERE user_id=?", (_mu,))
+        _hooks_p.clear()
+        check(_ms.check(_mu) == [], "nothing new before the 100th load")
+        _pjob(_mu, _time.time(), km=1)
+        check(_ms.check(_mu) == ["100 loads"] and _ms.check(_mu) == [], "the 100th load is celebrated once")
+        check(db.val("SELECT COUNT(*) FROM notifications WHERE user_id=?", (_mu,)) == _n0 + 1
+              and _hooks_p and "Mile Driver" in _hooks_p[-1][1] and "100 loads" in _hooks_p[-1][1], "a notice and a Discord post")
+        _units0 = db.setting("units", "imperial")
+        try:
+            db.set_setting("units", "imperial")
+            _pjob(_mu, _time.time(), km=16_100)
+            check(any(c_ == "dist_10000_mi" for c_, _ in _ms.due(_mu)), "distance counts in miles")
+            db.set_setting("units", "metric")
+            check(any(c_ == "dist_10000_km" for c_, _ in _ms.due(_mu)), "and in km")
+        finally:
+            db.set_setting("units", _units0)
+        _hire = _mk(2023, 12, 9)
+        db.update("users", _mu, created_at=_hire)
+        _hooks_p.clear()
+        check(_ms.anniversaries(today=_pdt.date(2026, 12, 8), only=_mu) == [], "no anniversary the day before")
+        check(_ms.anniversaries(today=_pdt.date(2026, 12, 9), only=_mu) == [(_mu, 3)], "3 years on the day")
+        check(_ms.anniversaries(today=_pdt.date(2026, 12, 9), only=_mu) == [], "only once")
+        check(_hooks_p and "3 years" in _hooks_p[-1][1], "anniversary post")
+        check(_ms._years(_mk(2024, 2, 29), _pdt.date(2025, 3, 1)) == 1 and _ms._years(_mk(2024, 2, 29), _pdt.date(2028, 2, 29)) == 4,
+              "a 29 February hire date is celebrated on 1 March in other years")
+        db.update("users", _mu, status="removed", created_at=_mk(2023, 12, 10))
+        check(_ms.anniversaries(today=_pdt.date(2026, 12, 10), only=_mu) == [] and _ms.check(_mu) == [], "removed members are skipped")
+        db.update("users", _mu, status="active")
+        _q = _cu_r("quiet_drv", "Quiet Driver", "quietdriverpw12", role="driver")
+        db.update("users", _q, created_at=_mk(2020, 1, 1))
+        _nq = db.val("SELECT COUNT(*) FROM notifications")
+        _ms.anniversaries(quiet=True, only=_q, today=_pdt.date(2026, 12, 9))
+        check(db.val("SELECT COUNT(*) FROM notifications") == _nq and
+              db.val("SELECT COUNT(*) FROM user_milestones WHERE user_id=? AND code LIKE 'anniv_%'", (_q,)) == 6,
+              "the first run marks past anniversaries quietly")
+        check(isinstance(_ms.celebrations(), list) and 'id="celebrations"' in c.get("/").get_data(as_text=True),
+              "the dashboard shows celebrations")
+
+        print("Referral bonus")
+        _code = _rf.code_for(_ka)
+        check(len(_code) == 8 and _rf.code_for(_ka) == _code and _rf.by_code(_code.lower()) == _ka, "a stable referral code")
+        check(_rf.by_code("NOPE1234") is None and _rf.match_text("kudos alice") == _ka and _rf.match_text("Nobody") is None,
+              "unknown codes are ignored; names match ignoring case")
+        db.set_setting("recruitment_open", "1")
+        _ap = app.test_client().get(f"/apply?ref={_code}").get_data(as_text=True)
+        check(f'value="{_code}"' in _ap and "Kudos Alice" not in _ap and "Kudos Bob" not in _ap,
+              "the Apply page keeps the code and lists no members")
+        check(_rf.from_answers('[["Who referred you?", "Kudos Bob"]]') == "Kudos Bob" and _rf.from_answers("bad") == "",
+              "a referral question on the online form is read")
+        check(_rf.for_application(_code, "") == (_ka, "") and _rf.for_application("", "kudos bob") == (_kb, "kudos bob"),
+              "an application is matched by code or by name")
+        _ra = db.insert("applications", name="Ref Applicant", contact="r", status="pending", created_at=_time.time(), referred_by=_ka)
+        check("Kudos Alice" in c.get("/recruitment").get_data(as_text=True), "the Recruitment page shows the referrer")
+        check(post(f"/recruitment/{_ra}/referrer", {"referred_by": _kb}).status_code == 302
+              and db.val("SELECT referred_by FROM applications WHERE id=?", (_ra,)) == _kb, "a Manager corrects the referrer")
+        check(post(f"/recruitment/{_ra}/referrer", {"referred_by": "999999"}).status_code == 400, "only a real member")
+        check(_kac.p(f"/recruitment/{_ra}/referrer", {"referred_by": _ka}).status_code in (302, 403)
+              and db.val("SELECT referred_by FROM applications WHERE id=?", (_ra,)) == _kb, "drivers can't change it")
+        _nh = _cu_r("ref_new", "Ref Newbie", "refnewbiepw12", role="trainee", referred_by=_kb)
+        _w0 = db.val("SELECT COALESCE(SUM(amount),0) FROM ledger WHERE account='wages' AND user_id=?", (_kb,))
+        _c0 = db.val("SELECT COALESCE(SUM(amount),0) FROM ledger WHERE account='company' AND category='referral bonus'")
+        _early = []
+        for i_ in range(4):
+            _pjob(_nh, _time.time() - 100 + i_)
+            _early.append(_rf.on_delivery(_nh))
+        check(_early == [None] * 4, "no bonus before the fifth load")
+        _pjob(_nh, _time.time())
+        check(_rf.on_delivery(_nh) == 5000 and _rf.on_delivery(_nh) is None, "the bonus is paid once, at the fifth load")
+        check(round(db.val("SELECT COALESCE(SUM(amount),0) FROM ledger WHERE account='wages' AND user_id=?", (_kb,)) - _w0, 2) == 5000
+              and round(db.val("SELECT COALESCE(SUM(amount),0) FROM ledger WHERE account='company' AND category='referral bonus'") - _c0, 2) == -5000,
+              "into the referrer's wages, out of the company account")
+        _nh2 = _cu_r("ref_new2", "Ref Newbie Two", "refnewbie2pw12", role="driver", referred_by=_kt)
+        for i_ in range(5):
+            _pjob(_nh2, _time.time() - i_)
+        db.update("users", _kt, status="removed")
+        check(_rf.on_delivery(_nh2) is None and not db.val("SELECT referral_paid_at FROM users WHERE id=?", (_nh2,)),
+              "no bonus to a removed referrer")
+        db.update("users", _kt, status="active")
+        db.set_setting("referral_on", "0")
+        check(_rf.on_delivery(_nh2) is None, "turned off, nothing is paid")
+        db.set_setting("referral_on", "1")
+        check('id="referral"' in _kac.get(f"/drivers/{_ka}").get_data(as_text=True)
+              and 'id="referral"' not in _kac.get(f"/drivers/{_kb}").get_data(as_text=True), "the referral link is on your own profile only")
+
+        print("Profit share")
+        _pm = "2024-07"
+        db.set_setting("profit_share_on", "0")
+        check(_ps.build(_pm) is None, "off by default: nothing is built")
+        db.set_setting("profit_share_on", "1"); db.set_setting("profit_share_pct", "10"); db.set_setting("profit_share_split", "loads")
+        db.insert("ledger", account="company", category="loss test", amount=-500, description="", created_at=_mk(2024, 6, 10))
+        _pjob(_ka, _mk(2024, 6, 10))
+        check(_ps.build("2024-06") is None, "a loss month makes no run")
+        _own = db.val("SELECT id FROM users WHERE role='owner' LIMIT 1")
+        _oo = _cu_r("ps_oo", "PS OwnerOp", "psownerop12pw", role="driver")
+        db.insert("oo_trucks", user_id=_oo, kind="t", how="buy", price=1, next_due=_time.time(), started_at=_time.time())
+        for d_ in (1, 2, 3):
+            _pjob(_ka, _mk(2024, 7, d_), revenue=3000)
+        _pjob(_kb, _mk(2024, 7, 4), revenue=1000)
+        _pjob(_oo, _mk(2024, 7, 5)); _pjob(_own, _mk(2024, 7, 6))
+        db.insert("ledger", account="company", category="freight", amount=1000.01, description="", created_at=_mk(2024, 7, 10))
+        _run = _ps.build(_pm)
+        _ln = {l_["user_id"]: l_["amount"] for l_ in _ps.lines(_pm)}
+        check(_run and _run["status"] == "pending" and set(_ln) == {_ka, _kb}, "the Owner and owner-operators aren't included")
+        check(round(sum(_ln.values()), 2) == _run["pool"] == 100.0 and _ln[_ka] == 75.0, "shares by loads add up to the pool")
+        check(_ps.build(_pm) is None and db.val("SELECT COUNT(*) FROM profit_share_runs WHERE month=?", (_pm,)) == 1, "built once")
+        for how_ in ("revenue", "equal", "loads"):
+            s_ = _ps.shares(100.01, [{"id": 1, "loads": 3, "revenue": 3000}, {"id": 2, "loads": 1, "revenue": 1000},
+                                     {"id": 3, "loads": 1, "revenue": 0}], how_)
+            check(round(sum(a_ for _, _, a_ in s_), 2) == 100.01, f"{how_} shares add up to the pool to the cent")
+        check(_ps.shares(10, [{"id": 1, "loads": 1, "revenue": 0}, {"id": 2, "loads": 1, "revenue": 0}], "revenue")
+              == [(1, 1.0, 5.0), (2, 1.0, 5.0)], "with nothing to weigh by it's shared equally")
+        check(_kac.get("/profit-share").status_code == 403 and _kac.p("/profit-share/approve", {"month": _pm}).status_code == 403
+              and _kac.p("/profit-share/skip", {"month": _pm}).status_code == 403, "drivers can't see or decide profit share")
+        check(c.post("/profit-share/approve", data={"month": _pm}).status_code in (400, 403)
+              and db.val("SELECT status FROM profit_share_runs WHERE month=?", (_pm,)) == "pending", "approving needs the form token")
+        check(post("/profit-share/approve", {"month": "2099-01"}).status_code == 404, "an unknown month is a 404")
+        _pp = c.get("/profit-share").get_data(as_text=True)
+        check('id="pending"' in _pp and "Kudos Alice" in _pp, "the pending run is listed")
+        _w1 = db.val("SELECT COALESCE(SUM(amount),0) FROM ledger WHERE account='wages' AND user_id=?", (_ka,))
+        check(post("/profit-share/approve", {"month": _pm}).status_code == 302 and _ps.approve(_pm, 1) is None,
+              "approve pays once")
+        check(round(db.val("SELECT COALESCE(SUM(amount),0) FROM ledger WHERE account='wages' AND user_id=?", (_ka,)) - _w1, 2) == 75.0
+              and db.val("SELECT ROUND(SUM(amount),2) FROM ledger WHERE category='profit share'") == -100.0, "wages in, company out")
+        db.insert("ledger", account="company", category="freight", amount=500, description="", created_at=_mk(2024, 8, 10))
+        _pjob(_ka, _mk(2024, 8, 3))
+        _ps.build("2024-08")
+        _wb = db.val("SELECT COUNT(*) FROM ledger WHERE description LIKE 'Profit share August 2024%'")
+        check(post("/profit-share/skip", {"month": "2024-08"}).status_code == 302
+              and db.val("SELECT status FROM profit_share_runs WHERE month='2024-08'") == "skipped"
+              and db.val("SELECT COUNT(*) FROM ledger WHERE description LIKE 'Profit share August 2024%'") == _wb == 0
+              and _ps.approve("2024-08", 1) is None, "skip pays nobody")
+    finally:
+        _pe.webhook = _real_hook
+        db.set_setting("profit_share_on", "0")
+    # ---- end 2.1.18 features
     check('id="nav-msg-pill"' in page and 'id="nav-app-pill"' in page, "the menu keeps the Messages and Recruitment counters")
     post(f"/recruitment/{rid_}", {"action": "interview", "notes": "call Friday"})
     check(db.one("SELECT status, notes FROM applications WHERE id=?", (rid_,)) == {"status": "interview", "notes": "call Friday"},

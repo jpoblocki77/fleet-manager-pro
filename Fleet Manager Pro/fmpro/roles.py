@@ -1,0 +1,205 @@
+"""Custom roles: a company's own role names on top of the built-in levels.
+
+A custom role has a name, a colour, a description and an optional default pay rate, and borrows the permissions of
+one built-in level (Trainee, Driver, Dispatcher or Manager). A member who has one keeps that level in users.role, so
+every permission check in the app works exactly as before; users.custom_role_id only changes the name shown and the
+pay rate used when the member has no rate of their own.
+
+Only the Owner makes, edits or hands out roles on the Manager level (the same rule as the built-in Manager role).
+Deleting a role puts its members back on the built-in name of the same level.
+"""
+import logging
+import re
+import time
+
+from flask import Blueprint, abort, flash, g, redirect, request, url_for
+
+from . import db
+from .auth import ROLE_LABELS, ROLES, can, login_required, user
+
+log = logging.getLogger(__name__)
+bp = Blueprint("roles", __name__)
+
+BASES = ["trainee", "driver", "dispatcher", "admin"]       # never owner
+MAX_ROLES = 30
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS custom_roles (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, base TEXT NOT NULL,
+    color TEXT DEFAULT '#2a5592', description TEXT DEFAULT '', pay_per_km REAL, created_at REAL);
+"""
+
+
+def init():
+    c = db.conn()
+    c.executescript(SCHEMA)
+    if "custom_role_id" not in {r[1] for r in c.execute("PRAGMA table_info(users)")}:
+        c.execute("ALTER TABLE users ADD COLUMN custom_role_id INTEGER")
+    c.commit()
+
+
+def all_roles():
+    """Every custom role, by level then name, with how many members have it."""
+    rows = db.q("""SELECT r.*, (SELECT COUNT(*) FROM users u WHERE u.custom_role_id=r.id AND u.status!='removed') members
+                   FROM custom_roles r ORDER BY r.name COLLATE NOCASE""")
+    rows.sort(key=lambda r: (BASES.index(r["base"]) if r["base"] in BASES else 0, r["name"].lower()))
+    return rows
+
+
+def _by_id():
+    """{id: role} for this request (the drivers list asks once per member)."""
+    try:
+        if "custom_roles" not in g:
+            g.custom_roles = {r["id"]: r for r in db.q("SELECT * FROM custom_roles")}
+        return g.custom_roles
+    except RuntimeError:                                  # outside a request (telemetry, Discord bot)
+        return {r["id"]: r for r in db.q("SELECT * FROM custom_roles")}
+
+
+def get(rid):
+    return _by_id().get(rid) if rid else None
+
+
+def _role_of(u):
+    if not u:
+        return None
+    r = get(u.get("custom_role_id") if hasattr(u, "get") else None)
+    return r if r and r["base"] == u.get("role") else None       # a stale link never shows a wrong name
+
+
+def label(u):
+    """The name shown for a member: their custom role's, else the built-in one."""
+    if not u:
+        return ""
+    r = _role_of(u)
+    return r["name"] if r else ROLE_LABELS.get(u.get("role"), u.get("role") or "")
+
+
+def color(u):
+    r = _role_of(u)
+    return r["color"] if r else ""
+
+
+def pay_rate(uid):
+    """Pay per km for a driver: their own rate, else their custom role's, else the company's."""
+    u = db.one("SELECT pay_per_km, custom_role_id, role FROM users WHERE id=?", (uid,)) if uid else None
+    if u and u["pay_per_km"] is not None:
+        return u["pay_per_km"]
+    r = db.one("SELECT pay_per_km, base FROM custom_roles WHERE id=?", (u["custom_role_id"],)) \
+        if u and u["custom_role_id"] else None
+    if r and r["pay_per_km"] is not None and r["base"] == u["role"]:
+        return r["pay_per_km"]
+    return db.setting_f("driver_pay_per_km", 0.4)
+
+
+def choices(for_admin_level):
+    """(value, label) pairs for a role picker: built-in levels then custom roles ('c<id>')."""
+    out = [(r, ROLE_LABELS[r]) for r in BASES if r != "admin" or for_admin_level]
+    out += [(f"c{r['id']}", f"{r['name']} ({ROLE_LABELS[r['base']]})") for r in all_roles()
+            if r["base"] != "admin" or for_admin_level]
+    return out
+
+
+def resolve(value, allow_admin):
+    """A picker's value -> (role, custom_role_id), or None when it isn't allowed."""
+    value = (value or "").strip()
+    if value in BASES:
+        return None if value == "admin" and not allow_admin else (value, None)
+    if re.fullmatch(r"c\d{1,9}", value):
+        r = db.one("SELECT id, base FROM custom_roles WHERE id=?", (int(value[1:]),))
+        if r and r["base"] in BASES and (r["base"] != "admin" or allow_admin):
+            return r["base"], r["id"]
+    return None
+
+
+def picked(u):
+    """The picker value for a member."""
+    r = _role_of(u)
+    return f"c{r['id']}" if r else u.get("role")
+
+
+def _clean(form, me_owner, old_pay=None):
+    name = (form.get("name") or "").strip()[:32]
+    base = form.get("base", "")
+    col = form.get("color", "")
+    desc = (form.get("description") or "").strip()[:200]
+    rate = (form.get("pay_per_km") or "").strip()
+    if not 2 <= len(name) <= 32 or not re.fullmatch(r"[\w .&'()/-]+", name):
+        return None, "Role name: 2-32 letters, numbers, spaces and . & ' ( ) / -"
+    if name.lower() in {v.lower() for v in ROLE_LABELS.values()} | set(ROLES):
+        return None, f"{name} is a built-in role name."
+    if base not in BASES:
+        return None, "Pick the level the role is on."
+    if base == "admin" and not me_owner:
+        return None, "Only the Owner can make a role on the Manager level."
+    pay = None
+    if rate:
+        try:
+            pay = float(rate)
+        except ValueError:
+            return None, "Pay must be a number."
+        if pay != pay or not 0 <= pay <= 1000:
+            return None, "Pay must be between 0 and 1000."
+        if form.get("units") == "imperial":                   # typed per mile; stored per km
+            shown = round(old_pay * 1.609344, 2) if old_pay is not None else None
+            pay = old_pay if shown is not None and abs(pay - shown) < 1e-9 else pay / 1.609344
+        pay = min(100.0, pay)
+    return dict(name=name, base=base, color=col if re.fullmatch(r"#[0-9a-fA-F]{6}", col) else "#2a5592",
+                description=desc, pay_per_km=pay), None
+
+
+@bp.route("/roles", methods=["POST"])
+@login_required(role="admin")
+def save():
+    me = user()
+    owner = me["role"] == "owner"
+    back = redirect(url_for("pages.settings", tab="roles"))
+    f = request.form
+    rid = int(f["id"]) if f.get("id", "").isdecimal() else None
+    old = db.one("SELECT * FROM custom_roles WHERE id=?", (rid,)) if rid else None
+    if rid and not old:
+        abort(404)
+    if old and old["base"] == "admin" and not owner:
+        abort(403)
+    if f.get("delete") and old:
+        n = db.val("SELECT COUNT(*) FROM users WHERE custom_role_id=?", (rid,), 0)
+        db.ex("UPDATE users SET custom_role_id=NULL WHERE custom_role_id=?", (rid,))
+        db.ex("DELETE FROM custom_roles WHERE id=?", (rid,))
+        db.audit(me["id"], "delete role", f"{old['name']} ({n} member(s) back to {ROLE_LABELS[old['base']]})")
+        flash(f"{old['name']} deleted. {n} member(s) now show as {ROLE_LABELS[old['base']]}.", "success")
+        return back
+    vals, err = _clean(f, owner, old["pay_per_km"] if old else None)
+    if err:
+        flash(err, "error")
+        return back
+    clash = db.val("SELECT id FROM custom_roles WHERE name=? COLLATE NOCASE", (vals["name"],))
+    if clash and clash != rid:
+        flash(f"There's already a role called {vals['name']}.", "error")
+        return back
+    if old:
+        c = db.conn()
+        with c:                                                       # the role and its members change together
+            c.execute("UPDATE custom_roles SET name=?, base=?, color=?, description=?, pay_per_km=? WHERE id=?",
+                      (vals["name"], vals["base"], vals["color"], vals["description"], vals["pay_per_km"], rid))
+            moved = 0
+            if vals["base"] != old["base"]:
+                moved = c.execute("UPDATE users SET role=? WHERE custom_role_id=? AND role!='owner' AND status!='removed'",
+                                  (vals["base"], rid)).rowcount
+        db.audit(me["id"], "edit role", f"{vals['name']}" + (f": level {ROLE_LABELS[old['base']]} -> "
+                                                              f"{ROLE_LABELS[vals['base']]} ({moved} member(s))"
+                                                              if vals["base"] != old["base"] else ""))
+        flash(f"{vals['name']} saved." + (f" {moved} member(s) moved to the {ROLE_LABELS[vals['base']]} level."
+                                          if vals["base"] != old["base"] else ""), "success")
+    else:
+        if db.val("SELECT COUNT(*) FROM custom_roles", default=0) >= MAX_ROLES:
+            flash(f"A company can have up to {MAX_ROLES} custom roles.", "error")
+            return back
+        db.insert("custom_roles", created_at=time.time(), **vals)
+        db.audit(me["id"], "add role", f"{vals['name']} on {ROLE_LABELS[vals['base']]}")
+        flash(f"{vals['name']} added.", "success")
+    return back
+
+
+def install(app):
+    app.jinja_env.globals.update(role_label=label, role_color=color, custom_roles=all_roles,
+                                 role_choices=choices, role_picked=picked)

@@ -421,7 +421,12 @@ def cmd_driver(o, interaction):
     if last:
         fields.append((_t("Last delivery"),
                        f"{last['cargo'] or _t('Cargo')}: {last['source_city']} → {last['destination_city']}", False))
-    return {"embeds": [_embed(f"{u['display_name']} — {_t(u['role'].title())}", (u["bio"] or "")[:300], fields)]}
+    return {"embeds": [_embed(f"{u['display_name']} — {_t(_role_name(u))}", (u["bio"] or "")[:300], fields)]}
+
+
+def _role_name(u):
+    from .roles import label
+    return label(u)
 
 
 def cmd_nextload(o, interaction, app):
