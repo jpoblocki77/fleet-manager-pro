@@ -2905,6 +2905,19 @@ def main():
           "'block all incoming connections' is explained (a rule can't fix it)")
     check(ev_(None)["state"] == "unknown" and ev_({"category": None, "firewall": _on, "rules": []})["state"] == "unknown",
           "an unreadable firewall is reported as unknown, not as fine")
+    seen_fw_ = {}
+    _fw_run_ = _fw.subprocess.run
+
+    def fake_fw_run_(cmd, **kw):
+        seen_fw_.update(kw)
+        return types.SimpleNamespace(stdout="null", stderr="", returncode=0)
+    _fw.subprocess.run = fake_fw_run_
+    try:
+        _fw._query("C:/x/Fleet Manager Pro.exe", "192.168.1.5")
+    finally:
+        _fw.subprocess.run = _fw_run_
+    check(seen_fw_.get("stdin") is _fw.subprocess.DEVNULL and seen_fw_.get("capture_output"),
+          "reading the firewall gives PowerShell an empty input, never the windowless app's own (WinError 6)")
     saved_fw_ = (_fw.supported, _fw._query, _fw._elevate, _fw._lan_ip, _fw.program)
     ran_ = []
     try:

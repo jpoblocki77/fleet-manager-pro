@@ -60,7 +60,10 @@ $rules = @(Get-NetFirewallApplicationFilter | Where-Object {{ $_.Program -ieq $p
 @{{ category = $cat; firewall = $fw; rules = $rules }} | ConvertTo-Json -Depth 4 -Compress
 """
     out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],  # nosec B603 B607
-                         capture_output=True, text=True, timeout=30, creationflags=0x08000000)   # CREATE_NO_WINDOW
+                         capture_output=True, text=True, timeout=30, creationflags=0x08000000,   # CREATE_NO_WINDOW
+                         # the windowless .exe has no console input to pass on: inheriting it fails with
+                         # "[WinError 6] The handle is invalid", so PowerShell gets an empty input instead
+                         stdin=subprocess.DEVNULL)
     return json.loads(out.stdout or "null")
 
 
