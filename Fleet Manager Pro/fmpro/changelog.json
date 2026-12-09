@@ -1,4 +1,11 @@
 {
+ "2.1.17": [
+  "Always-on start: Settings > Auto start can now start Fleet Manager Pro when you sign in to Windows, so the phone app, tablet and Discord bot work even with no game open",
+  "Episode notes: every delivered job has a ready-to-copy YouTube title, description, tags and a Discord/X post, with pay left out unless you add it",
+  "Stream chat commands: viewers type !load, !route, !eta, !truck or !fmp in your Twitch or YouTube live chat and your own account answers from the live game (Settings > Discord > Stream chat commands)",
+  "Co-driver screen: a new full-screen page of big readings (speed, route, time left, fuel, hours) for a tablet or phone beside the wheel that keeps the screen awake",
+  "Tablet home screen: Add to home screen now works on Android tablets whose browser hid the install option"
+ ],
  "2.1.16": "Hand-entered expenses: expenses you add under Expenses or Finance are now taken out of the game's bank too, through the Fees paid save slot written at save sync",
  "2.1.15": [
   "Phone app on tablets: a tablet that can't install the app now says why (it doesn't trust this PC's certificate yet) and points to the phone certificate that fixes it",
