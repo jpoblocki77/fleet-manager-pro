@@ -383,7 +383,7 @@ def manifest():
         "icons": [{"src": img("app-192.png"), "sizes": "192x192", "type": "image/png", "purpose": "any"},
                   {"src": img("app-512.png"), "sizes": "512x512", "type": "image/png", "purpose": "any"},
                   {"src": img("app-maskable-512.png"), "sizes": "512x512", "type": "image/png", "purpose": "maskable"}],
-        "shortcuts": [{"name": "Logbook", "url": "/jobs"}, {"name": "Dispatch", "url": "/dispatch"},
+        "shortcuts": [{"name": "Co-driver screen", "url": "/codriver"}, {"name": "Logbook", "url": "/jobs"}, {"name": "Dispatch", "url": "/dispatch"},
                       {"name": "Bank", "url": "/bank"}, {"name": "Messages", "url": "/messages"}],
     }
     return Response(json.dumps(data), mimetype="application/manifest+json", headers={"Cache-Control": "no-cache"})

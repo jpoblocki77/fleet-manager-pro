@@ -118,8 +118,37 @@
     {% if can('admin') %}<form method="post" action="/jobs/{{ j.id }}/review">{{ csrf() }}<button name="action" value="delete" class="btn danger sm" data-confirm="Delete job #{{ j.id }} from the logbook? Money already booked stays in the ledger.">Delete job</button></form>{% endif %}
   </div>
 </div>
+{% if episode %}
+<div class="card" id="episode" style="margin-top:16px">
+  <div class="card-head"><h2>Episode notes</h2>
+    <span class="right small">{% if episode.pay_ok %}{% if episode.pay %}<a href="/jobs/{{ j.id }}#episode">Hide pay</a>{% else %}<a href="/jobs/{{ j.id }}?pay=1#episode">Show pay</a>{% endif %}{% endif %}</span></div>
+  <p class="small muted">Ready to paste into YouTube, Discord or X. Pay and profit stay out unless you add them.</p>
+  {% for key, label, rows in [('title', 'YouTube title', 1), ('description', 'Description', 8), ('tags', 'Tags', 3), ('blurb', 'Discord / X post', 2)] %}
+  <div class="field ep-box"><label>{{ label }} <span class="faint small ep-len"></span></label>
+    <textarea class="ep-text" readonly rows="{{ rows }}" data-max="{{ {'title': 100, 'tags': 500, 'blurb': 280}.get(key, '') }}">{{ episode.notes[key] }}</textarea>
+    <button type="button" class="btn small ep-copy">Copy</button></div>
+  {% endfor %}
+  <form method="post" action="/jobs/episode-settings" class="row" style="gap:8px;align-items:flex-end;margin-top:10px">{{ csrf() }}
+    <input type="hidden" name="next" value="/jobs/{{ j.id }}#episode">
+    <div class="field"><label>Channel name</label><input name="channel" maxlength="60" value="{{ episode.cfg.channel }}"></div>
+    <div class="field" style="flex:1"><label>Extra tags (comma between)</label><input name="tags" maxlength="300" value="{{ episode.cfg.tags }}"></div>
+    <button class="btn">Save</button>
+  </form>
+</div>
+{% endif %}
 {% endblock %}
 {% block scripts %}
+<script>
+document.querySelectorAll("#episode .ep-box").forEach((box) => {
+  const t = box.querySelector(".ep-text"), b = box.querySelector(".ep-copy"), n = box.querySelector(".ep-len");
+  if (t.dataset.max) n.textContent = t.value.length + " / " + t.dataset.max;
+  b.addEventListener("click", () => {
+    t.select();
+    (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).catch(() => document.execCommand("copy"));
+    b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 1500);
+  });
+});
+</script>
 <script>
 const pts = {{ points|tojson }};
 const evs = ({{ events|tojson }}).filter((e) => e.x != null && e.z != null && e.kind !== "started" && e.kind !== "delivered");

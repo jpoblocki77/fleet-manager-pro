@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Co-driver · Fleet Manager Pro</title>
+{% if S.pwa_on != '0' %}<link rel="manifest" href="/manifest.webmanifest">{% endif %}
+<meta name="theme-color" content="#05080f">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/codriver.css') }}?v={{ VERSION }}">
+</head>
+<body class="cd">
+<header class="cd-top">
+  <a class="cd-btn" href="/" aria-label="Back to Fleet Manager Pro">&larr; Fleet Manager Pro</a>
+  <span class="cd-who" id="cd-who"></span>
+  <span class="cd-status" id="cd-status">Connecting…</span>
+  <button type="button" class="cd-btn" id="cd-full">Full screen</button>
+</header>
+
+<main class="cd-grid" id="cd-grid">
+  <section class="tile big" data-k="speed_kmh"><div class="lbl">Speed</div><div class="val">—</div>
+    <div class="sub">Limit <span data-k="speed_limit_kmh">—</span></div></section>
+  <section class="tile wide" data-k="route"><div class="lbl">Route</div><div class="val">—</div>
+    <div class="sub" data-k="cargo"></div></section>
+  <section class="tile" data-k="navigation_km"><div class="lbl">Distance to go</div><div class="val">—</div></section>
+  <section class="tile" data-k="navigation_time"><div class="lbl">Drive time to go</div><div class="val">—</div></section>
+  <section class="tile" data-k="delivery_eta_min"><div class="lbl">Time to deadline</div><div class="val">—</div></section>
+  <section class="tile" data-k="fuel_pct"><div class="lbl">Fuel</div><div class="val">—</div>
+    <div class="sub">Range <span data-k="fuel_range">—</span></div></section>
+  <section class="tile" data-k="hos.available"><div class="lbl">Drive time left</div><div class="val">—</div>
+    <div class="sub">Next rest stop <span data-k="next_rest_stop">—</span></div></section>
+  <section class="tile" data-k="cargo_damage"><div class="lbl">Cargo damage</div><div class="val">—</div>
+    <div class="sub">Truck <span data-k="truck_damage_pct">—</span></div></section>
+  <a class="tile link" id="cd-next" href="/next-load" hidden><div class="lbl">Not on a job</div><div class="val">Find next load &rarr;</div></a>
+</main>
+<div class="cd-off" id="cd-off" hidden><b>Game not running</b><span>The screen fills in as soon as you start driving.</span></div>
+<script src="{{ url_for('static', filename='js/codriver.js') }}?v={{ VERSION }}"></script>
+</body></html>

@@ -251,6 +251,43 @@ def _overlay_extras(uid, v):
     return hud
 
 
+CODRIVER_KEYS = ("speed_kmh", "speed_limit_kmh", "route", "navigation_km", "navigation_time", "delivery_eta_min",
+                 "fuel_pct", "fuel_range", "hos.available", "next_rest_stop", "cargo_damage", "truck_damage_pct", "cargo", "truck")
+
+
+@bp.route("/codriver")
+@login_required
+def codriver():
+    """The co-driver screen: a few big readings for a tablet beside the wheel. Never any pay or profit."""
+    from . import overlay_fields
+    uid = user()["id"]
+    if not HUB.get(uid) and local_user() and can("dispatcher"):
+        uid = local_user()                                 # the PC's own driver, for the boss's tablet
+    p = _frame_payload(uid, full=False)
+    v = p.get("values") or {}
+    out = {"online": p["online"], "status": p["status"], "units": p["units"], "on_job": bool(v.get("on_job")),
+           "over_limit": False, "tiles": {}}
+    if not v:
+        return jsonify(out)
+    imperial = p["units"] == "imperial"
+    hud = _overlay_extras(uid, v)
+    out["driver"] = hud.get("driver") or ""
+    out["game"] = v.get("game") if v.get("game") in ("ats", "ets2") else ""
+    for k in CODRIVER_KEYS:
+        if k == "hos.available" and not hud.get("hos"):
+            continue                                       # Hours of Service is off
+        text, state = overlay_fields.value(k, v, hud, imperial, p["currency"])
+        if k == "fuel_pct" and not state and isinstance(v.get("fuel_pct"), (int, float)) and v["fuel_pct"] < 20:
+            state = "warn"
+        out["tiles"][k] = {"label": overlay_fields.FIELDS[k][0], "text": text, "state": state}
+    sp, lim = v.get("speed_kmh"), v.get("speed_limit_kmh")
+    if isinstance(sp, (int, float)) and isinstance(lim, (int, float)) and lim >= 1:
+        out["over_limit"] = abs(sp) > lim + 1
+    if out["over_limit"]:
+        out["tiles"]["speed_kmh"]["state"] = "bad"
+    return jsonify(out)
+
+
 @bp.route("/agent/frame", methods=["POST"])
 def agent_frame():
     token = request.headers.get("X-Agent-Token", "")

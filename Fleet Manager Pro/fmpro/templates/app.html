@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-head">
   <div><h1>Phone App</h1><p>Put Fleet Manager Pro on your phone's home screen. It opens like an app, shows pages you've already opened when there's no signal, and your phone shows your Fleet Manager Pro notifications (new loads, pay, messages) even when it's closed.</p></div>
-  <div class="actions"><a class="btn" href="/tablet">{{ icon('tablet') }}Connect a Tablet</a></div>
+  <div class="actions"><a class="btn" href="/codriver">{{ icon('live') }}Co-driver Screen</a><a class="btn" href="/tablet">{{ icon('tablet') }}Connect a Tablet</a></div>
 </div>
 {% if not on %}<div class="flash info">The phone app is off (Settings → Company → Phone app).</div>{% endif %}
 
@@ -19,8 +19,10 @@
   <div class="card" id="pwa-install-card"><div class="card-head"><h2>1. Install</h2><span class="right badge" id="pwa-mode">checking…</span></div>
     <p id="pwa-ready" hidden>Your browser can install it now: <button type="button" class="btn primary sm" id="pwa-install">{{ icon('download') }}Install app</button></p>
     <p class="small" id="pwa-untrusted" hidden><b>This device doesn't trust the connection yet, so it can't install the app.</b> Install the phone certificate below (once), then close the browser tab and open this page again.</p>
+    <div class="small" id="pwa-chrome-box" hidden style="margin:0 0 10px"><p style="margin:0 0 6px"><b>No <i>Install app</i> in the ⋮ menu?</b> Scanning the QR code opens this page in the camera's own mini browser, which can't install apps. Open it in Chrome instead (you stay signed in), then use ⋮ → <i>Install app</i>.</p>
+      <button type="button" class="btn primary sm" id="pwa-chrome">Open in Chrome</button> <span class="muted" id="pwa-chrome-msg"></span></div>
     <ul class="small" style="margin:0 0 8px;padding-left:18px">
-      <li><b>Android phone or tablet (Chrome):</b> ⋮ menu → <i>Install app</i> (or <i>Add to Home screen</i>).</li>
+      <li><b>Android phone or tablet (Chrome):</b> ⋮ menu → <i>Install app</i> (or <i>Add to Home screen</i>). Opened from the QR code? Use <i>Open in Chrome</i> first.</li>
       <li><b>iPhone / iPad (Safari):</b> Share button (top right on iPad) → <i>Add to Home Screen</i>. Notifications need iOS / iPadOS 16.4 or later, and only work from the home-screen icon.</li>
       <li><b>Windows / Mac (Chrome, Edge):</b> the install icon at the right of the address bar.</li>
     </ul>

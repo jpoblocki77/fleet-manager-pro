@@ -2243,10 +2243,348 @@ def main():
     tab3.get(f"/pair/{dc}")
     check(tab3.get("/settings").status_code == 403 and tab3.get("/").status_code == 200,
           "a driver's tablet gets the driver's rights, nothing more")
+    # Phone app "Open in Chrome": a fresh one-time link for this device's real browser, landing on the app page
+    check(tab3.post("/tablet/handoff").status_code in (400, 403), "the hand-off link needs the page's form token")
+    anon = app.test_client()
+    _atk = _re.search(r'name="csrf"[^>]*?(?:content|value)="([^"]+)"', anon.get("/login").get_data(as_text=True))
+    r = anon.post("/tablet/handoff", headers={"X-CSRF": _atk.group(1) if _atk else "x"})
+    check(r.status_code in (302, 400, 401, 403) and not (r.get_json(silent=True) or {}).get("path"),
+          "the hand-off link needs a signed-in member")
+    _tk = _re.search(r'name="csrf" content="([^"]+)"', tab3.get("/app").get_data(as_text=True)).group(1)
+    r = tab3.post("/tablet/handoff", headers={"X-CSRF": _tk})
+    hp = (r.get_json() or {}).get("path", "")
+    check(r.status_code == 200 and _re.fullmatch(r"/pair/[A-Za-z0-9_\-]{32,}\?to=app", hp or "") is not None,
+          "the phone app page gets a one-time sign-in link for Chrome")
+    chrome = app.test_client()
+    r = chrome.get(hp)
+    check(r.status_code == 302 and r.headers["Location"].endswith("/app") and chrome.get("/settings").status_code == 403,
+          "Chrome opens signed in as the same member, on the phone app page")
+    check("/login" in app.test_client().get(hp).headers.get("Location", ""), "the hand-off link works only once")
+    hcode = hp.split("/")[2].split("?")[0]
     import glob as _glob
     logged = "".join(open(f, encoding="utf-8", errors="replace").read() for f in _glob.glob(os.path.join(tmp, "logs", "*.log")))
-    check("/pair/****" in logged and code not in logged and dc not in logged, "pairing codes never appear in the logs")
+    check("/pair/****" in logged and code not in logged and dc not in logged and hcode not in logged,
+          "pairing codes never appear in the logs")
     app.config.pop("LAN", None)
+
+    print("Episode notes")
+    from fmpro import episode as _ep
+    _job = {"game": "ats", "cargo": "Waste Paper", "cargo_mass": 8618.4, "source_city": "Tulsa", "destination_city": "Huntsville",
+            "source_company": "Bushnell Farms", "destination_company": "", "driven_km": 1000, "truck_brand": "Kenworth",
+            "truck_model": "W900", "revenue": 12345, "profit": 6789}
+    n_ = _ep.notes(_job, {}, True, "$")
+    check(n_["title"] == "Hauling 19,000 lb of Waste Paper · Tulsa to Huntsville | ATS"
+          and "621 mi" in n_["description"] and "Kenworth W900" in n_["description"] and "Bushnell Farms in Tulsa" in n_["description"],
+          f"episode notes in miles and pounds ({n_['title']})")
+    check("Pay:" not in n_["description"] and "12,345" not in n_["blurb"], "pay stays out of the notes unless asked for")
+    check("#ATS #AmericanTruckSimulator #Trucking #WastePaper" in n_["description"],
+          f"hashtags keep ATS in capitals ({n_['description'].splitlines()[-1]})")
+    n_ = _ep.notes(dict(_job, game="ets2"), {"channel": "My Channel", "tags": "convoy, Waste Paper, ,  ats"}, False, "€", True)
+    check("8.6 t of Waste Paper" in n_["title"] and n_["title"].endswith("| ETS2") and "1,000 km" in n_["description"]
+          and "Pay: €12,345" in n_["description"] and "Subscribe to My Channel" in n_["description"] and "convoy" in n_["tags"]
+          and n_["tags"].lower().count("waste paper") == 1, "metric notes, the channel line, pay on request, extra tags without repeats")
+    n_ = _ep.notes(dict(_job, cargo="X" * 300, source_city="Y" * 200), {"tags": ",".join("t%d" % i for i in range(200))}, True, "$")
+    check(len(n_["title"]) <= 100 and len(n_["tags"]) <= 500 and len(n_["blurb"]) <= 280, "titles, tags and posts keep to the sites' limits")
+    check(_ep.clean({"channel": "a\x00b" + "c" * 100, "tags": 5})["channel"] == "a bccc" + "c" * 54, "episode settings are cleaned")
+    drv_ = db.val("SELECT id FROM users WHERE username='up_driver'")
+    boss_ = db.val("SELECT id FROM users WHERE role='owner' ORDER BY id LIMIT 1")
+    ej_ = db.insert("jobs", user_id=drv_, game="ats", status="delivered", cargo="<b>Bold</b> Cargo", source_city="Tulsa",
+                    destination_city="Huntsville", cargo_mass=9000, driven_km=500, revenue=4321, profit=1234,
+                    started_at=__import__("time").time() - 3600, finished_at=__import__("time").time())
+    bj_ = db.insert("jobs", user_id=boss_, game="ats", status="delivered", cargo="Boss Cargo", source_city="A", destination_city="B",
+                    revenue=9999, profit=5555, started_at=__import__("time").time() - 3600, finished_at=__import__("time").time())
+    pj_ = db.insert("jobs", user_id=drv_, game="ats", status="in_progress", cargo="Open Cargo", started_at=__import__("time").time())
+    cur_ = db.setting("currency", "$") or "$"
+    page_ = tab3.get(f"/jobs/{ej_}?pay=1").get_data(as_text=True)
+    check('id="episode"' in page_ and f"Pay: {cur_}4,321" in page_ and "<b>Bold</b>" not in page_ and "&lt;b&gt;Bold" in page_,
+          "the driver sees episode notes for their delivery, with pay on request, and cargo names are escaped")
+    page_ = tab3.get(f"/jobs/{bj_}?pay=1").get_data(as_text=True)
+    check('id="episode"' in page_ and "Pay:" not in page_ and "9,999" not in page_ and "Show pay" not in page_,
+          "another driver's episode notes never show their pay")
+    check(f"Pay: {cur_}9,999" in c.get(f"/jobs/{bj_}?pay=1").get_data(as_text=True), "the owner can add pay to their own notes")
+    check('id="episode"' not in tab3.get(f"/jobs/{pj_}").get_data(as_text=True), "no episode notes before the load is delivered")
+    check(tab3.post("/jobs/episode-settings", data={"channel": "Nope"}).status_code == 400 and _ep.config(drv_)["channel"] == "",
+          "episode settings need the page's form token")
+    r = tab3.post("/jobs/episode-settings", data={"channel": "Driver TV", "tags": "night run", "next": f"/jobs/{ej_}#episode", "csrf": _tk})
+    check(r.status_code == 302 and r.headers["Location"].endswith(f"/jobs/{ej_}#episode") and _ep.config(drv_)["channel"] == "Driver TV"
+          and "Subscribe to Driver TV" in tab3.get(f"/jobs/{ej_}").get_data(as_text=True) and _ep.config(boss_)["channel"] == "",
+          "each member keeps their own channel name for episode notes")
+    r = tab3.post("/jobs/episode-settings", data={"next": "//evil.example/", "csrf": _tk})
+    check("evil.example" not in r.headers.get("Location", ""), "episode settings never redirect off the site")
+    db.ex("DELETE FROM jobs WHERE id IN (?, ?, ?)", (ej_, bj_, pj_))
+
+    print("Co-driver screen")
+    from fmpro.telemetry.service import HUB as _CHUB
+    check("/login" in app.test_client().get("/codriver").headers.get("Location", "")
+          and app.test_client().get("/api/codriver").status_code in (302, 401), "the co-driver screen needs a signed-in member")
+    page_ = tab3.get("/codriver").get_data(as_text=True)
+    check('id="cd-grid"' in page_ and "codriver.js" in page_ and "Find next load" in page_, "the co-driver screen opens on a tablet")
+    check(b"/codriver" in c.get("/app").data and "/codriver" in json.dumps(c.get("/manifest.webmanifest").get_json(silent=True) or
+          json.loads(c.get("/manifest.webmanifest").data)), "the phone app page and the home-screen icon link to the co-driver screen")
+    d_ = tab3.get("/api/codriver").get_json()
+    check(d_["online"] is False and d_["tiles"] == {} and d_["over_limit"] is False, "the co-driver screen shows Game not running when offline")
+    _old_live = _CHUB.live.get(drv_)
+    _vals = {"game": "ats", "on_job": True, "speed_kmh": 100.0, "speed_mph": 62.1, "speed_limit_kmh": 80.0, "speed_limit_mph": 50.0,
+             "source_city": "Tulsa", "destination_city": "Huntsville", "cargo": "Waste Paper", "navigation_km": 321.0,
+             "navigation_time": 14400, "fuel_pct": 15.0, "fuel_range": 400.0, "cargo_damage": 0.01, "truck_damage_pct": 2.0,
+             "truck_brand": "Kenworth", "truck_name": "W900", "income": 99999, "job_income": 88888, "profit": 77777}
+    _CHUB.live[drv_] = {"frame": {"values": dict(_vals)}, "t": __import__("time").time(), "source": "test"}
+    try:
+        d_ = tab3.get("/api/codriver").get_json()
+        imp_ = d_["units"] == "imperial"
+        t_ = d_["tiles"]
+        check(d_["online"] and d_["on_job"] and t_["speed_kmh"]["text"] == ("62 mph" if imp_ else "100 km/h")
+              and t_["route"]["text"] == "Tulsa → Huntsville" and t_["navigation_km"]["text"] == ("199 mi" if imp_ else "321 km")
+              and t_["truck"]["text"] == "Kenworth W900", f"the co-driver screen reads the live truck in the driver's units ({t_.get('speed_kmh')})")
+        check(d_["over_limit"] and t_["speed_kmh"]["state"] == "bad", "the speed turns red over the limit")
+        check(t_["fuel_pct"]["state"] in ("warn", "bad"), "fuel under 20% is flagged")
+        blob_ = json.dumps(d_)
+        check("99999" not in blob_ and "88888" not in blob_ and "77777" not in blob_ and "income" not in blob_ and "profit" not in blob_,
+              "the co-driver screen never sends pay or profit")
+        _CHUB.live[drv_] = {"frame": {"values": dict(_vals, speed_kmh=79.0, speed_mph=49.0, fuel_pct=60.0, on_job=False)},
+                            "t": __import__("time").time(), "source": "test"}
+        d_ = tab3.get("/api/codriver").get_json()
+        check(not d_["over_limit"] and d_["tiles"]["speed_kmh"]["state"] == "" and d_["tiles"]["fuel_pct"]["state"] == ""
+              and not d_["on_job"] and d_["tiles"]["route"]["text"] == "Free roam", "under the limit, off a job: no warnings, free roam")
+    finally:
+        if _old_live is None:
+            _CHUB.live.pop(drv_, None)
+        else:
+            _CHUB.live[drv_] = _old_live
+
+    print("Stream chat commands (Twitch + YouTube)")
+    import socket as _sock
+    import threading as _thr
+    import time as _time
+    from fmpro import stream_chat as _sc
+    from fmpro.logs import redact as _redact
+    check(_sc.parse("!Load please") == "load" and _sc.parse("  !eta") == "eta" and _sc.parse("load") is None
+          and _sc.parse("!ban x") is None and _sc.parse("!loader") is None, "only our own !commands are recognised")
+    check(_sc.safe("/ban someone") == "ban someone" and _sc.safe(".timeout x") == "timeout x" and _sc.safe("!load") == "load"
+          and _sc.safe(" / .!x") == "x" and "\n" not in _sc.safe("a\r\nPRIVMSG #x :hi") and len(_sc.safe("y" * 999, 200)) == 200,
+          "answers never start with / . or ! and never carry a line break, and are cut to length")
+    ev_ = {"game": "ats", "on_job": True, "cargo": "Waste Paper", "cargo_mass": 8618.4, "source_city": "Tulsa",
+           "destination_city": "Huntsville", "destination_company": "Sunshine Paper", "navigation_km": 321.0,
+           "navigation_time": 14400, "delivery_eta_min": 600, "job_delivery_time_abs": 5000, "truck_brand": "Kenworth",
+           "truck_name": "W900", "odometer": 160934.4, "income": 99999, "job_income": 88888, "profit": 77777}
+    a_ = {k: _sc.answer(k, ev_, {}, True) for k in _sc.COMMANDS}
+    check(a_["load"] == "Hauling Waste Paper (19,000 lb) for Sunshine Paper in Huntsville."
+          and a_["route"] == "Tulsa → Huntsville · 199 mi to go." and a_["eta"] == "About 4h 00m of driving left · deadline in 10h 00m."
+          and a_["truck"] == "Driving a Kenworth W900 with 100,000 mi on the clock." and "!load" in a_["fmp"] and "!fmp" not in a_["fmp"],
+          f"each command answers from the live truck ({a_})")
+    check(_sc.answer("load", ev_, {}, False) == "Hauling Waste Paper (8.6 t) for Sunshine Paper in Huntsville."
+          and "321 km" in _sc.answer("route", ev_, {}, False), "metric games answer in tonnes and km")
+    check(not any(x in json.dumps(a_) for x in ("99999", "88888", "77777", "99,999", "88,888", "77,777")), "chat answers never give pay or profit")
+    check(_sc.answer("load", dict(ev_, on_job=False), {}, True).startswith("Not on a job") and
+          _sc.answer("eta", None, {}, True) == "The game isn't running right now." and
+          _sc.answer("truck", dict(ev_, on_job=False), {}, True).startswith("Driving a Kenworth"), "off a job or with no game the answer says so")
+    check(_sc.answer("load", ev_, {}, True, enabled=["eta", "fmp"]) is None and
+          _sc.answer("fmp", ev_, {}, True, enabled=["eta", "fmp"]) == "Chat commands: !eta · live from Fleet Manager Pro",
+          "a command switched off in Settings isn't answered or listed")
+    late_ = _sc.answer("eta", dict(ev_, delivery_eta_min=-65), {}, True)
+    check(late_ == "About 4h 00m of driving left · running late 1h 05m!", f"a late delivery says so ({late_})")
+    clk_ = [0.0]
+    lim_ = _sc.Limiter(15, burst=3, window=30, clock=lambda: clk_[0])
+    r1_ = [lim_.ok("load"), lim_.ok("load"), lim_.ok("eta")]
+    clk_[0] = 16
+    r2_ = [lim_.ok("load"), lim_.ok("route")]
+    clk_[0] = 31
+    r3_ = [lim_.ok("route"), lim_.ok("truck")]
+    check(r1_ == [True, False, True] and r2_ == [True, False] and r3_ == [True, True],
+          f"each command waits its cooldown and no more than the burst go out in the window ({r1_} {r2_} {r3_})")
+    check(_redact("PASS oauth:abcdef123456 x") == "PASS oauth:**** x" and "ya29" not in _redact("tok ya29.a0AfH6SMx_y-z")
+          and "SECRETTOK" not in _redact("Authorization: Bearer SECRETTOK") and "1//0gAbc" not in _redact("r 1//0gAbcdefghijklmnopqrstuvwxyz"),
+          "chat sign-in tokens are masked in the log")
+
+    # Twitch, against a fake chat server on this PC
+    from fmpro.telemetry.service import local_user as _local_user
+    lu_ = _local_user()
+    _old_lu = _CHUB.live.get(lu_)
+    _CHUB.live[lu_] = {"frame": {"values": dict(ev_)}, "t": _time.time(), "source": "test"}
+    db.set_setting("twitch_token", "faketok123456")
+    db.set_setting("stream_chat_twitch_on", "1")
+
+    def _irc(script, got, auth_fail=False):
+        srv = _sock.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(1)
+
+        def run():
+            cn, _a = srv.accept()
+            cn.settimeout(4)
+            buf = b""
+            try:
+                while buf.count(b"\r\n") < 3:
+                    buf += cn.recv(4096)
+                got.extend(buf.decode().split("\r\n"))
+                if auth_fail:
+                    cn.sendall(b":tmi.twitch.tv NOTICE * :Login authentication failed\r\n")
+                    _time.sleep(0.5)
+                    return
+                cn.sendall(b":tmi.twitch.tv 001 mychan :Welcome, GLHF!\r\nPING :tmi.twitch.tv\r\n" + script)
+                end = _time.time() + 4
+                while _time.time() < end and sum(1 for x in got if x.startswith("PRIVMSG")) < 2:
+                    try:
+                        more = cn.recv(4096)
+                    except OSError:
+                        break
+                    if not more:
+                        break
+                    got.extend(more.decode().split("\r\n"))
+                _time.sleep(0.3)
+            finally:
+                cn.close()
+                srv.close()
+        t = _thr.Thread(target=run, daemon=True)
+        t.start()
+        return srv.getsockname()[1], t
+
+    got_ = []
+    viewer_ = (b"@badge-info=;color=#FF0000 :viewer1!viewer1@viewer1.tmi.twitch.tv PRIVMSG #mychan :!load what is it\r\n"
+               b":mychan!mychan@mychan.tmi.twitch.tv PRIVMSG #mychan :!route\r\n"
+               b":viewer2!viewer2@viewer2.tmi.twitch.tv PRIVMSG #mychan :/ban viewer1\r\n"
+               b":viewer3!viewer3@viewer3.tmi.twitch.tv PRIVMSG #mychan :!load\r\n"
+               b":viewer4!viewer4@viewer4.tmi.twitch.tv PRIVMSG #mychan :!eta\r\n")
+    port_, th_ = _irc(viewer_, got_)
+    stop_ = _thr.Event()
+    try:
+        res_ = _sc.twitch_run_once(app, "faketok123456", "mychan", host="127.0.0.1", port=port_, tls=False, stop=stop_,
+                                   limiter=_sc.Limiter(15), max_s=10)
+        th_.join(5)
+        said_ = [x for x in got_ if x.startswith("PRIVMSG")]
+        check(res_ is None and "PASS oauth:faketok123456" in got_ and "NICK mychan" in got_ and "JOIN #mychan" in got_,
+              "the Twitch bot signs in to IRC and joins the streamer's channel")
+        check("PONG :tmi.twitch.tv" in got_, "it answers Twitch's PING so it stays connected")
+        check(len(said_) == 2 and said_[0] == "PRIVMSG #mychan :Hauling Waste Paper (19,000 lb) for Sunshine Paper in Huntsville."
+              and said_[1].startswith("PRIVMSG #mychan :About 4h"),
+              f"viewers' !load and !eta are answered once each, its own !route and the repeated !load aren't ({said_})")
+        check(not any("ban" in x for x in said_) and not any(x.split(" :", 1)[1].startswith(("/", ".", "!")) for x in said_),
+              "chat text is never sent back as a Twitch command")
+        check(_sc.state["twitch"]["status"] == "online" and _sc.state["twitch"]["answered"] >= 2, "Settings shows the bot answering")
+        got2_ = []
+        port_, th_ = _irc(b"", got2_, auth_fail=True)
+        check(_sc.twitch_run_once(app, "faketok123456", "mychan", host="127.0.0.1", port=port_, tls=False, stop=stop_,
+                                  max_s=10) == "auth", "a refused Twitch sign-in is reported, not retried in a loop")
+        th_.join(5)
+    finally:
+        stop_.set()
+
+    # YouTube, against a fake YouTube API
+    calls_, sleeps_ = [], []
+    yt_ = {"broadcast": (200, {"items": [{"snippet": {"liveChatId": "chat1"}}]}), "pages": []}
+
+    def _fake_http(method, url, form=None, body=None, headers=None, timeout=15):
+        calls_.append((method, url, form, body, dict(headers or {})))
+        if "liveBroadcasts" in url:
+            return yt_["broadcast"]
+        if method == "GET" and "liveChat/messages" in url:
+            return yt_["pages"].pop(0) if yt_["pages"] else (200, {"items": [], "pollingIntervalMillis": 1000})
+        if method == "POST" and "liveChat/messages" in url:
+            return 200, {"id": "mine%d" % len(calls_)}
+        return 404, {}
+
+    def _msg(i, text):
+        return {"id": i, "snippet": {"type": "textMessageEvent", "displayMessage": text}}
+    _real_http = _sc._http
+    _sc._http = _fake_http
+    db.set_setting("yt_token", "ya29.faketoken")
+    db.set_setting("yt_token_exp", str(int(_time.time() + 3000)))
+    db.set_setting("stream_chat_yt_on", "1")
+    try:
+        yt_["pages"] = [(200, {"items": [_msg("old1", "!load")], "nextPageToken": "p1", "pollingIntervalMillis": 2000}),
+                        (200, {"items": [_msg("n1", "!load"), _msg("n2", "!eta"), _msg("n3", "!load"), _msg("n4", "/ban x"),
+                                         {"id": "n5", "snippet": {"type": "superChatEvent", "displayMessage": "!route"}}],
+                               "nextPageToken": "p2", "pollingIntervalMillis": 15000})]
+        r_ = _sc.yt_run_once(app, stop=_thr.Event(), limiter=_sc.Limiter(30, burst=10, window=60), sleep=sleeps_.append, polls=2)
+        posts_ = [x for x in calls_ if x[0] == "POST"]
+        texts_ = [x[3]["snippet"]["textMessageDetails"]["messageText"] for x in posts_]
+        check(r_ is None and len(posts_) == 2 and texts_[0].startswith("Hauling Waste Paper") and texts_[1].startswith("About 4h")
+              and all(x[3]["snippet"]["liveChatId"] == "chat1" for x in posts_),
+              f"YouTube: new !load and !eta are answered in the live chat; the chat so far and repeats aren't ({texts_})")
+        check(all(x[4].get("Authorization") == "Bearer ya29.faketoken" for x in calls_) and "pageToken=p1" in calls_[2][1],
+              "it reads the chat with the streamer's sign-in, page by page")
+        check(sleeps_ == [10.0, 15.0], f"it reads the chat no faster than every 10 seconds, or slower when YouTube asks ({sleeps_})")
+        check(all(len(t) <= 200 and not t.startswith(("/", ".", "!")) for t in texts_) and "99,999" not in json.dumps(texts_),
+              "YouTube answers stay short, can't run chat commands and never give pay")
+        yt_["broadcast"] = (200, {"items": []})
+        check(_sc.yt_run_once(app, stop=_thr.Event(), sleep=sleeps_.append, polls=1) == "offline", "no live stream: it waits")
+        yt_["broadcast"] = (403, {"error": {"errors": [{"reason": "quotaExceeded"}]}})
+        check(_sc.yt_run_once(app, stop=_thr.Event(), sleep=sleeps_.append, polls=1) == "quota", "the daily quota running out is noticed")
+        yt_["broadcast"] = (401, {})
+        check(_sc.yt_run_once(app, stop=_thr.Event(), sleep=sleeps_.append, polls=1) == "auth", "an expired YouTube sign-in is noticed")
+
+        # Sign-in by device code (Twitch), with the fake sign-in server
+        def _fake_signin(method, url, form=None, body=None, headers=None, timeout=15):
+            calls_.append((method, url, form, body, dict(headers or {})))
+            if url.endswith("/device"):
+                return 200, {"device_code": "DEVCODE-SECRET", "user_code": "ABCD-1234", "verification_uri": "https://www.twitch.tv/activate",
+                             "interval": 5, "expires_in": 600}
+            if url.endswith("/token"):
+                return (400, {"message": "authorization_pending"}) if yt_.get("wait") else \
+                    (200, {"access_token": "newtwitchtok999", "refresh_token": "newrefresh999", "expires_in": 14000})
+            if url.endswith("/validate"):
+                return 200, {"login": "MyChan", "client_id": "x"}
+            return 404, {}
+        _sc._http = _fake_signin
+        _sc.forget("twitch")
+        with app.app_context():
+            db.set_setting("twitch_client_id", "")
+            try:
+                _sc.device_start("twitch")
+                check(False, "Connect needs a client ID first")
+            except ValueError as e:
+                check("client ID" in str(e), "Connect needs a client ID first")
+            db.set_setting("twitch_client_id", "abcdefghij0123456789")
+            p_ = _sc.device_start("twitch")
+            yt_["wait"] = True
+            w1_ = _sc.device_check("twitch")
+            yt_["wait"] = False
+            w2_ = _sc.device_check("twitch")
+        check(p_["user_code"] == "ABCD-1234" and w1_ == "pending" and w2_ == "done" and db.setting("twitch_token") == "newtwitchtok999"
+              and db.setting("twitch_refresh") == "newrefresh999" and db.setting("twitch_login") == "mychan"
+              and db.setting("stream_chat_twitch_on") == "1", f"the Twitch device-code sign-in saves the tokens ({w1_}, {w2_})")
+        pg_ = c.get("/settings?tab=integrations").get_data(as_text=True)
+        check('id="stream-chat"' in pg_ and "mychan" in pg_ and "Sign out of Twitch" in pg_ and "newtwitchtok999" not in pg_
+              and "newrefresh999" not in pg_ and "ya29.faketoken" not in pg_ and "DEVCODE" not in pg_,
+              "Settings shows who's signed in but never a token")
+        _sc.device_start("twitch")
+        pg_ = c.get("/settings?tab=integrations").get_data(as_text=True)
+        st_ = c.get("/settings/stream-chat/status").get_data(as_text=True)
+        check("ABCD-1234" in pg_ and "twitch.tv/activate" in pg_ and "DEVCODE" not in pg_ and "DEVCODE" not in st_
+              and "newtwitchtok999" not in st_, "while signing in, Settings shows the short code but never the device code or tokens")
+        _sc._set("twitch", pending=None)
+        check(tab3.post("/settings/stream-chat", data={"csrf": _tk, "cmd_load": "1"}).status_code in (302, 403)
+              and db.setting("stream_chat_cmds") != "load", "only the Owner can change stream chat settings")
+        check(c.post("/settings/stream-chat", data={"cmd_load": "1"}).status_code == 400 and
+              c.post("/settings/stream-chat/twitch/disconnect").status_code == 400, "stream chat settings need the CSRF token")
+        post("/settings/stream-chat", {"twitch_client_id": "bad id <script>", "cmd_load": "1"})
+        check(db.setting("twitch_client_id") == "abcdefghij0123456789", "a malformed client ID is refused")
+        post("/settings/stream-chat", {"cmd_load": "1", "cmd_eta": "1", "cooldown": "2", "twitch_on": "1", "yt_on": "1"})
+        check(db.setting("stream_chat_cmds") == "load,eta" and _sc.cooldown() == 5 and db.setting("stream_chat_twitch_on") == "1"
+              and db.setting("stream_chat_yt_on") == "1" and db.setting("twitch_client_id") == "abcdefghij0123456789",
+              "Settings saves the commands and the cooldown; a blank client ID keeps the saved one")
+        post("/settings/stream-chat", {"cmd_load": "1"})
+        check(db.setting("stream_chat_twitch_on") == "0" and db.setting("stream_chat_yt_on") == "0", "unticking stops answering")
+        check(c.post("/settings/stream-chat/mixer/connect", data={"csrf": token()}).status_code == 404, "unknown platforms are refused")
+        post("/settings/stream-chat/twitch/disconnect")
+        check(db.setting("twitch_token") == "" and db.setting("twitch_refresh") == "" and db.setting("twitch_login") == "",
+              "signing out of Twitch removes its tokens")
+        post("/settings/stream-chat", {"yt_client_id": "123-abc.apps.googleusercontent.com", "yt_client_secret": "GOCSPX-secretvalue1"})
+        pg_ = c.get("/settings?tab=integrations").get_data(as_text=True)
+        check(db.setting("yt_client_secret") == "GOCSPX-secretvalue1" and "GOCSPX-secretvalue1" not in pg_ and "Connect YouTube" in pg_
+              and db.setting("yt_token") == "", "a new YouTube client signs the old YouTube sign-in out; the secret is never shown")
+    finally:
+        _sc._http = _real_http
+        for k_ in ("twitch_token", "twitch_refresh", "twitch_token_exp", "twitch_login", "twitch_client_id", "yt_token", "yt_refresh",
+                   "yt_token_exp", "yt_channel", "yt_client_id", "yt_client_secret", "stream_chat_twitch_on", "stream_chat_yt_on",
+                   "stream_chat_cmds", "stream_chat_cooldown"):
+            db.ex("DELETE FROM settings WHERE key=?", (k_,))
+        for p_ in ("twitch", "youtube"):
+            _sc._set(p_, status="off", detail="", account="", answered=0, pending=None)
+        if _old_lu is None:
+            _CHUB.live.pop(lu_, None)
+        else:
+            _CHUB.live[lu_] = _old_lu
 
     # Connect a Driver + allowed host names
     from fmpro import auth as _auth, pages as _pages
@@ -5386,6 +5724,37 @@ def main():
                    launch=started_.append, answers=lambda p: False)
     _as.POLL = poll_was_
     check(n_ == 2 and started_ == [8760, 8760], "the watcher reacts to ETS2 starting (twice), not to ATS it wasn't asked to watch")
+    # always on: start once at Windows sign-in, in the background
+    check(_as.load(data_)["when"] == "game" and 'name="when" value="game" checked' in c.get("/settings?tab=autostart").get_data(as_text=True),
+          "auto start starts with the game unless asked otherwise")
+    post("/settings/autostart", {"action": "on", "games": ["ets2"], "when": "signin", "open": "1"})
+    page_ = c.get("/settings?tab=autostart").get_data(as_text=True)
+    check(_as.load(data_)["when"] == "signin" and 'name="when" value="signin" checked' in page_,
+          "When I sign in to Windows is saved and shown")
+    check("--no-browser" in _as.launch_argv(data_, 8760, quiet=True)[1] and "--no-browser" not in _as.launch_argv(data_, 8760)[1],
+          "the sign-in start never opens the browser (a game start still does when ticked)")
+    _as.POLL = 0
+    quiet_ = []
+    n_ = _as.watch(data_, polls=4, look=lambda: set(), entry=lambda: _as.owner_of_entry(data_, reg_),
+                   launch=lambda p, quiet=False: quiet_.append((p, quiet)), answers=lambda p: False)
+    check(n_ == 1 and quiet_ == [(8760, True)], "always on: started once at sign-in with no game, and not again after a quit")
+    quiet_.clear()
+    n_ = _as.watch(data_, polls=3, look=lambda: set(), entry=lambda: _as.owner_of_entry(data_, reg_),
+                   launch=lambda p, quiet=False: quiet_.append((p, quiet)), answers=lambda p: True)
+    check(n_ == 0 and not quiet_, "always on: nothing started when Fleet Manager Pro already runs")
+    looks_ = iter([set(), {"eurotrucks2.exe"}])
+    n_ = _as.watch(data_, polls=2, look=lambda: next(looks_), entry=lambda: _as.owner_of_entry(data_, reg_),
+                   launch=lambda p, quiet=False: quiet_.append((p, quiet)), answers=lambda p: False)
+    check(n_ == 2 and quiet_ == [(8760, True), (8760, False)], "always on still starts it again when a game starts after a quit")
+    _as.POLL = poll_was_
+    post("/settings/autostart", {"action": "on", "when": "signin"})
+    check(_as.load(data_)["when"] == "signin" and _as.load(data_)["games"] == [], "always on needs no game ticked")
+    post("/settings/autostart", {"action": "on", "games": ["ets2"], "when": "<script>"})
+    check(_as.load(data_)["when"] == "game", "an unknown start time falls back to starting with the game")
+    with open(os.path.join(data_, _as.CONFIG), "w", encoding="utf-8") as f_:
+        json.dump({"enabled": True, "games": ["ets2"], "when": 5}, f_)
+    check(_as.load(data_)["when"] == "game", "a broken autostart.json start time reads as with the game")
+    post("/settings/autostart", {"action": "on", "games": ["ets2"]})
     post("/settings/autostart", {"action": "off"})
     check(_as.VALUE not in reg_ and _as.watch(data_, polls=3, look=lambda: {"eurotrucks2.exe"}, entry=lambda: _as.owner_of_entry(data_, reg_),
                                               launch=started_.append, answers=lambda p: False) == 0,

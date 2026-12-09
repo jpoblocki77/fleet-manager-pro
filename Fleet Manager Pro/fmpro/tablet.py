@@ -200,5 +200,18 @@ def pair(code):
     db.update("users", u["id"], last_seen=time.time())
     db.audit(u["id"], "tablet signed in", f"ip {request.remote_addr}")
     log.info("tablet signed in: member #%s from ip=%s", u["id"], request.remote_addr)
+    if request.args.get("to") == "app":                  # the phone app's "Open in Chrome" hand-off
+        return redirect(url_for("pwa.page"))
     flash(f"Signed in on this device as {u['display_name']}. Tip: add this page to your home screen.", "success")
     return redirect(url_for("pages.dashboard"))
+
+
+@bp.route("/tablet/handoff", methods=["POST"])
+@login_required
+def handoff():
+    """A one-time sign-in link for this same device's real browser. A QR code opens in the camera's
+    mini browser, which can't install apps; the phone app page sends the device on to Chrome with this,
+    still signed in."""
+    code = new_code(user()["id"])
+    log.info("phone app hand-off code made for member #%s", user()["id"])
+    return {"path": f"/pair/{code}?to=app"}

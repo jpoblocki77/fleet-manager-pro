@@ -280,6 +280,13 @@ def live():
     return render_template("live.html", drivers=users_list(), me=local_user())
 
 
+@bp.route("/codriver")
+@login_required
+def codriver():
+    """Co-driver screen: big, always-awake readings for a tablet or phone beside the wheel."""
+    return render_template("codriver.html")
+
+
 @bp.route("/telemetry")
 @login_required
 def telemetry():
@@ -612,7 +619,26 @@ def job_detail(jid):
         if request.args.get("save") and not fin["running"]:
             found, save = job_finish.lookup(j, _is_local() and j["user_id"] == user()["id"])
             fin |= {"looked": True, "match": found, "save": save}
-    return render_template("job_detail.html", j=j, events=events, points=points, fin=fin)
+    ep = None
+    if j["status"] == "delivered":
+        from . import episode
+        from .auth import current_units
+        pay_ok = j["user_id"] == user()["id"] or can("dispatcher")     # the money is the driver's and the dispatchers'
+        cfg = episode.config(user()["id"])
+        ep = {"cfg": cfg, "pay": pay_ok and request.args.get("pay") == "1", "pay_ok": pay_ok}
+        ep["notes"] = episode.notes(j, cfg, current_units() == "imperial", db.setting("currency", "$") or "$", ep["pay"])
+    return render_template("job_detail.html", j=j, events=events, points=points, fin=fin, episode=ep)
+
+
+@bp.route("/jobs/episode-settings", methods=["POST"])
+@login_required
+def episode_settings():
+    """Episode notes: this member's channel name and extra tags."""
+    from . import episode
+    from .auth import safe_next
+    episode.save(user()["id"], {"channel": request.form.get("channel", ""), "tags": request.form.get("tags", "")})
+    flash("Episode notes settings saved.", "success")
+    return redirect(safe_next(request.form.get("next"), url_for("pages.jobs")))
 
 
 @bp.route("/jobs/<int:jid>/finish", methods=["POST"])
@@ -2270,6 +2296,7 @@ def settings():
                            autostart=_autostart_view() if tab == "autostart" and can("owner") else None,
                            about={"company_id": online_id.company_id(), "server": licensing.server_url()},
                            bot=_bot_view() if tab == "integrations" else None,
+                           chat=_chat_view() if tab == "integrations" else None,
                            status=HUB.local_status, plugin=plugin_status(),
                            frames=HUB.sampler.frames if HUB.sampler else 0,
                            audit=db.q("""SELECT a.*, u.display_name FROM audit_log a LEFT JOIN users u ON u.id=a.user_id
@@ -2279,6 +2306,11 @@ def settings():
 def _bot_view():
     from . import discord_bot
     return discord_bot.view()
+
+
+def _chat_view():
+    from . import stream_chat
+    return stream_chat.view()
 
 
 @bp.route("/settings/tray-notify", methods=["POST"])
@@ -2534,7 +2566,7 @@ def _autostart_view():
     state = "this" if autostart.is_on(data, reg) else ("other" if owner == "other" else "")
     cfg = autostart.load(data)
     chosen = cfg["games"] if state == "this" else list(autostart.GAME_EXES)
-    return {"state": state, "local": _from_this_pc(), "open": cfg["open"],
+    return {"state": state, "local": _from_this_pc(), "open": cfg["open"], "when": cfg["when"],
             "watching": state == "this" and (reg is not None or autostart.watcher_running()),
             "other": autostart.data_dir_of(autostart.read_entry(reg)) if state == "other" else "",
             "games": [{"game": g, "name": name, "on": g in chosen} for g, (name, _s, _id) in gamestart.GAMES.items()]}
@@ -2565,19 +2597,23 @@ def autostart_save():
     if action != "on":
         abort(400)
     games = [g for g in request.form.getlist("games") if g in autostart.GAME_EXES]
-    if not games:
+    when = request.form.get("when") if request.form.get("when") in autostart.WHEN else "game"
+    if not games and when == "game":
         flash("Tick at least one game, or turn auto start off.", "error")
         return back
     try:
         autostart.enable(data, games, current_app.config.get("AUTOSTART_PORT") or current_app.config.get("PORT") or 8760,
                          current_app.config.get("AUTOSTART_ARGS") or [], reg=reg, spawn=reg is None,
-                         open_browser=request.form.get("open") == "1")
+                         open_browser=request.form.get("open") == "1", when=when)
     except OSError as e:
         flash(f"Couldn't turn auto start on: {e.strerror or e}", "error")
         return back
     names = " and ".join({"ats": "ATS", "ets2": "ETS2"}[g] for g in games)
-    db.audit(user()["id"], "auto start", "on: " + ", ".join(games))
-    flash(f"Auto start is on. Fleet Manager Pro will start by itself when you start {names}.", "success")
+    db.audit(user()["id"], "auto start", f"on ({when}): " + ", ".join(games))
+    if when == "signin":
+        flash("Auto start is on. Fleet Manager Pro will start when you sign in to Windows.", "success")
+    else:
+        flash(f"Auto start is on. Fleet Manager Pro will start by itself when you start {names}.", "success")
     return back
 
 

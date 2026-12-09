@@ -201,6 +201,7 @@
   addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault(); installEvt = e;
     const r = $("#pwa-ready"); if (r) r.hidden = false;
+    const cb = $("#pwa-chrome-box"); if (cb) cb.hidden = true;
   });
   addEventListener("appinstalled", () => { installEvt = null; const r = $("#pwa-ready"); if (r) r.hidden = true; });
 
@@ -225,6 +226,23 @@
         if (msg) msg.textContent = "This device doesn't trust the connection yet. Install the phone certificate below, then open this page again.";
       };
       if (swFailed) untrusted(); else document.addEventListener("fmp-sw-failed", untrusted);
+    }
+    // Android: a page opened from a QR scan lives in the camera's mini browser (no Install option there).
+    // If Chrome hasn't offered to install after a moment, offer to reopen this page in Chrome, signed in.
+    const cbox = $("#pwa-chrome-box");
+    if (cbox && /Android/i.test(navigator.userAgent) && window.isSecureContext &&
+        !(matchMedia("(display-mode: standalone)").matches || navigator.standalone === true)) {
+      setTimeout(() => { if (!installEvt) cbox.hidden = false; }, 2500);
+      const cbtn = $("#pwa-chrome"), cmsg = $("#pwa-chrome-msg");
+      cbtn.addEventListener("click", () => {
+        cbtn.disabled = true; cmsg.textContent = "Opening Chrome…";
+        postJSON("/tablet/handoff", {}).then((d) => {
+          const back = encodeURIComponent(location.origin + "/app");
+          location.href = "intent://" + location.host + d.path +
+            "#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=" + back + ";end";
+          setTimeout(() => { cbtn.disabled = false; cmsg.textContent = "If Chrome didn't open, open Chrome yourself and go to " + location.origin + "/app"; }, 4000);
+        }).catch((e) => { cbtn.disabled = false; cmsg.textContent = String(e); });
+      });
     }
     const inst = $("#pwa-install");
     if (inst) inst.addEventListener("click", () => {

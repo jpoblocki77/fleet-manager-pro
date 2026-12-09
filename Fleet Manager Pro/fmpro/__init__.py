@@ -141,8 +141,9 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     app.register_blueprint(customers.bp)
     from . import move
     app.register_blueprint(move.bp)
-    from . import discord_bot
+    from . import discord_bot, stream_chat
     app.register_blueprint(discord_bot.bp)
+    app.register_blueprint(stream_chat.bp)
     from . import brokers, invoices, pwa, retirement
     app.register_blueprint(invoices.bp)
     from . import income
@@ -164,6 +165,7 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
 
     if check_licence:
         discord_bot.start(app)              # Settings > Integrations: the Owner's own bot answers slash commands
+        stream_chat.start(app)              # ... and !load / !route / !eta in the Owner's Twitch and YouTube chat
 
     if start_telemetry:
         HUB.start_local()

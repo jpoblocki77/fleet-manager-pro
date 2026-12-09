@@ -34,6 +34,10 @@ _SECRET_RX = re.compile(r"(?i)\b(password|passwd|pwd|token|secret|authorization|
 _PAIR_RX = re.compile(r"/pair/[A-Za-z0-9_\-]+")
 
 
+# OAuth tokens in their usual shapes (Twitch IRC "oauth:...", Google "ya29....", any "Bearer ...").
+_OAUTH_RX = re.compile(r"(?i)\b(oauth:|bearer\s+)[A-Za-z0-9_\-.~+/=]{6,}|\bya29\.[A-Za-z0-9_\-.]+|\b1//[A-Za-z0-9_\-]{20,}")
+
+
 def _mask_key(m):
     return f"FMP-{m.group(1)}-****-****-{m.group(4)}"
 
@@ -41,6 +45,7 @@ def _mask_key(m):
 def redact(text):
     text = _KEY_RX.sub(_mask_key, text)
     text = _PAIR_RX.sub("/pair/****", text)
+    text = _OAUTH_RX.sub(lambda m: (m.group(1) or "") + "****", text)
     text = _SECRET_RX.sub(lambda m: f"{m.group(1)}{m.group(2)}****", text)
     return text
 
