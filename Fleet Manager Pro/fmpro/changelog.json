@@ -1,4 +1,8 @@
 {
+ "2.1.21": [
+  "Allow through firewall: now works when Windows started Fleet Manager Pro through a short folder name (like FLEETM~1), because the rule and the check use the program's full path",
+  "Firewall errors: when Windows refuses the firewall rule, you now see Windows' own reason instead of only an error number"
+ ],
  "2.1.20": "Firewall check fixed: the Connect a driver page reads Windows Firewall again instead of failing with \"The handle is invalid\", so it shows whether drivers can get through",
  "2.1.19": [
   "Bring in your company from another copy: when a new copy of Fleet Manager Pro starts with no company, the first screen lists the other copies on this PC that have one, with their members, jobs and when they were last used, and brings the one you pick in with one click (your old copy is left untouched)",
