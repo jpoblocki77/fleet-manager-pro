@@ -1,0 +1,38 @@
+# Posts each published release, with its notes, to Discord.
+# Needs the repo secret DISCORD_WEBHOOK: the plain Discord webhook address (no /github on the end).
+name: Release notes to Discord
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  discord:
+    runs-on: ubuntu-latest
+    if: ${{ !github.event.release.draft && !github.event.release.prerelease }}
+    steps:
+      - name: Post the release notes
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          NAME: ${{ github.event.release.name }}
+          TAG: ${{ github.event.release.tag_name }}
+          URL: ${{ github.event.release.html_url }}
+          BODY: ${{ github.event.release.body }}
+          DOWNLOAD: https://github.com/${{ github.repository }}/releases/latest/download/Fleet-Manager-Pro-Setup.exe
+        run: |
+          if [ -z "$WEBHOOK" ]; then
+            echo "::error::The DISCORD_WEBHOOK secret is not set"; exit 1
+          fi
+          # Drop the "## What's new in ..." heading (the title says it) and keep within Discord's 4096 limit.
+          NOTES=$(printf '%s' "$BODY" | sed '/^## What.s new in/d' | sed '/./,$!d')
+          if [ ${#NOTES} -gt 3900 ]; then NOTES="${NOTES:0:3900}…"; fi
+          NOTES=$(printf '%s\n\n**[Download the Setup](%s)**' "$NOTES" "$DOWNLOAD")
+          jq -n --arg title "${NAME:-$TAG}" --arg url "$URL" --arg desc "$NOTES" \
+            '{username: "Fleet Manager Pro", allowed_mentions: {parse: []},
+              embeds: [{title: $title, url: $url, description: $desc, color: 3447003}]}' > payload.json
+          code=$(curl -sS -o response.txt -w '%{http_code}' -H 'Content-Type: application/json' \
+            --data @payload.json "$WEBHOOK")
+          echo "Discord answered $code"
+          if [ "$code" -ge 300 ]; then cat response.txt; exit 1; fi
