@@ -1,0 +1,1 @@
+Firewall check fixed: the Connect a driver page reads Windows Firewall again instead of failing with "The handle is invalid", so it shows whether drivers can get through
