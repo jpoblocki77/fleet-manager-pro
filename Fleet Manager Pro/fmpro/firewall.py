@@ -32,12 +32,29 @@ def supported():
     return os.name == "nt"
 
 
+def long_path(path):
+    """The full form of a path. Started through a short 8.3 name (...\\FLEETM~1\\...) the program reports that name,
+    but Windows Firewall matches rules on the full one: a rule for the short name doesn't match (and netsh can refuse
+    it), and the check misses the rule Windows' own prompt made."""
+    if not supported():
+        return path
+    try:
+        import ctypes
+        buf = ctypes.create_unicode_buffer(32768)
+        n = ctypes.windll.kernel32.GetLongPathNameW(str(path), buf, len(buf))
+        if 0 < n < len(buf):
+            return buf.value
+    except Exception:  # noqa: BLE001  # no full form: keep the path as it is
+        pass
+    return path
+
+
 def program():
     """The program Windows sees listening: the installed .exe, or the Python running a source / no-exe copy."""
     from . import updater
     if updater._frozen():
-        return os.path.join(updater._install_dir(), updater.EXE_NAME)
-    return os.path.abspath(sys.executable)
+        return long_path(os.path.join(updater._install_dir(), updater.EXE_NAME))
+    return long_path(os.path.abspath(sys.executable))
 
 
 def _ps_quote(s):
@@ -136,8 +153,9 @@ def forget():
     _cache.update(at=0.0, val=None)
 
 
-def _elevate(cmd_path):
-    """Run a .cmd with admin rights; Windows asks the person at this PC. Returns None, or why it didn't run."""
+def _elevate(cmd_path, out_path=None):
+    """Run a .cmd with admin rights; Windows asks the person at this PC. Returns None, or why it didn't run.
+    out_path: the file the .cmd writes netsh's own words to, shown when it fails."""
     import ctypes
     from ctypes import wintypes
 
@@ -162,9 +180,37 @@ def _elevate(cmd_path):
             return "The firewall change didn't finish in time."
         code = wintypes.DWORD()
         k32.GetExitCodeProcess(sei.hProcess, ctypes.byref(code))
-        return None if code.value == 0 else f"netsh reported an error ({code.value})."
+        if code.value == 0:
+            return None
+        said = _said(out_path)
+        return f"netsh reported an error ({code.value})" + (f": {said}" if said else ".")
     finally:
         k32.CloseHandle(sei.hProcess)
+
+
+def _script(prog, profiles, out):
+    """The .cmd allow() runs elevated: netsh's own words go to `out`, so a failure says why."""
+    return ("@echo off\nchcp 65001 >nul\n"
+            f'netsh advfirewall firewall delete rule name=all dir=in program="{prog}" >nul 2>&1\n'
+            f'netsh advfirewall firewall add rule name="{RULE_NAME}" dir=in action=allow program="{prog}" '
+            f'protocol=TCP profile={profiles} enable=yes > "{out}" 2>&1\n'
+            "exit /b %errorlevel%\n")
+
+
+def _said(out_path):
+    """netsh's message from the file the .cmd wrote, on one line ('' when there's none)."""
+    if not out_path:
+        return ""
+    try:
+        with open(out_path, "rb") as f:
+            raw = f.read(4000)
+    except OSError:
+        return ""
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        text = raw.decode("mbcs" if supported() else "latin-1", "replace")
+    return " ".join(text.split())[:300]
 
 
 def allow():
@@ -177,19 +223,17 @@ def allow():
     st = status(force=True) or {}
     profiles = "private,domain" + (",public" if st.get("network") == "Public" else "")
     fd, path = tempfile.mkstemp(prefix="fmp-firewall-", suffix=".cmd")
+    out = path[:-4] + ".txt"
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\r\n") as f:
-            f.write("@echo off\nchcp 65001 >nul\n"
-                    f'netsh advfirewall firewall delete rule name=all dir=in program="{prog}" >nul\n'
-                    f'netsh advfirewall firewall add rule name="{RULE_NAME}" dir=in action=allow program="{prog}" '
-                    f"protocol=TCP profile={profiles} enable=yes >nul\n"
-                    "exit /b %errorlevel%\n")
-        why = _elevate(path)
+            f.write(_script(prog, profiles, out))
+        why = _elevate(path, out)
     finally:
-        try:
-            os.remove(path)
-        except OSError:
-            pass
+        for p in (path, out):
+            try:
+                os.remove(p)
+            except OSError:
+                pass
     forget()
     log.info("allow through Windows Firewall (%s, %s): %s", prog, profiles, why or "done")
     return why

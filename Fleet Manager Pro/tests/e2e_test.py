@@ -2918,6 +2918,29 @@ def main():
         _fw.subprocess.run = _fw_run_
     check(seen_fw_.get("stdin") is _fw.subprocess.DEVNULL and seen_fw_.get("capture_output"),
           "reading the firewall gives PowerShell an empty input, never the windowless app's own (WinError 6)")
+    if os.name == "nt":
+        import ctypes as _ct
+        lp_dir_ = os.path.join(tempfile.mkdtemp(), "Fleet Manager Pro")
+        os.makedirs(lp_dir_)
+        lp_exe_ = os.path.join(lp_dir_, "Fleet Manager Pro.exe")
+        open(lp_exe_, "wb").close()
+        sb_ = _ct.create_unicode_buffer(32768)
+        _ct.windll.kernel32.GetShortPathNameW(lp_exe_, sb_, len(sb_))
+        short_ = sb_.value
+        check(os.path.normcase(_fw.long_path(short_)) == os.path.normcase(lp_exe_)
+              and os.path.normcase(_fw.long_path(lp_exe_)) == os.path.normcase(lp_exe_),
+              f"the firewall uses the program's full path, not a short 8.3 name ({short_!r})")
+    sc_ = _fw._script(r"C:\P\Fleet Manager Pro\Fleet Manager Pro.exe", "private,domain", r"C:\T\fmp-firewall-x.txt")
+    check(r'program="C:\P\Fleet Manager Pro\Fleet Manager Pro.exe"' in sc_ and r'> "C:\T\fmp-firewall-x.txt" 2>&1' in sc_
+          and sc_.rstrip().endswith("exit /b %errorlevel%"),
+          "Allow through firewall saves netsh's own message so a failure says why")
+    said_dir_ = tempfile.mkdtemp()
+    said_ = os.path.join(said_dir_, "out.txt")
+    with open(said_, "wb") as f_:
+        f_.write(b"\r\nThe requested operation requires elevation (Run as administrator).\r\n\r\n")
+    check(_fw._said(said_) == "The requested operation requires elevation (Run as administrator)."
+          and _fw._said(os.path.join(said_dir_, "none.txt")) == "" and _fw._said(None) == "",
+          "netsh's message is read back on one line, and a missing one is left out")
     saved_fw_ = (_fw.supported, _fw._query, _fw._elevate, _fw._lan_ip, _fw.program)
     ran_ = []
     try:
@@ -2926,7 +2949,7 @@ def main():
         _fw.program = lambda: sys.executable
         _fw._query = lambda prog, ip: {"category": 0, "firewall": _on, "rules": [{"Action": "Block", "Profile": "Public"}]}
 
-        def _fake_elevate(path):
+        def _fake_elevate(path, out_path=None):
             ran_.append(open(path, encoding="utf-8").read())
             return None
         _fw._elevate = _fake_elevate
@@ -2968,7 +2991,7 @@ def main():
         _fw.forget()
         post("/network/firewall/allow", {})
         check(len(ran_) == 2 and "profile=private,domain " in ran_[1], "on a Private network the rule doesn't open public networks")
-        _fw._elevate = lambda path: "You answered No when Windows asked, so nothing was changed."
+        _fw._elevate = lambda path, out_path=None: "You answered No when Windows asked, so nothing was changed."
         r_ = post("/network/firewall/allow", {}, follow_redirects=True)
         check("You answered No" in r_.get_data(as_text=True), "No on Windows' question is reported, nothing changed")
     finally:
