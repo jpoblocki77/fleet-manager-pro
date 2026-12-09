@@ -1,4 +1,22 @@
 {
+ "2.1.18": [
+  "Kudos: give a teammate a 👏 with a short note on their delivered load or their profile (five a day), with Team Player and Crowd Favourite achievements",
+  "Driver of the Month: everyone except trainees votes in the last days of each month; the winner gets XP, a 🏆 badge and a Discord post",
+  "Milestones and anniversaries: notices and Discord posts for the 100th load, distance and revenue milestones and work anniversaries, plus a Celebrations card on the dashboard",
+  "Referral bonus: each member gets a referral link; when the driver they bring in is hired and delivers a few loads, the referrer gets XP and a cash bonus on payday",
+  "Profit share: after a profitable month a share of the profit is split among the drivers, paid on payday only after a Manager approves it (off by default, Settings > Economy)",
+  "Search: Ctrl+K or / finds any page, job, driver, truck, customer, event or city in one box",
+  "Custom roles: add your own roles (Senior Driver, Night Dispatcher...) with a name, colour and pay rate in Settings > Roles",
+  "Clean-run streaks: Records shows loads in a row with under 1% damage and no fines, with new streak achievements",
+  "Trainee promotion and mentors: trainees see their progress to Driver, Managers are told when they're ready, and mentors earn XP for their trainees' clean loads",
+  "Time off: book days away on your profile; Dispatch won't assign loads to someone who's off",
+  "Calendar feed: add company events and your load deadlines to Google, Outlook or Apple Calendar",
+  "Explored cities: the Fleet Map shows which cities the company has visited and which nobody has, with a First visit notice",
+  "Co-driver voice: the co-driver screen can speak speed limits, low fuel, rest breaks and cargo damage",
+  "Owner-operators on contract: owner-operators can apply to join the company on a contract, with renew and end reminders",
+  "Safety ranking: the leaderboard can rank by Safety (time within the speed limit times cargo condition)",
+  "VTC profile: the distance you ask of drivers is now per month instead of per week"
+ ],
  "2.1.17": [
   "Always-on start: Settings > Auto start can now start Fleet Manager Pro when you sign in to Windows, so the phone app, tablet and Discord bot work even with no game open",
   "Episode notes: every delivered job has a ready-to-copy YouTube title, description, tags and a Discord/X post, with pay left out unless you add it",
