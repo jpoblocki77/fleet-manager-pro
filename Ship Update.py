@@ -35,11 +35,13 @@ BUILD_OUTPUT = os.path.join(os.path.dirname(DEV), "Build Output")
 BUILD_SCRIPT = os.path.join(DEV, "Build Public Copy.py")
 INSTALLER_SCRIPT = os.path.join(DEV, "Build Installer.py")
 PUBLIC_ZIP = "For Everyone.zip"
+BETA_ZIP = "For Beta Testers.zip"          # --beta: the beta testers' copy (its own update channel)
 HOST = os.path.join(DEV, "Fleet Manager License Host")
 UPDATES = os.path.join(HOST, "updates")
 PUBLISH = os.path.join(HOST, "publish_update.py")
 CSV_PATH = os.path.join(DEV, "Buyer Builds (PRIVATE).csv")
 SETUP = os.path.join(BUILD_OUTPUT, "Installers", "Public", "Fleet Manager Pro Setup.exe")
+BETA_SETUP = os.path.join(BUILD_OUTPUT, "Installers", "Beta", "Fleet Manager Pro Beta Setup.exe")
 WEBSITE = os.path.join(os.path.dirname(os.path.dirname(DEV)), "Website")
 WEBSITE_DOWNLOAD = os.path.join(WEBSITE, "downloads")
 WDSI = "https://www.microsoft.com/en-us/wdsi/filesubmission"
@@ -141,10 +143,10 @@ def buyers_from_server():
 
 
 def channel_tag(target):
-    """The updates\\<folder> a target publishes into: "--public" or an older buyer's key."""
+    """The updates\\<folder> a target publishes into: "--public", "--beta" or an older buyer's key."""
     sys.path.insert(0, HOST)
     import publish_update  # noqa: E402
-    return publish_update.tag_for_key("PUBLIC" if target == "--public" else target)
+    return publish_update.tag_for_key({"--public": "PUBLIC", "--beta": "BETA"}.get(target, target))
 
 
 def run(cmd, cwd):
@@ -154,7 +156,10 @@ def run(cmd, cwd):
 
 def publish(zip_path, target, notes):
     cmd = [sys.executable, PUBLISH, "--zip", zip_path, "--flavor", "exe"]
-    cmd += [target] if target.startswith("--") else ["--key", target]
+    if target == "--beta":                       # publish_update has no --beta: give it the beta channel's tag
+        cmd += ["--tag", channel_tag(target)]
+    else:
+        cmd += [target] if target.startswith("--") else ["--key", target]
     if notes:
         cmd += ["--notes", notes]
     return None if run(cmd, HOST) == 0 else "publish failed"
@@ -276,10 +281,11 @@ def update_website(ver, setup, site=WEBSITE):
     return digest
 
 
-def pack_cloud(ver, tags):
-    """updates-for-cloud-<v>-<date>.zip: each channel's package and notes, and the "please update" notices."""
+def pack_cloud(ver, tags, label=""):
+    """updates-for-cloud-<v>-<date>.zip: each channel's package and notes, and the "please update" notices.
+    label="beta" names it updates-for-cloud-beta-<v>-<date>.zip."""
     num = re.match(r"[\d.]+", ver).group(0).rstrip(".")
-    out = os.path.join(BUILD_OUTPUT, f"updates-for-cloud-{ver}-{datetime.date.today():%Y%m%d}.zip")
+    out = os.path.join(BUILD_OUTPUT, f"updates-for-cloud-{label + '-' if label else ''}{ver}-{datetime.date.today():%Y%m%d}.zip")
     with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:
         for t in tags:
             pkg = os.path.join(UPDATES, t, f"Fleet Manager Pro {ver}.zip")
@@ -295,6 +301,81 @@ def pack_cloud(ver, tags):
     return out
 
 
+def ship_beta(a, ver):
+    """--beta: build the beta testers' copy (the BETA build tag, its own update channel), publish it to that channel
+    only, make the beta Setup and a beta cloud zip. The public channel, the website and GitHub are left alone, and
+    fmpro/changelog.json is put back afterwards so beta notes don't reach the public What's new."""
+    tag = channel_tag("--beta")
+    print(f"Ship Fleet Manager Pro {ver} to the BETA TESTERS")
+    print(f"  Channel: beta only ({tag[:9]}...)  - the public channel, website and GitHub are not touched")
+    print("  Then: " + ("the beta Setup, " if not a.no_installer else "") + "the beta cloud upload zip")
+    problems = [p for p in preflight(ver, a.notes) if "website differ" not in p]   # the website isn't touched
+    if problems:
+        print("\nPre-ship check:")
+        for p in problems:
+            print(f"  - {p}")
+        if not a.force:
+            sys.exit("Fix these first, or add --force to ship anyway. Nothing was built.")
+        print("  (--force: shipping anyway)")
+    if a.dry_run:
+        print("\n(dry run - nothing done)")
+        return
+    if not a.yes and input("\nBuild the beta and ship it to the beta testers? It takes about 10 minutes. [y/N] ").strip().lower() not in ("y", "yes"):
+        print("Cancelled.")
+        return
+
+    with open(CHANGELOG, "rb") as fh:
+        saved = fh.read()
+    try:
+        if a.notes:
+            write_changelog(ver, a.notes)          # the beta app's What's new window shows them
+        print("\n[1] Build the beta copy")
+        if run([sys.executable, BUILD_SCRIPT, "--beta"], DEV) != 0 or not os.path.isfile(os.path.join(BUILD_OUTPUT, BETA_ZIP)):
+            sys.exit("Nothing was published: the beta build failed (see above).")
+    finally:
+        with open(CHANGELOG, "wb") as fh:
+            fh.write(saved)
+    zip_path = os.path.join(BUILD_OUTPUT, BETA_ZIP)
+
+    print("\n[2] Publish to the beta channel")
+    failed = []
+    err = publish(zip_path, "--beta", a.notes)
+    if err:
+        failed.append(("beta channel", err))
+
+    setup_ok = None
+    if not a.no_installer:
+        print("\n[3] Beta Setup")
+        setup_ok = run([sys.executable, INSTALLER_SCRIPT, "--beta"], DEV) == 0 and os.path.isfile(BETA_SETUP)
+        if setup_ok:
+            print(f"    {BETA_SETUP}\n    SHA-256 {sha256(BETA_SETUP)}")
+
+    print("\n[4] Beta cloud upload zip")
+    cloud = None
+    if not err:
+        try:
+            cloud = pack_cloud(ver, [tag], "beta")
+        except Exception as e:
+            failed.append(("cloud zip", f"error: {e}"))
+
+    print("\n" + "=" * 60)
+    print(f"  Fleet Manager Pro {ver} beta: " + ("published to the beta channel." if not err else "NOT published."))
+    for who, e in failed:
+        print(f"  FAIL  {who}  - {e}")
+    if setup_ok is False:
+        print("  FAIL  beta Setup - see [3] above")
+    print("\n  Next:")
+    if cloud:
+        print(f"   1. Upload {os.path.basename(cloud)} to the cloud server and unzip it into the")
+        print("      License Host folder there (it only adds files under updates\\).")
+    if setup_ok:
+        print("   2. New testers: send them the beta Setup (installing it over the public copy keeps their data).")
+        print("      Testers already on the beta get this version as an ordinary update.")
+    print("   Nothing to commit and no GitHub release for a beta.")
+    if failed or setup_ok is False:
+        sys.exit(1)
+
+
 def main():
     ap = argparse.ArgumentParser(description="Build Fleet Manager Pro once and ship it to everyone")
     ap.add_argument("--keys", nargs="*", help="only these older buyer copies (default: all of them)")
@@ -308,7 +389,12 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="show what would happen, do nothing")
     ap.add_argument("--yes", action="store_true", help="don't ask before starting")
     ap.add_argument("--force", action="store_true", help="ship even when the pre-ship check finds a problem")
+    ap.add_argument("--beta", action="store_true",
+                    help="ship to the beta testers only: their own channel and Setup; no public channel, website or "
+                         "GitHub release")
     a = ap.parse_args()
+    if a.beta and (a.keys or a.stock):
+        sys.exit("--beta ships to the beta testers only: leave out --keys and --stock.")
     if a.notes_file:
         with open(a.notes_file, "rb") as fh:
             raw = fh.read()
@@ -320,6 +406,8 @@ def main():
         a.notes = "\n\n".join("- " + line for line in note_lines(a.notes))   # a blank line between features
 
     ver = version()
+    if a.beta:
+        return ship_beta(a, ver)
     # The public channel only. Older buyer copies moved to it when they installed 1.5.29 or newer, so their old
     # channels are no longer published to (their folders are left as they are). --keys still adds one by hand.
     if a.keys:

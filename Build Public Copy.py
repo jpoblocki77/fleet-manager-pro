@@ -27,6 +27,7 @@ OUT = os.path.join(DOWNLOADS, "For Everyone")
 PUBLIC_LICENCE_SERVER = "https://fleetmanager.servehttp.com:8750"
 NAME = "Fleet Manager Pro"
 DATA_README = "READ ME - Your Data.txt"
+BETA_FOLDER = "For Beta Testers"          # --beta: the beta testers' copy, on its own update channel
 
 
 HOST_KEY = os.path.join(HERE, "Fleet Manager License Host", "host_key.json")
@@ -36,11 +37,13 @@ def args():
     import argparse
     ap = argparse.ArgumentParser(description="Build the public copy of Fleet Manager Pro")
     ap.add_argument("--public", action="store_true", help="(the default - kept so older commands still work)")
+    ap.add_argument("--beta", action="store_true",
+                    help="a beta-tester copy: its own update channel (the BETA build tag), built into For Beta Testers")
     return ap.parse_args()
 
 
-def pages_for(fmpro_dir):
-    """Compile the pages into the copy and return its build tag (the public update channel)."""
+def pages_for(fmpro_dir, channel=None):
+    """Compile the pages into the copy and return its build tag: the public update channel, or BETA for testers."""
     sys.path.insert(0, os.path.join(SRC, "tools"))
     import seal_pages
     if not os.path.isfile(HOST_KEY):
@@ -48,7 +51,7 @@ def pages_for(fmpro_dir):
     server_key, master = seal_pages.master_from_hostkey(HOST_KEY)
     if f'PUBLIC_KEY_HEX = "{server_key}"' not in open(os.path.join(SRC, "fmpro", "licensing.py"), encoding="utf-8").read():
         sys.exit("host_key.json isn't the key of the server this copy trusts - its updates couldn't be checked")
-    tag = seal_pages.build_tag(master, seal_pages.PUBLIC_BUILD)
+    tag = seal_pages.build_tag(master, channel or seal_pages.PUBLIC_BUILD)
     seal_pages.open_templates(fmpro_dir, tag)
     return tag
 
@@ -83,7 +86,10 @@ def tk_library_args(work):
 
 
 def main():
-    args()
+    global OUT
+    beta = args().beta
+    if beta:
+        OUT = os.path.join(DOWNLOADS, BETA_FOLDER)
     version = open(os.path.join(SRC, "VERSION"), encoding="utf-8").read().strip()
     # Windows file/product version fields must be purely numeric (e.g. 1.3.0.0), so strip any
     # suffix like "-alpha" from VERSION for Nuitka while the readable VERSION file ships as-is.
@@ -104,7 +110,7 @@ def main():
         sys.exit("Couldn't switch off developer mode in licensing.py")
     open(lic, "w", encoding="utf-8", newline="\n").write(s)
 
-    tag = pages_for(os.path.join(stage, "fmpro"))
+    tag = pages_for(os.path.join(stage, "fmpro"), "BETA" if beta else None)
     src_list = os.path.join(stage, "fmpro", "lang", "_source.json")       # the translators' list: not needed to run
     if os.path.isfile(src_list):
         os.remove(src_list)
@@ -201,7 +207,7 @@ Remote drivers stream their own game with (token and fingerprint are on their pr
     shutil.rmtree(work, ignore_errors=True)
     n = sum(len(fs) for _d, _s, fs in os.walk(OUT))
     print(f"Done: {OUT}  ({n} files)\n      {zip_path}  ({os.path.getsize(zip_path) / 1e6:.1f} MB)")
-    print(f"Public build, update channel (build tag): {tag}")
+    print(f"{'Beta' if beta else 'Public'} build, update channel (build tag): {tag}")
 
 
 if __name__ == "__main__":
