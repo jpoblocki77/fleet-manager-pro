@@ -1,4 +1,12 @@
 {
+ "2.1.22": [
+  "Trucks page: a new page lists every truck in the company, with its driver, garage, wear and loads, plus hired drivers' trucks from the save",
+  "Delete old trucks: trucks that were sold or returned can now be deleted from the Trucks page",
+  "Savegame spending: garage upkeep, insurance, corporate tax and fuel tax charged by Fleet Manager Pro now come out of the game's bank through the Fees paid save, along with maintenance, repairs and fines",
+  "My Bank spending: a driver's income tax and household bills now come out of their own save the same way",
+  "Hand-entered expenses: expenses you enter by hand are never taken out of the game's bank, only kept on top of it",
+  "Automatic Fees paid save: written by itself once 100 or more is owed, no longer waiting for the Dashboard reminder amount"
+ ],
  "2.1.21": [
   "Allow through firewall: now works when Windows started Fleet Manager Pro through a short folder name (like FLEETM~1), because the rule and the check use the program's full path",
   "Firewall errors: when Windows refuses the firewall rule, you now see Windows' own reason instead of only an error number"
