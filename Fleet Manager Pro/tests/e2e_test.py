@@ -3338,6 +3338,8 @@ def main():
         ltok = s_.get("csrf")
     check('action="/account/leave"' in lp and "Leave the company" in lp, "a member's own profile has a Leave the company button")
     check('action="/account/leave"' not in c.get("/profile").get_data(as_text=True), "the owner has no Leave button (the owner is the company)")
+    check('href="/profile#leave"' in lp and 'href="/profile#leave"' not in c.get("/").get_data(as_text=True),
+          "the menu has a Leave the company link for members, not for the owner")
     check(post("/account/leave", {"password": "x"}).status_code == 403 and db.val("SELECT id FROM users WHERE role='owner'"),
           "the owner can't leave their own company")
     check('action="/account/leave"' not in c.get(f"/drivers/{lvid}").get_data(as_text=True), "nobody else sees a member's Leave button")

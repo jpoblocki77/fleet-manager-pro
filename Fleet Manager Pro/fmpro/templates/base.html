@@ -88,6 +88,7 @@
           '<span class="pill" id="nav-app-pill"' ~ ('' if NEW_APPS else ' style="display:none"') ~ '>' ~ (NEW_APPS.n if NEW_APPS else 0) ~ '</span>'),
         ('/messages', ep == 'pages.messages', 'chat', 'Messages', true, '<span class="pill" id="nav-msg-pill" style="display:none">0</span>'),
         ('/announcements', ep == 'pages.announcements', 'megaphone', 'Announcements', true, ''),
+        ('/profile#leave', false, 'out', 'Leave the company', u and u.role != 'owner', ''),
       ]),
       ('Community', [
         ('/vtc-profile', ep == 'vtc.page', 'shield', 'VTC Profile', admin, ''),
