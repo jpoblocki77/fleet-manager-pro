@@ -51,14 +51,36 @@
       {% if p.discord %}<dt>Discord</dt><dd>{{ p.discord }}</dd>{% endif %}{% if p.truckersmp_id %}<dt>TruckersMP</dt><dd>{{ p.truckersmp_id }}</dd>{% endif %}{% if p.steam_id %}<dt>Steam</dt><dd>{{ p.steam_id }}</dd>{% endif %}
       {% set imp = current_units() == 'imperial' %}{% set rate_km = p.pay_per_km if p.pay_per_km is not none else S.driver_pay_per_km|float %}
       <dt>Pay rate</dt><dd>{{ (rate_km * 1.609344 if imp else rate_km)|money(2) }}/{{ 'mi' if imp else 'km' }}</dd></dl></div>
+    {% if payraise.visible(p.id) %}{% set ph = payraise.history(p.id) %}{% set pmanage = reviews.can_write(p) %}
+    {% if ph or pmanage %}<div class="card" id="pay-history"><h2>Pay changes</h2>
+      {% if ph %}<table class="small"><tbody>{% for r in ph %}<tr><td>{{ r.created_at|dt("%b %d, %Y") }}</td><td class="num"><b>{{ '%+.1f'|format(r.pct) if r.pct is not none else '' }}%</b></td><td>{{ (r.old_rate * 1.609344 if imp else r.old_rate)|money(2) }} → {{ (r.new_rate * 1.609344 if imp else r.new_rate)|money(2) }}/{{ 'mi' if imp else 'km' }}</td><td class="muted">{{ r.reason or '' }}{% if r.by_name %} · {{ r.by_name }}{% endif %}</td></tr>{% endfor %}</tbody></table>
+      {% else %}<p class="small muted">No pay changes yet.</p>{% endif %}
+      {% if pmanage %}{% set wk = payraise.weekly_km(p.id) %}<form method="post" action="/drivers/{{ p.id }}/raise" style="margin-top:10px">{{ csrf() }}
+        <div class="fields"><div class="field"><label>Change (%)</label><input name="pct" type="number" step="0.5" min="-50" max="100" required placeholder="5" data-rate="{{ rate_km }}" data-km="{{ wk }}"></div>
+        <div class="field"><label>Reason</label><input name="reason" maxlength="200" placeholder="A year of clean runs"></div></div>
+        <div class="hint">At the {{ wk|dist }} a week {{ p.display_name }} has driven lately, each 1% costs the company about {{ (wk * rate_km / 100)|money(2) }} a week.</div>
+        <button class="btn sm primary" style="margin-top:6px">Change pay</button></form>{% endif %}
+    </div>{% endif %}{% endif %}
+    {% if reviews.visible(p.id) %}{% set rv = reviews.history(p.id) %}{% set rmanage = reviews.can_write(p) %}
+    {% if rv or rmanage %}<div class="card" id="reviews"><h2>Performance reviews</h2>
+      {% for r in rv %}<div style="margin-bottom:8px"><b>{{ reviews.quarter_label(r.quarter) }}: {{ r.overall }} / 5</b> <span class="small muted">Safety {{ r.safety }} · On time {{ r.ontime }} · Fuel {{ r.fuel }}{% if r.by_name %} · by {{ r.by_name }}{% endif %}</span>{% if r.note %}<div class="small">{{ r.note }}</div>{% endif %}</div>
+      {% else %}<p class="small muted">No reviews yet.</p>{% endfor %}
+      {% if rmanage %}{% set sg = reviews.suggest(p.id) %}<form method="post" action="/drivers/{{ p.id }}/review" style="margin-top:10px">{{ csrf() }}
+        <div class="small muted">{{ reviews.quarter_label(sg.quarter) }} so far: {{ sg.loads }} load{{ '' if sg.loads == 1 else 's' }}{% if sg.avg_score is not none %}, average score {{ sg.avg_score }}, {{ sg.late }} late{% endif %}. The scores below are suggested from those; change them as you see fit.</div>
+        <div class="fields">{% for k, label in reviews.AREAS %}<div class="field"><label>{{ label }}</label><select name="{{ k }}">{% for n in range(5, 0, -1) %}<option value="{{ n }}" {{ 'selected' if sg[k] == n }}>{{ n }}</option>{% endfor %}</select></div>{% endfor %}</div>
+        <div class="field"><label>Note</label><textarea name="note" maxlength="1000" rows="2"></textarea></div>
+        <button class="btn sm primary">Save {{ reviews.quarter_label(sg.quarter) }} review</button></form>{% endif %}
+    </div>{% endif %}{% endif %}
     {% if is_self or can('admin') or time_off %}<div class="card" id="time-off"><h2>Time off</h2>
-      {% for t in time_off %}<div class="between small" style="padding:4px 0"><span><b>{{ t.start_day }}</b>{% if t.end_day != t.start_day %} to <b>{{ t.end_day }}</b>{% endif %}{% if t.note %} · {{ t.note }}{% endif %}</span>
+      {% for t in time_off %}<div class="between small" style="padding:4px 0"><span><b>{{ t.start_day }}</b>{% if t.end_day != t.start_day %} to <b>{{ t.end_day }}</b>{% endif %}{% if t.note %} · {{ t.note }}{% endif %}{% set pu = pto.for_stretch(t.id) %}{% if pu %} · <span class="badge ok">{{ pu.days }} paid day{{ 's' if pu.days != 1 }}{{ ' (paid)' if pu.paid_at }}</span>{% endif %}</span>
         {% if is_self or can('admin') %}<form method="post" action="/time-off/{{ t.id }}/delete">{{ csrf() }}<button class="btn sm ghost" aria-label="Remove time off">Remove</button></form>{% endif %}</div>
       {% else %}<p class="small muted">No time off booked.</p>{% endfor %}
       {% if is_self or can('admin') %}<form method="post" action="/drivers/{{ p.id }}/time-off" style="margin-top:8px">{{ csrf() }}
         <div class="fields"><div class="field"><label>From</label><input type="date" name="start_day" min="{{ today }}" required></div>
         <div class="field"><label>To</label><input type="date" name="end_day" min="{{ today }}"></div></div>
         <div class="field"><label>Note</label><input name="note" maxlength="200" placeholder="Optional"></div>
+        {% if pto.on() and pto.eligible(p.id) %}{% set ptob = pto.balance(p.id) %}<p class="small" id="pto-balance">Paid days off: <b>{{ ptob }}</b> · next one after {{ pto.next_in(p.id) }} more driving hours</p>
+        {% if ptob %}<label class="small"><input type="checkbox" name="use_pto" value="1"> Use paid days ({{ pto.day_pay()|money(2) }} each)</label>{% endif %}{% endif %}
         <button class="btn sm">Book time off</button><span class="hint small muted"> Dispatch won't give {{ 'you' if is_self else 'them' }} loads on these days.</span></form>{% endif %}</div>{% endif %}
     {% if mentor or mentees or mentor_choices %}<div class="card" id="mentor"><h2>Mentoring</h2>
       {% if mentor %}<p class="small">{{ 'Your' if is_self else 'Their' }} mentor: <a href="/drivers/{{ mentor.id }}"><b>{{ mentor.display_name }}</b></a></p>{% endif %}

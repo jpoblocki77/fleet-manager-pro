@@ -90,6 +90,11 @@ def process(now=None):
     paid is taken out of the wages pot in the same transaction, so nothing is ever paid twice. Returns the drivers paid."""
     cut = last_payday(now)
     paid = []
+    try:
+        from . import pto
+        pto.process(now)                              # paid days off that have started go on this pay
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).exception("paid time off failed")
     with lock:
         open_accounts()
         due = db.q("SELECT user_id, ROUND(SUM(amount), 2) due FROM ledger WHERE account='wages' AND user_id IS NOT NULL "

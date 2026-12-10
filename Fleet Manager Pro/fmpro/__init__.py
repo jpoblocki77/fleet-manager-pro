@@ -162,9 +162,14 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     app.register_blueprint(calfeed.bp)
     from . import search
     app.register_blueprint(search.bp)
-    from . import kudos, dotm, referral, profitshare
-    for m in (kudos, dotm, referral, profitshare):
+    from . import kudos, dotm, referral, profitshare, dividends, truckmarket, payraise, warranty, fuelalerts, reviews
+    for m in (kudos, dotm, referral, profitshare, dividends, truckmarket, payraise, warranty, fuelalerts, reviews):
         app.register_blueprint(m.bp)
+    app.jinja_env.globals.update(payraise=payraise, warranty=warranty, fuelalerts=fuelalerts, reviews=reviews)
+    from . import cargoclaims, pto, expclaims, annualinsp, fuelbonus
+    app.register_blueprint(expclaims.bp)
+    app.jinja_env.globals.update(cargoclaims=cargoclaims, pto=pto, expclaims=expclaims, annualinsp=annualinsp,
+                                 fuelbonus=fuelbonus)
     from . import milestones
     app.jinja_env.globals.update(kudos=kudos, dotm=dotm, referral=referral, milestones=milestones)
     from . import roles

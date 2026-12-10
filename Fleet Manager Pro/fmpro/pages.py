@@ -272,7 +272,7 @@ def _hired_trucks():
 
 def _worn_at():
     from . import savemoney
-    return savemoney.WORN_AT
+    return db.setting_f("worn_truck_pct", savemoney.WORN_AT) or savemoney.WORN_AT
 
 
 def _autostart_prompt():
@@ -1029,7 +1029,13 @@ def fleet():
     from .ops import garage_options, vehicle_options
     from . import fleetuse
     idle = fleetuse.idle(game=game_scope()) if can("dispatcher") else []
-    return render_template("fleet.html", vehicles=vehicle_options(), trucks=trucks, trailers=trailers, garages=garages, maint=maint, idle=idle,
+    trade_ins = []
+    for t_ in db.q("SELECT * FROM trucks WHERE status NOT IN ('sold','returned') ORDER BY brand, model"):
+        v_ = fleetplus.truck_value(t_)
+        if v_:
+            trade_ins.append({"id": t_["id"], "name": f"{t_['brand']} {t_['model']}" + (f" ({t_['plate']})" if t_["plate"] else ""),
+                              "offer": v_["offer"]})
+    return render_template("fleet.html", trade_ins=trade_ins, vehicles=vehicle_options(), trucks=trucks, trailers=trailers, garages=garages, maint=maint, idle=idle,
                            hired=_hired_trucks(), worn_at=_worn_at(),
                            drivers=users_list(), garage_list=garage_options(), garage_sizes=GARAGE_SIZES,
                            balance=economy.balance(), maint_prices=maint_prices, repair_rate=rate,
@@ -1094,11 +1100,33 @@ def truck_save():
         flash("Truck updated.", "success")
         return redirect(url_for("pages.truck_detail", tid=int(tid)))
     price = num("purchase_price", 0, 1e8)
-    if not affordable(price, f"the {cols['brand']} {cols['model']}"):
+    trade, credit = None, 0.0
+    if request.form.get("trade_in", "").isdecimal():
+        trade = db.one("SELECT * FROM trucks WHERE id=?", (int(request.form["trade_in"]),))
+        tv = fleetplus.truck_value(trade)
+        if not tv:
+            flash("That truck can't be traded in: it's leased, a quick-job truck, already gone, or has no known price.", "error")
+            return back("pages.fleet")
+        credit = tv["offer"]
+    if not affordable(max(0.0, price - credit), f"the {cols['brand']} {cols['model']}"):
         return back("pages.fleet")
     new = db.insert("trucks", purchase_price=price, odometer=unit_num("odometer", "dist", 0, 1e8), created_at=time.time(), **cols)
     if price:
         economy.post("truck purchase", -price, f"Bought {cols['brand']} {cols['model']} ({cols['plate']})")
+    if request.form.get("warranty") == "1":          # a warranty bought with the truck
+        from . import warranty
+        ok, msg = warranty.buy(new, user()["id"])
+        flash(msg, "success" if ok else "error")
+    if trade:
+        db.update("trucks", trade["id"], status="sold", assigned_user_id=None, market_price=None)
+        if credit:
+            economy.post("truck sale", credit, f"Traded in {trade['brand']} {trade['model']} ({trade['plate']}) "
+                         f"toward the {cols['brand']} {cols['model']}")
+        db.audit(user()["id"], "truck traded in", f"#{trade['id']} {trade['brand']} {trade['model']} for {credit:,.0f}")
+        cur = db.setting("currency", "$")
+        flash(f"Truck added to the fleet. The {trade['brand']} {trade['model']} was traded in for {cur}{credit:,.0f}, "
+              f"so it cost {cur}{max(0.0, price - credit):,.0f}" + (f" and {cur}{credit - price:,.0f} came back" if credit > price else "") + ".", "success")
+        return redirect(url_for("pages.truck_detail", tid=new))
     flash("Truck added to the fleet.", "success")
     return redirect(url_for("pages.truck_detail", tid=new))
 
@@ -1231,9 +1259,15 @@ def maintenance_add():
         from . import insurance
         bill = cost
         cost, covered = insurance.claim(db.val("SELECT game FROM trucks WHERE id=?", (tid,)) if tid else None, bill)
+    notes, under = txt("notes", 500), 0.0
+    if kind == "repair" and tid:                   # then the truck's warranty pays what's left, up to its cover
+        from . import warranty
+        cost, under = warranty.cover(tid, cost)
+        if under:
+            notes = (notes + " " if notes else "") + f"Warranty paid {db.setting('currency', '$')}{under:,.2f}."
     odo = db.val("SELECT odometer FROM trucks WHERE id=?", (tid,), 0) if tid else 0
     db.insert("maintenance", truck_id=tid, kind=kind, cost=cost, bill=bill, insured=covered, odometer=odo,
-              notes=txt("notes", 500), user_id=user()["id"], created_at=time.time())
+              notes=notes, user_id=user()["id"], created_at=time.time())
     if tid and kind == "service":
         db.ex("UPDATE trucks SET last_service_odo=odometer WHERE id=?", (tid,))
     if cost:
@@ -1756,6 +1790,13 @@ def time_off_add(uid):
     if not db.val("SELECT 1 FROM users WHERE id=? AND status!='removed'", (uid,)):
         abort(404)
     ok, msg = timeoff.add(uid, request.form.get("start_day"), request.form.get("end_day"), request.form.get("note"), me["id"])
+    if ok and request.form.get("use_pto") == "1":
+        from . import pto
+        toid = db.val("SELECT id FROM time_off WHERE user_id=? AND start_day=? ORDER BY id DESC LIMIT 1",
+                      (uid, (request.form.get("start_day") or "").strip()[:10]))
+        days = pto.reserve(uid, toid) if toid else 0
+        if days:
+            msg += f" {days} paid day{'s' if days != 1 else ''} used."
     flash(msg, "success" if ok else "error")
     return redirect(url_for("pages.driver_profile", uid=uid) + "#time-off")
 
@@ -1765,6 +1806,9 @@ def time_off_add(uid):
 def time_off_delete(toid):
     uid = db.val("SELECT user_id FROM time_off WHERE id=?", (toid,))
     ok, msg = timeoff.remove(toid, user()["id"], admin=can("admin"))
+    if ok:
+        from . import pto
+        pto.release(toid)
     flash(msg, "success" if ok else "error")
     return redirect(url_for("pages.driver_profile", uid=uid) + "#time-off" if uid else url_for("pages.dashboard"))
 
@@ -2327,6 +2371,7 @@ UNIT_SETTINGS = {
     "xp_per_tonne": (0.90718474, 2, "XP per ton (2,000 lb)", "XP per tonne"),
     "speeding_tolerance_kmh": (1 / KM_PER_MI, 1, "Speeding tolerance (mph)", "Speeding tolerance (km/h)"),
     "nl_short_km": (1 / KM_PER_MI, 0, "Short load limit (mi)", "Short load limit (km)"),
+    "fuel_bonus_min_km": (1 / KM_PER_MI, 0, "Fuel bonus: shortest load (mi)", "Fuel bonus: shortest load (km)"),
 }
 
 
@@ -2348,12 +2393,12 @@ SETTING_FIELDS = {
     "driver_pay_per_km": ("num", (0, 100)), "driver_commission_pct": ("num", (0, 100)),
     "xp_per_km": ("num", (0, 100)), "xp_per_tonne": ("num", (0, 100)), "speeding_tolerance_kmh": ("num", (0, 50)),
     "nl_short_km": ("num", (0, 10000)),
-    "repair_cost_per_pct": ("num", (0, 100000)), "wear_soon_pct": ("num", (1, 25)),
+    "repair_cost_per_pct": ("num", (0, 100000)), "wear_soon_pct": ("num", (1, 25)), "worn_truck_pct": ("num", (1, 100)),
     "maint_price_service": ("num", (0, 1e6)), "maint_price_tyres": ("num", (0, 1e6)),
     "maint_price_inspection": ("num", (0, 1e6)), "maint_price_upgrade": ("num", (0, 1e6)), "maint_price_wash": ("num", (0, 1e6)),
     "dvir_repair_per_defect": ("num", (0, 1e6)),
     "auto_create_trucks": ("bool", None), "auto_charge_repairs": ("bool", None),
-    "personal_loans": ("bool", None), "bank_opening": ("num", (0, 1e6)), "drivers_pay_fines": ("bool", None), "household_bills": ("bool", None), "household_scale": ("num", (0, 10)), "household_home_bonus": ("num", (0, 10000)), "owner_operators": ("bool", None), "oo_share": ("num", (40, 95)), "oo_apply": ("bool", None), "dotm_on": ("bool", None), "dotm_days": ("num", (1, 15)), "dotm_xp": ("num", (0, 100000)), "referral_on": ("bool", None), "referral_loads": ("num", (1, 1000)), "referral_xp": ("num", (0, 100000)), "referral_cash": ("num", (0, 1e7)), "profit_share_on": ("bool", None), "profit_share_pct": ("num", (0, 50)), "profit_share_split": ("choice", ("loads", "revenue", "equal")), "oo_contract_weeks": ("num", (0, 520)), "promote_on": ("bool", None), "mentor_xp": ("num", (0, 10000)), "promote_loads": ("num", (1, 1000)), "promote_damage_free": ("bool", None), "promote_max_points": ("num", (0, 12)), "oo_insurance": ("num", (0, 10000)), "income_tax_pct": ("num", (0, 60)), "company_tax_pct": ("num", (0, 60)), "truck_insurance_weekly": ("num", (0, 10000)), "per_diem": ("num", (0, 10000)), "invoice_terms": ("choice", ("0", "7", "15", "30", "60")), "invoice_factor_pct": ("num", (0, 20)), "retire_match_pct": ("num", (0, 200)), "retire_match_cap": ("num", (0, 15)), "retire_return": ("num", (0, 15)), "retire_vest_weeks": ("num", (0, 260)), "brokers_on": ("bool", None), "growth_on": ("bool", None), "reserve_target": ("num", (0, 1e8)), "pwa_on": ("bool", None), "push_on": ("bool", None), "push_contact": ("str", 120), "savings_apr": ("num", (0, 20)), "savings_credit_min": ("num", (0, 1e7)), "require_manual_approval": ("bool", None), "agent_jobs_need_approval": ("bool", None), "telemetry_mode": ("choice", ("auto", "demo", "off")),
+    "personal_loans": ("bool", None), "bank_opening": ("num", (0, 1e6)), "drivers_pay_fines": ("bool", None), "household_bills": ("bool", None), "household_scale": ("num", (0, 10)), "household_home_bonus": ("num", (0, 10000)), "owner_operators": ("bool", None), "oo_share": ("num", (40, 95)), "oo_apply": ("bool", None), "dotm_on": ("bool", None), "dotm_days": ("num", (1, 15)), "dotm_xp": ("num", (0, 100000)), "referral_on": ("bool", None), "referral_loads": ("num", (1, 1000)), "referral_xp": ("num", (0, 100000)), "referral_cash": ("num", (0, 1e7)), "profit_share_on": ("bool", None), "profit_share_pct": ("num", (0, 50)), "profit_share_split": ("choice", ("loads", "revenue", "equal")), "oo_contract_weeks": ("num", (0, 520)), "promote_on": ("bool", None), "mentor_xp": ("num", (0, 10000)), "promote_loads": ("num", (1, 1000)), "promote_damage_free": ("bool", None), "promote_max_points": ("num", (0, 12)), "oo_insurance": ("num", (0, 10000)), "income_tax_pct": ("num", (0, 60)), "company_tax_pct": ("num", (0, 60)), "truck_insurance_weekly": ("num", (0, 10000)), "per_diem": ("num", (0, 10000)), "invoice_terms": ("choice", ("0", "7", "15", "30", "60")), "invoice_factor_pct": ("num", (0, 20)), "retire_match_pct": ("num", (0, 200)), "retire_match_cap": ("num", (0, 15)), "retire_return": ("num", (0, 15)), "retire_vest_weeks": ("num", (0, 260)), "retire_free_years": ("num", (0, 50)), "fuel_card_limit": ("num", (0, 1e7)), "warranty_pct": ("num", (0, 50)), "warranty_months": ("num", (1, 120)), "overtime_hours": ("num", (0, 168)), "overtime_pct": ("num", (0, 200)), "cargo_claim_pct": ("num", (0, 100)), "cargo_claim_x": ("num", (0, 10)), "cargo_claim_driver_pct": ("num", (0, 100)), "pto_hours": ("num", (0, 1000)), "pto_day_pay": ("num", (0, 100000)), "inspection_due_days": ("num", (0, 3650)), "inspection_overdue_fine": ("num", (0, 100000)), "fuel_bonus": ("num", (0, 100000)), "fuel_bonus_min_km": ("num", (1, 10000)), "brokers_on": ("bool", None), "growth_on": ("bool", None), "reserve_target": ("num", (0, 1e8)), "pwa_on": ("bool", None), "push_on": ("bool", None), "push_contact": ("str", 120), "savings_apr": ("num", (0, 20)), "savings_credit_min": ("num", (0, 1e7)), "require_manual_approval": ("bool", None), "agent_jobs_need_approval": ("bool", None), "telemetry_mode": ("choice", ("auto", "demo", "off")),
     "discord_webhook": ("url", 300), "webhook_on_delivery": ("bool", None), "webhook_on_event": ("bool", None), "webhook_on_achievement": ("bool", None),
     "webhook_applications": ("url", 300), "webhook_on_application": ("bool", None),
     "weekly_recap": ("bool", None), "weekly_recap_day": ("choice", ("0", "1", "2", "3", "4", "5", "6")),

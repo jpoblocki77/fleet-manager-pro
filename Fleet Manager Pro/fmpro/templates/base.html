@@ -48,6 +48,7 @@
         ('/fleet', ep in ('pages.fleet', 'pages.truck_detail'), 'truck', 'Fleet &amp; Garages', true, ''),
         ('/trucks', ep == 'pages.trucks_page', 'truck', 'Trucks', true, ''),
         ('/leasing', ep in ('lease.page', 'lease.detail'), 'truck', 'Truck Leasing', true, ''),
+        ('/truck-market', ep.startswith('truckmarket.'), 'truck', 'Truck Market', true, ''),
         ('/trailer-leasing', ep in ('tlease.page', 'tlease.detail'), 'truck', 'Trailer Leasing', true, ''),
       ]),
       ('Finance & Expenses', [
@@ -56,12 +57,14 @@
         ('/money-calendar', ep.startswith('moneycal.'), 'cal', 'Money Calendar', admin, ''),
         ('/what-if', ep.startswith('whatif.'), 'chart', 'What-if Planner', admin, ''),
         ('/expenses', ep.startswith('ops.expense'), 'download', 'Expenses', true, ''),
+        ('/expense-claims', ep.startswith('expclaims.'), 'money', 'Expense Claims', true, ''),
         ('/invoices', ep.startswith('invoices.'), 'download', 'Invoices', admin, ''),
         ('/bank', ep == 'bank.page', 'money', 'My Bank', true, ''),
         ('/retirement', ep.startswith('retirement.'), 'money', 'Retirement', true, ''),
         ('/household', ep == 'bank.household_page', 'home', 'Household', true, ''),
         ('/savegame', ep.startswith('saves.'), 'data', 'Save game', admin, ''),
         ('/insurance', ep.startswith('insurance.'), 'shield', 'Insurance', true, ''),
+        ('/dividends', ep.startswith('dividends.'), 'money', 'Owner Dividends', can('owner'), ''),
         ('/profit-share', ep.startswith('profitshare.'), 'money', 'Profit Share', admin and S.profit_share_on == '1', ''),
       ]),
       ('Company Growth', [

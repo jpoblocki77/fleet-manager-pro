@@ -100,6 +100,11 @@ class JobTracker:
             if not v["paused"]:
                 self._truck(v, now)
                 self.hos.feed(v, self.truck_id, self.job_id)
+                try:
+                    from .. import fuelalerts
+                    fuelalerts.check(self.user_id, v.get("game"), v.get("x") or 0, v.get("z") or 0, now)
+                except Exception:  # noqa: BLE001  # an alert must never stop the tracker
+                    jlog.exception("driver #%s: diesel alert check failed", self.user_id)
                 self._remember_road(v, now)
                 if v["on_job"] and not self.job_id:
                     self._start(v, trailers, resume=True)
@@ -267,8 +272,12 @@ class JobTracker:
             drop = sum(self.last_wear) - sum(wear)
             bill = round(drop * 100 * db.setting_f("repair_cost_per_pct", 40), 2)
             cost, covered = insurance.claim(v.get("game") or row.get("game"), bill)   # the policy pays its part
+            from .. import warranty
+            cost, under = warranty.cover(row["id"], cost)                             # then the truck's warranty
+            note = f"In-game repair detected ({drop * 100:.1f}% wear removed)" + \
+                (f". Warranty paid {db.setting('currency', '$')}{under:,.2f}." if under else "")
             db.insert("maintenance", truck_id=row["id"], kind="repair", cost=cost, bill=bill, insured=covered,
-                      odometer=v["odometer"], notes=f"In-game repair detected ({drop * 100:.1f}% wear removed)",
+                      odometer=v["odometer"], notes=note,
                       user_id=self.user_id, auto=1, created_at=now)
             from .. import owneroperator
             if owneroperator.active(self.user_id):      # an owner-operator pays for repairs to their own truck

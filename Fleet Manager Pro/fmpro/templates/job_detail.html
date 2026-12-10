@@ -100,6 +100,8 @@
     {% else %}<div class="card"><h2>Costs</h2><dl class="kv">
       {% if j.deduction %}<dt style="text-transform:capitalize">{{ j.deduction_reason }}{% if j.deduction_reason == 'cargo damage' %} ({{ j.cargo_damage|pct(1) }}){% endif %}</dt>
         <dd class="neg">−{{ j.deduction|money }} <span class="small faint">taken off the pay by the game</span></dd>{% endif %}
+      {% set cc = cargoclaims.for_job(j.id) %}{% if cc %}<dt>Cargo claim ({{ cc.damage|pct(1) }} damaged)</dt>
+        <dd class="neg" id="cargo-claim">−{{ cc.amount|money(2) }}{% if cc.driver_share %} <span class="small faint">{{ cc.driver_share|money(2) }} of it paid by the driver</span>{% endif %}</dd>{% endif %}
       <dt>Driver pay</dt><dd>{{ j.driver_pay|money }}</dd>
       <dt>Fuel ({{ j.fuel_used|liquid }})</dt><dd>{{ j.fuel_cost|money }}</dd>
       <dt>Tolls</dt><dd>{{ j.tolls|money }}</dd><dt>Fines</dt><dd>{{ j.fines|money }}{% if j.driver_fines %} <span class="small muted">({{ j.driver_fines|money }} paid by the driver)</span>{% endif %}</dd>

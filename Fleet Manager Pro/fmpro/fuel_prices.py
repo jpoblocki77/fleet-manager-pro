@@ -130,12 +130,38 @@ def last_paid(uid, game=None):
     return db.setting_f("fuel_price", 1.25) if p is None else p
 
 
+def card_limit():
+    """What each company driver's fuel card covers a pay week (0 = no limit)."""
+    return max(0.0, db.setting_f("fuel_card_limit", 0))
+
+
+def card_week_start(now=None):
+    from . import bank
+    return bank.next_payday(now) - 7 * 86400
+
+
+def card_spent(uid, now=None):
+    """Fuel and AdBlue on this driver's company card this pay week."""
+    return round(db.val("SELECT SUM(cost) FROM fuel_fills WHERE user_id=? AND t>=?", (uid, card_week_start(now)), 0.0) or 0.0, 2)
+
+
+def card(uid, now=None):
+    """{limit, spent, left} for the Fuel page, or None with no limit or for an owner-operator."""
+    from . import owneroperator
+    lim = card_limit()
+    if not lim or owneroperator.active(uid):
+        return None
+    spent = card_spent(uid, now)
+    return {"limit": lim, "spent": spent, "left": round(max(0.0, lim - spent), 2)}
+
+
 def book(uid, kind, litres, game, x, z, job_id=None, from_pct=None, to_pct=None):
     """Price one fill-up and charge it to the company."""
     price, place, _src = diesel(game, x, z)
     if kind == "adblue":
         price = adblue()
     now, cost, litres = time.time(), round(litres * price, 2), round(litres, 1)
+    before = card_spent(uid, now) if card_limit() else 0.0
     db.insert("fuel_fills", user_id=uid, t=now, game=game, kind=kind, litres=litres, price=price, cost=cost, place=place,
               from_pct=from_pct, to_pct=to_pct, job_id=job_id)
     amount = f"{litres:.0f} L" if kind == "fuel" else f"{litres:.1f} L"
@@ -148,6 +174,13 @@ def book(uid, kind, litres, game, x, z, job_id=None, from_pct=None, to_pct=None)
         economy.post(kind, -cost, text + " - own truck", account="driver", user_id=uid, job_id=job_id)
     else:
         economy.post(kind, -cost, text, job_id=job_id)
+        lim = card_limit()
+        over = round(min(cost, max(0.0, before + cost - lim)), 2) if lim else 0.0
+        if over >= 0.01:                   # past the weekly fuel card limit: the driver pays that part
+            note = f"Over the {db.setting('currency', '$')}{lim:,.0f} weekly fuel card limit ({economy.user_name(uid)})"
+            economy.post("fuel card", over, note + " - paid by the driver", job_id=job_id)
+            economy.post("fuel card", -over, note, account="driver", user_id=uid, job_id=job_id)
+            db.notify(uid, f"Your fuel card limit is used up for this week: {db.setting('currency', '$')}{over:,.2f} of that fill-up came out of your bank account.", "/fuel")
         from . import fuelcontracts, upgrades
         upgrades.on_fill(uid, kind, litres, price, cost, game, now, job_id=job_id)   # eco-driving, routing, aero, APU
         if kind == "fuel":

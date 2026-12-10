@@ -143,8 +143,27 @@ def settle_job(job_id):
     post("driver pay", -driver_pay, f"Driver pay job #{job_id}" + (" (owner-operator share)" if own else ""),
          job_id=job_id)
     bank.earn(job["user_id"], driver_pay, f"Pay for {route}", job_id)      # reaches the driver's bank account on payday
+    ot_pay = 0.0
+    if not own:                                       # hours past the weekly limit pay more
+        from . import overtime
+        ot_h, ot_pay = overtime.extra(job, driver_pay)
+        if ot_pay:
+            post("overtime", -ot_pay, f"Overtime job #{job_id} ({ot_h:g} h)", job_id=job_id)
+            bank.earn(job["user_id"], ot_pay, f"Overtime for {route} ({ot_h:g} h)", job_id)
+    claim = fuel_bonus = 0.0
+    try:
+        from . import cargoclaims
+        claim = cargoclaims.on_delivery(job)          # damage past the threshold: the customer bills the company
+    except Exception:  # noqa: BLE001  # never stop a delivery being paid
+        logging.getLogger(__name__).exception("cargo claim failed for job #%s", job_id)
+    if not own:
+        try:
+            from . import fuelbonus
+            fuel_bonus = fuelbonus.check(job)         # burnt less fuel than the fleet's average
+        except Exception:  # noqa: BLE001
+            logging.getLogger(__name__).exception("fuel bonus failed for job #%s", job_id)
 
-    profit = revenue + contract_bonus - fuel_cost - driver_pay - job["tolls"] - (job["fines"] - (job["driver_fines"] or 0)) - job["ferry"] - job["train"]
+    profit = revenue + contract_bonus - fuel_cost - driver_pay - ot_pay - claim - fuel_bonus - job["tolls"] - (job["fines"] - (job["driver_fines"] or 0)) - job["ferry"] - job["train"]
     score = score_job(job)
     job.update(score=score)
     xp = job_xp(job)

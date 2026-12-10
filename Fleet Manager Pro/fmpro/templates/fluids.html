@@ -1,9 +1,10 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon %}
+{% from "_macros.html" import icon, csrf %}
 {% block title %}Fuel &amp; AdBlue{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>Fuel &amp; AdBlue</h1><p>Live tank levels and a bar graph of the levels over time, straight from the game. Readings are kept for 30 days.</p></div>
+  <div><h1>Fuel &amp; AdBlue</h1><p>Live tank levels and a bar graph of the levels over time, straight from the game. Readings are kept for 30 days.</p>
+    {% if card %}<p class="small" id="fuel-card">Fuel card this pay week: {{ card.spent|money(2) }} of {{ card.limit|money(0) }} used, {{ card.left|money(2) }} left. Past the limit, fill-ups come out of the driver's own bank account.</p>{% endif %}</div>
   <div class="actions">
     <select id="range" style="width:auto" aria-label="Time range">{% for k, label in ranges.items() %}<option value="{{ k }}" {{ 'selected' if k == rng }}>{{ label }}</option>{% endfor %}</select>
     <select id="who" style="width:auto" aria-label="Driver">{% for d in drivers %}<option value="{{ d.id }}" {{ 'selected' if d.id == me }}>{{ d.display_name }}</option>{% endfor %}</select>
@@ -57,6 +58,18 @@
 <div class="card" style="margin-top:16px">
   <div class="card-head"><h2>Fill-ups and what they cost</h2><span class="right small muted" id="fl-log-when"></span></div>
   <div id="fl-log" class="table-wrap"></div>
+</div>
+{% set fa = fuelalerts.alerts(current_user().id) %}
+<div class="card" id="fuel-alerts" style="margin-top:16px">
+  <div class="card-head"><h2>Diesel price alerts</h2></div>
+  <p class="small muted" style="margin:0 0 8px">Get a notice when you drive into a state or country whose diesel is at or under your price. Leave it empty to turn the alert off.</p>
+  <div class="grid g2">{% for g, gname, gal in (('ats', 'American Truck Simulator', true), ('ets2', 'Euro Truck Simulator 2', false)) %}
+    <form method="post" action="/fuel/alert">{{ csrf() }}<input type="hidden" name="game" value="{{ g }}">
+      <div class="field"><label>{{ gname }}: alert at or under ({{ S.currency }}/{{ 'gal' if gal else 'L' }})</label>
+        <input name="price" type="number" step="0.01" min="0" value="{{ '%.2f'|format(fa[g] * (3.785411784 if gal else 1)) if fa.get(g) else '' }}"></div>
+      <button class="btn sm">Save</button>
+      <div class="small muted" style="margin-top:6px">Cheapest: {% for s, pr in fuelalerts.cheapest(g, 3) %}{{ s }} {{ (pr * (3.785411784 if gal else 1))|money(2) }}{{ ', ' if not loop.last }}{% endfor %}</div>
+    </form>{% endfor %}</div>
 </div>
 {% endblock %}
 {% block scripts %}

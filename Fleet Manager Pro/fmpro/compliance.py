@@ -477,6 +477,9 @@ def inspect(uid, v, job_id=None, truck_id=None, level=None):
             add("TIRES", "Worn tires", "violation", 250)
         if v.get("air_pressure_warning"):
             add("BRAKES", "Low air pressure", "oos", db.setting_f("oos_fine", 1500))
+        from . import annualinsp
+        if annualinsp.overdue(truck_id):
+            add("ANNUAL", "Annual inspection overdue", "violation", annualinsp.fine())
     # Level 1: the load
     if level == 1 and v.get("on_job"):
         limit = 25000 if game == "ets2" else 20400   # kg of cargo before a standard rig goes over 40 t / 80,000 lb

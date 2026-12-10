@@ -5913,9 +5913,18 @@ def main():
     check(not ret_.withdraw(ru_, 200)[0], "can't take out the unvested match")
     ok_, msg_ = ret_.withdraw(ru_, 50)
     from fmpro import taxes as tx_
-    want_ = 50 - round(50 * tx_.income_rate() / 100, 2) - 5
+    want_ = 50 - round(50 * tx_.income_rate() / 100, 2) - 2.5
     check(ok_ and abs(eco_.balance("driver", ru_) - dr0_ - want_) < 0.01 and abs(ret_.balance(ru_) - 80) < 0.01,
-          f"an early withdrawal pays tax and a 10% penalty ({msg_})")
+          f"an early withdrawal pays tax and a locked 5% penalty ({msg_})")
+    check("5% penalty" in c.get("/retirement").get_data(as_text=True), "the Retirement page shows the 5% penalty")
+    dr1_, rb1_, m1_ = eco_.balance("driver", ru_), ret_.balance(ru_), ri_["match"]
+    check(not ret_.deposit(ru_, dr1_ + 1000)[0] and not ret_.deposit(ru_, 0)[0] and not ret_.deposit(ru_, "x")[0],
+          "can't put in more than the bank account holds, or nothing")
+    eco_.post("pay", 100, "test pay", account="driver", user_id=ru_)
+    check(ret_.deposit(ru_, 40)[0] and abs(ret_.balance(ru_) - rb1_ - 40) < 0.01
+          and abs(eco_.balance("driver", ru_) - dr1_ - 60) < 0.01 and abs(ret_.info(ru_)["match"] - m1_) < 0.01,
+          "money put in by hand moves from the bank account to retirement, with no match")
+    check("/retirement/deposit" in c.get("/retirement").get_data(as_text=True), "the Retirement page has Put money in")
     db.ex("UPDATE users SET status='removed' WHERE id=?", (ru_,))
     co1_ = eco_.balance("company")
     ret_.process()
@@ -7005,6 +7014,421 @@ def main():
           and "IDLE 1" not in fl_.split('id="hired-trucks"')[1].split("</table>")[0],
           "Fleet lists hired drivers' trucks from the save and flags the worn-out one (idle trucks aren't listed)")
     check('id="hired-trucks"' not in uc.get("/fleet").get_data(as_text=True), "drivers don't see it")
+    post("/settings", {"section": "economy", "worn_truck_pct": "25"})
+    fl_ = c.get("/fleet").get_data(as_text=True)
+    check(db.setting_f("worn_truck_pct") == 25 and "think about replacing" not in fl_ and "Trucks from 25%" in fl_
+          and 'name="worn_truck_pct"' in c.get("/settings?tab=economy").get_data(as_text=True),
+          "the worn-truck limit is set on the Settings page: at 25% the 21% truck isn't flagged")
+    post("/settings", {"section": "economy", "worn_truck_pct": "500"})
+    check(db.setting_f("worn_truck_pct") <= 100, "the worn-truck limit can't go past 100%")
+    db.set_setting("worn_truck_pct", "15")
+
+    print("Trade-in, retirement cash-out, dividends, fuel cards, Truck Market")
+    from fmpro import economy as eco5_, fleetplus as fp5_, retirement as ret5_, fuel_prices as fu5_, owneroperator as oo5_
+    from fmpro import savemoney as sm5_, bank as bk5_
+    from fmpro.auth import create_user as _cu5
+    import time as _t5
+
+    def upost(url, data=None):
+        with uc.session_transaction() as s_:
+            d_ = dict(data or {}, csrf=s_.get("csrf"))
+        return uc.post(url, data=d_)
+    up_ = db.val("SELECT id FROM users WHERE username='up_driver'")
+    boss_ = db.val("SELECT id FROM users WHERE username='boss'")
+    eco5_.post("test", 1_000_000, "test money")
+    old_ = db.insert("trucks", brand="Kenworth", model="T680", plate="TRADE1", purchase_price=120000, odometer=50000,
+                     status="active", created_at=_t5.time() - 400 * 86400)
+    offer_ = fp5_.truck_value(db.one("SELECT * FROM trucks WHERE id=?", (old_,)))["offer"]
+    check('name="trade_in"' in c.get("/fleet").get_data(as_text=True) and f'value="{old_}"' in c.get("/fleet").get_data(as_text=True),
+          "the add-truck form offers company trucks as trade-ins")
+    co0_ = eco5_.balance()
+    r_ = post("/fleet/truck/save", {"brand": "Peterbilt", "model": "579", "plate": "NEW1", "purchase_price": "150000",
+                                    "trade_in": str(old_)})
+    check(r_.status_code == 302 and db.val("SELECT status FROM trucks WHERE id=?", (old_,)) == "sold"
+          and abs(eco5_.balance() - co0_ + 150000 - offer_) < 0.01 and db.val("SELECT COUNT(*) FROM trucks WHERE plate='NEW1'") == 1,
+          f"a trade-in sells the old truck toward the new one (offer {offer_:,.0f})")
+    ls_ = db.insert("trucks", brand="Volvo", model="VNL", plate="LEASED1", purchase_price=0, odometer=0, status="active",
+                    created_at=_t5.time(), leased=1)
+    post("/fleet/truck/save", {"brand": "Mack", "model": "Anthem", "plate": "NEW2", "purchase_price": "1000", "trade_in": str(ls_)})
+    check(db.val("SELECT COUNT(*) FROM trucks WHERE plate='NEW2'") == 0 and db.val("SELECT status FROM trucks WHERE id=?", (ls_,)) == "active",
+          "a leased truck can't be traded in")
+
+    rt_ = _cu5("cashout", "Cash Out", "cashout1234", role="driver")
+    ret5_.set_pct(rt_, 10)
+    since5_ = db.val("SELECT since FROM retire_prefs WHERE user_id=?", (rt_,))
+    db.insert("ledger", account="driver", user_id=rt_, category="payday", amount=1000.0, description="Payday", created_at=since5_ + 60)
+    ret5_.process()
+    check(ret5_.free_at(rt_) and not ret5_.penalty_free(rt_), "new to the plan: early withdrawals still cost the penalty")
+    db.ex("UPDATE ledger SET created_at=created_at-3*365*86400 WHERE account='retirement' AND user_id=?", (rt_,))
+    check(ret5_.penalty_free(rt_) and ret5_.info(rt_)["penalty_free"], "after 2 years in the plan there's no penalty")
+    from fmpro import taxes as tx5_
+    d0_ = eco5_.balance("driver", rt_)
+    ok_, msg_ = ret5_.withdraw(rt_, 50)
+    check(ok_ and abs(eco5_.balance("driver", rt_) - d0_ - (50 - round(50 * tx5_.income_rate() / 100, 2))) < 0.01,
+          f"penalty-free cash-out pays only income tax ({msg_})")
+    db.set_setting("retire_free_years", "0")
+    check(not ret5_.penalty_free(rt_) and ret5_.free_at(rt_) is None, "0 years: never penalty-free")
+    post("/settings", {"section": "economy", "retire_free_years": "5"})
+    check(db.setting_f("retire_free_years") == 5 and 'name="retire_free_years"' in c.get("/settings?tab=economy").get_data(as_text=True),
+          "the penalty-free years are set in Settings")
+    db.set_setting("retire_free_years", "2")
+
+    check("dividend" in sm5_.KEPT and "fuel card" in sm5_.KEPT and "truck market sale" in sm5_.KEPT,
+          "dividends, fuel card refunds and Truck Market sales stay on top of the save")
+    co0_, bd0_ = eco5_.balance(), eco5_.balance("driver", boss_)
+    check(c.get("/dividends").status_code == 200, "the Owner has a Dividends page")
+    post("/dividends/pay", {"amount": "2500", "note": "<b>Q4</b>"})
+    check(abs(eco5_.balance() - co0_ + 2500) < 0.01 and abs(eco5_.balance("driver", boss_) - bd0_ - 2500) < 0.01,
+          "a dividend moves money from the company to the Owner's own bank account")
+    pg_ = c.get("/dividends").get_data(as_text=True)
+    check("Owner dividend: &lt;b&gt;Q4" in pg_ and "<b>Q4" not in pg_, "dividends are listed, the note escaped")
+    post("/dividends/pay", {"amount": str(eco5_.balance() + 1)})
+    post("/dividends/pay", {"amount": "-5"})
+    check(abs(eco5_.balance("driver", boss_) - bd0_ - 2500) < 0.01, "can't pay more than the company has, or less than nothing")
+    r_ = uc.get("/dividends")
+    check(r_.status_code in (302, 403), "drivers can't open Dividends")
+    upost("/dividends/pay", {"amount": "10"})
+    check(abs(eco5_.balance("driver", boss_) - bd0_ - 2500) < 0.01 and abs(eco5_.balance("driver", up_) - eco5_.balance("driver", up_)) < 0.01
+          and db.val("SELECT COUNT(*) FROM ledger WHERE category='dividend' AND user_id=?", (up_,)) == 0, "or pay themselves one")
+
+    db.set_setting("fuel_card_limit", "50")
+    check(fu5_.card(up_) and "fuel-card" in uc.get("/fuel").get_data(as_text=True), "the Fuel page shows the week's fuel card")
+    sp0_, dd0_ = fu5_.card_spent(up_), eco5_.balance("driver", up_)
+    fu5_.book(up_, "fuel", 40, "ats", 0, 0)
+    cost_ = round(fu5_.card_spent(up_) - sp0_, 2)
+    over_ = round(min(cost_, max(0.0, sp0_ + cost_ - 50)), 2)
+    check(over_ > 0 and abs(eco5_.balance("driver", up_) - dd0_ + over_) < 0.01
+          and abs(db.val("SELECT SUM(amount) FROM ledger WHERE category='fuel card' AND account='company'") - over_) < 0.01,
+          f"past the weekly limit the driver pays the rest ({over_:.2f} of {cost_:.2f})")
+    dd1_ = eco5_.balance("driver", up_)
+    db.set_setting("fuel_card_limit", "0")
+    fu5_.book(up_, "fuel", 40, "ats", 0, 0)
+    check(abs(eco5_.balance("driver", up_) - dd1_) < 0.01 and fu5_.card(up_) is None, "no limit: the company pays it all")
+    post("/settings", {"section": "economy", "fuel_card_limit": "300"})
+    check(db.setting_f("fuel_card_limit") == 300, "the fuel card limit is set in Settings")
+    db.set_setting("fuel_card_limit", "0")
+
+    mk_ = db.insert("trucks", brand="Freightliner", model="Cascadia", plate="MKT1", purchase_price=90000, odometer=10000,
+                    status="active", created_at=_t5.time())
+    upost("/truck-market/list", {"truck": str(mk_), "price": "5"})
+    check(db.val("SELECT market_price FROM trucks WHERE id=?", (mk_,)) is None, "drivers can't list trucks")
+    post("/truck-market/list", {"truck": str(ls_), "price": "100"})
+    check(db.val("SELECT market_price FROM trucks WHERE id=?", (ls_,)) is None, "a leased truck can't be listed")
+    post("/truck-market/list", {"truck": str(mk_), "price": "40000"})
+    check(db.val("SELECT market_price FROM trucks WHERE id=?", (mk_,)) == 40000 and "MKT1" in uc.get("/truck-market").get_data(as_text=True),
+          "the company lists a truck and drivers see it on the Truck Market")
+    oo_was_ = db.setting("owner_operators")
+    db.set_setting("owner_operators", "0")
+    upost(f"/truck-market/{mk_}/buy")
+    check(not oo5_.active(up_), "with owner-operators off, nobody can buy")
+    db.set_setting("owner_operators", "1")
+    upost(f"/truck-market/{mk_}/buy")
+    check(not oo5_.active(up_) and db.val("SELECT status FROM trucks WHERE id=?", (mk_,)) == "active", "not enough money: refused")
+    eco5_.post("pay", 50000, "test pay", account="driver", user_id=up_)
+    co0_, dd0_ = eco5_.balance(), bk5_.balance(up_)
+    r_ = upost(f"/truck-market/{mk_}/buy")
+    o_ = oo5_.active(up_)
+    check(r_.status_code == 302 and o_ and o_["how"] == "buy" and o_["price"] == 40000 and "Cascadia" in o_["truck_name"]
+          and db.val("SELECT status FROM trucks WHERE id=?", (mk_,)) == "sold" and abs(eco5_.balance() - co0_ - 40000) < 0.01
+          and abs(bk5_.balance(up_) - dd0_ + 40000) < 0.01, "buying a listed truck makes the driver an owner-operator with it")
+    tmp_ = uc.get("/truck-market").get_data(as_text=True)
+    check("MKT1" not in tmp_.split("<h2>For sale</h2>")[1] and 'id="tm-mine"' in tmp_ and 'action="/truck-market/' not in tmp_,
+          "a sold truck leaves the market")
+    mk2_ = db.insert("trucks", brand="Volvo", model="VNR", plate="MKT2", purchase_price=1, odometer=0, status="active",
+                     created_at=_t5.time(), market_price=10)
+    upost(f"/truck-market/{mk2_}/buy")
+    check(db.val("SELECT status FROM trucks WHERE id=?", (mk2_,)) == "active", "one own truck at a time")
+    post(f"/truck-market/{mk2_}/unlist")
+    check(db.val("SELECT market_price FROM trucks WHERE id=?", (mk2_,)) is None, "the company can take a truck off the market")
+    db.ex("UPDATE oo_trucks SET status='ended' WHERE user_id=?", (up_,))
+    db.set_setting("owner_operators", oo_was_ or "0")
+    print("Pay raises, truck warranties, diesel alerts, performance reviews, overtime")
+    from fmpro import payraise as pr6_, warranty as wa6_, fuelalerts as fa6_, reviews as rv6_, overtime as ot6_
+    from fmpro.roles import pay_rate as _rate6
+    pd_ = _cu5("raiseme", "Raise Me", "raiseme1234", role="driver")
+    r0_ = _rate6(pd_)
+    r_ = post(f"/drivers/{pd_}/raise", {"pct": "10", "reason": "<b>clean year</b>"})
+    check(r_.status_code == 302 and abs(_rate6(pd_) - r0_ * 1.1) < 1e-6
+          and db.val("SELECT COUNT(*) FROM pay_raises WHERE user_id=?", (pd_,)) == 1
+          and db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '%10% raise%'", (pd_,)) == 1,
+          "a Manager gives a 10% raise: the rate goes up, it's recorded and the driver is told")
+    pg_ = c.get(f"/drivers/{pd_}").get_data(as_text=True)
+    check('id="pay-history"' in pg_ and "&lt;b&gt;clean year" in pg_ and "<b>clean year" not in pg_ and "+10.0%" in pg_,
+          "the profile lists the pay change, the reason escaped")
+    for bad_ in ("500", "0", "-90", "abc"):
+        post(f"/drivers/{pd_}/raise", {"pct": bad_})
+    check(db.val("SELECT COUNT(*) FROM pay_raises WHERE user_id=?", (pd_,)) == 1, "a change past -50..+100%, 0 or not a number is refused")
+    r_ = upost(f"/drivers/{pd_}/raise", {"pct": "50"})
+    r2_ = upost(f"/drivers/{up_}/raise", {"pct": "50"})
+    r3_ = post(f"/drivers/{boss_}/raise", {"pct": "50"})
+    check(r_.status_code in (302, 403) and r2_.status_code in (302, 403) and r3_.status_code == 403
+          and db.val("SELECT COUNT(*) FROM pay_raises WHERE user_id IN (?,?,?)", (pd_, up_, boss_)) == 1,
+          "drivers can't change pay (their own or anyone's) and nobody raises themself")
+    check('id="pay-history"' not in uc.get(f"/drivers/{pd_}").get_data(as_text=True), "another driver doesn't see someone's pay changes")
+    post(f"/drivers/{pd_}/raise", {"pct": "-10"})
+    check(abs(_rate6(pd_) - r0_ * 1.1 * 0.9) < 1e-6 and pr6_.history(pd_)[0]["pct"] < 0, "a pay cut is recorded too")
+
+    wt_ = db.insert("trucks", brand="Kenworth", model="W990", plate="WAR1", purchase_price=200000, odometer=0, status="active",
+                    created_at=_t5.time())
+    q_ = wa6_.quote(db.one("SELECT * FROM trucks WHERE id=?", (wt_,)))
+    check(q_ and abs(q_["price"] - fp5_.truck_value(db.one("SELECT * FROM trucks WHERE id=?", (wt_,)))["gross"] * 0.06) < 0.01
+          and q_["months"] == 12 and 'id="warranty"' in c.get(f"/fleet/truck/{wt_}").get_data(as_text=True),
+          f"a warranty costs 6% of the truck's value ({q_})")
+    co0_ = eco5_.balance()
+    upost(f"/fleet/truck/{wt_}/warranty")
+    check(wa6_.active(wt_) is None, "drivers can't buy warranties")
+    post(f"/fleet/truck/{wt_}/warranty")
+    w_ = wa6_.active(wt_)
+    check(w_ and abs(eco5_.balance() - co0_ + q_["price"]) < 0.01 and "warranty" in sm5_.KEPT
+          and db.val("SELECT COUNT(*) FROM ledger WHERE category='warranty'") == 1,
+          "buying one charges the company once, and it stays on top of the save")
+    post(f"/fleet/truck/{wt_}/warranty")
+    post(f"/fleet/truck/{ls_}/warranty")
+    check(db.val("SELECT COUNT(*) FROM truck_warranties") == 1, "one at a time, and none for a leased truck")
+    db.ex("UPDATE trucks SET wear_engine=0.05 WHERE id=?", (wt_,))
+    bill_ = eco5_.repair_price(wt_)
+    co0_ = eco5_.balance()
+    post("/fleet/maintenance", {"truck_id": str(wt_), "kind": "repair"})
+    m_ = db.one("SELECT * FROM maintenance WHERE truck_id=? ORDER BY id DESC LIMIT 1", (wt_,))
+    check(bill_ > 0 and m_["cost"] == 0 and "Warranty paid" in (m_["notes"] or "") and abs(eco5_.balance() - co0_) < 0.01
+          and abs(wa6_.active(wt_)["paid_out"] - bill_) < 0.01, f"a repair under warranty costs the company nothing ({bill_:.2f})")
+    check(wa6_.cover(wt_, 10 ** 9)[0] > 0 and wa6_.active(wt_)["left"] == 0, "the cover runs out at 5x the price")
+    db.ex("UPDATE truck_warranties SET ends_at=? WHERE truck_id=?", (_t5.time() - 1, wt_))
+    check(wa6_.cover(wt_, 500) == (500, 0) and wa6_.quote(db.one("SELECT * FROM trucks WHERE id=?", (wt_,))),
+          "after it ends repairs are paid again, and a new one can be bought")
+    post("/fleet/truck/save", {"brand": "Volvo", "model": "VNL 860", "plate": "WAR2", "purchase_price": "180000", "warranty": "1"})
+    check(wa6_.active(db.val("SELECT id FROM trucks WHERE plate='WAR2'")), "a warranty can be bought with a new truck")
+    post("/settings", {"section": "economy", "warranty_pct": "8", "warranty_months": "24"})
+    check(db.setting_f("warranty_pct") == 8 and wa6_.months() == 24, "the warranty price and length are set in Settings")
+    db.set_setting("warranty_pct", "6"); db.set_setting("warranty_months", "12")
+
+    cs_, cp_ = fa6_.cheapest("ats", 2)
+    upost("/fuel/alert", {"game": "ats", "price": f"{cs_[1] * 3.785411784 + 0.001:.4f}"})
+    check(abs(fa6_.alerts(up_)["ats"] - cs_[1]) < 0.001 and 'id="fuel-alerts"' in uc.get("/fuel").get_data(as_text=True),
+          "a driver sets a diesel alert in dollars a gallon, kept per litre")
+    _sa6 = fa6_.fuel_prices.state_at
+    where_ = {"s": cp_[0]}
+    fa6_.fuel_prices.state_at = lambda g, x, z: where_["s"]
+    fa6_._last.clear()
+    try:
+        T_ = _t5.time()
+        n0_ = db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '%Cheap diesel%'", (up_,))
+        r1_ = fa6_.check(up_, "ats", 1, 1, T_)
+        where_["s"] = cs_[0]
+        r2_ = fa6_.check(up_, "ats", 1, 1, T_ + 10)
+        r3_ = fa6_.check(up_, "ats", 1, 1, T_ + 70)
+        r4_ = fa6_.check(up_, "ats", 1, 1, T_ + 140)
+        where_["s"] = cp_[0]; fa6_.check(up_, "ats", 1, 1, T_ + 210)
+        where_["s"] = cs_[0]
+        r5_ = fa6_.check(up_, "ats", 1, 1, T_ + 280)
+        r6_ = fa6_.check(None, "ats", 1, 1, T_ + 400)
+        n1_ = db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '%Cheap diesel%'", (up_,))
+        check((r1_ is None or cp_[1] <= cs_[1] + 0.0011) and r2_ is None and r3_ == cs_[0] and r4_ is None and r5_ is None
+              and r6_ is None and n1_ - n0_ == 1, "entering a cheap state sends one notice: once a minute, not twice in 6 hours")
+        where_["s"] = cp_[0]
+        upost("/fuel/alert", {"game": "ats", "price": ""})
+        check("ats" not in fa6_.alerts(up_), "an empty price turns the alert off")
+        upost("/fuel/alert", {"game": "nope", "price": "3"})
+        upost("/fuel/alert", {"game": "ets2", "price": "-3"})
+        check(fa6_.alerts(up_) == {}, "a bad game or price is refused")
+    finally:
+        fa6_.fuel_prices.state_at = _sa6
+
+    check(rv6_.quarter_key(_t5.mktime((2026, 11, 15, 12, 0, 0, 0, 0, -1))) == "2026-Q4"
+          and rv6_.quarter_bounds("2026-Q4")[1] == _t5.mktime((2027, 1, 1, 0, 0, 0, 0, 0, -1)), "quarters run Jan-Mar ... Oct-Dec")
+    nowq_ = _t5.time()
+    db.insert("jobs", user_id=pd_, game="ats", source="manual", status="delivered", cargo="Steel", source_city="A", destination_city="B",
+              income=1000, revenue=1000, driven_km=500, fuel_used=150, score=96, game_time_deadline=100, game_time_end=150,
+              started_at=nowq_ - 60, finished_at=nowq_)
+    sg_ = rv6_.suggest(pd_)
+    check(sg_["loads"] == 1 and sg_["safety"] == 5 and sg_["late"] == 1 and sg_["ontime"] == 1, f"scores are suggested from the quarter's loads ({sg_})")
+    post(f"/drivers/{pd_}/review", {"safety": "5", "ontime": "4", "fuel": "3", "note": "<i>steady</i>"})
+    post(f"/drivers/{pd_}/review", {"safety": "4", "ontime": "4", "fuel": "4", "note": "<i>steady</i>"})
+    rr_ = db.q("SELECT * FROM perf_reviews WHERE user_id=?", (pd_,))
+    pg_ = c.get(f"/drivers/{pd_}").get_data(as_text=True)
+    check(len(rr_) == 1 and rr_[0]["overall"] == 4.0 and 'id="reviews"' in pg_ and "&lt;i&gt;steady" in pg_ and "<i>steady" not in pg_
+          and db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '%review%'", (pd_,)) == 2,
+          "one review a quarter (saving again replaces it), shown on the profile with the note escaped")
+    post(f"/drivers/{pd_}/review", {"safety": "7", "ontime": "4", "fuel": "4"})
+    r_ = upost(f"/drivers/{pd_}/review", {"safety": "1", "ontime": "1", "fuel": "1"})
+    r2_ = post(f"/drivers/{boss_}/review", {"safety": "5", "ontime": "5", "fuel": "5"})
+    check(db.val("SELECT overall FROM perf_reviews WHERE user_id=?", (pd_,)) == 4.0 and r_.status_code in (302, 403)
+          and r2_.status_code == 403, "a score past 5 is refused; drivers can't review, nobody reviews themself")
+    check('id="reviews"' not in uc.get(f"/drivers/{pd_}").get_data(as_text=True), "another driver doesn't see someone's reviews")
+
+    db.ex("UPDATE jobs SET driving_s=0 WHERE user_id=?", (pd_,))
+    db.insert("jobs", user_id=pd_, game="ats", source="manual", status="delivered", cargo="Wood", source_city="A", destination_city="B",
+              income=1, revenue=1, driven_km=1, driving_s=8 * 3600, started_at=nowq_ - 30, finished_at=nowq_ - 20)
+    check(ot6_.extra({"id": 0, "user_id": pd_, "driving_s": 4 * 3600}, 100) == (0.0, 0.0), "overtime is off by default")
+    db.set_setting("overtime_hours", "10")
+    check(ot6_.extra({"id": 0, "user_id": pd_, "driving_s": 4 * 3600}, 100) == (2.0, 25.0)
+          and ot6_.extra({"id": 0, "user_id": pd_, "driving_s": 1 * 3600}, 100) == (0.0, 0.0),
+          "8 h this week + a 4 h load with a 10 h limit: 2 h at time and a half (25 of 100 extra); a 1 h load: none")
+    oj_ = db.insert("jobs", user_id=pd_, game="ats", source="manual", status="delivered", cargo="Hay", source_city="Reno", destination_city="Elko",
+                    income=5000, revenue=5000, driven_km=400, driving_s=4 * 3600, started_at=nowq_ - 10, finished_at=nowq_)
+    eco5_.settle_job(oj_)
+    jp_ = db.val("SELECT driver_pay FROM jobs WHERE id=?", (oj_,))
+    ot_ = db.val("SELECT amount FROM ledger WHERE job_id=? AND category='overtime'", (oj_,))
+    wg_ = db.val("SELECT amount FROM ledger WHERE job_id=? AND account='wages' AND description LIKE 'Overtime for%'", (oj_,))
+    check(ot_ and abs(-ot_ - jp_ * 0.25) < 0.01 and abs(wg_ + ot_) < 0.01
+          and abs(db.val("SELECT profit FROM jobs WHERE id=?", (oj_,)) - (5000 - jp_ + ot_ - (db.val("SELECT fuel_cost FROM jobs WHERE id=?", (oj_,)) or 0))) < 0.01,
+          f"settling a load past the limit pays overtime as its own pay stub line ({ot_})")
+    post("/settings", {"section": "economy", "overtime_hours": "45", "overtime_pct": "100"})
+    check(ot6_.limit_h() == 45 and ot6_.pct() == 100 and 'name="overtime_hours"' in c.get("/settings?tab=economy").get_data(as_text=True),
+          "overtime is set in Settings")
+    db.set_setting("overtime_hours", "0"); db.set_setting("overtime_pct", "50")
+
+    print("Cargo claims, paid time off, expense claims, annual inspections, fuel bonus")
+    from fmpro import cargoclaims as cc7_, pto as pto7_, expclaims as ex7_, annualinsp as ai7_, fuelbonus as fb7_
+    from fmpro import compliance as cp7_
+    import datetime as _d7
+    import json as _j7
+    now7_ = _t5.time()
+    cj_ = db.insert("jobs", user_id=pd_, game="ats", source="manual", status="delivered", cargo="Porcelain", source_city="Reno",
+                    destination_city="Elko", income=10000, revenue=9000, cargo_damage=0.10, driven_km=300, fuel_used=0,
+                    started_at=now7_ - 20, finished_at=now7_ - 10)
+    check(cc7_.quote(db.one("SELECT * FROM jobs WHERE id=?", (cj_,))) == (0.0, 0.0), "cargo claims are off by default")
+    db.set_setting("cargo_claim_pct", "5"); db.set_setting("cargo_claim_driver_pct", "25")
+    eco5_.settle_job(cj_)
+    cr_ = cc7_.for_job(cj_)
+    co_ = db.val("SELECT SUM(amount) FROM ledger WHERE job_id=? AND category='cargo claim' AND account='company'", (cj_,))
+    dr_ = db.val("SELECT SUM(amount) FROM ledger WHERE job_id=? AND category='cargo claim' AND account='driver' AND user_id=?", (cj_, pd_))
+    jr_ = db.one("SELECT * FROM jobs WHERE id=?", (cj_,))
+    check(cr_ and cr_["amount"] == 1000 and cr_["driver_share"] == 250 and abs(co_ + 750) < 0.01 and abs(dr_ + 250) < 0.01
+          and abs(jr_["profit"] - (9000 - jr_["driver_pay"] - 750 - (jr_["fuel_cost"] or 0))) < 0.01
+          and db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '%claimed%damaged cargo%'", (pd_,)) == 1,
+          f"10% damage past a 5% threshold: a {cr_ and cr_['amount']} claim, 25% from the driver, the rest off the load's profit")
+    check(cc7_.on_delivery(jr_) == 0 and db.val("SELECT COUNT(*) FROM cargo_claims WHERE job_id=?", (cj_,)) == 1,
+          "a load is claimed for only once")
+    check('id="cargo-claim"' in c.get(f"/jobs/{cj_}").get_data(as_text=True), "the claim shows on the job")
+    check(cc7_.quote(dict(jr_, cargo_damage=0.03)) == (0.0, 0.0), "damage under the threshold brings no claim")
+    db.set_setting("cargo_claim_pct", "0"); db.set_setting("cargo_claim_driver_pct", "0")
+
+    check(pto7_.balance(pd_) == 0 and 'id="pto-balance"' not in c.get(f"/drivers/{pd_}").get_data(as_text=True),
+          "paid time off is off by default")
+    db.set_setting("pto_hours", "10"); db.set_setting("pto_since", str(round(now7_ - 86400)))
+    db.insert("jobs", user_id=pd_, game="ats", source="manual", status="delivered", cargo="Hay", source_city="A", destination_city="B",
+              income=1, revenue=1, driven_km=1, driving_s=40 * 3600, started_at=now7_ - 40, finished_at=now7_ - 30)
+    b0_ = pto7_.balance(pd_)
+    check(b0_ == int(pto7_.hours(pd_) // 10) and b0_ >= 4 and 'id="pto-balance"' in c.get(f"/drivers/{pd_}").get_data(as_text=True),
+          f"a paid day per 10 driving hours ({b0_} days), shown on the profile")
+    tmr_ = (_d7.date.today() + _d7.timedelta(days=1)).isoformat()
+    end_ = (_d7.date.today() + _d7.timedelta(days=2)).isoformat()
+    post(f"/drivers/{pd_}/time-off", {"start_day": tmr_, "end_day": end_, "use_pto": "1"})
+    to1_ = db.val("SELECT id FROM time_off WHERE user_id=? AND start_day=?", (pd_, tmr_))
+    check(to1_ and pto7_.for_stretch(to1_)["days"] == 2 and pto7_.balance(pd_) == b0_ - 2, "booking 2 days with paid days uses 2")
+    pto7_.process()
+    check(pto7_.for_stretch(to1_)["paid_at"] is None, "paid days aren't paid before the time off starts")
+    post(f"/time-off/{to1_}/delete")
+    check(pto7_.for_stretch(to1_) is None and pto7_.balance(pd_) == b0_, "removing unpaid time off gives the days back")
+    td_ = _t5.strftime("%Y-%m-%d")
+    post(f"/drivers/{pd_}/time-off", {"start_day": td_, "end_day": (_d7.date.today() + _d7.timedelta(days=20)).isoformat(), "use_pto": "1"})
+    to2_ = db.val("SELECT id FROM time_off WHERE user_id=? AND start_day=?", (pd_, td_))
+    pto7_.process(); pto7_.process()
+    pu_ = pto7_.for_stretch(to2_)
+    wpto_ = db.q("SELECT amount FROM ledger WHERE user_id=? AND account='wages' AND description LIKE 'Paid time off%'", (pd_,))
+    cpto_ = db.val("SELECT SUM(amount) FROM ledger WHERE category='paid time off'", (), 0)
+    check(pu_ and pu_["days"] == b0_ and pu_["paid_at"] and len(wpto_) == 1 and abs(wpto_[0]["amount"] - b0_ * 200) < 0.01
+          and abs(cpto_ + b0_ * 200) < 0.01 and pto7_.balance(pd_) == 0,
+          "a stretch with more days than the balance uses all of it, paid once when it starts (wages + company)")
+    post(f"/time-off/{to2_}/delete")
+    check(pto7_.balance(pd_) == 0 and db.val("SELECT COUNT(*) FROM pto_used WHERE user_id=?", (pd_,)) == 1,
+          "paid days that were paid stay used when the time off is removed")
+    db.set_setting("pto_hours", "0")
+
+    r_ = upost("/expense-claims", {"category": "meals", "amount": "42.50", "note": "<b>lunch</b>"})
+    ec_ = db.val("SELECT id FROM expense_claims WHERE user_id=? ORDER BY id DESC LIMIT 1", (up_,))
+    check(r_.status_code == 302 and ec_ and db.val("SELECT status FROM expense_claims WHERE id=?", (ec_,)) == "pending"
+          and db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE 'Expense claim from%'", (boss_,)) >= 1,
+          "a driver sends an expense claim and the Owner is told")
+    for bad_ in ({"category": "meals", "amount": "0"}, {"category": "meals", "amount": "20000"},
+                 {"category": "bogus", "amount": "5"}, {"category": "meals", "amount": "abc"}):
+        upost("/expense-claims", bad_)
+    check(db.val("SELECT COUNT(*) FROM expense_claims WHERE user_id=?", (up_,)) == 1, "a bad amount or category is refused")
+    pg_ = uc.get("/expense-claims").get_data(as_text=True)
+    check("&lt;b&gt;lunch" in pg_ and "<b>lunch" not in pg_ and 'id="claims-pending"' not in pg_,
+          "the note is escaped; a driver doesn't see others' claims to decide")
+    r_ = upost(f"/expense-claims/{ec_}/approve")
+    check(r_.status_code in (302, 403) and db.val("SELECT status FROM expense_claims WHERE id=?", (ec_,)) == "pending",
+          "a driver can't approve a claim")
+    check('id="claims-pending"' in c.get("/expense-claims").get_data(as_text=True), "the Owner sees claims waiting")
+    post(f"/expense-claims/{ec_}/approve"); post(f"/expense-claims/{ec_}/approve")
+    wex_ = db.q("SELECT amount FROM ledger WHERE user_id=? AND account='wages' AND description LIKE 'Expense claim #%'", (up_,))
+    cex_ = db.q("SELECT amount FROM ledger WHERE category='expense claim'")
+    check(db.val("SELECT status FROM expense_claims WHERE id=?", (ec_,)) == "approved" and len(wex_) == 1
+          and wex_[0]["amount"] == 42.5 and len(cex_) == 1 and cex_[0]["amount"] == -42.5,
+          "an approved claim is paid once with the next pay and booked on the company")
+    upost("/expense-claims", {"category": "parking", "amount": "15"})
+    ec2_ = db.val("SELECT id FROM expense_claims WHERE user_id=? ORDER BY id DESC LIMIT 1", (up_,))
+    post(f"/expense-claims/{ec2_}/reject", {"reason": "no receipt"})
+    check(db.val("SELECT status FROM expense_claims WHERE id=?", (ec2_,)) == "rejected"
+          and db.val("SELECT COUNT(*) FROM ledger WHERE description LIKE ?", (f"Expense claim #{ec2_}%",)) == 0
+          and db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '%rejected: no receipt%'", (up_,)) == 1,
+          "a rejected claim pays nothing and the driver is told why")
+    post("/expense-claims", {"category": "tools", "amount": "30"})
+    ec3_ = db.val("SELECT id FROM expense_claims WHERE user_id=? ORDER BY id DESC LIMIT 1", (boss_,))
+    r_ = post(f"/expense-claims/{ec3_}/approve")
+    check(r_.status_code == 403 and db.val("SELECT status FROM expense_claims WHERE id=?", (ec3_,)) == "pending",
+          "nobody approves their own claim")
+    for _ in range(12):
+        upost("/expense-claims", {"category": "meals", "amount": "1"})
+    check(db.val("SELECT COUNT(*) FROM expense_claims WHERE user_id=? AND status='pending'", (up_,)) == 10,
+          "at most 10 claims wait at once")
+    db.ex("DELETE FROM expense_claims WHERE status='pending'")
+
+    it_ = db.insert("trucks", brand="Peterbilt", model="389", plate="INSP1", purchase_price=150000, odometer=0, status="active",
+                    created_at=now7_ - 400 * 86400)
+    since7_ = db.setting("annual_insp_since")
+    check(since7_ and not ai7_.overdue(it_), "an old truck isn't overdue right after the update (the clock starts then)")
+    db.set_setting("annual_insp_since", "0")
+    check(ai7_.overdue(it_) and "inspection overdue" in c.get("/fleet").get_data(as_text=True)
+          and 'id="annual-insp"' in c.get(f"/fleet/truck/{it_}").get_data(as_text=True),
+          "a truck past a year since it joined is overdue, flagged on Fleet and its page")
+    iid_ = cp7_.inspect(pd_, {"game": "ats"}, truck_id=it_, level=2)
+    fd_ = _j7.loads(db.val("SELECT findings FROM inspections WHERE id=?", (iid_,)))
+    check(any(f_["code"] == "ANNUAL" and f_["fine"] == 500 for f_ in fd_), "a roadside inspection fines the overdue inspection")
+    iid_ = cp7_.inspect(pd_, {"game": "ats"}, truck_id=it_, level=3)
+    check(not any(f_["code"] == "ANNUAL" for f_ in _j7.loads(db.val("SELECT findings FROM inspections WHERE id=?", (iid_,)))),
+          "a level 3 (driver only) inspection doesn't check it")
+    db.insert("maintenance", truck_id=it_, kind="inspection", cost=150, odometer=0, user_id=boss_, created_at=now7_)
+    check(not ai7_.overdue(it_) and ai7_.status(db.one("SELECT * FROM trucks WHERE id=?", (it_,)))["state"] == "ok",
+          "logging an inspection clears it")
+    db.ex("UPDATE maintenance SET created_at=? WHERE truck_id=? AND kind='inspection'", (now7_ - 350 * 86400, it_))
+    check(ai7_.status(db.one("SELECT * FROM trucks WHERE id=?", (it_,)))["state"] == "soon", "due within 30 days: due soon")
+    db.set_setting("inspection_due_days", "0")
+    check(ai7_.status(db.one("SELECT * FROM trucks WHERE id=?", (it_,))) is None, "0 days turns the rule off")
+    db.set_setting("inspection_due_days", "365"); db.set_setting("annual_insp_since", since7_)
+
+    fj_ = {"id": 0, "user_id": pd_, "game": "ats", "driven_km": 500, "fuel_used": 1, "source_city": "A", "destination_city": "B"}
+    check(fb7_.check(fj_) == 0, "the fuel bonus is off by default")
+    db.set_setting("fuel_bonus", "100")
+    for _ in range(5):
+        db.insert("jobs", user_id=up_, game="ats", source="manual", status="delivered", cargo="Hay", source_city="A",
+                  destination_city="B", income=1, revenue=1, driven_km=500, fuel_used=200, started_at=now7_ - 50, finished_at=now7_ - 40)
+    avg_ = fb7_.fleet_avg(fj_)
+    check(avg_ and avg_ > 0.2 and fb7_.check(dict(fj_, fuel_used=avg_ * 5 * 1.5)) == 0 and fb7_.check(dict(fj_, driven_km=10)) == 0,
+          f"no bonus for burning more than the fleet average ({avg_:.1f} L/100 km) or for a short load")
+    fbj_ = db.insert("jobs", user_id=pd_, game="ats", source="manual", status="delivered", cargo="Hay", source_city="Reno",
+                     destination_city="Elko", income=3000, revenue=3000, driven_km=500, fuel_used=1, started_at=now7_ - 10, finished_at=now7_)
+    eco5_.settle_job(fbj_)
+    jr_ = db.one("SELECT * FROM jobs WHERE id=?", (fbj_,))
+    check(db.val("SELECT amount FROM ledger WHERE job_id=? AND category='fuel bonus'", (fbj_,)) == -100
+          and db.val("SELECT amount FROM ledger WHERE job_id=? AND account='wages' AND description LIKE 'Fuel-efficiency bonus%'", (fbj_,)) == 100
+          and abs(jr_["profit"] - (3000 - jr_["driver_pay"] - 100 - (jr_["fuel_cost"] or 0))) < 0.01,
+          "a load under the fleet average pays the bonus with the next pay, off the load's profit")
+    db.set_setting("fuel_bonus", "0")
+
+    post("/settings", {"section": "economy", "cargo_claim_pct": "10", "cargo_claim_x": "2", "cargo_claim_driver_pct": "50",
+                       "pto_hours": "80", "pto_day_pay": "250", "inspection_due_days": "180", "inspection_overdue_fine": "750",
+                       "fuel_bonus": "25"})
+    sp_ = c.get("/settings?tab=economy").get_data(as_text=True)
+    check(db.setting("cargo_claim_pct") in ("10", "10.0") and db.setting_f("cargo_claim_x") == 2 and db.setting_f("pto_hours") == 80
+          and db.setting_f("pto_day_pay") == 250 and db.setting_f("inspection_due_days") == 180 and db.setting_f("fuel_bonus") == 25
+          and all(f'name="{k_}"' in sp_ for k_ in ("cargo_claim_pct", "pto_hours", "inspection_due_days", "fuel_bonus", "fuel_bonus_min_km")),
+          "all five are set in Settings")
+    for k_, v_ in (("cargo_claim_pct", "0"), ("cargo_claim_x", "1"), ("cargo_claim_driver_pct", "0"), ("pto_hours", "0"),
+                   ("pto_day_pay", "200"), ("inspection_due_days", "365"), ("inspection_overdue_fine", "500"), ("fuel_bonus", "0")):
+        db.set_setting(k_, v_)
     sm_write(profA, "autosave", 251020, 0, encrypt_=True)
     tC = sm_write(profA, "fmp_contract_7", 999, 1)
     sm_write(profA, "9", 888, 1, name_="Fleet Manager Pro - Contract #9")

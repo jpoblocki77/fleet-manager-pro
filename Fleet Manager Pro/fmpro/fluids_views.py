@@ -33,7 +33,7 @@ def page():
     want = request.args.get("user", "")
     me = int(want) if want.isdecimal() and any(d["id"] == int(want) for d in drivers) else (local_user() or user()["id"])
     rng = request.args.get("range") if request.args.get("range") in fluids.RANGES else "1h"
-    return render_template("fluids.html", drivers=drivers, me=me, ranges=RANGE_LABELS, rng=rng,
+    return render_template("fluids.html", drivers=drivers, me=me, ranges=RANGE_LABELS, rng=rng, card=fuel_prices.card(me),
                            sample_s=fluids.SAMPLE_S)
 
 

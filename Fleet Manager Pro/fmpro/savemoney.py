@@ -60,7 +60,9 @@ KEPT = ("maintenance", "repairs", "compliance fine", "inspection fine", "licence
         "factoring fee", "broker premium", "retirement match", "retirement penalty", "retirement forfeit",
         "training", "marketing", "sponsorship", "office upgrade", "office costs", "truck upgrade", "fuel contract",
         "fuel savings", "investment", "investment return", "reserve", "reserve cover",
-        "contract bonus", "customer bonus", "customer penalty")
+        "contract bonus", "customer bonus", "customer penalty",
+        "dividend", "fuel card", "truck market sale", "warranty",
+        "cargo claim", "paid time off", "expense claim", "fuel bonus")
 # on a driver's own profile (not sharing the company's save), also kept: interest and growth Fleet Manager Pro pays into
 # their savings and retirement accounts, which count as part of the game's bank but the game never paid
 DRIVER_KEPT = ("savings interest", "retirement growth", "retirement match")

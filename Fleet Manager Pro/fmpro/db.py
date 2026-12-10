@@ -249,7 +249,7 @@ DEFAULT_SETTINGS = {
     "xp_per_km": "1.0", "xp_per_tonne": "2.0",
     "speeding_tolerance_kmh": "5",
     "nl_short_km": "0",                 # Best next load: a short load's loaded drive is under this (0 = 500 mi / 800 km)
-    "auto_create_trucks": "1", "auto_charge_repairs": "1", "repair_cost_per_pct": "40", "wear_soon_pct": "10",
+    "auto_create_trucks": "1", "auto_charge_repairs": "1", "repair_cost_per_pct": "40", "wear_soon_pct": "10", "worn_truck_pct": "15",
     # price list shown in Record maintenance (a repair is priced from the truck's wear instead)
     "maint_price_service": "800", "maint_price_tyres": "2400", "maint_price_inspection": "150",
     "maint_price_upgrade": "0", "maint_price_wash": "40", "dvir_repair_per_defect": "250",
@@ -292,7 +292,12 @@ DEFAULT_SETTINGS = {
     "per_diem": "0", "savings_apr": "2", "savings_credit_min": "1000",   # perdiem.py, savings.py
     "offsite_backup": "0", "offsite_dir": "", "offsite_keep": "10",       # offsite.py
     "invoice_terms": "0", "invoice_factor_pct": "3",                     # invoices.py: days to pay, factoring fee
-    "retire_match_pct": "50", "retire_match_cap": "6", "retire_return": "5", "retire_vest_weeks": "26",  # retirement.py
+    "retire_match_pct": "50", "retire_match_cap": "6", "retire_return": "5", "retire_vest_weeks": "26", "retire_free_years": "2", "fuel_card_limit": "0",  # retirement.py
+    "warranty_pct": "6", "warranty_months": "12", "overtime_hours": "0", "overtime_pct": "50",  # warranty.py, overtime.py
+    "cargo_claim_pct": "0", "cargo_claim_x": "1", "cargo_claim_driver_pct": "0",          # cargoclaims.py
+    "pto_hours": "0", "pto_day_pay": "200",                                                # pto.py
+    "inspection_due_days": "365", "inspection_overdue_fine": "500",                        # annualinsp.py
+    "fuel_bonus": "0", "fuel_bonus_min_km": "50",                                          # fuelbonus.py
     "brokers_on": "1",                                                   # brokers.py
     "growth_on": "1", "perk_safety_bonus": "0", "perk_signon_bonus": "0",  # training/marketing/upgrades/perks.py
     "reserve_target": "25000",                                           # investments.py
@@ -401,6 +406,14 @@ def init(path):
     explore.init()
     from . import kudos, dotm, milestones, referral, profitshare
     for m in (kudos, dotm, milestones, referral, profitshare):
+        m.init()
+    from . import truckmarket
+    truckmarket.init()
+    from . import payraise, warranty, fuelalerts, reviews
+    for m in (payraise, warranty, fuelalerts, reviews):
+        m.init()
+    from . import cargoclaims, pto, expclaims, annualinsp
+    for m in (cargoclaims, pto, expclaims, annualinsp):
         m.init()
     if setting("repair_cost_lowered") != "1":            # 0.02: 180 per 1% wear made repairs cost far too much
         if setting("repair_cost_per_pct") == "180":

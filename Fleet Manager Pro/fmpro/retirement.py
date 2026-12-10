@@ -7,7 +7,7 @@ in, on up to retire_match_cap % of the pay. The account grows every Friday by re
 Vesting: the driver's own money is always theirs. The company's match becomes theirs after retire_vest_weeks weeks in
 the plan (counted from the first contribution); a driver who is removed sooner loses it back to the company.
 
-Taking money out before retiring costs income tax (it went in untaxed) plus a 10% penalty, and only the vested part
+Taking money out before retiring costs income tax (it went in untaxed) plus a fixed 5% penalty (not a setting), and only the vested part
 can be taken out.
 
 On the ledger the plan is account 'retirement'. A contribution is two lines (category "retirement"): out of the
@@ -26,7 +26,7 @@ from .auth import can, login_required, user
 bp = Blueprint("retirement", __name__)
 log = logging.getLogger("fmpro.bank")
 MAX_PCT = 15.0
-PENALTY_PCT = 10.0
+PENALTY_PCT = 5.0       # locked: the early withdrawal penalty isn't a setting
 WEEK = 7 * 86400
 
 SCHEMA = """
@@ -83,6 +83,27 @@ def _sum(uid, category):
                         (uid, category), 0.0) or 0.0, 2)
 
 
+def free_years():
+    return max(0.0, min(50.0, db.setting_f("retire_free_years", 2)))
+
+
+def first_in(uid):
+    """When this driver's first money went into the plan (a payday share or money put in by hand)."""
+    return db.val("SELECT MIN(created_at) FROM ledger WHERE account='retirement' AND user_id=? AND category='retirement' "
+                  "AND amount>0", (uid,), None)
+
+
+def free_at(uid):
+    """When taking money out stops costing the penalty, or None (no money in yet, or turned off)."""
+    f, y = first_in(uid), free_years()
+    return f + y * 365 * 86400 if f and y > 0 else None
+
+
+def penalty_free(uid, now=None):
+    t = free_at(uid)
+    return t is not None and (now or time.time()) >= t
+
+
 def started(uid):
     return db.val("SELECT MIN(created_at) FROM retire_paid WHERE user_id=? AND own>0", (uid,), None)
 
@@ -122,7 +143,8 @@ def info(uid, now=None):
             "taken": -_sum(uid, "retirement withdrawal"), "unvested": un, "available": round(max(0.0, b - un), 2),
             "started": s, "vests_at": (s + vest_weeks() * WEEK) if s and un > 0 else None,
             "match_pct": match_pct(), "match_cap": match_cap(), "growth_pct": growth(), "vest_weeks": vest_weeks(),
-            "growth_week": round(max(0.0, b) * growth() / 100 / 52, 2)}
+            "growth_week": round(max(0.0, b) * growth() / 100 / 52, 2), "free_at": free_at(uid),
+            "free_years": free_years(), "penalty_free": penalty_free(uid, now)}
 
 
 def _post2(uid, category, amount, text, a, b, when):
@@ -183,8 +205,27 @@ def process(now=None):
     return len(seen)
 
 
+def deposit(uid, amount, now=None):
+    """Put money from the driver's bank account into their retirement account by hand. No company match on it.
+    Returns (ok, message)."""
+    from . import bank, economy
+    cur = db.setting("currency", "$")
+    try:
+        amount = round(float(amount or 0), 2)
+    except (TypeError, ValueError):
+        amount = 0.0
+    if amount < 0.01:
+        return False, "Enter an amount to put in."
+    with bank.lock:
+        have = economy.balance("driver", uid)
+        if amount > have + 0.001:
+            return False, f"You have {cur}{max(0.0, have):,.2f} in your bank account."
+        _post2(uid, "retirement", amount, "Put in by hand", "driver", "retirement", now or time.time())
+    return True, f"{cur}{amount:,.2f} moved from your bank account into your retirement account."
+
+
 def withdraw(uid, amount, now=None):
-    """Take vested money out early: income tax on it and a 10% penalty. Returns (ok, message)."""
+    """Take vested money out early: income tax on it and the fixed 5% penalty. Returns (ok, message)."""
     from . import bank, economy, taxes
     cur = db.setting("currency", "$")
     amount = round(float(amount or 0), 2)
@@ -195,8 +236,9 @@ def withdraw(uid, amount, now=None):
         if amount > avail + 0.001:
             return False, f"You can take out up to {cur}{avail:,.2f} (the company's match isn't yours until it vests)."
         tax = round(amount * taxes.income_rate() / 100, 2)
-        pen = round(amount * PENALTY_PCT / 100, 2)
-        economy.post("retirement withdrawal", -amount, "Taken out early", account="retirement", user_id=uid)
+        free = penalty_free(uid, now)
+        pen = 0.0 if free else round(amount * PENALTY_PCT / 100, 2)
+        economy.post("retirement withdrawal", -amount, "Taken out" if free else "Taken out early", account="retirement", user_id=uid)
         economy.post("retirement withdrawal", amount, "From your retirement account", account="driver", user_id=uid)
         if tax >= 0.01:
             economy.post("income tax", -tax, f"Income tax {taxes.income_rate():g}% on a retirement withdrawal",
@@ -239,6 +281,16 @@ def pct_view():
     v = set_pct(user()["id"], v)
     flash(f"From the next payday on, {v:g}% of your pay goes into your retirement account." if v else
           "Retirement contributions stopped from the next payday on.", "success")
+    return redirect(url_for("retirement.page"))
+
+
+@bp.route("/retirement/deposit", methods=["POST"])
+@login_required
+def deposit_view():
+    ok, msg = deposit(user()["id"], request.form.get("amount", "0"))
+    if ok:
+        db.audit(user()["id"], "retirement deposit", msg)
+    flash(msg, "success" if ok else "error")
     return redirect(url_for("retirement.page"))
 
 

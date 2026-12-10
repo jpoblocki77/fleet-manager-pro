@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Truck Market{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Truck Market</h1>
+    <p>Company trucks for sale to drivers. Buy one with your own money (bank account, then savings) and it becomes your own truck: you're an owner-operator, keeping a share of each load and paying your own fuel and repairs.</p>
+    {% if not on %}<p class="small" id="tm-off">Owner-operators are turned off, so trucks can't be bought here.{% if can('admin') %} Turn them on in <a href="/settings?tab=economy">Settings</a>.{% endif %}</p>{% endif %}
+    {% if mine %}<p class="small" id="tm-mine">You already have your own truck ({{ mine.truck_name }}).</p>{% endif %}</div>
+</div>
+<div class="card flush" style="margin-bottom:16px"><div class="card-head" style="padding:16px 18px 0"><h2>For sale</h2></div>
+  {% if trucks %}<div class="table-wrap"><table><thead><tr><th>Truck</th><th>Plate</th><th>Garage</th><th class="num">Odometer</th><th class="num">Price</th><th></th></tr></thead><tbody>
+  {% for t in trucks %}<tr><td>{{ t.brand }} {{ t.model }}</td><td>{{ t.plate or '—' }}</td><td>{{ t.garage or '—' }}</td><td class="num">{{ t.odometer|dist }}</td><td class="num">{{ t.market_price|money(2) }}</td>
+    <td class="right" style="white-space:nowrap">
+      {% if on and not mine %}<form method="post" action="/truck-market/{{ t.id }}/buy" style="display:inline">{{ csrf() }}<button class="btn primary sm" data-confirm="Buy the {{ t.brand }} {{ t.model }} for {{ t.market_price|money(2) }} from your own money?">Buy</button></form>{% endif %}
+      {% if can('admin') %}<form method="post" action="/truck-market/{{ t.id }}/unlist" style="display:inline">{{ csrf() }}<button class="btn sm">Take off</button></form>{% endif %}
+    </td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<p class="muted" style="padding:0 18px 16px">No trucks for sale right now.</p>{% endif %}
+</div>
+{% if can('admin') %}
+<div class="card"><div class="card-head"><h2>List a company truck</h2></div>
+  {% if own %}<form method="post" action="/truck-market/list" class="fields">{{ csrf() }}
+    <div class="field"><label>Truck</label><select name="truck">{% for t in own %}<option value="{{ t.id }}">{{ t.brand }} {{ t.model }}{% if t.plate %} ({{ t.plate }}){% endif %}</option>{% endfor %}</select></div>
+    <div class="field"><label>Price</label><input name="price" type="number" min="1" step="1" required></div>
+    <div class="field"><label>&nbsp;</label><button class="btn primary">List for sale</button></div>
+  </form>
+  <p class="small muted" style="margin:6px 0 0">Only trucks the company owns outright can be listed (not leased or quick-job trucks). When a driver buys one, the money goes to the company and the truck leaves the fleet.</p>
+  {% else %}<p class="muted">No company trucks to list.</p>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

@@ -203,6 +203,68 @@ def main():
         check(Browser(app).get(u).status_code in (302, 401), f"{u} needs a login")
     db.set_setting("profit_share_on", "0")
 
+    print("Dividends, Truck Market, retirement deposit")
+    n_div = db.val("SELECT COUNT(*) FROM ledger WHERE category='dividend'")
+    check(drv.get("/dividends").status_code == 403 and drv.post("/dividends/pay", {"amount": "10"}).status_code == 403,
+          "a driver can't open Dividends or pay one")
+    check(boss.c.post("/dividends/pay", data={"amount": "10"}).status_code in (400, 403)
+          and db.val("SELECT COUNT(*) FROM ledger WHERE category='dividend'") == n_div, "a dividend needs the form token")
+    st_ = db.insert("trucks", brand="Sec", model="Truck", plate="SEC1", purchase_price=1000, odometer=0, status="active",
+                    created_at=time.time())
+    check(drv.post("/truck-market/list", {"truck": str(st_), "price": "1"}).status_code == 403
+          and db.val("SELECT market_price FROM trucks WHERE id=?", (st_,)) is None, "a driver can't list a truck")
+    db.ex("UPDATE trucks SET market_price=5 WHERE id=?", (st_,))
+    check(drv.post(f"/truck-market/{st_}/unlist").status_code == 403, "a driver can't take a truck off the market")
+    check(drv.c.post(f"/truck-market/{st_}/buy", data={}).status_code in (400, 403)
+          and db.val("SELECT status FROM trucks WHERE id=?", (st_,)) == "active", "buying needs the form token")
+    check(drv.c.post("/retirement/deposit", data={"amount": "1"}).status_code in (400, 403), "a deposit needs the form token")
+    for u in ("/dividends/pay", "/truck-market/list", f"/truck-market/{st_}/buy", "/retirement/deposit"):
+        check(Browser(app).c.post(u, data={}).status_code in (302, 400, 401, 403), f"{u} needs a login")
+    for u in ("/dividends", "/truck-market"):
+        check(Browser(app).get(u).status_code in (302, 401), f"{u} needs a login")
+    db.ex("UPDATE trucks SET market_price=NULL WHERE id=?", (st_,))
+
+    print("Pay raises, warranties, diesel alerts, reviews")
+    drv_uid = drv_id
+    rate0 = db.val("SELECT pay_per_km FROM users WHERE id=?", (drv_uid,))
+    check(drv.post(f"/drivers/{drv_uid}/raise", {"pct": "50"}).status_code == 403
+          and drv.post(f"/drivers/{boss_id}/raise", {"pct": "50"}).status_code == 403, "a driver can't change anyone's pay")
+    check(boss.c.post(f"/drivers/{drv_uid}/raise", data={"pct": "50"}).status_code in (400, 403)
+          and db.val("SELECT pay_per_km FROM users WHERE id=?", (drv_uid,)) == rate0, "a raise needs the form token")
+    check(boss.post(f"/drivers/{boss_id}/raise", {"pct": "50"}).status_code == 403
+          and boss.post(f"/drivers/{boss_id}/review", {"safety": "5", "ontime": "5", "fuel": "5"}).status_code == 403,
+          "nobody raises or reviews themself")
+    check(drv.post(f"/drivers/{drv_uid}/review", {"safety": "5", "ontime": "5", "fuel": "5"}).status_code == 403
+          and boss.c.post(f"/drivers/{drv_uid}/review", data={"safety": "5", "ontime": "5", "fuel": "5"}).status_code in (400, 403)
+          and db.val("SELECT COUNT(*) FROM perf_reviews") == 0, "a driver can't review; a review needs the form token")
+    check(drv.post(f"/fleet/truck/{st_}/warranty").status_code == 403
+          and boss.c.post(f"/fleet/truck/{st_}/warranty", data={}).status_code in (400, 403)
+          and db.val("SELECT COUNT(*) FROM truck_warranties") == 0, "a driver can't buy a warranty; buying needs the form token")
+    check(drv.c.post("/fuel/alert", data={"game": "ats", "price": "3"}).status_code in (400, 403)
+          and db.val("SELECT COUNT(*) FROM fuel_alerts") == 0, "a diesel alert needs the form token")
+    for u in (f"/drivers/{drv_uid}/raise", f"/drivers/{drv_uid}/review", f"/fleet/truck/{st_}/warranty", "/fuel/alert"):
+        check(Browser(app).c.post(u, data={}).status_code in (302, 400, 401, 403), f"{u} needs a login")
+
+    print("Expense claims")
+    check(drv.c.post("/expense-claims", data={"category": "meals", "amount": "5"}).status_code in (400, 403)
+          and db.val("SELECT COUNT(*) FROM expense_claims") == 0, "an expense claim needs the form token")
+    drv.post("/expense-claims", {"category": "meals", "amount": "5"})
+    ecid = db.val("SELECT id FROM expense_claims WHERE user_id=?", (drv_uid,))
+    check(ecid and drv.post(f"/expense-claims/{ecid}/approve").status_code == 403
+          and drv.post(f"/expense-claims/{ecid}/reject").status_code == 403
+          and db.val("SELECT status FROM expense_claims WHERE id=?", (ecid,)) == "pending", "a driver can't decide a claim")
+    check(boss.c.post(f"/expense-claims/{ecid}/approve", data={}).status_code in (400, 403)
+          and db.val("SELECT status FROM expense_claims WHERE id=?", (ecid,)) == "pending", "approving needs the form token")
+    boss.post("/expense-claims", {"category": "tools", "amount": "9"})
+    own = db.val("SELECT id FROM expense_claims WHERE user_id=?", (boss_id,))
+    check(boss.post(f"/expense-claims/{own}/approve").status_code == 403
+          and boss.post(f"/expense-claims/{own}/reject").status_code == 403
+          and boss.post("/expense-claims/999999/approve").status_code == 404, "nobody decides their own claim; an unknown one is 404")
+    check("claims-pending" not in drv.get("/expense-claims").get_data(as_text=True), "a driver doesn't see the claims to decide")
+    for u in ("/expense-claims", f"/expense-claims/{ecid}/approve", f"/expense-claims/{ecid}/reject"):
+        check(Browser(app).c.post(u, data={}).status_code in (302, 400, 401, 403), f"{u} needs a login")
+    check(Browser(app).c.get("/expense-claims").status_code in (302, 401), "the claims page needs a login")
+
     print("System & Backups")
     from fmpro import insights
     for u in ("/system", "/system/logs.zip"):

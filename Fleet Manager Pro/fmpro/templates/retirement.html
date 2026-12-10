@@ -29,10 +29,14 @@
       <input name="pct" type="number" min="0" max="{{ max_pct|int }}" step="0.5" value="{{ '%g'|format(r.pct) }}" aria-label="Percent of each payday" style="width:80px"><span class="small">% of each payday</span>
       <button class="btn primary sm">Save</button></form>
     <p class="small muted" style="margin:6px 0 14px">Starts with the next payday. {% if r.match_cap %}Put in at least {{ '%g'|format(r.match_cap) }}% to get the full company match.{% endif %}</p>
+    <form method="post" action="/retirement/deposit" class="row" style="gap:6px">{{ csrf() }}
+      <input name="amount" type="number" min="0.01" step="0.01" placeholder="Amount" aria-label="Amount to put in" style="width:120px" required>
+      <button class="btn sm">Put money in</button></form>
+    <p class="small muted" style="margin:6px 0 14px">Moves money from your bank account into your retirement account now. The company doesn't match money put in by hand.</p>
     <form method="post" action="/retirement/withdraw" class="row" style="gap:6px">{{ csrf() }}
       <input name="amount" type="number" min="0.01" step="0.01" max="{{ r.available }}" placeholder="Amount" aria-label="Amount to take out" style="width:120px" required>
-      <button class="btn sm"{% if r.available < 0.01 %} disabled{% endif %} data-confirm="Take money out of your retirement account early? You pay income tax on it and a {{ '%g'|format(penalty) }}% penalty.">Take out early</button></form>
-    <p class="small muted" style="margin:6px 0 0">Taking money out early costs income tax (it went in untaxed) plus a {{ '%g'|format(penalty) }}% penalty, and only the vested part can come out.</p></div>{% endif %}
+      <button class="btn sm"{% if r.available < 0.01 %} disabled{% endif %} data-confirm="{% if r.penalty_free %}Take money out of your retirement account? You pay income tax on it, but no penalty.{% else %}Take money out of your retirement account early? You pay income tax on it and a {{ '%g'|format(penalty) }}% penalty.{% endif %}">{{ 'Take money out' if r.penalty_free else 'Take out early' }}</button></form>
+    <p class="small muted" style="margin:6px 0 0" id="ret-free">{% if r.penalty_free %}You've been in the plan {{ '%g'|format(r.free_years) }} year{{ '' if r.free_years == 1 else 's' }}: taking money out costs income tax (it went in untaxed) but no penalty.{% else %}Taking money out early costs income tax (it went in untaxed) plus a {{ '%g'|format(penalty) }}% penalty, and only the vested part can come out.{% if r.free_at %} From {{ r.free_at|dt('%b %d, %Y') }} ({{ '%g'|format(r.free_years) }} year{{ '' if r.free_years == 1 else 's' }} in the plan) there's no penalty.{% endif %}{% endif %}</p></div>{% endif %}
 </div>
 
 <div class="card flush" style="margin-bottom:16px"><div class="card-head pad"><h2>History</h2><span class="right small muted">latest 40</span></div>
