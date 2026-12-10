@@ -2625,6 +2625,7 @@ def main():
     bat = r.get_data(as_text=True)
     check(r.status_code == 200 and "attachment" in r.headers.get("Content-Disposition", "") and want in bat and bat.startswith("@echo off"),
           "Download file gives the driver a ready-to-run .bat")
+    check("Run each company's connection file too" in bat, "the .bat tells a driver in several companies to run each company's file")
     check(uc.get(f"/drivers/{drv['id']}/agent.bat").status_code in (302, 403, 404), "a driver can't download connection files")
     check('href="/drivers/connect"' in c.get("/drivers").get_data(as_text=True), "the Drivers page links to Connect a driver")
 
@@ -3396,6 +3397,59 @@ def main():
     finally:
         _svc.reader, _svc._agent_connection, _svc.time.sleep = saved
 
+    # one PC driving for four companies: each connection file run after the first hands its company to that window
+    import socket as _sock
+    _free = _sock.socket(); _free.bind(("127.0.0.1", 0)); free_port = _free.getsockname()[1]; _free.close()
+
+    class _Resp2:
+        def __init__(self, status): self.status = status
+        def read(self): return b""
+
+    class _Conn2:
+        seen, refuse, lock = {}, False, threading.Lock()
+        def __init__(self, srv): self.srv = srv
+        def request(self, m, path, body=None, headers=None):
+            with _Conn2.lock:
+                _Conn2.seen[(self.srv, headers["X-Agent-Token"])] = _Conn2.seen.get((self.srv, headers["X-Agent-Token"]), 0) + 1
+        def getresponse(self): return _Resp2(401 if _Conn2.refuse else 200)
+        def close(self): pass
+
+    saved = (_svc.reader, _svc._agent_connection, _svc.time.sleep, _svc.AGENT_PORT)
+    _svc.reader, _svc._agent_connection = _Reader, (lambda s, p: (_Conn2(s), None))
+    _real_sleep = saved[2]                                       # _svc.time is the time module itself
+    _svc.time.sleep = lambda s: _real_sleep(0.01) if s else None
+    _svc.AGENT_PORT = free_port
+    try:
+        done = threading.Event()
+        threading.Thread(target=lambda: (_svc.run_agent("https://vtc-a.example:8760", "tok-a"), done.set()), daemon=True).start()
+        for _ in range(100):                                      # wait until the first window listens
+            if _svc._hand_over("https://vtc-a.example:8760", "tok-a", "") == "already":
+                break
+            _real_sleep(0.05)
+        answers = [_svc._hand_over(f"https://vtc-{x}.example:8760/", f"tok-{x}", "ab" * 32) for x in "bcd"]
+        check(answers == ["added"] * 3, "three more companies' connection files join the open window")
+        check(_svc._hand_over("https://vtc-b.example:8760", "tok-b", "") == "already", "running the same company's file twice doesn't send twice")
+        with _sock.create_connection(("127.0.0.1", free_port), timeout=3) as s:
+            s.sendall(b"{not json\n")
+            check(s.recv(16).strip() == b"bad", "a malformed hand-over is refused")
+        check(_svc._agent_target({"server": "ftp://x", "token": "t"}) is None and _svc._agent_target({"server": "https://x", "token": ""}) is None,
+              "a hand-over needs an http(s) address and a token")
+        out = __import__("io").StringIO()
+        with __import__("contextlib").redirect_stdout(out):
+            _svc.run_agent("https://vtc-c.example:8760", "tok-c")   # a later window returns at once
+        check("already sending your truck" in out.getvalue(), "a later connection file says the first window already sends it, and closes")
+        want = {(f"https://vtc-{x}.example:8760", f"tok-{x}") for x in "abcd"}
+        for _ in range(200):
+            if want <= set(_Conn2.seen):
+                break
+            _real_sleep(0.02)
+        check(want <= set(_Conn2.seen), "one game's telemetry reaches all four companies")
+        _Conn2.refuse = True
+        check(done.wait(10), "the window closes once every company has refused it")
+    finally:
+        _Conn2.refuse = True
+        _svc.reader, _svc._agent_connection, _svc.time.sleep, _svc.AGENT_PORT = saved
+
     page = c.get("/fleet").get_data(as_text=True)
     check("Maintenance prices" in page and 'data-price="800.00"' in page and 'data-price="2400.00"' in page and 'data-price="150.00"' in page
           and 'data-price="40.00"' in page and 'data-price="0.00"' in page and "m-repair" in page and "spent on maintenance so far" in page
@@ -3776,6 +3830,39 @@ def main():
     except Exception as e:
         check(getattr(e, "code", "") == "unknown_key", f"collecting needs a real activated key ({getattr(e, 'code', e)})")
     recruit.sync()
+    # the online Apply page offers owner-operator on contract too
+    with srv.hits_lock:
+        srv.apply_hits.clear()
+    _oo_was = (db.setting("owner_operators", "0"), db.setting("oo_apply", "1"), db.setting("oo_share", "72"))
+    db.set_setting("owner_operators", "0"); db.set_setting("oo_apply", "1"); db.set_setting("oo_share", "80")
+    recruit.sync()
+    _st, _pg = web(f"/apply/{code}")
+    check('id="apply-kind"' in _pg and 'value="owner_operator"' in _pg and "<b>80%</b>" in _pg and 'name="oo_truck"' in _pg
+          and "Crimson &lt;Line&gt; &amp; Co" in _pg.split('id="apply-kind"')[1].split("</fieldset>")[0],
+          "the online Apply page offers Owner-operator on contract with the terms (owner-operators off is fine)")
+    _st, _pg = web(f"/apply/{code}", {"age": "30", "name": "Truckless Tom", "contact": "t#1", "kind": "owner_operator"})
+    check(_st == 400 and "which truck" in _pg, "an online owner-operator must name the truck they bring")
+    _st, _pg = web(f"/apply/{code}", {"age": "30", "name": "Online Owen", "contact": "o#2", "kind": "owner_operator",
+                                      "oo_truck": "Kenworth <W900>"})
+    check(_st == 200 and "was sent" in _pg, "an owner-operator can apply online")
+    recruit.sync()
+    _oa = db.one("SELECT kind, oo_truck, source FROM applications WHERE name='Online Owen'")
+    check(_oa and _oa["kind"] == "owner_operator" and _oa["oo_truck"] == "Kenworth <W900>" and _oa["source"] == "online",
+          "the online owner-operator application arrives as one, with the truck")
+    check("Kenworth &lt;W900&gt;" in c.get("/recruitment").get_data(as_text=True), "Recruitment shows the truck, escaped")
+    db.set_setting("oo_apply", "0")
+    recruit.sync()
+    _st, _pg = web(f"/apply/{code}")
+    check('id="apply-kind"' not in _pg, "turning off owner-operator applications takes the choice off the online page")
+    web(f"/apply/{code}", {"age": "30", "name": "Sneaky Sid", "contact": "s#3", "kind": "owner_operator", "oo_truck": "W900"})
+    recruit.sync()
+    check((db.one("SELECT kind, oo_truck FROM applications WHERE name='Sneaky Sid'") or {}).get("kind") == "driver",
+          "with it off, a forged owner-operator application arrives as a driver application")
+    db.set_setting("owner_operators", _oo_was[0]); db.set_setting("oo_apply", _oo_was[1]); db.set_setting("oo_share", _oo_was[2])
+    db.ex("DELETE FROM applications WHERE name IN ('Online Owen', 'Sneaky Sid')")
+    recruit.sync()
+    with srv.hits_lock:
+        srv.apply_hits.clear()
 
     print("New-application banner (every page)")
     from fmpro.auth import create_user as _cuv
@@ -4473,7 +4560,9 @@ def main():
     from fmpro import owneroperator as _oo_
     db.set_setting("owner_operators", "0")
     _anon = app.test_client()
-    check(b"apply-kind" not in _anon.get("/apply").data, "no owner-operator choice on Apply while owner-operators are off")
+    check(b"apply-kind" in _anon.get("/apply").data, "the owner-operator choice is on Apply even while owner-operators are off")
+    db.set_setting("oo_apply", "0")
+    check(b"apply-kind" not in _anon.get("/apply").data, "no owner-operator choice on Apply when applying on contract is off")
     db.set_setting("owner_operators", "1"); db.set_setting("oo_apply", "1"); db.set_setting("oo_contract_weeks", "26")
     _ap = _anon.get("/apply").data
     check(b"apply-kind" in _ap and b"Owner-operator on contract with" in _ap and b"oo-terms" in _ap,

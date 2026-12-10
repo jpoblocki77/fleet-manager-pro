@@ -341,7 +341,7 @@ class Store:
             for table, col, decl in (("purchases", "revoked", "TEXT"), ("activations", "last_seen", "TEXT"),
                                      ("activations", "last_ip", "TEXT"), ("purchases", "resets", "INTEGER DEFAULT 0"),
                                      ("purchases", "last_reset", "TEXT"), ("purchases", "product", "TEXT"),
-                                     ("activations", "build", "TEXT")):
+                                     ("activations", "build", "TEXT"), ("recruit", "oo", "TEXT DEFAULT ''")):
                 cols = {r[1] for r in self.db.execute(f"PRAGMA table_info({table})")}
                 if col not in cols:
                     self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
@@ -513,8 +513,20 @@ class Store:
         if moved:
             self._vtc_cache = None
 
-    def recruit_sync(self, owner, company, intro, is_open, ack, profile=None):
-        """owner: the company ID or purchase key from company_owner()."""
+    @staticmethod
+    def _oo_terms(oo):
+        """The owner-operator contract the company offers on its Apply page (JSON), or '' when it offers none."""
+        if not isinstance(oo, dict):
+            return ""
+        try:
+            share = max(40.0, min(95.0, float(oo.get("share"))))
+            weeks = max(0, min(520, int(oo.get("weeks") or 0)))
+        except (TypeError, ValueError):
+            return ""
+        return json.dumps({"share": round(share), "weeks": weeks, "insurance": str(oo.get("insurance") or "")[:24]})
+
+    def recruit_sync(self, owner, company, intro, is_open, ack, profile=None, oo=None):
+        """owner: the company ID or purchase key from company_owner(). oo: the owner-operator terms, or None (none)."""
         with self.lock:
             p = {"key": owner}
             row = self.db.execute("SELECT code FROM recruit WHERE key=?", (p["key"],)).fetchone()
@@ -525,10 +537,11 @@ class Store:
                     code = "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(8))
                     if not self.db.execute("SELECT 1 FROM recruit WHERE code=?", (code,)).fetchone():
                         break
-            self.db.execute("INSERT INTO recruit(key, code, company, intro, open, updated) VALUES(?,?,?,?,?,?) "
+            self.db.execute("INSERT INTO recruit(key, code, company, intro, open, updated, oo) VALUES(?,?,?,?,?,?,?) "
                             "ON CONFLICT(key) DO UPDATE SET company=excluded.company, intro=excluded.intro, "
-                            "open=excluded.open, updated=excluded.updated",
-                            (p["key"], code, str(company or "")[:80], str(intro or "")[:600], 1 if is_open else 0, iso(now())))
+                            "open=excluded.open, updated=excluded.updated, oo=excluded.oo",
+                            (p["key"], code, str(company or "")[:80], str(intro or "")[:600], 1 if is_open else 0, iso(now()),
+                             self._oo_terms(oo)))
             ids = [int(i) for i in (ack or []) if isinstance(i, int) or str(i).isdigit()][:500]
             if ids:
                 self.db.execute(f"DELETE FROM applications WHERE code=? AND id IN ({','.join('?' * len(ids))})", [code] + ids)  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
@@ -796,12 +809,13 @@ class Store:
     def recruit_page(self, code):
         if not re.fullmatch(r"[a-z2-9]{8}", code or ""):
             return None
-        r = self.db.execute("SELECT r.company, r.intro, r.open, v.data FROM recruit r LEFT JOIN purchases p ON p.key=r.key LEFT JOIN companies co ON co.cid=r.key "
+        r = self.db.execute("SELECT r.company, r.intro, r.open, r.oo, v.data FROM recruit r LEFT JOIN purchases p ON p.key=r.key LEFT JOIN companies co ON co.cid=r.key "
                             "LEFT JOIN vtc_profiles v ON v.key=r.key WHERE r.code=? AND (p.key IS NOT NULL OR co.cid IS NOT NULL) AND p.revoked IS NULL AND co.revoked IS NULL", (code,)).fetchone()
         if not r:
             return None
         d = dict(r)
         d["questions"] = json.loads(d.pop("data") or "{}").get("questions") or []
+        d["oo"] = json.loads(d["oo"]) if d.get("oo") else None
         return d
 
     def add_application(self, code, form):
@@ -815,6 +829,11 @@ class Store:
         if not data["age"].isdecimal() or not MIN_AGE <= int(data["age"]) <= 99:
             raise LicenceError("age", f"You must be at least {MIN_AGE} to apply. Please enter your age.")
         data["via"] = "finder" if form.get("via") == "finder" else "link"
+        if page["oo"] and form.get("kind") == "owner_operator":
+            data["kind"] = "owner_operator"
+            data["oo_truck"] = str(form.get("oo_truck", "")).strip()[:100]
+            if not data["oo_truck"]:
+                raise LicenceError("missing", "Tell the company which truck you'd bring as an owner-operator.")
         answers = []
         for q in page["questions"]:
             a = vtc_text(form.get(vtc_question_id(q["q"])), 300)
@@ -1012,6 +1031,8 @@ main{{width:min(560px,100%);background:#0d203d;border:1px solid #1d3a66;border-t
 padding:26px;box-shadow:0 30px 80px rgba(0,0,0,.5)}}
 h1{{margin:0 0 8px;font-size:24px}} small,.small{{color:#93a7c6;font-size:12.5px}} a{{color:#e23552}}
 label{{display:block;margin:12px 0 0;font-weight:600;font-size:13px;color:#c7d4ea}}
+fieldset{{border:1px solid #2a3b57;border-radius:10px;margin:12px 0 0;padding:4px 12px 12px}} legend{{font-weight:600;padding:0 4px}}
+label.check{{font-weight:400}} label.check input{{display:inline;width:auto;margin:0 6px 0 0}}
 input,select,textarea{{display:block;width:100%;box-sizing:border-box;margin-top:5px;padding:9px 11px;border-radius:9px;
 border:1px solid #1d3a66;background:#071327;color:#e8eef8;font:inherit}}
 .two{{display:grid;grid-template-columns:1fr 1fr;gap:12px}} .hp{{position:absolute;left:-9999px}}
@@ -1444,6 +1465,19 @@ class Server:
             return 200, _page(name, f"<p><b>{company}</b> isn't taking applications right now.</p>", company)
         intro = html.escape(page["intro"] or "").replace("\n", "<br>")
         via = "finder" if urllib.parse.parse_qs(query or "", max_num_fields=10).get("via") == ["finder"] else "link"
+        oo, kind = page["oo"], ""
+        if oo:
+            weeks = (f"The contract runs <b>{oo['weeks']} weeks</b> and can be renewed." if oo["weeks"]
+                     else "The contract has no end date; either side can end it.")
+            ins = f" ({html.escape(oo['insurance'])} a week)" if oo.get("insurance") else ""
+            kind = f"""<fieldset id="apply-kind"><legend>Apply as</legend>
+  <label class="check"><input type="radio" name="kind" value="driver" checked> Company driver (drive the company's trucks)</label>
+  <label class="check"><input type="radio" name="kind" value="owner_operator"> Owner-operator on contract with {company}
+    (bring your own truck)</label>
+  <p class="small">Owner-operators keep <b>{int(oo['share'])}%</b> of each load's pay and pay their own fuel, repairs
+  and truck insurance{ins}. {weeks}</p>
+  <label>Your truck (owner-operators only: make and model)<input name="oo_truck" maxlength="100"
+    placeholder="e.g. Peterbilt 389, owned outright"></label></fieldset>"""
         extra = ""
         for item in page["questions"]:
             fid, text = vtc_question_id(item["q"]), html.escape(item["q"])
@@ -1454,7 +1488,7 @@ class Server:
         return 200, _page(f"Apply to {name}", f"""
 <p>{intro or f"Want to drive for <b>{company}</b>? Tell us about yourself."}</p>
 <form method="post" autocomplete="on">
-  <label>Your name / driver name *<input name="name" maxlength="80" required></label>
+  {kind}<label>Your name / driver name *<input name="name" maxlength="80" required></label>
   <label>How can we contact you? (Discord, email) *<input name="contact" maxlength="120" required></label>
   <div class="two"><label>Age *<input name="age" type="number" min="{MIN_AGE}" max="99" required></label>
   <label>Country<input name="country" maxlength="60"></label></div>
@@ -1551,7 +1585,8 @@ class Server:
             code, pending = self.store.recruit_sync(owner, body.get("company"), body.get("intro"),
                                                     bool(body.get("open", True)),
                                                     body.get("ack") if isinstance(body.get("ack"), list) else [],
-                                                    body.get("profile") if isinstance(body.get("profile"), dict) else None)
+                                                    body.get("profile") if isinstance(body.get("profile"), dict) else None,
+                                                    body.get("oo"))
             return {"ok": True, "code": code, "apply_url": f"{self._base()}/apply/{code}", "applications": pending,
                     "profile_url": f"{self._base()}/vtc/{code}", "finder_url": f"{self._base()}/vtcs",
                     "profile": self.store.vtc_status(owner), "company_id": owner if CID_RX.match(owner) else None}

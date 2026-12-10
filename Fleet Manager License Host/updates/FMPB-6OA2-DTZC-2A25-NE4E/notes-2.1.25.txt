@@ -1,0 +1,3 @@
+- Uninstaller cleanup: uninstalling now removes every program file (including ones added by updates), then asks whether to also delete your company data - No is the default, so your company is kept unless you say Yes
+
+- Owner-operator applications: the Apply page always offers "Owner-operator on contract" while applying on contract is allowed, even with owner-operators turned off (they're paid as a company driver until you turn them on)

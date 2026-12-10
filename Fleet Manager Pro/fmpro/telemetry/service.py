@@ -969,64 +969,180 @@ def _agent_connection(server, pin):
 
 
 AGENT_GIVE_UP = 3            # refused this many times in a row (about 30 s): the token is gone for good, stop
+AGENT_MAX_COMPANIES = 8     # companies one PC can drive for at once
+AGENT_PORT = 8757            # this PC only: a second connection file hands its company to the agent already running
 
 
-def run_agent(server, token, pin=""):
-    """Remote driver: read the local DLL and stream frames to a Fleet Manager Pro server."""
+def _agent_target(msg):
+    """A company another connection file on this PC handed over: (server, token, pin), or None if it's malformed."""
+    if not isinstance(msg, dict):
+        return None
+    server, token, pin = (str(msg.get(k) or "").strip() for k in ("server", "token", "pin"))
+    if not server.startswith(("http://", "https://")) or len(server) > 300 or not token or len(token) > 200 or len(pin) > 128:
+        return None
+    return server.rstrip("/"), token, pin
+
+
+def _hand_over(server, token, pin):
+    """Give this company to the agent already running on this PC. Its answer ('added' / 'already'), or None."""
+    import socket
+    try:
+        with socket.create_connection(("127.0.0.1", AGENT_PORT), timeout=3) as s:
+            s.sendall(json.dumps({"server": server, "token": token, "pin": pin}).encode() + b"\n")
+            return s.recv(64).decode("ascii", "replace").strip() or None
+    except OSError:
+        return None
+
+
+def run_agent(server, token, pin="", join=True):
+    """Remote driver: read the local DLL and stream frames to one or more Fleet Manager Pro servers. A driver in
+    several companies runs each connection file: later ones hand their company to the first window and close (join)."""
+    import socket
+    import urllib.parse
     server = server.rstrip("/")
-    mem = reader.SharedMemory()
-    if server.startswith("http://") and not any(h in server for h in ("//127.0.0.1", "//localhost")):
-        print("[agent] WARNING: http:// is not encrypted - your token crosses the network in the clear. "
-              "Use the https:// address and --pin from your profile page.")
-    print(f"[agent] streaming telemetry to {server}  (Ctrl+C to stop)")
-    last_sent, last_flags, conn, refused = 0, None, None, 0
-    flag_keys = [k for k, g, *_ in reader.FIELDS if g == "flags"] + \
-                ["fine_amount", "toll_amount", "ferry_amount", "train_amount", "refuel_amount"]
-    while True:
+    listener = None
+    if join:
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):    # Windows: never share the port with a second window
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         try:
-            if not mem.is_open and not mem.open():
-                print("[agent] waiting for game (scs-telemetry.dll)…")
-                time.sleep(3)
-                continue
-            frame = reader.parse(mem.read())
-            if not frame["values"]["sdk_active"]:
-                time.sleep(1)
-                continue
-            flags = tuple(frame["values"][k] for k in flag_keys)
-            if flags != last_flags or time.time() - last_sent >= 0.5:
-                last_flags = flags
-                body = json.dumps({"frame": {"values": frame["values"], "trailers": frame["trailers"],
-                                             "substances": frame["substances"]}}).encode()
+            listener.bind(("127.0.0.1", AGENT_PORT))
+            listener.listen(8)
+        except OSError:
+            listener.close()
+            listener = None
+            answer = _hand_over(server, token, pin)
+            if answer in ("added", "already"):
+                print("[agent] Fleet Manager Pro is already sending your truck from another window - "
+                      + ("it now sends to this company too." if answer == "added" else "this company is already in it.")
+                      + " You can close this window; leave the other one open while you drive.")
+                return
+    mem = reader.SharedMemory()
+    cond, stop = threading.Condition(), threading.Event()
+    latest = {"seq": 0, "body": None}
+    targets, tlock = [], threading.Lock()
+
+    def sender(t):
+        conn, refused, seen = None, 0, 0
+        while not stop.is_set():
+            with cond:
+                cond.wait_for(lambda: latest["seq"] != seen or stop.is_set(), timeout=1)
+                if stop.is_set() or latest["seq"] == seen:
+                    continue
+                seen, body = latest["seq"], latest["body"]
+            say = t["say"]
+            try:
                 if conn is None:
-                    conn, _u = _agent_connection(server, pin)
+                    conn, _u = _agent_connection(t["server"], t["pin"])
                 conn.request("POST", "/api/agent/frame", body=body,
-                             headers={"Content-Type": "application/json", "X-Agent-Token": token})
+                             headers={"Content-Type": "application/json", "X-Agent-Token": t["token"]})
                 r = conn.getresponse()
                 r.read()
                 if r.status == 401:
                     refused += 1
                     if refused >= AGENT_GIVE_UP:
-                        print("[agent] this connection no longer works: you left the company, or its owner made a new "
-                              "token for you. Stopping. You can delete the connection file; ask the owner for a new "
-                              "one if you're still a member.")
+                        print(f"[agent] {say}this connection no longer works: you left the company, or its owner made a "
+                              "new token for you. Stopping it. You can delete its connection file; ask the owner for a "
+                              "new one if you're still a member.")
+                        t["done"] = True
                         return
-                    print("[agent] the server refused the token - copy the current one from your profile page")
+                    print(f"[agent] {say}the server refused the token - copy the current one from your profile page")
                     time.sleep(10)
                     continue
                 refused = 0
                 if r.status >= 400:
-                    print(f"[agent] server answered {r.status}")
+                    print(f"[agent] {say}server answered {r.status}")
                     time.sleep(3)
-                last_sent = time.time()
-            time.sleep(0.1)
-        except KeyboardInterrupt:
-            return
-        except Exception as e:
-            print(f"[agent] {e}")
+            except Exception as e:
+                print(f"[agent] {say}{e}")
+                try:
+                    if conn:
+                        conn.close()
+                except Exception as e2:
+                    logging.getLogger(__name__).debug("agent connection close failed: %s", e2)
+                conn = None
+                time.sleep(3)
+
+    def add(srv, tok, pn):
+        with tlock:
+            if any(t["server"] == srv and t["token"] == tok and not t["done"] for t in targets):
+                return "already"
+            if sum(not t["done"] for t in targets) >= AGENT_MAX_COMPANIES:
+                return "full"
+            t = {"server": srv, "token": tok, "pin": pn, "done": False, "say": ""}
+            targets.append(t)
+            if len(targets) > 1:                       # name each company's server in messages once there are two
+                for x in targets:
+                    x["say"] = f"{urllib.parse.urlsplit(x['server']).hostname}: "
+        if srv.startswith("http://") and not any(h in srv for h in ("//127.0.0.1", "//localhost")):
+            print(f"[agent] WARNING: {srv} is http:// - not encrypted, so your token crosses the network in the clear. "
+                  "Use the https:// address and --pin from your profile page.")
+        print(f"[agent] streaming telemetry to {srv}  (Ctrl+C to stop)")
+        threading.Thread(target=sender, args=(t,), daemon=True, name="agent-send").start()
+        return "added"
+
+    def accept():
+        while not stop.is_set():
             try:
-                if conn:
-                    conn.close()
-            except Exception as e2:
-                logging.getLogger(__name__).debug("agent connection close failed: %s", e2)
-            conn = None
-            time.sleep(3)
+                c, _a = listener.accept()
+            except OSError:
+                return
+            try:
+                c.settimeout(3)
+                data = b""
+                while b"\n" not in data and len(data) < 4096:
+                    part = c.recv(1024)
+                    if not part:
+                        break
+                    data += part
+                try:
+                    tgt = _agent_target(json.loads(data.split(b"\n")[0] or b"null"))
+                except ValueError:
+                    tgt = None
+                c.sendall((add(*tgt) if tgt else "bad").encode() + b"\n")
+            except OSError:
+                pass
+            finally:
+                c.close()
+
+    add(server, token, pin)
+    if listener:
+        threading.Thread(target=accept, daemon=True, name="agent-join").start()
+    last_sent, last_flags = 0, None
+    flag_keys = [k for k, g, *_ in reader.FIELDS if g == "flags"] + \
+                ["fine_amount", "toll_amount", "ferry_amount", "train_amount", "refuel_amount"]
+    try:
+        while True:
+            with tlock:
+                if all(t["done"] for t in targets):
+                    return
+            try:
+                if not mem.is_open and not mem.open():
+                    print("[agent] waiting for game (scs-telemetry.dll)…")
+                    time.sleep(3)
+                    continue
+                frame = reader.parse(mem.read())
+                if not frame["values"]["sdk_active"]:
+                    time.sleep(1)
+                    continue
+                flags = tuple(frame["values"][k] for k in flag_keys)
+                if flags != last_flags or time.time() - last_sent >= 0.5:
+                    last_flags, last_sent = flags, time.time()
+                    body = json.dumps({"frame": {"values": frame["values"], "trailers": frame["trailers"],
+                                                 "substances": frame["substances"]}}).encode()
+                    with cond:
+                        latest["seq"] += 1
+                        latest["body"] = body
+                        cond.notify_all()
+                time.sleep(0.1)
+            except Exception as e:
+                print(f"[agent] {e}")
+                time.sleep(3)
+    except KeyboardInterrupt:
+        return
+    finally:
+        stop.set()
+        with cond:
+            cond.notify_all()
+        if listener:
+            listener.close()

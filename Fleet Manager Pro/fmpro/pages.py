@@ -1753,6 +1753,8 @@ def driver_agent_bat(uid):
             f"title Fleet Manager Pro - sending your game to {company}\r\n"
             'cd /d "%~dp0"\r\n'
             f"echo Sending your truck to {company}. Leave this window open while you drive.\r\n"
+            "echo Driving for more than one company? Run each company's connection file too - they all send\r\n"
+            "echo through the first window, so one game counts for every company.\r\n"
             f"{line}\r\n"
             "pause\r\n")
     db.audit(user()["id"], "agent file", f"#{uid} {where}")
@@ -1836,7 +1838,7 @@ def promote(uid):
 
 def _oo_apply_open():
     from . import owneroperator
-    return owneroperator.enabled() and owneroperator.applications_open()
+    return owneroperator.applications_open()     # shown even with owner-operators off: accepting one says how they're paid
 
 
 def _oo_contract(uid):

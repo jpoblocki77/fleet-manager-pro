@@ -57,4 +57,58 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\Fleet Manager Pro.exe"; WorkingDir: "{app}"; Description: "Start Fleet Manager Pro"; Flags: nowait postinstall skipifsilent
-; uninstalling removes only what was installed: the data folder (company, licence) stays
+; uninstalling removes every program file, including ones in-app updates added; the data folder (company, licence)
+; stays unless the Owner says Yes to the question in [Code] below (never on a silent uninstall)
+
+[Code]
+// Only clean up a folder that is ours: someone who installed into, say, D:\Games keeps everything else in it.
+function IsOurFolder(Dir: String): Boolean;
+begin
+  Result := CompareText(ExtractFileName(RemoveBackslashUnlessRoot(Dir)), 'Fleet Manager Pro') = 0;
+end;
+
+// Everything left in the program folder except data\ (files from in-app updates, logs, leftovers). The uninstaller's
+// own unins*.* files are left for it to remove itself.
+procedure DeleteProgramLeftovers(Dir: String);
+var
+  F: TFindRec;
+  P: String;
+begin
+  if FindFirst(AddBackslash(Dir) + '*', F) then
+  try
+    repeat
+      P := AddBackslash(Dir) + F.Name;
+      if (F.Name <> '.') and (F.Name <> '..') and (CompareText(F.Name, 'data') <> 0)
+         and (CompareText(Copy(F.Name, 1, 5), 'unins') <> 0) then
+      begin
+        if (F.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+          DelTree(P, True, True, True)
+        else
+          DeleteFile(P);
+      end;
+    until not FindNext(F);
+  finally
+    FindClose(F);
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  App, Data: String;
+begin
+  App := ExpandConstant('{app}');
+  // once the uninstaller has removed its own files: take away the folder itself if nothing is left in it
+  if (CurUninstallStep = usDone) and IsOurFolder(App) then RemoveDir(App);
+  if CurUninstallStep <> usPostUninstall then Exit;
+  if (not DirExists(App)) or (not IsOurFolder(App)) then Exit;
+  DeleteProgramLeftovers(App);
+  Data := AddBackslash(App) + 'data';
+  // asked, never assumed: No is the default button, and a silent uninstall always keeps the data
+  if DirExists(Data) and (not UninstallSilent) then
+    if MsgBox('Also delete your Fleet Manager Pro company data?' + #13#10#13#10 +
+              'This removes the company database, its backups, the licence and all settings in:' + #13#10 + Data + #13#10#13#10 +
+              'This can''t be undone. Choose No to keep it, so reinstalling brings your company back.' + #13#10 +
+              '(Off-site backup copies in other folders are not touched.)',
+              mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+      DelTree(Data, True, True, True);
+end;

@@ -1,0 +1,1 @@
+Uninstaller cleanup: uninstalling now removes every program file (including ones added by updates), then asks whether to also delete your company data - No is the default, so your company is kept unless you say Yes
