@@ -50,6 +50,7 @@
         ('/leasing', ep in ('lease.page', 'lease.detail'), 'truck', 'Truck Leasing', true, ''),
         ('/truck-market', ep.startswith('truckmarket.'), 'truck', 'Truck Market', true, ''),
         ('/trailer-leasing', ep in ('tlease.page', 'tlease.detail'), 'truck', 'Trailer Leasing', true, ''),
+        ('/trailer-market', ep.startswith('trailermarket.'), 'truck', 'Trailer Market', true, ''),
       ]),
       ('Finance & Expenses', [
         ('/finance', ep == 'pages.finance', 'money', 'Finance', true, ''),

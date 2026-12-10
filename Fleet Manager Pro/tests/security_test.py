@@ -223,6 +223,17 @@ def main():
     for u in ("/dividends", "/truck-market"):
         check(Browser(app).get(u).status_code in (302, 401), f"{u} needs a login")
     db.ex("UPDATE trucks SET market_price=NULL WHERE id=?", (st_,))
+    sl_ = db.insert("trailers", name="Sec Trailer", plate="SECT1", status="active", created_at=time.time())
+    check(drv.post("/trailer-market/list", {"trailer": str(sl_), "price": "1"}).status_code == 403
+          and db.val("SELECT market_price FROM trailers WHERE id=?", (sl_,)) is None, "a driver can't list a trailer")
+    db.ex("UPDATE trailers SET market_price=5 WHERE id=?", (sl_,))
+    check(drv.post(f"/trailer-market/{sl_}/unlist").status_code == 403, "a driver can't take a trailer off the market")
+    check(drv.c.post(f"/trailer-market/{sl_}/buy", data={}).status_code in (400, 403)
+          and db.val("SELECT status FROM trailers WHERE id=?", (sl_,)) == "active", "buying a trailer needs the form token")
+    for u in ("/trailer-market/list", f"/trailer-market/{sl_}/buy", f"/trailer-market/{sl_}/unlist"):
+        check(Browser(app).c.post(u, data={}).status_code in (302, 400, 401, 403), f"{u} needs a login")
+    check(Browser(app).get("/trailer-market").status_code in (302, 401), "/trailer-market needs a login")
+    db.ex("UPDATE trailers SET market_price=NULL WHERE id=?", (sl_,))
 
     print("Pay raises, warranties, diesel alerts, reviews")
     drv_uid = drv_id

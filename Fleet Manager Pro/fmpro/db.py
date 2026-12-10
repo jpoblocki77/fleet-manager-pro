@@ -407,8 +407,9 @@ def init(path):
     from . import kudos, dotm, milestones, referral, profitshare
     for m in (kudos, dotm, milestones, referral, profitshare):
         m.init()
-    from . import truckmarket
+    from . import truckmarket, trailermarket
     truckmarket.init()
+    trailermarket.init()
     from . import payraise, warranty, fuelalerts, reviews
     for m in (payraise, warranty, fuelalerts, reviews):
         m.init()

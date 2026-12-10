@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Trailer Market{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Trailer Market</h1>
+    <p>Company trailers for sale to owner-operators. Buy one with your own money (bank account, then savings) and it's your own trailer, no longer part of the company fleet.</p>
+    {% if not on %}<p class="small" id="trm-off">Owner-operators are turned off, so trailers can't be bought here.{% if can('admin') %} Turn them on in <a href="/settings?tab=economy">Settings</a>.{% endif %}</p>
+    {% elif not oo %}<p class="small" id="trm-nooo">Trailers are sold to owner-operators. Get your own truck first on the <a href="/truck-market">Truck Market</a> or My Bank.</p>{% endif %}</div>
+</div>
+<div class="card flush" style="margin-bottom:16px"><div class="card-head" style="padding:16px 18px 0"><h2>For sale</h2></div>
+  {% if trailers %}<div class="table-wrap"><table><thead><tr><th>Trailer</th><th>Type</th><th>Plate</th><th>Garage</th><th class="num">Wear</th><th class="num">Price</th><th></th></tr></thead><tbody>
+  {% for t in trailers %}<tr><td>{{ t.brand }} {{ t.name }}</td><td>{{ t.body_type or '—' }}</td><td>{{ t.plate or '—' }}</td><td>{{ t.garage or '—' }}</td><td class="num">{{ '%.0f'|format(t.wear or 0) }}%</td><td class="num">{{ t.market_price|money(2) }}</td>
+    <td class="right" style="white-space:nowrap">
+      {% if on and oo %}<form method="post" action="/trailer-market/{{ t.id }}/buy" style="display:inline">{{ csrf() }}<button class="btn primary sm" data-confirm="Buy the {{ t.name }} for {{ t.market_price|money(2) }} from your own money?">Buy</button></form>{% endif %}
+      {% if can('admin') %}<form method="post" action="/trailer-market/{{ t.id }}/unlist" style="display:inline">{{ csrf() }}<button class="btn sm">Take off</button></form>{% endif %}
+    </td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<p class="muted" style="padding:0 18px 16px">No trailers for sale right now.</p>{% endif %}
+</div>
+{% if mine %}
+<div class="card flush" style="margin-bottom:16px" id="trm-mine"><div class="card-head" style="padding:16px 18px 0"><h2>Your trailers</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Trailer</th><th>Type</th><th>Plate</th><th class="num">Paid</th></tr></thead><tbody>
+  {% for t in mine %}<tr><td>{{ t.brand }} {{ t.name }}</td><td>{{ t.body_type or '—' }}</td><td>{{ t.plate or '—' }}</td><td class="num">{{ (t.sold_price or 0)|money(2) }}</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% endif %}
+{% if can('admin') %}
+<div class="card"><div class="card-head"><h2>List a company trailer</h2></div>
+  {% if own %}<form method="post" action="/trailer-market/list" class="fields">{{ csrf() }}
+    <div class="field"><label>Trailer</label><select name="trailer">{% for t in own %}<option value="{{ t.id }}">{{ t.brand }} {{ t.name }}{% if t.plate %} ({{ t.plate }}){% endif %}</option>{% endfor %}</select></div>
+    <div class="field"><label>Price</label><input name="price" type="number" min="1" step="1" required></div>
+    <div class="field"><label>&nbsp;</label><button class="btn primary">List for sale</button></div>
+  </form>
+  <p class="small muted" style="margin:6px 0 0">Only trailers the company owns outright can be listed (not leased ones). When an owner-operator buys one, the money goes to the company and the trailer leaves the fleet.</p>
+  {% else %}<p class="muted">No company trailers to list.</p>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

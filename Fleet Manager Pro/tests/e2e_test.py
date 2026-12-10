@@ -7229,6 +7229,53 @@ def main():
     check(db.val("SELECT status FROM trucks WHERE id=?", (mk2_,)) == "active", "one own truck at a time")
     post(f"/truck-market/{mk2_}/unlist")
     check(db.val("SELECT market_price FROM trucks WHERE id=?", (mk2_,)) is None, "the company can take a truck off the market")
+    # Trailer Market: the company lists its trailers, owner-operators buy them
+    check("trailer market sale" in sm5_.KEPT, "a Trailer Market sale is kept on top of the save")
+    tm_ = db.insert("trailers", name="Dry Van", brand="Great Dane", plate="TRM1", body_type="dryvan", status="active",
+                    purchase_price=30000, created_at=_t5.time())
+    tl_ = db.insert("trailers", name="Reefer", plate="TRM2", status="active", leased=1, created_at=_t5.time())
+    upost("/trailer-market/list", {"trailer": str(tm_), "price": "5"})
+    check(db.val("SELECT market_price FROM trailers WHERE id=?", (tm_,)) is None, "drivers can't list trailers")
+    post("/trailer-market/list", {"trailer": str(tl_), "price": "100"})
+    check(db.val("SELECT market_price FROM trailers WHERE id=?", (tl_,)) is None, "a leased trailer can't be listed")
+    post("/trailer-market/list", {"trailer": str(tm_), "price": "0"})
+    check(db.val("SELECT market_price FROM trailers WHERE id=?", (tm_,)) is None, "a trailer needs a price")
+    post("/trailer-market/list", {"trailer": str(tm_), "price": "12000"})
+    trp_ = uc.get("/trailer-market").get_data(as_text=True)
+    check(db.val("SELECT market_price FROM trailers WHERE id=?", (tm_,)) == 12000 and "TRM1" in trp_,
+          "the company lists a trailer and drivers see it on the Trailer Market")
+    db.ex("UPDATE oo_trucks SET status='ended' WHERE user_id=?", (up_,))
+    upost(f"/trailer-market/{tm_}/buy")
+    check(db.val("SELECT status FROM trailers WHERE id=?", (tm_,)) == "active"
+          and 'id="trm-nooo"' in uc.get("/trailer-market").get_data(as_text=True),
+          "only owner-operators can buy a trailer")
+    db.ex("UPDATE oo_trucks SET status='active' WHERE id=(SELECT MAX(id) FROM oo_trucks WHERE user_id=?)", (up_,))
+    db.set_setting("owner_operators", "0")
+    upost(f"/trailer-market/{tm_}/buy")
+    check(db.val("SELECT status FROM trailers WHERE id=?", (tm_,)) == "active", "with owner-operators off, nobody can buy a trailer")
+    db.set_setting("owner_operators", "1")
+    db.update("trailers", tm_, market_price=1e7)
+    upost(f"/trailer-market/{tm_}/buy")
+    check(db.val("SELECT status FROM trailers WHERE id=?", (tm_,)) == "active", "not enough money for a trailer: refused")
+    db.update("trailers", tm_, market_price=12000)
+    eco5_.post("pay", 30000, "test pay", account="driver", user_id=up_)
+    co0_, dd0_ = eco5_.balance(), bk5_.balance(up_)
+    r_ = upost(f"/trailer-market/{tm_}/buy")
+    tr_ = db.one("SELECT * FROM trailers WHERE id=?", (tm_,))
+    check(r_.status_code == 302 and tr_["status"] == "sold" and tr_["owner_user_id"] == up_ and tr_["market_price"] is None
+          and abs(eco5_.balance() - co0_ - 12000) < 0.01 and abs(bk5_.balance(up_) - dd0_ + 12000) < 0.01
+          and db.val("SELECT COUNT(*) FROM ledger WHERE category='trailer market sale'") == 1,
+          "an owner-operator buys a listed trailer: the company is paid and the trailer is theirs")
+    trp_ = uc.get("/trailer-market").get_data(as_text=True)
+    check("TRM1" not in trp_.split("<h2>For sale</h2>")[1].split('id="trm-mine"')[0] and 'id="trm-mine"' in trp_,
+          "a sold trailer leaves the market and shows under Your trailers")
+    upost(f"/trailer-market/{tm_}/buy")
+    check(db.val("SELECT COUNT(*) FROM ledger WHERE category='trailer market sale'") == 1, "a sold trailer can't be bought again")
+    tm2_ = db.insert("trailers", name="Flatbed", plate="TRM3", status="active", created_at=_t5.time(), market_price=10)
+    post(f"/trailer-market/{tm2_}/unlist")
+    check(db.val("SELECT market_price FROM trailers WHERE id=?", (tm2_,)) is None, "the company can take a trailer off the market")
+    check(uc.post(f"/trailer-market/999999/buy", data={"csrf_token": "x"}).status_code in (400, 403, 404),
+          "buying a missing trailer is refused")
     db.ex("UPDATE oo_trucks SET status='ended' WHERE user_id=?", (up_,))
     db.set_setting("owner_operators", oo_was_ or "0")
     print("Pay raises, truck warranties, diesel alerts, performance reviews, overtime")
