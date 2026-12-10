@@ -14,7 +14,7 @@ removed in the game), and the fines Fleet Manager Pro itself gives (ELD and HOS 
 licence points cleared, traffic tickets): they are Fleet Manager Pro's charges, and a save must not hand that money
 back. Fines the game gives are in the save's bank already, so those are still matched to it.
 
-Those fees, and expenses entered by hand, can also be taken out of the game's own bank (pay_fees): a new save slot "Fleet Manager Pro - Fees paid" is
+Those fees can also be taken out of the game's own bank (pay_fees): a new save slot "Fleet Manager Pro - Fees paid" is
 written from the newest save with the bank lowered by what's owed, and the player loads it in the game. The game
 can't be changed while it runs, so that's the only way. Whether the slot was loaded is told by the next saves: a save
 written after the slot whose bank is lower than expected by about the fees (at least half of them) came from it. From
@@ -27,7 +27,9 @@ investment returns; a driver's savings interest and retirement growth) is kept o
 customer penalties. When those earnings come to more than the fees, Fleet Manager Pro owes the save money: every time
 the game saves, the slot "Fleet Manager Pro Fees Received" is written by itself (auto_settle; Settings:
 fees_received_auto) from that newest save with the bank raised by what's owed, ready to load. The Fees paid slot is
-written by itself the same way once the fees reach the Dashboard reminder amount (Settings: fees_paid_auto).
+written by itself the same way whenever its charges come to AUTO_MIN or more (Settings: fees_paid_auto). Since 2.1.22
+that's everything it charges that the game never sees (garage upkeep, insurance, taxes, a driver's household bills too),
+not only maintenance and fines; entries made by hand stay on top of the save and are never taken out of it.
 
 Reading saves is read-only: the game's files are never changed. The first adjustment ever made is preceded by a backup
 of the company database.
@@ -62,6 +64,12 @@ KEPT = ("maintenance", "repairs", "compliance fine", "inspection fine", "licence
 # on a driver's own profile (not sharing the company's save), also kept: interest and growth Fleet Manager Pro pays into
 # their savings and retirement accounts, which count as part of the game's bank but the game never paid
 DRIVER_KEPT = ("savings interest", "retirement growth", "retirement match")
+# 2.1.22: everything else Fleet Manager Pro charges that the game never sees comes out of the save too (it used to be
+# undone at the next save). Counted only from when that began (setting save_spend_from), so older charges aren't billed
+# afterwards. Not leases, loans or truck/trailer/garage purchases (the game charges those itself, or they come in
+# pairs), not driver pay (other drivers' loads aren't in the save either) and never entries made by hand.
+SPENT = ("garage upkeep", "insurance", "corporate tax", "fuel tax")
+DRIVER_SPENT = ("income tax", "household")
 DRIVER_ACCOUNTS = "('driver','savings','retirement')"
 AUTO_MIN = 100      # the Fees Received slot is written by itself from this much (a smaller one could be mistaken)
 FEES_TITLE = "Fleet Manager Pro - Fees paid"     # the slot that takes those fees out of the game's bank
@@ -478,18 +486,36 @@ def linked_at(link):
     return t
 
 
+def spend_from():
+    """When SPENT and DRIVER_SPENT began to be kept on top of the save (the first run of 2.1.22 or later)."""
+    t = db.setting_f("save_spend_from", 0)
+    if not t:
+        t = time.time()
+        db.set_setting("save_spend_from", t)
+    return t
+
+
+def _cats(start, driver=False):
+    """SQL and parameters for the ledger lines kept on top of the save since start (not those entered by hand)."""
+    old = KEPT + (DRIVER_KEPT if driver else ())
+    new = SPENT + (DRIVER_SPENT if driver else ())
+    sql = (f"((category IN ({','.join('?' * len(old))}) AND created_at>?) "
+           f"OR (category IN ({','.join('?' * len(new))}) AND created_at>?))")
+    return sql, (*old, start, *new, max(start, spend_from()))
+
+
 def manual_since(link, start, cutoff):
     """What was entered by hand, or charged by Fleet Manager Pro itself (maintenance, wear, its own fines), on the
     account after it was linked (up to cutoff): kept on top of the save. Fees already taken out of the save's bank
     (a Fees paid slot that was loaded) are in the save, so they're not kept twice."""
-    kept = f"(manual=1 OR category IN ({','.join('?' * len(KEPT))}))"
     if link["account"] == "company":
-        v = db.val(f"SELECT SUM(amount) FROM ledger WHERE account='company' AND {kept} AND created_at>? AND created_at<=?",  # nosec B608  # fixed text; every value is a ? parameter
-                   (*KEPT, start, cutoff), 0.0)
+        cs, cp = _cats(start)
+        v = db.val(f"SELECT SUM(amount) FROM ledger WHERE account='company' AND (manual=1 OR {cs}) AND created_at>? AND created_at<=?",  # nosec B608  # fixed text; every value is a ? parameter
+                   (*cp, start, cutoff), 0.0)
     else:
-        dk = f"(manual=1 OR category IN ({','.join('?' * (len(KEPT) + len(DRIVER_KEPT)))}))"
-        v = db.val(f"SELECT SUM(amount) FROM ledger WHERE account IN {DRIVER_ACCOUNTS} AND user_id=? AND {dk} "  # nosec B608  # fixed text; every value is a ? parameter
-                   "AND created_at>? AND created_at<=?", (link["user_id"], *KEPT, *DRIVER_KEPT, start, cutoff), 0.0)
+        cs, cp = _cats(start, driver=True)
+        v = db.val(f"SELECT SUM(amount) FROM ledger WHERE account IN {DRIVER_ACCOUNTS} AND user_id=? AND (manual=1 OR {cs}) "  # nosec B608  # fixed text; every value is a ? parameter
+                   "AND created_at>? AND created_at<=?", (link["user_id"], *cp, start, cutoff), 0.0)
     sh = shared_part(link)
     if sh:      # the driver sharing the save: all of My Bank is kept (loans, its fines...) except pay and the game's fines
         v = (v or 0.0) + (db.val(f"SELECT SUM(amount) FROM ledger WHERE account IN ('driver','savings','retirement') AND user_id=? AND category NOT IN "  # nosec B608  # fixed text; every value is a ? parameter
@@ -507,23 +533,24 @@ def paid_into_save(link, start, cutoff=None):
 
 
 def fees_owed(link):
-    """Fleet Manager Pro's own charges on the account (maintenance, repairs, its fines) and the expenses entered by hand
-    (Expenses > Add expense, Finance > Entry) since it was linked that the game's bank doesn't have yet (positive: what a
-    Fees paid slot would take out). A shared save: the driver's too."""
+    """What Fleet Manager Pro charged on the account since it was linked that the game never saw and its bank doesn't
+    have yet: maintenance, repairs, its fines, garage upkeep, insurance, taxes... (positive: what a Fees paid slot
+    would take out; less what it earned that the game never paid). Entries made by hand are never taken out of the
+    save, only kept on top of it. A shared save: the driver's too."""
     link = main_link(link)
     start = linked_at(link)
-    q = f"category IN ({','.join('?' * len(KEPT))}) AND created_at>?"
     if link["account"] == "company":
-        mq = f"(category IN ({','.join('?' * len(KEPT))}) OR (manual=1 AND amount<0)) AND created_at>?"
-        v = db.val(f"SELECT SUM(amount) FROM ledger WHERE account='company' AND {mq}", (*KEPT, start), 0.0)  # nosec B608  # fixed text; every value is a ? parameter
+        cs, cp = _cats(start)
+        v = db.val(f"SELECT SUM(amount) FROM ledger WHERE account='company' AND COALESCE(manual,0)=0 AND {cs}", cp, 0.0)  # nosec B608  # fixed text; every value is a ? parameter
     else:
-        dq = f"category IN ({','.join('?' * (len(KEPT) + len(DRIVER_KEPT)))}) AND created_at>?"
-        v = db.val(f"SELECT SUM(amount) FROM ledger WHERE account IN {DRIVER_ACCOUNTS} AND user_id=? AND {dq}",  # nosec B608  # fixed text; every value is a ? parameter
-                   (link["user_id"], *KEPT, *DRIVER_KEPT, start), 0.0)
+        cs, cp = _cats(start, driver=True)
+        v = db.val(f"SELECT SUM(amount) FROM ledger WHERE account IN {DRIVER_ACCOUNTS} AND user_id=? AND COALESCE(manual,0)=0 AND {cs}",  # nosec B608  # fixed text; every value is a ? parameter
+                   (link["user_id"], *cp), 0.0)
     sh = shared_part(link)
     if sh:
-        v = (v or 0.0) + (db.val(f"SELECT SUM(amount) FROM ledger WHERE account='driver' AND user_id=? AND {q}",  # nosec B608  # fixed text; every value is a ? parameter
-                                 (sh[0], *KEPT, max(start, sh[1])), 0.0) or 0.0)
+        cs, cp = _cats(max(start, sh[1]), driver=True)
+        v = (v or 0.0) + (db.val(f"SELECT SUM(amount) FROM ledger WHERE account='driver' AND user_id=? AND COALESCE(manual,0)=0 AND {cs}",  # nosec B608  # fixed text; every value is a ? parameter
+                                 (sh[0], *cp), 0.0) or 0.0)
     return round(-(v or 0.0) - paid_into_save(link, start), 2)
 
 
@@ -809,8 +836,8 @@ def process(force=False):
 def auto_settle(link):
     """After the game saved: write the slot that settles Fleet Manager Pro with the save from that newest save, so it's
     always ready to load. The Fees Received slot when Fleet Manager Pro owes the save money (its earnings are more than
-    its fees, by AUTO_MIN or more; Settings: fees_received_auto), the Fees paid slot when the fees reach the Dashboard
-    reminder amount (Settings: fees_paid_auto; a reminder of 0 means never). Rewritten at every save, so loading it never
+    its fees, by AUTO_MIN or more; Settings: fees_received_auto), the Fees paid slot when its charges come to AUTO_MIN or
+    more (Settings: fees_paid_auto). Rewritten at every save, so loading it never
     loses play. Returns pay_fees' result, or None when nothing was written."""
     owed = fees_owed(link)
     if owed <= -AUTO_MIN:
@@ -818,8 +845,7 @@ def auto_settle(link):
             return None
         title = SETTLE_TITLE
     else:
-        at = db.setting_f("fees_remind_at", 1000)
-        if db.setting("fees_paid_auto", "1") != "1" or at <= 0 or owed < max(at, AUTO_MIN):
+        if db.setting("fees_paid_auto", "1") != "1" or owed < AUTO_MIN:
             return None
         title = FEES_TITLE
     main = main_link(link)

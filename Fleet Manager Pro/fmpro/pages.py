@@ -1036,6 +1036,21 @@ def fleet():
                            form_game=game_scope() or db.setting("default_game", "ats"))
 
 
+@bp.route("/trucks")
+@login_required
+def trucks_page():
+    """Every truck in one list: the company's in both games (sold and returned ones last) and, for Managers and the
+    Owner, the hired drivers' trucks from the save."""
+    rows = db.q("""SELECT t.*, u.display_name driver, g.city garage,
+                   (SELECT COUNT(*) FROM jobs WHERE truck_id=t.id AND status='delivered') jobs
+                   FROM trucks t LEFT JOIN users u ON u.id=t.assigned_user_id LEFT JOIN garages g ON g.id=t.garage_id
+                   ORDER BY t.status IN ('sold','returned'), t.brand, t.model""")
+    for t in rows:
+        wear = [t["wear_engine"] or 0, t["wear_transmission"] or 0, t["wear_cabin"] or 0, t["wear_chassis"] or 0, t["wear_wheels"] or 0]
+        t["wear_max"] = max(wear)
+    return render_template("trucks.html", trucks=rows, hired=_hired_trucks(), worn_at=_worn_at())
+
+
 @bp.route("/fleet/truck/<int:tid>")
 @login_required
 def truck_detail(tid):

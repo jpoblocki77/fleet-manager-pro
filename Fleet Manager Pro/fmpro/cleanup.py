@@ -130,6 +130,11 @@ def former_members():
 
 
 # ------------------------------------------------------------------ routes
+def _back():
+    """Where a delete returns to: the Trucks page when it came from there, else Fleet & Garages (never a free URL)."""
+    return url_for("pages.trucks_page") if request.form.get("back") == "trucks" else url_for("pages.fleet")
+
+
 @bp.route("/fleet/truck/<int:tid>/delete", methods=["POST"])
 @login_required(role="admin")
 def truck_delete(tid):
@@ -140,7 +145,7 @@ def truck_delete(tid):
     delete_trucks([tid])
     db.audit(user()["id"], "truck deleted", f"#{tid} {t['brand']} {t['model']} ({t['status']})")
     flash(f"{t['brand']} {t['model']} deleted from the fleet list. Its jobs and ledger lines are kept.", "success")
-    return redirect(url_for("pages.fleet"))
+    return redirect(_back())
 
 
 @bp.route("/fleet/trailer/<int:tid>/delete", methods=["POST"])
@@ -164,7 +169,7 @@ def clear_sold():
     db.audit(user()["id"], "sold items cleared", f"{trucks} truck(s), {trailers} trailer(s)")
     flash(f"Deleted {trucks} sold/returned truck(s) and {trailers} sold trailer(s) from the lists. "
           "Their jobs and ledger lines are kept.", "success")
-    return redirect(url_for("pages.fleet"))
+    return redirect(_back())
 
 
 @bp.route("/drivers/<int:uid>/fire", methods=["POST"])

@@ -599,6 +599,9 @@ def main():
     check("1 ETS2 jobs" in page and "Cheese" in page and "Canned Beef" not in page.split("<tbody>")[1], "ETS2 only: logbook shows the ETS2 job, no ATS jobs")
     check(b"Euro run" in c.get("/dispatch").data and b"Calais" in c.get("/fleet").data, "ETS2 only: its contract and garage are listed")
     check(b"Kenworth" not in c.get("/fleet").data.split(b"Garages")[0], "ETS2 only: the truck seen in ATS is hidden")
+    tp = c.get("/trucks")
+    check(tp.status_code == 200 and b"Kenworth" in tp.data and b"All trucks" in tp.data and b'href="/trucks"' in tp.data,
+          "Trucks page lists every truck, the other game's too, and is in the menu")
     check(c.get("/api/live/all").get_json()["drivers"] == [], "ETS2 only: ATS drivers aren't on the map")
     check(c.get("/").status_code == 200 and c.get("/leaderboard").status_code == 200 and c.get(f"/drivers/{uid}").status_code == 200
           and c.get("/drivers").status_code == 200 and c.get("/events").status_code == 200, "filtered pages render")
@@ -3246,6 +3249,18 @@ def main():
     check(db.val("SELECT COUNT(*) FROM trailers WHERE id=?", (live_trl,)) == 1, "a trailer still in service can't be deleted")
     post(f"/fleet/trailer/{trl['id']}/delete")
     check(db.val("SELECT COUNT(*) FROM trailers WHERE id=?", (trl["id"],)) == 0, "sold trailer deleted from the list")
+    tpage = c.get("/trucks").get_data(as_text=True)
+    check(f"/fleet/truck/{ltid}/delete" in tpage and "/fleet/clear-sold" in tpage and f"/fleet/truck/{live_tid}/delete" not in tpage,
+          "Trucks page offers Delete only for sold / returned trucks, plus Delete all")
+    gone_t = db.insert("trucks", brand="Gone", model="Returned", plate="GONE0", status="returned", purchase_price=0, created_at=_ct.time())
+    r = post(f"/fleet/truck/{gone_t}/delete", {"back": "trucks"})
+    check(r.status_code == 302 and r.headers["Location"].endswith("/trucks")
+          and not db.val("SELECT COUNT(*) FROM trucks WHERE id=?", (gone_t,)), "Delete from the Trucks page returns to it")
+    sold_x = db.insert("trucks", brand="Gone", model="Sold", plate="GONE9", status="sold", purchase_price=0, created_at=_ct.time())
+    r = post(f"/fleet/truck/{sold_x}/delete", {"back": "https://evil.example"})
+    r2 = post(f"/fleet/truck/{live_tid}/delete", {"back": "trucks"})
+    check(r.headers["Location"].endswith("/fleet") and "evil" not in r.headers["Location"] and r2.status_code == 302 and db.val("SELECT COUNT(*) FROM trucks WHERE id=?", (live_tid,)) == 1,
+          "a truck in service still can't be deleted, and back= can't send you elsewhere")
     sold_t = db.insert("trucks", brand="Old", model="Sold", plate="GONE1", status="sold", purchase_price=0, created_at=_ct.time())
     db.insert("ledger", category="truck sale", amount=500, description="Sold Old Sold", truck_id=sold_t, created_at=_ct.time())
     ed_uid_ = db.val("SELECT id FROM users WHERE role='owner' ORDER BY id LIMIT 1")
@@ -6727,20 +6742,25 @@ def main():
           "an expense entered by hand after linking is kept on top of the save's bank (253,000 - 500)")
     check(_sm.process(force=True) is not None and abs(_sm.account_balance(link_) - 252500) < 0.005,
           "matching the same save again doesn't count the hand entry twice")
-    # an expense entered by hand is also taken out of the game's own bank (the Fees paid slot), not only kept on top
-    check(abs(_sm.fees_owed(link_) - 500) < 0.005, "an expense entered by hand is a fee to take out of the game's bank (500)")
-    hbin_ = tempfile.mkdtemp(prefix="fmp-bin-")                          # never the real Recycle Bin
-    _sm._recycle = lambda path_: bool(shutil.move(path_, os.path.join(hbin_, os.path.basename(path_))))
-    hp_ = _sm.pay_fees(link_)
-    check(hp_["amount"] == 500 and hp_["after"] == 252500,
-          "Take them out of the save writes the Fees paid slot with the hand expense taken out of the bank (253,000 - 500)")
+    # 2.1.22: an expense entered by hand is never taken out of the game's own bank, only kept on top of it
+    check(abs(_sm.fees_owed(link_)) < 0.005 and _sm.fee_state(link_)["pending"] is None,
+          "an expense entered by hand isn't a fee to take out of the game's bank, and no Fees paid slot is written")
+    from fmpro import savegame as _sgs
+    try:
+        _sm.pay_fees(link_)
+        check(False, "Take them out of the save has nothing to take for a hand expense")
+    except _sgs.SaveError:
+        check(True, "Take them out of the save has nothing to take for a hand expense")
+    db.set_setting("fees_paid_auto", "0")             # the automatic Fees paid slot is tested on its own further down
+    hid_ = db.insert("ledger", account="company", category="maintenance", amount=-75.0, description="wash by hand",
+                     manual=1, created_at=_tm.time())
+    check(abs(_sm.fees_owed(link_)) < 0.005, "nor is one entered by hand under a category Fleet Manager Pro charges itself")
+    db.ex("DELETE FROM ledger WHERE id=?", (hid_,))
     _tm.sleep(0.01)
-    sm_write(profA, "autosave", 252500, 0, encrypt_=True)                 # the slot was loaded, then the game saved
+    sm_write(profA, "autosave", 252500, 0, encrypt_=True)                 # the player paid the toll in the game after all
+    db.ex("DELETE FROM ledger WHERE description='toll by hand'")
     _sm.process(force=True)
-    fs_ = _sm.fee_state(link_)
-    check(fs_["pending"] is None and fs_["paid"] and fs_["paid"]["amount"] == 500 and abs(fs_["owed"]) < 0.005
-          and abs(_sm.account_balance(link_) - 252500) < 0.005 and len(os.listdir(hbin_)) == 1,
-          "a save from that slot: the hand expense is in the game's bank, counted once, and the slot goes to the Recycle Bin")
+    check(abs(_sm.account_balance(link_) - 252500) < 0.005, "back in step with the save")
     from fmpro import economy as _sme
     _sme.post("maintenance", -200.0, "Service - truck #1")
     _sme.post("repairs", -300.0, "Repair Peterbilt 579 (OWN579)")
@@ -6802,7 +6822,7 @@ def main():
           "the slot itself isn't read as a save, and writing it changes nothing in Fleet Manager Pro yet")
     sp_ = c.get("/savegame").get_data(as_text=True)
     check("Waiting for you to load" in sp_, "the page says it waits for the slot to be loaded")
-    check("Fee saves written (2)" in sp_ and "Waiting to be loaded" in sp_, "the fee save history shows the slot waiting")
+    check("Fee saves written (1)" in sp_ and "Waiting to be loaded" in sp_, "the fee save history shows the slot waiting")
     dash_ = c.get("/").get_data(as_text=True)
     check("fee-reminder" in dash_ and 'Load the save "Fleet Manager Pro - Fees paid" in the game' in dash_
           and "Take them out of the save" not in dash_,
@@ -6833,7 +6853,7 @@ def main():
     check("That wasn't the Fees paid slot" in sp_, "a paid guess can be undone from the Save game page")
     r_ = post("/savegame/fees/undo", {"key": "company"}, follow_redirects=True)
     fs_ = _sm.fee_state(link_)
-    check("Undone" in r_.get_data(as_text=True) and fs_["paid"] and fs_["paid"]["amount"] == 500   # the earlier hand-expense slot
+    check("Undone" in r_.get_data(as_text=True) and fs_["paid"] is None   # no earlier slot (hand expenses aren't taken out of the save)
           and abs(fs_["owed"] - 740) < 0.005
           and abs(_sm.account_balance(link_) - 251020) < 0.005,
           "undo: the fees are kept on top again and the account is matched at once (251,760 - 740)")
@@ -6914,7 +6934,8 @@ def main():
     acct1_ = _sm.account_balance(link_)
     _sme.post("customer penalty", -600.0, "Customer contract #4 ended early")
     check(abs(_sm.fees_owed(link_) - 600) < 0.005, "a customer penalty the game never charged is a fee to take out of the save")
-    check(db.setting("fees_paid_auto") == "1", "the Fees paid slot is written by itself unless turned off")
+    check(db.DEFAULT_SETTINGS["fees_paid_auto"] == "1", "the Fees paid slot is written by itself unless turned off")
+    db.set_setting("fees_paid_auto", "1")
     np0_ = db.val("SELECT COUNT(*) FROM notifications WHERE text LIKE '%Fees paid%'", (), 0)
     _tm.sleep(0.01)
     sm_write(profA, "autosave", 254020, 0, encrypt_=True)
@@ -6945,6 +6966,22 @@ def main():
           "the automatic Fees paid slot is turned off on its own")
     post("/savegame/fees/auto", {"which": "paid", "on": "1"})
     check(db.setting("fees_paid_auto") == "1", "and back on")
+
+    # 2.1.22: garage upkeep, insurance and taxes Fleet Manager Pro charges come out of the save too, from the upgrade on
+    db.set_setting("fees_paid_auto", "0")
+    so_ = _sm.spend_from()
+    ow0_ = _sm.fees_owed(link_)
+    db.insert("ledger", account="company", category="garage upkeep", amount=-120.0, description="old upkeep t",
+              created_at=max(so_ - 10, 1))
+    check(abs(_sm.fees_owed(link_) - ow0_) < 0.005, "upkeep from before the upgrade isn't billed to the save after the fact")
+    for cat_, amt_ in (("garage upkeep", 120), ("insurance", 80), ("corporate tax", 30), ("fuel tax", 20)):
+        db.insert("ledger", account="company", category=cat_, amount=-float(amt_), description=f"{cat_} t", created_at=_tm.time())
+    check(abs(_sm.fees_owed(link_) - (ow0_ + 250)) < 0.005,
+          "garage upkeep, insurance and taxes charged here are fees to take out of the save (250)")
+    db.insert("ledger", account="company", category="truck lease", amount=-900.0, description="lease t", created_at=_tm.time())
+    check(abs(_sm.fees_owed(link_) - (ow0_ + 250)) < 0.005, "leases aren't (the game charges the truck itself)")
+    db.ex("DELETE FROM ledger WHERE description IN ('old upkeep t','garage upkeep t','insurance t','corporate tax t','fuel tax t','lease t')")
+    db.set_setting("fees_paid_auto", "1")
 
     # hired drivers' trucks from the save, with their permanent wear (the game services them by itself)
     hsav_ = sm_save(251020).replace(" trucks: 0", " trucks: 2\r\n trucks[0]: _nameless.v1\r\n trucks[1]: _nameless.v2")
@@ -6988,6 +7025,11 @@ def main():
     check(abs(_sm.fees_owed(next(x for x in _sm.links() if x["key"] == f"driver:{d_uid_}")) - 400) < 0.005
           and f'value="driver:{d_uid_}"' in c.get("/savegame").get_data(as_text=True),
           "a driver's fines can be taken out of their own save too")
+    dl_ = next(x for x in _sm.links() if x["key"] == f"driver:{d_uid_}")
+    for cat_ in ("income tax", "household"):
+        db.insert("ledger", account="driver", user_id=d_uid_, category=cat_, amount=-25.0, description=f"{cat_} t", created_at=_tm.time())
+    check(abs(_sm.fees_owed(dl_) - 450) < 0.005, "a driver's income tax and household bills come out of their save too (400 + 50)")
+    db.ex("DELETE FROM ledger WHERE description IN ('income tax t','household t')")
     _tm.sleep(0.01)
     _sme.post("savings interest", 30.0, "Interest 2% a year", account="savings", user_id=d_uid_)
     _sme.post("retirement growth", 20.0, "Growth 5% a year", account="retirement", user_id=d_uid_)

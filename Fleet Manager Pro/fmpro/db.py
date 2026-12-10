@@ -354,6 +354,8 @@ def init(path):
     for k, v in DEFAULT_SETTINGS.items():
         c.execute("INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)", (k, v))
     c.execute("UPDATE settings SET value=? WHERE key='starting_balance'", (str(STARTING_CAPITAL),))   # locked
+    # 2.1.22: from now on all of Fleet Manager Pro's own charges come out of a linked save (savemoney.SPENT), not older ones
+    c.execute("INSERT OR IGNORE INTO settings(key, value) VALUES ('save_spend_from', ?)", (str(time.time()),))
     c.commit()
     backfill_map()
     backfill_deductions()

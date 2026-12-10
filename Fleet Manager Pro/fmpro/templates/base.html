@@ -46,6 +46,7 @@
       ]),
       ('Fleet & Leasing', [
         ('/fleet', ep in ('pages.fleet', 'pages.truck_detail'), 'truck', 'Fleet &amp; Garages', true, ''),
+        ('/trucks', ep == 'pages.trucks_page', 'truck', 'Trucks', true, ''),
         ('/leasing', ep in ('lease.page', 'lease.detail'), 'truck', 'Truck Leasing', true, ''),
         ('/trailer-leasing', ep in ('tlease.page', 'tlease.detail'), 'truck', 'Trailer Leasing', true, ''),
       ]),

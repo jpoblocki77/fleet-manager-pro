@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status, csrf %}
+{% block title %}Trucks{% endblock %}
+{% block content %}
+{% set active = trucks|rejectattr('status','in',['sold','returned'])|list %}
+<div class="page-head">
+  <div><h1>Trucks</h1><p>Every truck in one list: the company's trucks in both games, and your hired drivers' trucks from the save.</p></div>
+  <div class="actions"><a class="btn" href="/fleet">Fleet &amp; Garages</a></div>
+</div>
+
+<div class="card flush"><div class="card-head" style="padding:16px 18px 0"><h2>All trucks</h2>
+  <span class="right badge">{{ active|length + hired|length }} active</span>
+  {% set gone = trucks|length - active|length %}
+  {% if can('admin') and gone %}<form method="post" action="/fleet/clear-sold" style="margin-left:8px">{{ csrf() }}<input type="hidden" name="back" value="trucks"><button class="btn sm danger" title="Remove every sold and returned truck (and sold trailer) from the lists" data-confirm="Delete all sold / returned trucks and trailers from the lists for good? Their jobs, maintenance and ledger lines stay. This can't be undone.">Delete sold &amp; returned ({{ gone }})</button></form>{% endif %}</div>
+<div class="table-wrap"><table>
+  <thead><tr><th>Truck</th><th>Game</th><th>Plate</th><th>Driver</th><th>Garage</th><th class="num">Odometer</th><th>Condition</th><th class="num">Jobs</th><th>Status</th>{% if can('admin') %}<th></th>{% endif %}</tr></thead>
+  <tbody>{% for t in trucks %}
+  <tr class="clickable" data-href="/fleet/truck/{{ t.id }}">
+    <td><b>{{ t.brand }} {{ t.model }}</b>{% if t.leased %} <span class="badge leased">leased</span>{% endif %}{% if t.quick_job %} <span class="badge warn">quick job</span>{% endif %}</td>
+    <td>{{ (t.game or '—')|upper }}</td>
+    <td>{{ t.plate or '—' }}</td>
+    <td>{{ t.driver or '—' }}</td><td>{{ t.garage or '—' }}</td>
+    <td class="num">{{ t.odometer|dist }}</td>
+    <td>{{ (1 - t.wear_max)|pct }}</td>
+    <td class="num">{{ t.jobs }}</td><td>{{ status(t.status) }}</td>
+    {% if can('admin') %}<td class="num">{% if t.status in ('sold', 'returned') %}<form method="post" action="/fleet/truck/{{ t.id }}/delete" style="display:inline">{{ csrf() }}<input type="hidden" name="back" value="trucks"><button class="btn sm danger" data-confirm="Delete {{ t.brand }} {{ t.model }}{{ ' (' ~ t.plate ~ ')' if t.plate }} from the list for good? Its jobs, maintenance and ledger lines stay. This can't be undone.">Delete</button></form>{% endif %}</td>{% endif %}
+  </tr>{% endfor %}
+  {% for t in hired %}
+  <tr>
+    <td><b>{{ t.model }}</b> <span class="badge info" title="A hired (AI) driver's truck, read from your save">hired driver</span></td>
+    <td>—</td>
+    <td>{{ t.plate or '—' }}</td>
+    <td>#{{ t.driver }}</td><td>{{ t.garage or '—' }}</td>
+    <td class="num">{{ t.odo_km|dist if t.odo_km else '—' }}</td>
+    <td>{{ '%.1f'|format(t.worn) }}% permanent wear{% if t.worn >= worn_at %} <span class="badge warn">worn</span>{% endif %}</td>
+    <td class="num">—</td><td>—</td>{% if can('admin') %}<td></td>{% endif %}
+  </tr>{% endfor %}
+  {% if not trucks and not hired %}<tr><td colspan="10" class="empty">No trucks yet. Drive with telemetry and your truck appears here, or add one on Fleet &amp; Garages.</td></tr>{% endif %}
+  </tbody>
+</table></div></div>
+{% endblock %}
