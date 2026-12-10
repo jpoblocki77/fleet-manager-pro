@@ -1,4 +1,10 @@
 {
+ "2.1.28": [
+  "Drive for several companies: run each company's connection file and one window sends your truck to all of them (up to 8)",
+  "Owner-operators on the online Apply page: the public Apply link and VTC Finder offer \"Owner-operator on contract\" with your terms and a truck box, and those applications reach Recruitment as owner-operators",
+  "Owner-operator applications: the Apply page offers \"Owner-operator on contract\" whenever applying on contract is allowed, even with owner-operators turned off (they're paid as a company driver until you turn them on)",
+  "Uninstaller cleanup: uninstalling removes every program file, including ones added by updates, then asks whether to also delete your company data (No is the default)"
+ ],
  "2.1.23": [
   "Truck trade-in: put an old truck's value toward a new one when you buy",
   "Retirement cash-out: take retirement savings out without the early penalty once you qualify",
