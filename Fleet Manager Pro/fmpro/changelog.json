@@ -1,4 +1,11 @@
 {
+ "2.1.33": [
+  "Trailer Market: the company can list its trailers for sale, and owner-operators can buy them, just like the Truck Market",
+  "Leave the company: every member except the Owner has a link under Team to leave the company on their own, without being fired",
+  "Side menu stays put: clicking a link in the left-hand menu no longer jumps the menu back to the top",
+  "Role colours and pay: every built-in role (Trainee, Driver, Dispatcher, Manager, Owner) can now have its own name-tag colour and default pay rate, under Settings > Roles",
+  "Profile pay rate: a member's profile now shows the rate they are really paid, including their role's rate"
+ ],
  "2.1.28": [
   "Drive for several companies: run each company's connection file and one window sends your truck to all of them (up to 8)",
   "Owner-operators on the online Apply page: the public Apply link and VTC Finder offer \"Owner-operator on contract\" with your terms and a truck box, and those applications reach Recruitment as owner-operators",
