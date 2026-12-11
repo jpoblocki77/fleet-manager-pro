@@ -68,6 +68,22 @@
       }, 0));
     });
   })();
+  // The menu keeps its scroll place from page to page (every click loads a new page, which put it back at the top).
+  // With no saved place (a new tab), the page you're on is scrolled into view.
+  (() => {
+    const side = document.querySelector(".side");
+    if (!side) return;
+    let y = null;
+    try { y = sessionStorage.getItem("fmp-side-y"); } catch (e) {}
+    if (y !== null) side.scrollTop = +y || 0;
+    else {
+      const on = side.querySelector(".nav a.active");
+      if (on) on.scrollIntoView({ block: "nearest" });
+    }
+    const save = () => { try { sessionStorage.setItem("fmp-side-y", String(side.scrollTop)); } catch (e) {} };
+    window.addEventListener("pagehide", save);
+    side.addEventListener("click", (e) => { if (e.target.closest("a")) save(); });
+  })();
 
   // ---------- one send per click ----------
   // A double click (or an impatient second click while the page loads) must not buy, pay or end something twice.

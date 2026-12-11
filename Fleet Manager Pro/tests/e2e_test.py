@@ -6365,6 +6365,8 @@ def main():
     jsb_ = c.get("/static/js/app.js").get_data(as_text=True)
     check("maxTouchPoints" in jsb_ and "fmp-sw-failed" in jsb_ and 'id="pwa-untrusted"' in c.get("/app").get_data(as_text=True),
           "iPads are recognised, and a refused certificate is explained on the page")
+    check('sessionStorage.getItem("fmp-side-y")' in jsb_ and 'addEventListener("pagehide", save)' in jsb_,
+          "the side menu keeps its scroll place from page to page")
     with open(os.path.join(os.path.dirname(pwa_.__file__), "templates", "tablet.html"), encoding="utf-8") as f_:
         check("phone certificate" in f_.read(), "Connect a Tablet points to the phone certificate")
     check(c.get("/app/fleet-manager-pro-ca.crt").status_code == 404, "no phone certificate until the Owner makes one")
