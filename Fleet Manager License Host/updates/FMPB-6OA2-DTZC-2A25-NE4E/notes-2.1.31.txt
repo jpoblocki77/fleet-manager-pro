@@ -1,0 +1,1 @@
+Side menu: it now stays where you scrolled it when you click a link, instead of jumping back to the top
