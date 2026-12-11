@@ -49,7 +49,7 @@
         <input name="note" maxlength="140" placeholder="Thanks for… (optional)" aria-label="Kudos note"><button class="btn sm">👏 Kudos</button></form>{% endif %}</div>
     <div class="card"><h2>Records</h2><dl class="kv"><dt>Longest job</dt><dd>{{ st.longest|dist }}</dd><dt>Fuel burnt</dt><dd>{{ st.fuel|liquid }}</dd><dt>Fines paid</dt><dd>{{ st.fines|money }}</dd><dt>Clean run now</dt><dd id="streak-now">{{ streak[0] }} load{{ "" if streak[0] == 1 else "s" }}</dd><dt title="Loads in a row with under 1% cargo damage and no fines">Best clean run</dt><dd id="streak-best">{{ streak[1] }} load{{ "" if streak[1] == 1 else "s" }}</dd>
       {% if p.discord %}<dt>Discord</dt><dd>{{ p.discord }}</dd>{% endif %}{% if p.truckersmp_id %}<dt>TruckersMP</dt><dd>{{ p.truckersmp_id }}</dd>{% endif %}{% if p.steam_id %}<dt>Steam</dt><dd>{{ p.steam_id }}</dd>{% endif %}
-      {% set imp = current_units() == 'imperial' %}{% set rate_km = p.pay_per_km if p.pay_per_km is not none else S.driver_pay_per_km|float %}
+      {% set imp = current_units() == 'imperial' %}{% set rate_km = member_pay_rate(p.id) %}
       <dt>Pay rate</dt><dd>{{ (rate_km * 1.609344 if imp else rate_km)|money(2) }}/{{ 'mi' if imp else 'km' }}</dd></dl></div>
     {% if payraise.visible(p.id) %}{% set ph = payraise.history(p.id) %}{% set pmanage = reviews.can_write(p) %}
     {% if ph or pmanage %}<div class="card" id="pay-history"><h2>Pay changes</h2>

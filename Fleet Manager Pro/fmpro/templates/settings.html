@@ -414,6 +414,24 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
 
 {% elif tab == 'roles' %}
 {% set imp = current_units() == 'imperial' %}{% set owner = can('owner') %}
+<form method="post" action="/roles/builtin" class="card" style="max-width:900px" id="builtin-roles">{{ csrf() }}<h2>Built-in roles</h2>
+  <input type="hidden" name="units" value="{{ current_units() }}">
+  <p class="small muted">A colour for each built-in role's name tag, and a default pay rate for its members. Pay comes from
+  the member's own rate first, then their custom role's, then these, then the company's
+  ({{ (S.driver_pay_per_km|float * 1.609344 if imp else S.driver_pay_per_km|float)|money(2) }}/{{ 'mi' if imp else 'km' }}).
+  {% if not owner %}Only the Owner can change Manager and Owner.{% endif %}</p>
+  <table class="small"><thead><tr><th>Role</th><th>Colour</th><th>Pay per {{ 'mile' if imp else 'km' }} (blank = company's)</th><th class="num">Members</th></tr></thead><tbody>
+  {% for r in builtin_roles() %}{% set locked = r.role in ('admin', 'owner') and not owner %}
+  <tr><td>{% if r.color %}<span class="role-chip" style="--rc:{{ r.color }}">{{ r.name }}</span>{% else %}{{ r.name }}{% endif %}
+      {% if not locked %}<input type="hidden" name="present_{{ r.role }}" value="1">{% endif %}</td>
+    <td><label class="check" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" name="use_color_{{ r.role }}" value="1" {{ 'checked' if r.color }} {{ 'disabled' if locked }} aria-label="Use a colour for {{ r.name }}">
+      <input type="color" name="color_{{ r.role }}" value="{{ r.color or '#2a5592' }}" style="width:44px;min-width:44px;height:30px;padding:2px;flex:none" {{ 'disabled' if locked }} aria-label="{{ r.name }} colour"
+        oninput="this.previousElementSibling.checked=true"></label></td>
+    <td><input name="pay_{{ r.role }}" type="number" step="0.01" min="0" style="max-width:140px" aria-label="{{ r.name }} pay"
+      value="{{ ('%.2f'|format(r.pay_per_km * 1.609344 if imp else r.pay_per_km)) if r.pay_per_km is not none }}" {{ 'disabled' if locked }}></td>
+    <td class="num">{{ r.members }}</td></tr>
+  {% endfor %}</tbody></table>
+  <button class="btn primary" style="margin-top:10px">Save built-in roles</button></form>
 <div class="card" style="max-width:900px"><h2>Custom roles</h2>
   <p class="small muted">Give members your own role names, such as <i>Senior Driver</i> or <i>Fleet Captain</i>. Each role sits on a
   built-in level and gets exactly that level's permissions; it adds a name, a colour, a description and a default pay rate.

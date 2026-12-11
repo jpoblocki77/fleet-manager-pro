@@ -4513,6 +4513,43 @@ def main():
           and db.one("SELECT role, custom_role_id FROM users WHERE id=?", (rd_["id"],)) == {"role": "dispatcher", "custom_role_id": None},
           "deleting a role keeps its members' level and shows the built-in name")
     check("Add a role" in c.get("/settings?tab=roles").get_data(as_text=True), "Settings has a Roles tab")
+    # built-in roles: a colour and a default pay rate
+    post("/roles/builtin", {"units": "metric", "present_dispatcher": "1", "use_color_dispatcher": "1",
+                            "color_dispatcher": "#aa3300", "pay_dispatcher": "0.55",
+                            "present_driver": "1", "color_driver": "#123456", "pay_driver": ""})
+    with app.test_request_context():
+        check(_roles.color({"role": "dispatcher"}) == "#aa3300" and _roles.color({"role": "driver"}) == "",
+              "a built-in role gets a colour (and none when the box is unticked)")
+    check(abs(_roles.pay_rate(rd_["id"]) - 0.55) < 1e-9, "pay: a built-in role's rate when the member and custom role have none")
+    db.update("users", rd_["id"], pay_per_km=0.7)
+    check(abs(_roles.pay_rate(rd_["id"]) - 0.7) < 1e-9, "pay: the member's own rate still comes first")
+    db.update("users", rd_["id"], pay_per_km=None)
+    post("/roles", {"name": "Lead Dispatcher", "base": "dispatcher", "color": "#118844", "pay_per_km": "0.6"})
+    ld_ = db.val("SELECT id FROM custom_roles WHERE name='Lead Dispatcher'")
+    db.update("users", rd_["id"], custom_role_id=ld_)
+    check(abs(_roles.pay_rate(rd_["id"]) - 0.6) < 1e-9, "pay: a custom role's rate comes before its level's")
+    db.update("users", rd_["id"], custom_role_id=None)
+    pg_ = c.get(f"/drivers/{rd_['id']}").get_data(as_text=True)
+    check("--rc:#aa3300" in pg_ and ("$0.55/km" in pg_ or "$%.2f/mi" % (0.55 * 1.609344) in pg_),
+          "the profile shows the built-in role's colour and pay rate")
+    post("/roles/builtin", {"units": "imperial", "present_dispatcher": "1", "use_color_dispatcher": "1",
+                            "color_dispatcher": "#aa3300", "pay_dispatcher": "%.2f" % (0.55 * 1.609344)})
+    check(abs(_roles.builtin_pay("dispatcher") - 0.55) < 1e-9, "re-saving the shown per-mile rate keeps the per-km rate exact")
+    post("/roles/builtin", {"units": "metric", "present_trainee": "1", "pay_trainee": "abc"})
+    check(_roles.builtin_pay("trainee") is None, "a pay rate that isn't a number is refused")
+    mg_.p("/roles/builtin", {"units": "metric", "present_admin": "1", "use_color_admin": "1", "color_admin": "#00ff00",
+                             "pay_admin": "9", "present_owner": "1", "pay_owner": "9",
+                             "present_trainee": "1", "use_color_trainee": "1", "color_trainee": "#00ff00"})
+    check(_roles.builtin_pay("admin") is None and _roles.builtin_pay("owner") is None and _roles.builtin_color("admin") == ""
+          and _roles.builtin_color("trainee") == "#00ff00", "a Manager can set Trainee to Dispatcher but not Manager or Owner")
+    check(rdc_.p("/roles/builtin", {"present_driver": "1", "pay_driver": "50"}).status_code == 403
+          and _roles.builtin_pay("driver") is None, "a driver can't change role pay")
+    check(app.test_client().post("/roles/builtin", data={"present_driver": "1", "pay_driver": "50"}).status_code in (302, 400, 401, 403)
+          and _roles.builtin_pay("driver") is None, "changing built-in roles needs a sign-in and the CSRF token")
+    check('id="builtin-roles"' in c.get("/settings?tab=roles").get_data(as_text=True), "the Roles tab lists the built-in roles")
+    for k_ in ("trainee", "driver", "dispatcher", "admin", "owner"):
+        db.set_setting(f"role_color_{k_}", "")
+        db.set_setting(f"role_pay_{k_}", "")
     print("Damage-free streaks")
     from fmpro import streaks as _stk
     _sk_u = _cu_r("streak_drv", "Streak Driver", "streakdrvpw12", role="driver")

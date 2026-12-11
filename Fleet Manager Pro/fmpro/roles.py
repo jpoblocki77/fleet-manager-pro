@@ -7,6 +7,10 @@ pay rate used when the member has no rate of their own.
 
 Only the Owner makes, edits or hands out roles on the Manager level (the same rule as the built-in Manager role).
 Deleting a role puts its members back on the built-in name of the same level.
+
+The built-in roles (Trainee, Driver, Dispatcher, Manager, Owner) can have a colour and a default pay rate too, kept in
+the settings role_color_<role> and role_pay_<role> (per km; blank = none). Pay comes from the member's own rate, then
+their custom role's, then their built-in role's, then the company's.
 """
 import logging
 import re
@@ -75,9 +79,39 @@ def label(u):
     return r["name"] if r else ROLE_LABELS.get(u.get("role"), u.get("role") or "")
 
 
+BUILTIN = ["trainee", "driver", "dispatcher", "admin", "owner"]
+
+
+def builtin_color(role):
+    c = db.setting(f"role_color_{role}", "") or ""
+    return c if re.fullmatch(r"#[0-9a-fA-F]{6}", c) else ""
+
+
+def builtin_pay(role):
+    """A built-in role's default pay per km, or None."""
+    v = db.setting(f"role_pay_{role}", "") or ""
+    try:
+        f = float(v)
+    except ValueError:
+        return None
+    return f if f == f and 0 <= f <= 100 else None
+
+
+def builtins():
+    """The built-in roles with their colour, pay and member count, for the Roles settings tab."""
+    out = []
+    for b in BUILTIN:
+        n = db.val("SELECT COUNT(*) FROM users WHERE role=? AND status!='removed'", (b,), 0)
+        out.append(dict(role=b, name=ROLE_LABELS.get(b, b), color=builtin_color(b), pay_per_km=builtin_pay(b),
+                        members=n))
+    return out
+
+
 def color(u):
     r = _role_of(u)
-    return r["color"] if r else ""
+    if r:
+        return r["color"]
+    return builtin_color(u.get("role")) if u else ""
 
 
 def pay_rate(uid):
@@ -89,6 +123,9 @@ def pay_rate(uid):
         if u and u["custom_role_id"] else None
     if r and r["pay_per_km"] is not None and r["base"] == u["role"]:
         return r["pay_per_km"]
+    b = builtin_pay(u["role"]) if u else None
+    if b is not None:
+        return b
     return db.setting_f("driver_pay_per_km", 0.4)
 
 
@@ -118,6 +155,23 @@ def picked(u):
     return f"c{r['id']}" if r else u.get("role")
 
 
+def _pay(rate, units, old_pay):
+    """A typed pay rate -> (per km or None, error)."""
+    rate = (rate or "").strip()
+    if not rate:
+        return None, None
+    try:
+        pay = float(rate)
+    except ValueError:
+        return None, "Pay must be a number."
+    if pay != pay or not 0 <= pay <= 1000:
+        return None, "Pay must be between 0 and 1000."
+    if units == "imperial":                                   # typed per mile; stored per km
+        shown = round(old_pay * 1.609344, 2) if old_pay is not None else None
+        pay = old_pay if shown is not None and abs(pay - shown) < 1e-9 else pay / 1.609344
+    return min(100.0, pay), None
+
+
 def _clean(form, me_owner, old_pay=None):
     name = (form.get("name") or "").strip()[:32]
     base = form.get("base", "")
@@ -132,18 +186,9 @@ def _clean(form, me_owner, old_pay=None):
         return None, "Pick the level the role is on."
     if base == "admin" and not me_owner:
         return None, "Only the Owner can make a role on the Manager level."
-    pay = None
-    if rate:
-        try:
-            pay = float(rate)
-        except ValueError:
-            return None, "Pay must be a number."
-        if pay != pay or not 0 <= pay <= 1000:
-            return None, "Pay must be between 0 and 1000."
-        if form.get("units") == "imperial":                   # typed per mile; stored per km
-            shown = round(old_pay * 1.609344, 2) if old_pay is not None else None
-            pay = old_pay if shown is not None and abs(pay - shown) < 1e-9 else pay / 1.609344
-        pay = min(100.0, pay)
+    pay, err = _pay(rate, form.get("units"), old_pay)
+    if err:
+        return None, err
     return dict(name=name, base=base, color=col if re.fullmatch(r"#[0-9a-fA-F]{6}", col) else "#2a5592",
                 description=desc, pay_per_km=pay), None
 
@@ -200,6 +245,38 @@ def save():
     return back
 
 
+@bp.route("/roles/builtin", methods=["POST"])
+@login_required(role="admin")
+def save_builtin():
+    """Colour and default pay for the built-in roles. Manager and Owner are the Owner's to change."""
+    me = user()
+    owner = me["role"] == "owner"
+    f = request.form
+    changed = []
+    for b in BUILTIN:
+        if b in ("admin", "owner") and not owner:
+            continue
+        if f"present_{b}" not in f:
+            continue
+        col = f.get(f"color_{b}", "") if f.get(f"use_color_{b}") else ""
+        col = col if re.fullmatch(r"#[0-9a-fA-F]{6}", col) else ""
+        pay, err = _pay(f.get(f"pay_{b}"), f.get("units"), builtin_pay(b))
+        if err:
+            flash(f"{ROLE_LABELS.get(b, b)}: {err}", "error")
+            return redirect(url_for("pages.settings", tab="roles"))
+        if col != builtin_color(b) or pay != builtin_pay(b):
+            db.set_setting(f"role_color_{b}", col)
+            db.set_setting(f"role_pay_{b}", "" if pay is None else repr(pay))
+            changed.append(ROLE_LABELS.get(b, b))
+    if changed:
+        db.audit(me["id"], "edit built-in roles", ", ".join(changed))
+        flash("Saved: " + ", ".join(changed) + ".", "success")
+    else:
+        flash("Nothing changed.", "success")
+    return redirect(url_for("pages.settings", tab="roles"))
+
+
 def install(app):
     app.jinja_env.globals.update(role_label=label, role_color=color, custom_roles=all_roles,
-                                 role_choices=choices, role_picked=picked)
+                                 role_choices=choices, role_picked=picked, builtin_roles=builtins,
+                                 member_pay_rate=pay_rate)
