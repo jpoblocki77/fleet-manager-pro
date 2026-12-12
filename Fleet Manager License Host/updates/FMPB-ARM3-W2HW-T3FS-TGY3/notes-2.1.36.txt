@@ -1,0 +1,17 @@
+- Company polls: ask the whole company a question, anonymous if you like, with the results posted to Discord
+
+- Accident reports: drivers report crashes and a reviewer decides fault, which affects Safety and can charge part of the repair
+
+- Company handbook: write the company rules; members sign them and get a reminder until they do
+
+- Welcome checklist: new members get their first steps to tick off, with XP for finishing
+
+- Role permissions: choose which roles may run recruitment, polls, accident reviews and other Manager tasks
+
+- Renamed roles: the built-in roles can be renamed in Settings > Roles and the new names show everywhere
+
+- Load Brokers: with ATS only or ETS2 only picked in the Game box, you see only that game's offers and deals
+
+- Updates and uninstall: in-app updates run the Setup, and uninstalling closes the running app and removes the desktop launchers
+
+- Features guide: 36 new step-by-step guides for the newest features
