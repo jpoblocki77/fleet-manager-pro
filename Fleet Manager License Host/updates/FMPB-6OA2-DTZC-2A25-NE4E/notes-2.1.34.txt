@@ -1,0 +1,5 @@
+- Rename built-in roles: the Owner can rename Trainee, Driver, Dispatcher, Manager and Owner in Settings > Roles, and the new names show everywhere
+
+- Cleaner uninstall: the uninstaller closes Fleet Manager Pro if it is running and removes the desktop "Start ATS/ETS2 with Fleet Manager Pro" launchers
+
+- Updates use the installer: in-app updates now run the Setup, so the uninstaller always knows about every file
