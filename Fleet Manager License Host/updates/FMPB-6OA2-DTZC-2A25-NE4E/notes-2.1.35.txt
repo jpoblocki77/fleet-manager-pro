@@ -1,0 +1,13 @@
+- Role permissions: the Owner can choose which roles may do each Manager task (Settings > Roles), fill a role from a preset (Nothing, Driver, Dispatcher, Manager) or copy another role
+
+- Company polls: ask the company a question, run anonymous polls, and post the results to Discord when a poll closes
+
+- Welcome checklist: new members get a getting-started checklist with an XP reward, and the Owner can switch steps on or off and add their own
+
+- Company handbook: write the company rules, have members sign them, and remind anyone who still hasn't signed after 3 days
+
+- Accident reports: drivers report accidents, managers review them, and an at-fault accident lowers the driver's Safety score, with an optional repair charge to the driver
+
+- Load Brokers: with ATS only or ETS2 only picked, the page shows just that game's offers and deals
+
+- Uninstaller: closes every running copy (including Auto start) and removes the Auto start entry, so no files are left behind
