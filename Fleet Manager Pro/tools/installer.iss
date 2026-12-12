@@ -92,6 +92,34 @@ begin
   end;
 end;
 
+// Close every Fleet Manager Pro running from THIS folder first (the window, the Auto start watcher, the tray):
+// a running copy keeps its .exe and the database locked, and locked files were left behind. Copies run from any
+// other folder are not touched.
+function InitializeUninstall(): Boolean;
+var
+  App, Q: String;
+  R: Integer;
+begin
+  Result := True;
+  App := ExpandConstant('{app}');
+  if not IsOurFolder(App) then Exit;
+  Q := AddBackslash(App);
+  StringChangeEx(Q, '''', '''''', True);   // a ' in the path is doubled for PowerShell's '...' string
+  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+       '-NoProfile -NonInteractive -WindowStyle Hidden -Command "Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith(''' +
+       Q + ''', [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue"',
+       '', SW_HIDE, ewWaitUntilTerminated, R);
+  Sleep(1000);   // give Windows a moment to let go of the files
+end;
+
+// The "Start ATS / ETS2 with Fleet Manager Pro" files Settings can put on the Desktop point at this folder, so they
+// go too (only those exact names).
+procedure DeleteDesktopStartFiles();
+begin
+  DeleteFile(ExpandConstant('{userdesktop}\Start ATS with Fleet Manager Pro.bat'));
+  DeleteFile(ExpandConstant('{userdesktop}\Start ETS2 with Fleet Manager Pro.bat'));
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   App, Data: String;
@@ -102,6 +130,7 @@ begin
   if CurUninstallStep <> usPostUninstall then Exit;
   if (not DirExists(App)) or (not IsOurFolder(App)) then Exit;
   DeleteProgramLeftovers(App);
+  DeleteDesktopStartFiles();
   Data := AddBackslash(App) + 'data';
   // asked, never assumed: No is the default button, and a silent uninstall always keeps the data
   if DirExists(Data) and (not UninstallSilent) then

@@ -2,8 +2,9 @@ r"""Ship a new version of Fleet Manager Pro to everyone, in one run (or double-c
 
 Fleet Manager Pro is free, so there is one build: the public copy. This
   1. builds it once at the current Fleet Manager Pro\VERSION,
-  2. publishes it to the public update channel (older buyer copies moved to it with 1.5.29 or newer),
-  3. makes the installer (Build Output\Installers\Public\Fleet Manager Pro Setup.exe) and puts a copy in the
+  2. makes the installer (Build Output\Installers\Public\Fleet Manager Pro Setup.exe),
+  3. publishes the copy with that Setup inside to the public update channel (installed copies update by running
+     the Setup, so their uninstaller stays current; older buyer copies moved to it with 1.5.29 or newer), puts a copy in the
      website's downloads folder (..\..\Website\downloads) when that folder is there, writes the new version,
      size and SHA-256 fingerprint into the website's index.html, and rebuilds Website.zip,
   4. packs  Build Output\updates-for-cloud-<version>-<date>.zip  - everything the cloud server needs.
@@ -163,6 +164,22 @@ def publish(zip_path, target, notes):
     if notes:
         cmd += ["--notes", notes]
     return None if run(cmd, HOST) == 0 else "publish failed"
+
+
+UPDATE_SETUP = "Fleet Manager Pro Setup.exe"   # the name the app looks for at the top of an update package
+
+
+def with_setup(zip_path, setup):
+    """The package the update channel serves: the built copy plus the Setup at the top of the zip, so an installed
+    copy updates by running the Setup (which also brings its uninstaller up to date). The original zip is left as
+    it is (it is the GitHub download). Without a Setup the plain copy is served and the app copies the files."""
+    if not setup or not os.path.isfile(setup):
+        return zip_path
+    out = os.path.splitext(zip_path)[0] + " (update package).zip"
+    shutil.copy2(zip_path, out)
+    with zipfile.ZipFile(out, "a", zipfile.ZIP_STORED) as z:    # the Setup is already compressed
+        z.write(setup, UPDATE_SETUP)
+    return out
 
 
 def sha256(path):
@@ -337,18 +354,18 @@ def ship_beta(a, ver):
             fh.write(saved)
     zip_path = os.path.join(BUILD_OUTPUT, BETA_ZIP)
 
-    print("\n[2] Publish to the beta channel")
-    failed = []
-    err = publish(zip_path, "--beta", a.notes)
-    if err:
-        failed.append(("beta channel", err))
-
     setup_ok = None
-    if not a.no_installer:
-        print("\n[3] Beta Setup")
+    if not a.no_installer:                  # before publishing: the update package carries the Setup
+        print("\n[2] Beta Setup")
         setup_ok = run([sys.executable, INSTALLER_SCRIPT, "--beta"], DEV) == 0 and os.path.isfile(BETA_SETUP)
         if setup_ok:
             print(f"    {BETA_SETUP}\n    SHA-256 {sha256(BETA_SETUP)}")
+
+    print("\n[3] Publish to the beta channel")
+    failed = []
+    err = publish(with_setup(zip_path, BETA_SETUP if setup_ok else None), "--beta", a.notes)
+    if err:
+        failed.append(("beta channel", err))
 
     print("\n[4] Beta cloud upload zip")
     cloud = None
@@ -363,7 +380,7 @@ def ship_beta(a, ver):
     for who, e in failed:
         print(f"  FAIL  {who}  - {e}")
     if setup_ok is False:
-        print("  FAIL  beta Setup - see [3] above")
+        print("  FAIL  beta Setup - see [2] above")
     print("\n  Next:")
     if cloud:
         print(f"   1. Upload {os.path.basename(cloud)} to the cloud server and unzip it into the")
@@ -453,13 +470,19 @@ def main():
         sys.exit("Nothing was published: the build failed (see above).")
     zip_path = os.path.join(BUILD_OUTPUT, PUBLIC_ZIP)
 
-    print("\n[2] Publish")
+    setup_ok = None
+    if not a.no_installer:                  # before publishing: the update package carries the Setup
+        print("\n[2] Installer")
+        setup_ok = run([sys.executable, INSTALLER_SCRIPT], DEV) == 0 and os.path.isfile(SETUP)
+    package = with_setup(zip_path, SETUP if setup_ok else None)
+
+    print("\n[3] Publish")
     done, failed = [], []
     for i, target in enumerate(todo, 1):
         who = {"--public": "public channel", "--stock": "stock channel"}.get(target, target[:8] + "...")
         print(f"  [{i}/{len(todo)}] {who}")
         try:
-            err = publish(zip_path, target, a.notes)
+            err = publish(package, target, a.notes)
         except Exception as e:  # keep going for the other channels
             err = f"error: {e}"
         if err:
@@ -467,10 +490,8 @@ def main():
         else:
             done.append(target)
 
-    setup_ok = None
     if not a.no_installer:
-        print("\n[3] Installer")
-        setup_ok = run([sys.executable, INSTALLER_SCRIPT], DEV) == 0 and os.path.isfile(SETUP)
+        print("\n[3b] Website")
         if setup_ok and os.path.isdir(WEBSITE_DOWNLOAD):
             shutil.copy2(SETUP, os.path.join(WEBSITE_DOWNLOAD, os.path.basename(SETUP)))
             print(f"    copied to the website: {WEBSITE_DOWNLOAD}")
@@ -498,7 +519,7 @@ def main():
     for who, err in failed:
         print(f"  FAIL  {who}  - {err}")
     if setup_ok is False:
-        print("  FAIL  installer - see [3] above")
+        print("  FAIL  installer - see [2] above")
     print("\n  Next:")
     if cloud:
         print(f"   1. Upload {os.path.basename(cloud)} to the cloud server and unzip it into the")

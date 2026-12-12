@@ -34,6 +34,8 @@ log = logging.getLogger("fmpro.update")
 
 EXE_NAME = "Fleet Manager Pro.exe"
 LAUNCHER_BAT = "Start Fleet Manager Pro.bat"     # how the no-exe copy is started
+SETUP_NAME = "Fleet Manager Pro Setup.exe"     # at the top of an update package: installed copies run it
+UNINSTALLER = "unins000.exe"                    # only a copy the Setup installed has it
 RETIRED = ("Start Fleet Manager Pro (LAN).bat",)  # files older versions shipped that an update removes (robocopy only adds)
 CHECK_EVERY = 24 * 3600          # seconds between background checks
 FIRST_CHECK_DELAY = 25           # let the app finish starting and the licence settle first
@@ -288,7 +290,20 @@ def install_now():
 
     # Give the browser ~2s to receive the redirect, then swap the files and relaunch.
     log.info("update %s (%s copy): closing to swap in the new files and relaunch", m["version"], flavor)
-    threading.Thread(target=_apply_after, args=(root, ver_dir, flavor, 2.0), daemon=True).start()
+    setup = _setup_to_run(staged, flavor)
+    threading.Thread(target=_apply_after, args=(root, ver_dir, flavor, 2.0, setup), daemon=True).start()
+    return None
+
+
+def _setup_to_run(staged, flavor):
+    """The Setup in the package, when this copy was installed by a Setup (it has the uninstaller): running it,
+    rather than copying files, also brings the uninstaller up to date, so uninstalling later removes everything.
+    None for an unzipped copy (it was never installed, so nothing is registered) or a package without one."""
+    if flavor != "exe":
+        return None
+    setup = os.path.join(staged, SETUP_NAME)
+    if os.path.isfile(setup) and os.path.isfile(os.path.join(_install_root(flavor), UNINSTALLER)):
+        return setup
     return None
 
 
@@ -345,11 +360,11 @@ def _close_other_copies(flavor):
         log.exception("couldn't close other copies of the program before updating")
 
 
-def _apply_after(app_root, ver_dir, flavor, delay):
+def _apply_after(app_root, ver_dir, flavor, delay, setup=None):
     time.sleep(delay)
     try:
         _close_other_copies(flavor)
-        _launch_swapper(app_root, ver_dir, flavor)
+        _launch_swapper(app_root, ver_dir, flavor, setup)
     except Exception:
         log.exception("couldn't start the update helper")
     finally:
@@ -369,9 +384,10 @@ def _hard_exit():
     os._exit(0)
 
 
-def _launch_swapper(app_root, ver_dir, flavor):
-    """Write and launch a detached .cmd that waits for us to exit, copies the new files over the install
-    (keeping data\\), relaunches the app and deletes itself."""
+def _launch_swapper(app_root, ver_dir, flavor, setup=None):
+    """Write and launch a detached .cmd that waits for us to exit, puts the new version in (keeping data\\),
+    relaunches the app and deletes itself. With a Setup it runs that silently into the same folder (the
+    uninstaller is updated too); if the Setup fails, or there is none, it copies the files over."""
     install = _install_root(flavor)
     relaunch = os.path.join(install, LAUNCHER_BAT if flavor == "noexe" else EXE_NAME)
     pid = os.getpid()
@@ -387,7 +403,9 @@ def _launch_swapper(app_root, ver_dir, flavor):
         "  ping -n 2 127.0.0.1 >nul\r\n"         # 1s pause; 'timeout' refuses to run without console input
         "  goto waitloop\r\n"
         ")\r\n"
-        f'robocopy "{app_root}" "{install}" /E /IS /IT /XD "{data}" /R:3 /W:2 /NFL /NDL /NJH /NJS /NP >nul\r\n'
+        + (f'start "" /wait "{setup}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /SP- /DIR="{install}"\r\n'
+           "if errorlevel 1 " if setup else "")
+        + f'robocopy "{app_root}" "{install}" /E /IS /IT /XD "{data}" /XF "{SETUP_NAME}" /R:3 /W:2 /NFL /NDL /NJH /NJS /NP >nul\r\n'
         + "".join(f'del /q "{os.path.join(install, f)}" >nul 2>&1\r\n' for f in RETIRED)
         + 'del /q "%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Fleet Manager Pro\\Fleet Manager Pro (LAN).lnk" >nul 2>&1\r\n'
         + f'start "" "{relaunch}"\r\n'
