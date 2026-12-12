@@ -1,0 +1,13 @@
+- Rival companies: 3-5 computer-run rivals per game compete for broker offers in their home regions; a new Rivals page shows market share, your deliveries push them back, and a rival that goes broke can be bought out with its trucks
+
+- Customer contract renewals: a missed week now costs a penalty and reputation, renewals let you accept, counter-offer once or walk away, and the dashboard shows contract loads due this week
+
+- VTC seasons: quarterly standings for loads, distance, revenue, safety and kudos, with medals, XP, a Hall of Fame and an optional cash bonus paid only after the Owner approves it
+
+- Budget planner: a monthly budget per category with budget against actual, a month-end projection, alerts at 80% and 100%, a copy-last-month button and a 12-month trend
+
+- Multi-stop trip planner: chain 2-5 loads with fuel stops, breaks and rests, deadhead, whole-trip profit and a deadline check, then save the trip, assign it to a driver and track it leg by leg
+
+- In-game calendar: the dashboard calendar runs on the game clock and highlights the in-game day of the week, with dates like Sept. 25
+
+- Schedule calendar: a real-date month calendar on the dashboard shows who has time off and, for the Owner and Managers, the days brokers have to pay by
