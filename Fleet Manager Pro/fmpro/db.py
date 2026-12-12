@@ -283,6 +283,8 @@ DEFAULT_SETTINGS = {
     "promote_on": "1", "promote_loads": "10", "promote_damage_free": "1", "promote_max_points": "3",  # promotion.py
     "oo_apply": "1", "oo_contract_weeks": "26",           # owner-operators may apply with their own truck, on contract
     "dotm_on": "1", "dotm_days": "5", "dotm_xp": "500",  # dotm.py: Driver of the Month vote
+    "handbook_block": "0", "handbook_remind_days": "3", "welcome_xp": "250", "accident_damage_pct": "10",
+    "accident_safety": "1", "accident_charge_pct": "0",  # handbook.py, welcome.py, accidents.py
     "referral_on": "1", "referral_loads": "5", "referral_xp": "500", "referral_cash": "5000",  # referral.py
     "profit_share_on": "0", "profit_share_pct": "10", "profit_share_split": "loads",  # profitshare.py (Manager approves)
     "oo_share": "72",                                    # % of a load's pay an owner-operator keeps
@@ -415,6 +417,9 @@ def init(path):
         m.init()
     from . import cargoclaims, pto, expclaims, annualinsp
     for m in (cargoclaims, pto, expclaims, annualinsp):
+        m.init()
+    from . import polls, handbook, welcome, accidents
+    for m in (polls, handbook, welcome, accidents):
         m.init()
     if setting("repair_cost_lowered") != "1":            # 0.02: 180 per 1% wear made repairs cost far too much
         if setting("repair_cost_per_pct") == "180":

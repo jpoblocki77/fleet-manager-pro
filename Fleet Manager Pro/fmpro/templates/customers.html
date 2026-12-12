@@ -30,7 +30,7 @@
   <tbody>{% for d in offers %}<tr><td><b>{{ d.company }}</b> <span class="badge">{{ d.game|upper }}</span> {{ rep(d.rep) }}</td>
     <td>{{ d.loads_per_week }} {{ d.side_text }} a week</td><td class="num">{{ d.weeks }} weeks</td>
     <td class="num pos">+{{ '%g'|format(d.bonus_pct) }}%</td><td class="num">{{ d.penalty|money }}</td><td class="small">{{ d.expires|ago }}</td>
-    <td class="num">{% if can('admin') %}<form method="post" action="/customers/{{ d.id }}/accept" style="display:inline">{{ csrf() }}<button class="btn sm primary">Sign</button></form>
+    <td class="num">{% if perm('loads') %}<form method="post" action="/customers/{{ d.id }}/accept" style="display:inline">{{ csrf() }}<button class="btn sm primary">Sign</button></form>
       <form method="post" action="/customers/{{ d.id }}/decline" style="display:inline">{{ csrf() }}<button class="btn sm ghost">Decline</button></form>{% endif %}</td></tr>
   {% else %}<tr><td colspan="7" class="empty">No offers right now. A customer you deliver to or from at least twice in 60 days offers a contract (up to three offers at a time, each open for a week).</td></tr>{% endfor %}</tbody></table></div></div>
 

@@ -6,7 +6,7 @@
   <div><h1>Finance</h1><p>Company ledger: freight income, fuel, tolls, fines, repairs, payroll, garages and loans.</p></div>
   <div class="actions">
     <span class="seg">{% for p, l in [('week','7 days'),('month','30 days'),('year','Year'),('all','All time')] %}<a class="{{ 'on' if period == p }}" href="?period={{ p }}">{{ l }}</a>{% endfor %}</span>
-    {% if can('admin') %}<a class="btn" href="/finance/fuel-tax">Fuel tax</a><a class="btn" href="/api/export/ledger.csv">{{ icon('download') }}CSV</a><button class="btn" data-open="dlg-entry">{{ icon('plus') }}Entry</button>{% endif %}
+    {% if perm('finance') %}<a class="btn" href="/finance/fuel-tax">Fuel tax</a><a class="btn" href="/api/export/ledger.csv">{{ icon('download') }}CSV</a><button class="btn" data-open="dlg-entry">{{ icon('plus') }}Entry</button>{% endif %}
     {% if can('owner') %}<button class="btn primary" data-open="dlg-loan">Take a loan</button>{% endif %}
   </div>
 </div>

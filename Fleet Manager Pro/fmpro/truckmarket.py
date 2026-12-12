@@ -10,8 +10,8 @@ import time
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
-from . import db
-from .auth import can, login_required, user
+from . import db, perms
+from .auth import login_required, user
 
 bp = Blueprint("truckmarket", __name__)
 
@@ -89,7 +89,7 @@ def page():
     me = user()
     mine = owneroperator.active(me["id"])
     own = []
-    if can("admin"):
+    if perms.has("markets"):
         own = [t for t in db.q("SELECT * FROM trucks WHERE market_price IS NULL AND status NOT IN ('sold','returned') "
                                "ORDER BY brand, model") if can_list(t)]
     return render_template("truck_market.html", trucks=listed(), on=owneroperator.enabled(), mine=mine, own=own)

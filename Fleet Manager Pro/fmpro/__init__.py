@@ -171,6 +171,11 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     app.register_blueprint(expclaims.bp)
     app.jinja_env.globals.update(cargoclaims=cargoclaims, pto=pto, expclaims=expclaims, annualinsp=annualinsp,
                                  fuelbonus=fuelbonus)
+    from . import polls, handbook, welcome, accidents
+    for m in (polls, handbook, welcome, accidents):
+        app.register_blueprint(m.bp)
+    app.jinja_env.globals.update(polls=polls, handbook=handbook, welcome=welcome, accidents=accidents)
+    handbook.install(app)
     from . import milestones
     app.jinja_env.globals.update(kudos=kudos, dotm=dotm, referral=referral, milestones=milestones)
     from . import roles

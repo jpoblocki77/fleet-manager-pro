@@ -203,6 +203,47 @@ def main():
         check(Browser(app).get(u).status_code in (302, 401), f"{u} needs a login")
     db.set_setting("profit_share_on", "0")
 
+    print("Permissions grid, polls, handbook, welcome, accidents")
+    check(drv.post("/roles/permissions", {"present_finance": "1", "finance_driver": "1"}).status_code == 403
+          and db.setting("perm_finance", "") == "", "driver can't change the permissions grid")
+    check(boss.c.post("/roles/permissions", data={"present_finance": "1", "finance_driver": "1"}).status_code in (400, 403)
+          and db.setting("perm_finance", "") == "", "the grid needs the form token")
+    n_p = db.val("SELECT COUNT(*) FROM polls")
+    check(drv.post("/polls/new", {"question": "Q", "options": "a\nb"}).status_code == 403
+          and db.val("SELECT COUNT(*) FROM polls") == n_p, "driver can't start a poll")
+    pid_ = db.insert("polls", question="Sec", options='["a","b"]', created_by=boss_id, created_at=time.time(),
+                     closes_at=time.time() + 9999, post_discord=0)
+    for u in (f"/polls/{pid_}/close", f"/polls/{pid_}/delete"):
+        check(drv.post(u).status_code == 403, f"driver can't post {u}")
+    check(drv.c.post(f"/polls/{pid_}/vote", data={"option": "0"}).status_code in (400, 403)
+          and not db.val("SELECT COUNT(*) FROM poll_votes WHERE poll_id=?", (pid_,)), "a vote needs the form token")
+    check(drv.get("/handbook/edit").status_code == 403 and drv.post("/handbook/edit", {"body": "hacked"}).status_code == 403
+          and not db.one("SELECT 1 FROM handbook_versions WHERE body='hacked'"), "driver can't write the handbook")
+    check(drv.get("/welcome").status_code == 403, "driver can't open the welcome status page")
+    aid_ = db.insert("accident_reports", user_id=boss_id, happened_at=time.time(), what="x", created_at=time.time())
+    check(drv.post(f"/accidents/{aid_}/review", {"status": "dismissed"}).status_code == 403
+          and db.val("SELECT status FROM accident_reports WHERE id=?", (aid_,)) == "open", "driver can't review accident reports")
+    check(f'id="acc-{aid_}"' not in drv.get("/accidents").get_data(as_text=True), "driver can't see others' accident reports")
+    check(drv.post("/roles/permissions/preset", {"role": "driver", "preset": "manager"}).status_code == 403
+          and db.setting("perm_finance", "") == "", "driver can't fill a role from a preset")
+    check(boss.c.post("/roles/permissions/preset", data={"role": "driver", "preset": "manager"}).status_code in (400, 403)
+          and db.setting("perm_finance", "") == "", "a preset needs the form token")
+    ws_ = db.setting("welcome_steps", "")
+    check(drv.post("/welcome/setup", {"on_game": "1"}).status_code == 403 and db.setting("welcome_steps", "") == ws_,
+          "driver can't set up the welcome checklist")
+    check(boss.c.post("/welcome/setup", data={"on_game": "1"}).status_code in (400, 403)
+          and db.setting("welcome_steps", "") == ws_, "the checklist setup needs the form token")
+    check(drv.post("/welcome/tick/424242").status_code == 404, "ticking a step that doesn't exist is refused")
+    check(drv.c.post("/welcome/tick/1", data={}).status_code in (400, 403), "ticking a step needs the form token")
+    aid2_ = db.insert("accident_reports", user_id=drv_id, happened_at=time.time(), what="y", created_at=time.time())
+    check(drv.post(f"/accidents/{aid2_}/review", {"status": "reviewed", "fault": "1"}).status_code == 403
+          and not db.val("SELECT driver_fault FROM accident_reports WHERE id=?", (aid2_,)), "driver can't find fault on a report")
+    for u in ("/polls/new", "/handbook/sign", "/accidents/new", "/roles/permissions", "/roles/permissions/preset",
+              "/welcome/setup", "/welcome/tick/1"):
+        check(Browser(app).c.post(u, data={}).status_code in (302, 400, 401, 403), f"{u} needs a login")
+    for u in ("/polls", "/handbook", "/accidents", "/welcome"):
+        check(Browser(app).get(u).status_code in (302, 401), f"{u} needs a login")
+
     print("Dividends, Truck Market, retirement deposit")
     n_div = db.val("SELECT COUNT(*) FROM ledger WHERE category='dividend'")
     check(drv.get("/dividends").status_code == 403 and drv.post("/dividends/pay", {"amount": "10"}).status_code == 403,

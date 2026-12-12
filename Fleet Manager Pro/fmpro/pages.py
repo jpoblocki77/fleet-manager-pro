@@ -10,7 +10,7 @@ import time
 
 from flask import Blueprint, current_app, abort, flash, make_response, redirect, render_template, request, url_for
 
-from . import RES, bank, db, economy, fleetplus, licensing, online_id, streaks, timeoff, updater
+from . import RES, bank, db, economy, fleetplus, licensing, online_id, perms, streaks, timeoff, updater
 from .auth import PASSWORD_RULE, game_scope, game_sql, can, create_user, login_required, role_level, units_for, user, valid_password
 from .telemetry import layout
 from .telemetry.reader import field_count
@@ -1302,14 +1302,14 @@ def finance():
     if shared and not (can("owner") or user()["id"] == shared["uid"]):
         shared = None                                   # a My Bank is private: the Owner and that driver only
     from . import credit
-    sc = credit.score() if can("admin") else None
+    sc = credit.score() if perms.has("finance") else None
     from . import taxes
     tax_years = taxes.years()
     ty = request.args.get("tax_year", "")
     ty = int(ty) if ty.isdecimal() and int(ty) in tax_years else (tax_years[1] if len(tax_years) > 1 else tax_years[0])
-    tax = taxes.year_return(ty) if can("admin") else None
+    tax = taxes.year_return(ty) if perms.has("finance") else None
     from . import cashflow
-    forecast = cashflow.forecast() if can("admin") else None
+    forecast = cashflow.forecast() if perms.has("finance") else None
     return render_template("finance.html", forecast=forecast, tax=tax, tax_years=tax_years, shared=shared, cats=cats, income=income, expense=expense, entries=entries,
                            credit=sc, bands=credit.BANDS, rates={k: credit.apr(p["apr"], sc) for k, p in economy.LOAN_PLANS.items()} if sc else {},
                            trend=trend, loans=loans, plans=economy.LOAN_PLANS, balance=economy.balance(),
@@ -2196,7 +2196,11 @@ METRICS = {
     # a load with a fine counts half. So a long clean career outranks one short lucky trip on equal scores.
     "safety": ("Safety", "100.0 * SUM(j.driven_km * (1 - MIN(1.0, COALESCE(j.speeding_s / NULLIF(j.driving_s, 0), 0)))"
                          " * (1 - MIN(1.0, MAX(0.0, COALESCE(j.cargo_damage, 0))))"
-                         " * (CASE WHEN COALESCE(j.fines, 0) > 0 THEN 0.5 ELSE 1 END)) / NULLIF(SUM(j.driven_km), 0)"),
+                         " * (CASE WHEN COALESCE(j.fines, 0) > 0 THEN 0.5 ELSE 1 END)"
+                         # a load whose accident report found the driver at fault counts as unsafe (accidents.py)
+                         " * (CASE WHEN EXISTS (SELECT 1 FROM accident_reports ar WHERE ar.job_id=j.id AND ar.driver_fault=1)"
+                         " AND COALESCE((SELECT value FROM settings WHERE key='accident_safety'), '1')='1' THEN 0 ELSE 1 END)"
+                         ") / NULLIF(SUM(j.driven_km), 0)"),
 }
 GLOBAL_METRICS = {k: v for k, v in METRICS.items() if k != "safety"}   # the global board doesn't collect safety
 
@@ -2400,7 +2404,7 @@ SETTING_FIELDS = {
     "maint_price_inspection": ("num", (0, 1e6)), "maint_price_upgrade": ("num", (0, 1e6)), "maint_price_wash": ("num", (0, 1e6)),
     "dvir_repair_per_defect": ("num", (0, 1e6)),
     "auto_create_trucks": ("bool", None), "auto_charge_repairs": ("bool", None),
-    "personal_loans": ("bool", None), "bank_opening": ("num", (0, 1e6)), "drivers_pay_fines": ("bool", None), "household_bills": ("bool", None), "household_scale": ("num", (0, 10)), "household_home_bonus": ("num", (0, 10000)), "owner_operators": ("bool", None), "oo_share": ("num", (40, 95)), "oo_apply": ("bool", None), "dotm_on": ("bool", None), "dotm_days": ("num", (1, 15)), "dotm_xp": ("num", (0, 100000)), "referral_on": ("bool", None), "referral_loads": ("num", (1, 1000)), "referral_xp": ("num", (0, 100000)), "referral_cash": ("num", (0, 1e7)), "profit_share_on": ("bool", None), "profit_share_pct": ("num", (0, 50)), "profit_share_split": ("choice", ("loads", "revenue", "equal")), "oo_contract_weeks": ("num", (0, 520)), "promote_on": ("bool", None), "mentor_xp": ("num", (0, 10000)), "promote_loads": ("num", (1, 1000)), "promote_damage_free": ("bool", None), "promote_max_points": ("num", (0, 12)), "oo_insurance": ("num", (0, 10000)), "income_tax_pct": ("num", (0, 60)), "company_tax_pct": ("num", (0, 60)), "truck_insurance_weekly": ("num", (0, 10000)), "per_diem": ("num", (0, 10000)), "invoice_terms": ("choice", ("0", "7", "15", "30", "60")), "invoice_factor_pct": ("num", (0, 20)), "retire_match_pct": ("num", (0, 200)), "retire_match_cap": ("num", (0, 15)), "retire_return": ("num", (0, 15)), "retire_vest_weeks": ("num", (0, 260)), "retire_free_years": ("num", (0, 50)), "fuel_card_limit": ("num", (0, 1e7)), "warranty_pct": ("num", (0, 50)), "warranty_months": ("num", (1, 120)), "overtime_hours": ("num", (0, 168)), "overtime_pct": ("num", (0, 200)), "cargo_claim_pct": ("num", (0, 100)), "cargo_claim_x": ("num", (0, 10)), "cargo_claim_driver_pct": ("num", (0, 100)), "pto_hours": ("num", (0, 1000)), "pto_day_pay": ("num", (0, 100000)), "inspection_due_days": ("num", (0, 3650)), "inspection_overdue_fine": ("num", (0, 100000)), "fuel_bonus": ("num", (0, 100000)), "fuel_bonus_min_km": ("num", (1, 10000)), "brokers_on": ("bool", None), "growth_on": ("bool", None), "reserve_target": ("num", (0, 1e8)), "pwa_on": ("bool", None), "push_on": ("bool", None), "push_contact": ("str", 120), "savings_apr": ("num", (0, 20)), "savings_credit_min": ("num", (0, 1e7)), "require_manual_approval": ("bool", None), "agent_jobs_need_approval": ("bool", None), "telemetry_mode": ("choice", ("auto", "demo", "off")),
+    "personal_loans": ("bool", None), "bank_opening": ("num", (0, 1e6)), "drivers_pay_fines": ("bool", None), "household_bills": ("bool", None), "household_scale": ("num", (0, 10)), "household_home_bonus": ("num", (0, 10000)), "owner_operators": ("bool", None), "oo_share": ("num", (40, 95)), "oo_apply": ("bool", None), "dotm_on": ("bool", None), "dotm_days": ("num", (1, 15)), "dotm_xp": ("num", (0, 100000)), "handbook_block": ("bool", None), "handbook_remind_days": ("num", (0, 60)), "accident_safety": ("bool", None), "accident_charge_pct": ("num", (0, 100)), "welcome_xp": ("num", (0, 100000)), "accident_damage_pct": ("num", (0, 100)), "referral_on": ("bool", None), "referral_loads": ("num", (1, 1000)), "referral_xp": ("num", (0, 100000)), "referral_cash": ("num", (0, 1e7)), "profit_share_on": ("bool", None), "profit_share_pct": ("num", (0, 50)), "profit_share_split": ("choice", ("loads", "revenue", "equal")), "oo_contract_weeks": ("num", (0, 520)), "promote_on": ("bool", None), "mentor_xp": ("num", (0, 10000)), "promote_loads": ("num", (1, 1000)), "promote_damage_free": ("bool", None), "promote_max_points": ("num", (0, 12)), "oo_insurance": ("num", (0, 10000)), "income_tax_pct": ("num", (0, 60)), "company_tax_pct": ("num", (0, 60)), "truck_insurance_weekly": ("num", (0, 10000)), "per_diem": ("num", (0, 10000)), "invoice_terms": ("choice", ("0", "7", "15", "30", "60")), "invoice_factor_pct": ("num", (0, 20)), "retire_match_pct": ("num", (0, 200)), "retire_match_cap": ("num", (0, 15)), "retire_return": ("num", (0, 15)), "retire_vest_weeks": ("num", (0, 260)), "retire_free_years": ("num", (0, 50)), "fuel_card_limit": ("num", (0, 1e7)), "warranty_pct": ("num", (0, 50)), "warranty_months": ("num", (1, 120)), "overtime_hours": ("num", (0, 168)), "overtime_pct": ("num", (0, 200)), "cargo_claim_pct": ("num", (0, 100)), "cargo_claim_x": ("num", (0, 10)), "cargo_claim_driver_pct": ("num", (0, 100)), "pto_hours": ("num", (0, 1000)), "pto_day_pay": ("num", (0, 100000)), "inspection_due_days": ("num", (0, 3650)), "inspection_overdue_fine": ("num", (0, 100000)), "fuel_bonus": ("num", (0, 100000)), "fuel_bonus_min_km": ("num", (1, 10000)), "brokers_on": ("bool", None), "growth_on": ("bool", None), "reserve_target": ("num", (0, 1e8)), "pwa_on": ("bool", None), "push_on": ("bool", None), "push_contact": ("str", 120), "savings_apr": ("num", (0, 20)), "savings_credit_min": ("num", (0, 1e7)), "require_manual_approval": ("bool", None), "agent_jobs_need_approval": ("bool", None), "telemetry_mode": ("choice", ("auto", "demo", "off")),
     "discord_webhook": ("url", 300), "webhook_on_delivery": ("bool", None), "webhook_on_event": ("bool", None), "webhook_on_achievement": ("bool", None),
     "webhook_applications": ("url", 300), "webhook_on_application": ("bool", None),
     "weekly_recap": ("bool", None), "weekly_recap_day": ("choice", ("0", "1", "2", "3", "4", "5", "6")),

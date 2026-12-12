@@ -196,6 +196,16 @@ def settle_job(job_id):
         referral.on_delivery(job["user_id"])             # the bonus for whoever referred this driver
     except Exception:  # noqa: BLE001
         logging.getLogger(__name__).exception("referral bonus failed for job #%s", job_id)
+    try:
+        from . import welcome
+        welcome.check(job["user_id"])                    # first load: the welcome checklist may be done
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).exception("welcome checklist failed for job #%s", job_id)
+    try:
+        from . import accidents
+        accidents.on_delivery(job)                       # a rough load: ask the driver for an accident report
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).exception("accident check failed for job #%s", job_id)
     if job["truck_id"]:
         db.ex("UPDATE trucks SET odometer = MAX(odometer, ?) WHERE id=?", (job["odo_end"] or 0, job["truck_id"]))
         try:

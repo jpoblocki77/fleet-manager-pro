@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, who, csrf %}
+{% block title %}Accident Reports{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>⚠️ Accident Reports</h1><p>{% if see_all %}Every member's reports. You can't review your own.{% else %}Your reports. A manager reviews each one.{% endif %}</p></div>
+  <div class="actions"><a class="btn primary" href="/accidents/new">{{ icon('plus') }}File a report</a></div>
+</div>
+{% for a in rows %}
+<div class="card" id="acc-{{ a.id }}" style="margin-bottom:12px">
+  <div class="card-head"><h2>Report #{{ a.id }}{% if a.job_id %} · <a href="/jobs/{{ a.job_id }}">load #{{ a.job_id }}</a>{% endif %}</h2>
+    <span class="right badge {{ 'warn' if a.status == 'open' else 'ok' if a.status == 'reviewed' else '' }}">{{ STATUS[a.status] }}</span></div>
+  <p class="small muted">{% if see_all %}{{ who(a.user_id, a.display_name, a.color) }} · {% endif %}{{ a.happened_at|dt('%b %d, %Y') }}{% if a.location %} · {{ a.location }}{% endif %}{% if a.source_city %} · {{ a.source_city }} → {{ a.destination_city }}{% endif %} · {{ '%.0f'|format(a.damage_pct) }}% damage · {{ FAULT[a.at_fault] }}{% if a.claim_id %} · cargo claim {{ a.claim_amount|money(2) }}{% endif %}</p>
+  <p style="white-space:pre-wrap">{{ a.what }}</p>
+  {% if a.status != 'open' %}<p class="small"><b>{{ STATUS[a.status] }}</b>{% if a.reviewer %} by {{ a.reviewer }}{% endif %}{% if a.reviewed_at %} on {{ a.reviewed_at|dt('%b %d, %Y') }}{% endif %}{% if a.review_note %}: {{ a.review_note }}{% endif %}{% if a.driver_fault %} · <b>driver at fault</b>{% endif %}{% if a.charged %} · {{ a.charged|money(2) }} of the repair charged to the driver{% endif %}</p>{% endif %}
+  {% if see_all and a.status == 'open' and a.user_id != me.id %}<form method="post" action="/accidents/{{ a.id }}/review" class="fields" style="align-items:end">{{ csrf() }}
+    <div class="field" style="flex:1"><label>Note to the driver</label><input name="note" maxlength="500"></div>
+    <div class="field"><label><input type="checkbox" name="fault" value="1"{% if a.at_fault == 'me' %} checked{% endif %}> Driver was at fault</label>
+      <div class="hint">{% if safety_on %}Lowers their Safety score{% else %}Recorded only{% endif %}{% if charge_pct %}; they pay {{ '%.0f'|format(charge_pct) }}% of the repair: {{ charge_amount(a)|money(2) }}{% endif %}.</div></div>
+    <button class="btn sm primary" name="status" value="reviewed">Mark reviewed</button>
+    <button class="btn sm" name="status" value="dismissed">Dismiss</button></form>{% endif %}
+</div>
+{% else %}<div class="card"><p class="empty">No accident reports. Drive safe!</p></div>{% endfor %}
+{% endblock %}

@@ -13,11 +13,11 @@
   {% for t in trucks %}<tr><td>{{ t.brand }} {{ t.model }}</td><td>{{ t.plate or '—' }}</td><td>{{ t.garage or '—' }}</td><td class="num">{{ t.odometer|dist }}</td><td class="num">{{ t.market_price|money(2) }}</td>
     <td class="right" style="white-space:nowrap">
       {% if on and not mine %}<form method="post" action="/truck-market/{{ t.id }}/buy" style="display:inline">{{ csrf() }}<button class="btn primary sm" data-confirm="Buy the {{ t.brand }} {{ t.model }} for {{ t.market_price|money(2) }} from your own money?">Buy</button></form>{% endif %}
-      {% if can('admin') %}<form method="post" action="/truck-market/{{ t.id }}/unlist" style="display:inline">{{ csrf() }}<button class="btn sm">Take off</button></form>{% endif %}
+      {% if perm('markets') %}<form method="post" action="/truck-market/{{ t.id }}/unlist" style="display:inline">{{ csrf() }}<button class="btn sm">Take off</button></form>{% endif %}
     </td></tr>{% endfor %}
   </tbody></table></div>{% else %}<p class="muted" style="padding:0 18px 16px">No trucks for sale right now.</p>{% endif %}
 </div>
-{% if can('admin') %}
+{% if perm('markets') %}
 <div class="card"><div class="card-head"><h2>List a company truck</h2></div>
   {% if own %}<form method="post" action="/truck-market/list" class="fields">{{ csrf() }}
     <div class="field"><label>Truck</label><select name="truck">{% for t in own %}<option value="{{ t.id }}">{{ t.brand }} {{ t.model }}{% if t.plate %} ({{ t.plate }}){% endif %}</option>{% endfor %}</select></div>

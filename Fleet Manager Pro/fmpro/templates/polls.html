@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf %}
+{% block title %}Company Polls{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>📊 Company Polls</h1><p>One vote each; you can change it while the poll is open. You see the results once you've voted or the poll has closed.</p></div>
+  {% if manage %}<div class="actions"><button class="btn primary" data-open="dlg-poll">{{ icon('plus') }}New poll</button></div>{% endif %}
+</div>
+{% for p in polls %}
+<div class="card" id="poll-{{ p.id }}" style="margin-bottom:16px">
+  <div class="card-head"><h2>{{ p.question }}</h2>
+    <span class="right">{% if p.open %}<span class="badge ok">Open · {{ p.days_left }} day{{ '' if p.days_left == 1 else 's' }} left</span>{% else %}<span class="badge">Closed</span>{% endif %}</span></div>
+  <p class="small muted">Started by {{ p.by_name or 'a former member' }} on {{ p.created_at|dt('%b %d, %Y') }}{% if p.anonymous %} · <b>anonymous</b>: nobody sees who voted for what{% endif %}{% if p.post_discord %} · result goes to Discord{% endif %}</p>
+  {% if p.open %}
+  <form method="post" action="/polls/{{ p.id }}/vote">{{ csrf() }}
+    {% for o in p.opts %}<label style="display:block;margin:6px 0"><input type="radio" name="option" value="{{ loop.index0 }}" required{% if p.mine == loop.index0 %} checked{% endif %}> {{ o }}</label>{% endfor %}
+    <button class="btn sm primary">{{ 'Change vote' if p.mine is not none else 'Vote' }}</button></form>
+  {% endif %}
+  {% if p.show %}
+  <div style="margin-top:12px">{% for o, n, pct in p.res %}
+    <div class="small" style="display:flex;justify-content:space-between"><span>{% if p.mine == loop.index0 %}<b>{{ o }}</b> (your vote){% else %}{{ o }}{% endif %}</span><span class="muted">{{ n }} · {{ pct }}%</span></div>
+    {% if p.who and p.who[loop.index0] %}<div class="small muted">{{ p.who[loop.index0]|join(', ') }}</div>{% endif %}
+    <div class="bar" style="height:6px;background:var(--line);border-radius:3px;margin:2px 0 8px"><div style="height:6px;width:{{ pct }}%;background:var(--accent);border-radius:3px"></div></div>
+  {% endfor %}<p class="small muted">{{ p.total }} vote{{ '' if p.total == 1 else 's' }}</p></div>
+  {% elif p.open %}<p class="small muted">Vote to see the results so far.</p>{% endif %}
+  {% if manage %}<div class="actions" style="margin-top:8px">
+    {% if p.open %}<form method="post" action="/polls/{{ p.id }}/close" style="display:inline">{{ csrf() }}<button class="btn sm" data-confirm="Close this poll now and tell everyone the result?">Close now</button></form>{% endif %}
+    <form method="post" action="/polls/{{ p.id }}/delete" style="display:inline">{{ csrf() }}<button class="btn sm danger" data-confirm="Delete this poll and its votes?">Delete</button></form></div>{% endif %}
+</div>
+{% else %}<div class="card"><p class="empty">No polls yet.{% if manage %} Start one with New poll.{% endif %}</p></div>{% endfor %}
+
+{% if manage %}<dialog id="dlg-poll"><form method="post" action="/polls/new">{{ csrf() }}
+  <div class="dhead"><h2>New poll</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
+  <div class="dbody"><div class="field"><label>Question *</label><input name="question" maxlength="200" required placeholder="Which convoy route next Saturday?"></div>
+  <div class="field"><label>Answers, one per line (2 to 8) *</label><textarea name="options" rows="5" required placeholder="Route 66&#10;The Loneliest Road"></textarea></div>
+  <div class="fields"><div class="field"><label>Closes after (days)</label><input name="days" type="number" min="1" max="30" value="7"></div>
+    <div class="field"><label><input type="checkbox" name="anonymous" value="1"> Anonymous</label><div class="hint">Nobody, managers included, sees who voted for what. Can't be changed later.</div></div>
+    <div class="field"><label><input type="checkbox" name="post_discord" value="1"> Post the result to Discord</label><div class="hint">Only while Settings &gt; Discord posts announcements.</div></div></div>
+  </div>
+  <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Start poll</button></div></form></dialog>{% endif %}
+{% endblock %}

@@ -6,8 +6,8 @@ import time
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
-from . import db
-from .auth import can, login_required, user
+from . import db, perms
+from .auth import login_required, user
 
 bp = Blueprint("expclaims", __name__)
 
@@ -85,7 +85,7 @@ def page():
     me = user()
     mine = db.q("SELECT * FROM expense_claims WHERE user_id=? ORDER BY created_at DESC LIMIT 50", (me["id"],))
     pending = []
-    if can("admin"):
+    if perms.has("expense_claims"):
         pending = db.q("""SELECT c.*, u.display_name FROM expense_claims c JOIN users u ON u.id=c.user_id
                           WHERE c.status='pending' ORDER BY c.created_at""")
     return render_template("expense_claims.html", mine=mine, pending=pending, categories=CATEGORIES, me=me)

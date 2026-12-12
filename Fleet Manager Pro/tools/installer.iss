@@ -95,6 +95,17 @@ end;
 // Close every Fleet Manager Pro running from THIS folder first (the window, the Auto start watcher, the tray):
 // a running copy keeps its .exe and the database locked, and locked files were left behind. Copies run from any
 // other folder are not touched.
+// Settings > Auto start adds "Fleet Manager Pro Auto Start" to Windows' start-up list; once this copy is gone it
+// would point at nothing, so it goes too, but only when it points into this folder (not another copy's).
+procedure DeleteAutoStartEntry(App: String);
+var
+  V: String;
+begin
+  if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Fleet Manager Pro Auto Start', V) and
+     (Pos(Lowercase(AddBackslash(App)), Lowercase(V)) > 0) then
+    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Fleet Manager Pro Auto Start');
+end;
+
 function InitializeUninstall(): Boolean;
 var
   App, Q: String;
@@ -105,11 +116,14 @@ begin
   if not IsOurFolder(App) then Exit;
   Q := AddBackslash(App);
   StringChangeEx(Q, '''', '''''', True);   // a ' in the path is doubled for PowerShell's '...' string
+  // The uninstaller is a 32-bit program, so this is the 32-bit PowerShell, where Get-Process can't see a 64-bit
+  // program's path: ask WMI (Win32_Process.ExecutablePath), which can. That includes the auto start watcher.
   Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-       '-NoProfile -NonInteractive -WindowStyle Hidden -Command "Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith(''' +
-       Q + ''', [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue"',
+       '-NoProfile -NonInteractive -WindowStyle Hidden -Command "Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith(''' +
+       Q + ''', [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"',
        '', SW_HIDE, ewWaitUntilTerminated, R);
-  Sleep(1000);   // give Windows a moment to let go of the files
+  Sleep(1500);   // give Windows a moment to let go of the files
+  DeleteAutoStartEntry(App);
 end;
 
 // The "Start ATS / ETS2 with Fleet Manager Pro" files Settings can put on the Desktop point at this folder, so they

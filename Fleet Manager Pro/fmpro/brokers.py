@@ -21,8 +21,8 @@ import time
 
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
-from . import db
-from .auth import can, login_required, user
+from . import db, perms
+from .auth import game_sql, login_required, user
 
 bp = Blueprint("brokers", __name__)
 log = logging.getLogger("fmpro.finance")
@@ -286,13 +286,14 @@ def _break_even(offers, now):
 @login_required
 def page():
     now = time.time()
-    if can("admin"):
+    if perms.has("loads"):
         process(now)
-    offers = [dict(o) for o in db.q("SELECT * FROM broker_offers WHERE status='offer' ORDER BY expires_at")]
+    gw, ga = game_sql()     # ATS only / ETS2 only in the top bar shows just that game's offers
+    offers = [dict(o) for o in db.q(f"SELECT * FROM broker_offers WHERE status='offer'{gw} ORDER BY expires_at", ga)]
     _break_even(offers, now)
-    booked = db.q("SELECT * FROM broker_offers WHERE status='accepted' ORDER BY deadline")
-    past = db.q("SELECT * FROM broker_offers WHERE status NOT IN ('offer','accepted') ORDER BY COALESCE(ended_at, "
-                "created_at) DESC LIMIT 25")
+    booked = db.q(f"SELECT * FROM broker_offers WHERE status='accepted'{gw} ORDER BY deadline", ga)
+    past = db.q(f"SELECT * FROM broker_offers WHERE status NOT IN ('offer','accepted'){gw} ORDER BY COALESCE(ended_at, "
+                "created_at) DESC LIMIT 25", ga)
     rel = {r["broker"]: r for r in db.q("SELECT * FROM broker_relations")}
     table = []
     for name, days, late, _g, _r in BROKERS:

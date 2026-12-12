@@ -61,6 +61,8 @@
         <div class="hint">At the {{ wk|dist }} a week {{ p.display_name }} has driven lately, each 1% costs the company about {{ (wk * rate_km / 100)|money(2) }} a week.</div>
         <button class="btn sm primary" style="margin-top:6px">Change pay</button></form>{% endif %}
     </div>{% endif %}{% endif %}
+    {% if perm('accidents') or (current_user() and current_user().id == p.id) %}{% set acn = accidents.recent_count(p.id) %}<div class="card" id="accident-count" style="margin-top:16px"><div class="card-head"><h2>⚠️ Accident reports</h2><a class="right small" href="/accidents">See reports</a></div>
+      <p class="small">{% if acn %}{{ acn }} report{{ '' if acn == 1 else 's' }} in the last 90 days.{% else %}None in the last 90 days. 👍{% endif %}</p></div>{% endif %}
     {% if reviews.visible(p.id) %}{% set rv = reviews.history(p.id) %}{% set rmanage = reviews.can_write(p) %}
     {% if rv or rmanage %}<div class="card" id="reviews"><h2>Performance reviews</h2>
       {% for r in rv %}<div style="margin-bottom:8px"><b>{{ reviews.quarter_label(r.quarter) }}: {{ r.overall }} / 5</b> <span class="small muted">Safety {{ r.safety }} · On time {{ r.ontime }} · Fuel {{ r.fuel }}{% if r.by_name %} · by {{ r.by_name }}{% endif %}</span>{% if r.note %}<div class="small">{{ r.note }}</div>{% endif %}</div>

@@ -34,6 +34,7 @@
         ('/codriver', ep == 'pages.codriver', 'tablet', 'Co-driver Screen', true, ''),
         ('/jobs', ep.startswith('pages.job'), 'jobs', 'Logbook', true, ''),
         ('/dispatch', ep.startswith('pages.dispatch'), 'dispatch', 'Dispatch', true, ''),
+        ('/accidents', ep.startswith('accidents.'), 'help', 'Accident Reports', true, ''),
         ('/customers', ep.startswith('customers.'), 'apply', 'Customer Contracts', true, ''),
         ('/brokers', ep.startswith('brokers.'), 'megaphone', 'Load Brokers', S.brokers_on != '0', ''),
         ('/next-load', ep == 'nextload.page', 'route', 'Best Next Load', true, ''),
@@ -55,8 +56,8 @@
       ('Finance & Expenses', [
         ('/finance', ep == 'pages.finance', 'money', 'Finance', true, ''),
         ('/income', ep.startswith('income.'), 'money', 'Income', true, ''),
-        ('/money-calendar', ep.startswith('moneycal.'), 'cal', 'Money Calendar', admin, ''),
-        ('/what-if', ep.startswith('whatif.'), 'chart', 'What-if Planner', admin, ''),
+        ('/money-calendar', ep.startswith('moneycal.'), 'cal', 'Money Calendar', perm('finance'), ''),
+        ('/what-if', ep.startswith('whatif.'), 'chart', 'What-if Planner', perm('finance'), ''),
         ('/expenses', ep.startswith('ops.expense'), 'download', 'Expenses', true, ''),
         ('/expense-claims', ep.startswith('expclaims.'), 'money', 'Expense Claims', true, ''),
         ('/invoices', ep.startswith('invoices.'), 'download', 'Invoices', admin, ''),
@@ -84,19 +85,22 @@
       ]),
       ('Team', [
         ('/drivers', ep in ('pages.drivers', 'pages.driver_profile', 'pages.drivers_connect'), 'users', 'Drivers', true, ''),
-        ('/recruitment', ep == 'pages.recruitment', 'apply', 'Recruitment', admin,
+        ('/recruitment', ep == 'pages.recruitment', 'apply', 'Recruitment', perm('recruitment'),
           '<span class="pill" id="nav-app-pill"' ~ ('' if NEW_APPS else ' style="display:none"') ~ '>' ~ (NEW_APPS.n if NEW_APPS else 0) ~ '</span>'),
         ('/messages', ep == 'pages.messages', 'chat', 'Messages', true, '<span class="pill" id="nav-msg-pill" style="display:none">0</span>'),
         ('/announcements', ep == 'pages.announcements', 'megaphone', 'Announcements', true, ''),
+        ('/handbook', ep.startswith('handbook.'), 'shield', 'Company Handbook', true, ''),
+        ('/welcome', ep == 'welcome.status', 'user', 'Welcome Checklist', perm('welcome_status'), ''),
         ('/profile#leave', false, 'out', 'Leave the company', u and u.role != 'owner', ''),
       ]),
       ('Community', [
-        ('/vtc-profile', ep == 'vtc.page', 'shield', 'VTC Profile', admin, ''),
+        ('/vtc-profile', ep == 'vtc.page', 'shield', 'VTC Profile', perm('vtc_profile'), ''),
         ('/find-vtc', ep == 'vtc.find', 'users', 'Find a VTC', true, ''),
         ('/events', ep.startswith('pages.event'), 'cal', 'Events &amp; Convoys', true, ''),
         ('/leaderboard', ep == 'pages.leaderboard', 'trophy', 'Leaderboard', true, ''),
         ('/achievements', ep == 'pages.achievements', 'medal', 'Achievements', true, ''),
         ('/driver-of-the-month', ep.startswith('dotm.'), 'trophy', 'Driver of the Month', S.dotm_on != '0', ''),
+        ('/polls', ep.startswith('polls.'), 'chart', 'Company Polls', true, ''),
         (DISCORD_URL, false, 'chat', 'Join our Discord', true, ''),
       ]),
       ('Setup', [
@@ -153,6 +157,9 @@
     </header>
     <main class="content">
       {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs if not cat.startswith(('loan-', 'oo-', 'tax-', 'sav-', 'ifta-', 'off-')) %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}{% endwith %}
+      {% if u and request.endpoint and not request.endpoint.startswith('handbook.') %}{% set hb = handbook.needs_sign(u) %}{% if hb %}<div class="update-banner app-banner" role="status" id="handbook-banner">
+        <span class="ub-tag">📘 Handbook</span><span class="ub-text"><b>Please read and sign the company handbook</b>{% if hb.note %} <span class="small muted">{{ hb.note }}</span>{% endif %}</span>
+        <a class="btn sm" href="/handbook">Read it</a></div>{% endif %}{% endif %}
       {% if UPDATE and UPDATE.notice %}
       <div class="update-banner notice-banner" role="alert">
         <span class="ub-tag">{{ icon('download') }}Please update</span>

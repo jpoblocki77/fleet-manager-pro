@@ -409,6 +409,13 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
   {{ check('dotm_on', 'Hold a Driver of the Month vote', "In the last days of each month every member except trainees votes for someone who delivered that month. The winner is picked when the month ends.") }}
   <div class="fields"><div class="field"><label>Voting days at the end of the month</label><input name="dotm_days" type="number" min="1" max="15" value="{{ S.dotm_days }}"></div>
   <div class="field"><label>Winner's XP</label><input name="dotm_xp" type="number" min="0" max="100000" value="{{ S.dotm_xp }}"></div></div></div>
+  <div id="newcomer-rules" style="margin:6px 0 14px"><b>New members, handbook and accidents</b>
+  {{ check('handbook_block', 'Members must sign the company handbook before using the app', "Until they sign the newest version, members only see the handbook, their profile and notices. Off: they just get a reminder banner. Write the handbook on the Company Handbook page.") }}
+  <div class="fields"><div class="field"><label>Welcome checklist XP</label><input name="welcome_xp" type="number" min="0" max="100000" value="{{ S.welcome_xp }}"><div class="hint">Paid once when a new member finishes the checklist on their dashboard. 0 = none.</div></div>
+  <div class="field"><label>Ask for an accident report at damage of (%)</label><input name="accident_damage_pct" type="number" min="0" max="100" step="1" value="{{ S.accident_damage_pct }}"><div class="hint">Cargo damage or truck wear on one load. 0 = never ask.</div></div>
+  <div class="field"><label>Remind members who haven't signed the handbook after (days)</label><input name="handbook_remind_days" type="number" min="0" max="60" value="{{ S.handbook_remind_days }}"><div class="hint">One reminder per handbook version; whoever sees the sign-off list is told who it was. 0 = no reminders.</div></div>
+  <div class="field"><label>At-fault driver pays this % of the repair</label><input name="accident_charge_pct" type="number" min="0" max="100" step="1" value="{{ S.accident_charge_pct }}"><div class="hint">When a reviewer marks the driver at fault on an accident report: the load's truck wear x the repair rate, from the driver's bank account to the company. 0 = off.</div></div></div>
+  {{ check('accident_safety', 'At-fault accidents lower the Safety score', "A load whose accident report found the driver at fault counts as an unsafe load on the Leaderboard and the Driver of the Month ballot.") }}</div>
   <div class="field"><label>Text shown on the application page</label><textarea name="recruitment_text" maxlength="1000">{{ S.recruitment_text }}</textarea></div>
   <button class="btn primary">Save</button></form>
 
@@ -464,6 +471,19 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
     <div class="field" style="grid-column:1/-1"><label>Description</label><input name="description" maxlength="200"></div>
   </div>
   <button class="btn primary">Add role</button> <span class="small muted">Give a member a role on their profile, under Management.</span></form>
+<form method="post" action="/roles/permissions" class="card" style="max-width:900px" id="permissions">{{ csrf() }}<h2>What each role can do</h2>
+  <p class="small muted">Tick who may do each job. The {{ ROLE_LABELS['owner'] }} can always do everything. A custom role counts as the level it's based on. Settings, roles, firing, promotions, pay raises, profit share and investments always stay with the {{ ROLE_LABELS['owner'] }}{% if not owner %}; only the {{ ROLE_LABELS['owner'] }} can change this grid{% endif %}.</p>
+  <div class="table-wrap"><table><thead><tr><th>Job</th>{% for r in ['trainee','driver','dispatcher','admin'] %}<th class="num">{{ ROLE_LABELS[r] }}</th>{% endfor %}</tr></thead><tbody>
+  {% for p in perm_grid() %}<tr><td><b>{{ p.label }}</b><div class="small muted">{{ p.help }}</div><input type="hidden" name="present_{{ p.key }}" value="1"></td>
+    {% for r in ['trainee','driver','dispatcher','admin'] %}<td class="num"><input type="checkbox" name="{{ p.key }}_{{ r }}" value="1" aria-label="{{ ROLE_LABELS[r] }}: {{ p.label }}"{% if r in p.roles %} checked{% endif %}{% if not owner %} disabled{% endif %}></td>{% endfor %}</tr>{% endfor %}
+  </tbody></table></div>
+  {% if owner %}<button class="btn primary" style="margin-top:10px">Save permissions</button>{% endif %}</form>
+{% if owner %}<form method="post" action="/roles/permissions/preset" class="card" style="max-width:900px">{{ csrf() }}<h2>Quick fill a role</h2>
+  <p class="small muted">Sets one column of the grid above in one go. Ticks you made by hand in that column are replaced; other columns aren't touched.</p>
+  <div class="fields" style="align-items:end"><div class="field"><label>Role</label><select name="role">{% for r in ['trainee','driver','dispatcher','admin'] %}<option value="{{ r }}">{{ ROLE_LABELS[r] }}</option>{% endfor %}</select></div>
+  <div class="field"><label>Give it</label><select name="preset">{% for k, v in perm_presets.items() %}<option value="{{ k }}">{{ v[0] }} preset</option>{% endfor %}
+    {% for r in ['trainee','driver','dispatcher','admin'] %}<option value="copy:{{ r }}">Same as {{ ROLE_LABELS[r] }}</option>{% endfor %}</select></div>
+  <button class="btn" data-confirm="Replace that role's column in the grid?">Apply</button></div></form>{% endif %}
 {% elif tab == 'about' %}
 <div class="grid g2">
 <div class="card accent"><div class="card-head"><h2>About Fleet Manager Pro</h2><span class="right badge ok">free</span></div>

@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-head banner banner-fleet" title="Photo: Nigel Tadyanehondo / Unsplash">
   <div><h1>Fleet &amp; Garages</h1><p>Trucks are detected automatically from telemetry. Buy garages, track wear, services and repairs.</p></div>
-  {% if can('admin') %}<div class="actions">
+  {% if perm('fleet') %}<div class="actions">
     <button class="btn" data-open="dlg-garage">{{ icon('plus') }}Garage</button>
     <button class="btn" data-open="dlg-trailer">{{ icon('plus') }}Trailer</button>
     <a class="btn" href="/leasing">{{ icon('plus') }}Lease a truck</a>
@@ -72,7 +72,7 @@
   only replacing the truck clears it. Trucks from {{ '%.0f'|format(worn_at) }}% on any part are flagged.</p></div>
 {% endif %}
 <div class="card flush" style="margin-top:16px"><div class="card-head" style="padding:16px 18px 0"><h2>Maintenance log</h2>
-  {% if can('admin') %}<div class="right"><button class="btn sm" data-open="dlg-maint">{{ icon('plus') }}Record</button></div>{% endif %}</div>
+  {% if perm('fleet') %}<div class="right"><button class="btn sm" data-open="dlg-maint">{{ icon('plus') }}Record</button></div>{% endif %}</div>
 <div class="table-wrap"><table><thead><tr><th>Date</th><th>Truck</th><th>Type</th><th>Notes</th><th>By</th><th class="num">Cost</th></tr></thead><tbody>
 {% for m in maint %}<tr><td class="small">{{ m.created_at|dt }}</td><td>{% if m.truck_id %}<a href="/fleet/truck/{{ m.truck_id }}">{{ m.brand }} {{ m.model }}</a>{% else %}—{% endif %}</td>
   <td>{{ status(m.kind) }}{% if m.auto %} <span class="badge info">auto</span>{% endif %}</td><td class="small muted">{{ m.notes }}</td><td>{{ m.display_name or '—' }}</td><td class="num">{{ m.cost|money }}</td></tr>
@@ -169,7 +169,7 @@
   </div>
   <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn danger">Delete garage</button></div></form></dialog>
 
-{% if can('admin') %}<dialog id="dlg-maint"><form method="post" action="/fleet/maintenance" id="maint-form">{{ csrf() }}
+{% if perm('fleet') %}<dialog id="dlg-maint"><form method="post" action="/fleet/maintenance" id="maint-form">{{ csrf() }}
   <div class="dhead"><h2>Record maintenance</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
   <div class="dbody"><div class="fields">
     <div class="field"><label>Truck</label><select name="truck_id" class="m-truck">{% for t in trucks if t.status not in ('sold','returned') and not t.quick_job %}<option value="{{ t.id }}" data-repair="{{ '%.2f'|format(t.repair_est) }}" data-repairf="{{ t.repair_est|money }}" data-wear="{{ '%.1f'|format(t.wear_total) }}" data-since="{{ t.since_service|dist }}" data-due="{{ 1 if t.service_due else 0 }}" data-spent="{{ t.maint_spent|money }}">{{ t.brand }} {{ t.model }} {{ t.plate }}</option>{% endfor %}</select></div>

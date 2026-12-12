@@ -6,7 +6,7 @@
   <div><h1>Expenses</h1><p>Every cost the company has paid: fuel, tolls, fines, repairs, cargo damage, payroll, garages, and anything entered by hand.</p></div>
   <div class="actions">
     <span class="seg">{% for p, l in periods %}<a class="{{ 'on' if a.period == p }}" href="?period={{ p }}">{{ l }}</a>{% endfor %}</span>
-    {% if can('admin') %}<a class="btn" href="/expenses.csv?{% for k, v in a.items() if v %}{{ k }}={{ v|urlencode }}&amp;{% endfor %}">{{ icon('download') }}CSV</a>
+    {% if perm('expenses') %}<a class="btn" href="/expenses.csv?{% for k, v in a.items() if v %}{{ k }}={{ v|urlencode }}&amp;{% endfor %}">{{ icon('download') }}CSV</a>
     <button class="btn primary" data-open="dlg-expense" data-new>{{ icon('plus') }}Add expense</button>{% endif %}
   </div>
 </div>
@@ -30,7 +30,7 @@
       <button class="btn navy">Filter</button>
     </form>
     <div class="table-wrap"><table>
-      <thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Truck</th><th>Driver</th><th class="num">Amount</th>{% if can('admin') %}<th></th>{% endif %}</tr></thead>
+      <thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Truck</th><th>Driver</th><th class="num">Amount</th>{% if perm('expenses') %}<th></th>{% endif %}</tr></thead>
       <tbody>{% for e in rows %}
       <tr>
         <td class="small muted">{{ e.created_at|dt('%b %d, %Y') }}</td>
@@ -39,7 +39,7 @@
         <td class="small">{% if e.truck %}<a href="/fleet/truck/{{ e.truck }}">{{ e.brand }} {{ e.model }}</a>{% else %}—{% endif %}</td>
         <td class="small">{% if e.driver and e.display_name %}{{ who(e.driver, e.display_name, e.color) }}{% else %}—{% endif %}</td>
         <td class="num neg">{{ (-e.amount)|money(2) }}</td>
-        {% if can('admin') %}<td class="num" style="white-space:nowrap">{% if e.manual %}
+        {% if perm('expenses') %}<td class="num" style="white-space:nowrap">{% if e.manual %}
           <button type="button" class="btn sm" data-edit='{{ {"id": e.id, "date": e.created_at|dt("%Y-%m-%d"), "category": e.category, "amount": -e.amount, "description": e.description, "truck_id": e.truck_id or "", "driver_id": e.driver_id or "", "job_id": e.job_id or ""}|tojson|forceescape }}'>Edit</button>
           <form method="post" action="/expenses/{{ e.id }}/delete" style="display:inline">{{ csrf() }}<button class="btn sm danger" data-confirm="Delete this {{ (-e.amount)|money(2) }} expense? The company balance goes back up by that amount.">Delete</button></form>
         {% endif %}</td>{% endif %}
@@ -58,7 +58,7 @@
   </div>
 </div>
 
-{% if can('admin') %}
+{% if perm('expenses') %}
 <dialog id="dlg-expense"><form method="post" action="/expenses/save" id="expense-form">{{ csrf() }}
   <input type="hidden" name="id" value=""><input type="hidden" name="back_period" value="{{ a.period }}">
   <div class="dhead"><h2 id="expense-title">Add expense</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>

@@ -13,7 +13,7 @@
   {% for t in trailers %}<tr><td>{{ t.brand }} {{ t.name }}</td><td>{{ t.body_type or '—' }}</td><td>{{ t.plate or '—' }}</td><td>{{ t.garage or '—' }}</td><td class="num">{{ '%.0f'|format(t.wear or 0) }}%</td><td class="num">{{ t.market_price|money(2) }}</td>
     <td class="right" style="white-space:nowrap">
       {% if on and oo %}<form method="post" action="/trailer-market/{{ t.id }}/buy" style="display:inline">{{ csrf() }}<button class="btn primary sm" data-confirm="Buy the {{ t.name }} for {{ t.market_price|money(2) }} from your own money?">Buy</button></form>{% endif %}
-      {% if can('admin') %}<form method="post" action="/trailer-market/{{ t.id }}/unlist" style="display:inline">{{ csrf() }}<button class="btn sm">Take off</button></form>{% endif %}
+      {% if perm('markets') %}<form method="post" action="/trailer-market/{{ t.id }}/unlist" style="display:inline">{{ csrf() }}<button class="btn sm">Take off</button></form>{% endif %}
     </td></tr>{% endfor %}
   </tbody></table></div>{% else %}<p class="muted" style="padding:0 18px 16px">No trailers for sale right now.</p>{% endif %}
 </div>
@@ -24,7 +24,7 @@
   </tbody></table></div>
 </div>
 {% endif %}
-{% if can('admin') %}
+{% if perm('markets') %}
 <div class="card"><div class="card-head"><h2>List a company trailer</h2></div>
   {% if own %}<form method="post" action="/trailer-market/list" class="fields">{{ csrf() }}
     <div class="field"><label>Trailer</label><select name="trailer">{% for t in own %}<option value="{{ t.id }}">{{ t.brand }} {{ t.name }}{% if t.plate %} ({{ t.plate }}){% endif %}</option>{% endfor %}</select></div>

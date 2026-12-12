@@ -103,7 +103,8 @@ def sync():
 def waiting(u):
     """New applications for the banner on every page: those still waiting that this manager hasn't hidden.
     Returns {"n", "name", "upto"} or None (nothing new, or not a manager)."""
-    if not u or u["role"] not in ("admin", "owner"):
+    from . import perms
+    if not u or not perms.has("recruitment", u):
         return None
     rows = db.q("SELECT name, created_at FROM applications WHERE status='pending' AND created_at>? "
                 "ORDER BY created_at DESC", (u["apps_seen"] or 0,))

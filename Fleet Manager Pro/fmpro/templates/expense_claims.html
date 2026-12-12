@@ -6,7 +6,7 @@
   <div><h1>Expense Claims</h1>
     <p>Spent your own money for the company on the road? Claim it back here. Once a Manager or the Owner approves it, it's paid with your next pay.</p></div>
 </div>
-{% if can('admin') %}<div class="card flush" id="claims-pending" style="margin-bottom:16px"><div class="card-head" style="padding:16px 18px 0"><h2>Waiting for a decision</h2><span class="right badge">{{ pending|length }}</span></div>
+{% if perm('expense_claims') %}<div class="card flush" id="claims-pending" style="margin-bottom:16px"><div class="card-head" style="padding:16px 18px 0"><h2>Waiting for a decision</h2><span class="right badge">{{ pending|length }}</span></div>
   {% if pending %}<div class="table-wrap"><table><thead><tr><th>Driver</th><th>For</th><th>Note</th><th>Sent</th><th class="num">Amount</th><th></th></tr></thead><tbody>
   {% for c in pending %}<tr><td>{{ c.display_name }}</td><td style="text-transform:capitalize">{{ c.category }}</td><td>{{ c.note or '—' }}</td><td>{{ c.created_at|dt('%b %d, %Y') }}</td><td class="num">{{ c.amount|money(2) }}</td>
     <td class="right" style="white-space:nowrap">{% if c.user_id != me.id %}

@@ -18,8 +18,8 @@ import time
 
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
-from . import db
-from .auth import can, login_required, user
+from . import db, perms
+from .auth import login_required, user
 
 log = logging.getLogger(__name__)
 bp = Blueprint("customers", __name__)
@@ -263,7 +263,7 @@ def bonus_for(deals, from_company, to_company, cargo):
 @bp.route("/customers")
 @login_required
 def page():
-    if can("admin"):
+    if perms.has("loads"):
         make_offers()
     deals = db.q("SELECT * FROM customer_deals WHERE status IN ('offer','active') ORDER BY status='offer', id")
     now = time.time()

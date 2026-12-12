@@ -21,6 +21,12 @@
   <span class="ub-tag">🏆 Vote</span><span class="ub-text"><b>Driver of the Month voting is open</b>
     <span class="small muted">{{ dv.days_left }} day{{ '' if dv.days_left == 1 else 's' }} left{% if dv.voted %} · you've voted{% elif not dv.can %} · trainees can't vote yet{% endif %}</span></span>
   <a class="btn sm" href="/driver-of-the-month">{{ 'See the ballot' if dv.voted or not dv.can else 'Vote now' }}</a></div>{% endif %}
+{% set wc = welcome.card() %}{% if wc %}<div class="card" id="welcome-card" style="margin-top:16px"><div class="card-head"><h2>👋 Welcome aboard: {{ wc.done }} of {{ wc.total }} done</h2>{% if wc.xp %}<span class="right badge ok">+{{ wc.xp }} XP when you finish</span>{% endif %}</div>
+  <ul class="feed">{% for s in wc.steps %}<li>{{ '✅' if s.done else '⬜' }} {% if s.done %}<span class="muted">{{ s.label }}</span>{% elif s.custom %}{% if s.link %}<a href="{{ s.link }}"{% if s.link.startswith('https://') %} target="_blank" rel="noopener noreferrer"{% endif %}><b>{{ s.label }}</b></a>{% else %}<b>{{ s.label }}</b>{% endif %}
+    <form method="post" action="/welcome/tick/{{ s.custom }}" style="display:inline;margin-left:8px">{{ csrf() }}<button class="btn sm">Done</button></form>{% else %}<a href="{{ s.link }}"><b>{{ s.label }}</b></a>&nbsp;<span class="small muted">{{ s.help }}</span>{% endif %}</li>{% endfor %}</ul></div>{% endif %}
+{% for pl in polls.banner() %}<div class="update-banner app-banner" role="status">
+  <span class="ub-tag">📊 Poll</span><span class="ub-text"><b>{{ pl.question }}</b></span>
+  <a class="btn sm" href="/polls#poll-{{ pl.id }}">Vote</a></div>{% endfor %}
 {% set cel = milestones.celebrations() %}{% if cel %}<div class="card celebrations" id="celebrations" style="margin-top:16px"><h2>🎉 Celebrations this week</h2>
   <ul class="feed">{% for c in cel %}<li>{{ c.icon }} <a href="/drivers/{{ c.user_id }}"><b>{{ c.name }}</b></a>&nbsp;{{ c.text }}<span style="margin-left:auto" class="muted small">{{ c.when }}</span></li>{% endfor %}</ul></div>{% endif %}
 
@@ -192,7 +198,7 @@
         <dt>My bank account</dt><dd><a href="/bank">{{ my_balance|money }}</a></dd>
         <dt>Next pay (Friday noon)</dt><dd>{{ my_pending|money }}</dd>
         <dt>My deliveries</dt><dd>{{ mine.jobs }} · {{ mine.km|dist }}</dd>
-        {% if can('admin') %}<dt>Jobs awaiting approval</dt><dd><a href="/jobs?status=pending_review">{{ counts.pending }}</a></dd>
+        {% if perm('job_review') %}<dt>Jobs awaiting approval</dt><dd><a href="/jobs?status=pending_review">{{ counts.pending }}</a></dd>
         <dt>New applications</dt><dd><a href="/recruitment">{{ counts.apps }}</a></dd>{% endif %}
       </dl>
     </div>

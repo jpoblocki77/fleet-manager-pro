@@ -5171,6 +5171,325 @@ def main():
     finally:
         _pe.webhook = _real_hook
         db.set_setting("profit_share_on", "0")
+    # ---- team features: permissions grid, polls, welcome checklist, handbook, accident reports
+    from fmpro import perms as _pm_, polls as _pl, welcome as _wc, handbook as _hb, accidents as _ac, economy as _te
+    _hooks_t = []
+    _real_hook_t = _te.webhook
+    _te.webhook = lambda kind, text: _hooks_t.append((kind, text))
+    try:
+        print("Role permissions grid")
+        _ta = _cu_r("team_a", "Team Alice", "teamalicepw12", role="driver")
+        _tb = _cu_r("team_b", "Team Bob", "teambobpw12", role="driver")
+        _tm = _cu_r("team_m", "Team Manager", "teammanagerpw12", role="admin")
+        _tac = _signin("team_a", "teamalicepw12"); _tac.get("/")
+        _tbc = _signin("team_b", "teambobpw12"); _tbc.get("/")
+        _tmc = _signin("team_m", "teammanagerpw12"); _tmc.get("/")
+        check(_tac.get("/money-calendar").status_code == 403 and _tmc.get("/money-calendar").status_code == 200,
+              "by default only Managers have a permission")
+        check(_tmc.p("/roles/permissions", {"present_finance": "1", "finance_driver": "1"}).status_code == 403,
+              "only the Owner changes the grid")
+        check(c.post("/roles/permissions", data={"present_finance": "1", "finance_driver": "1"}).status_code in (400, 403)
+              and db.setting("perm_finance", "") == "", "changing the grid needs the form token")
+        post("/roles/permissions", {"present_finance": "1", "finance_driver": "1", "finance_admin": "1"})
+        check(db.setting("perm_finance") == "driver,admin" and _tac.get("/money-calendar").status_code == 200,
+              "the Owner gives drivers a permission")
+        post("/roles/permissions", {"present_finance": "1"})
+        check(db.setting("perm_finance") == "-" and _tmc.get("/money-calendar").status_code == 403
+              and c.get("/money-calendar").status_code == 200, "taking it from everyone still leaves the Owner")
+        post("/roles/permissions", {"present_finance": "1", "finance_admin": "1"})
+        check(db.setting("perm_finance") == "" and _pm_.allowed_roles("finance") == {"admin"}, "back to the default")
+        post("/roles/permissions", {"present_finance": "1", "finance_admin": "1", "finance_owner": "1", "finance_bogus": "1"})
+        check(db.setting("perm_finance") == "", "unknown roles are ignored")
+        check('id="permissions"' in c.get("/settings?tab=roles").get_data(as_text=True), "the grid is on Settings > Roles")
+
+        print("Company polls")
+        check(_tac.p("/polls/new", {"question": "Q?", "options": "a\nb"}).status_code == 403, "drivers can't start polls by default")
+        _tmc.p("/polls/new", {"question": "Next convoy <city>?", "options": "Reno\nElko\nReno\n\n" + "y" * 200, "days": "3",
+                              "post_discord": "1"})
+        _p1 = db.one("SELECT * FROM polls ORDER BY id DESC LIMIT 1")
+        check(_p1 and _p1["question"] == "Next convoy <city>?" and _pl.options(_p1) == ["Reno", "Elko", "y" * 80],
+              "a Manager starts a poll; duplicate and blank answers dropped, long ones cut")
+        check(db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '📊 New poll%'", (_ta,)) == 1
+              and db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '📊 New poll%'", (_tm,)) == 0,
+              "everyone but the creator is told")
+        _n0 = db.val("SELECT COUNT(*) FROM polls")
+        _tmc.p("/polls/new", {"question": "One answer", "options": "only"})
+        _tmc.p("/polls/new", {"question": "", "options": "a\nb"})
+        check(db.val("SELECT COUNT(*) FROM polls") == _n0, "a poll needs a question and 2+ answers")
+        _pg = _tac.get("/polls").get_data(as_text=True)
+        check("Next convoy &lt;city&gt;?" in _pg and "<city>" not in _pg, "the question is escaped")
+        check(_tac.p(f"/polls/{_p1['id']}/vote", {"option": "9"}).status_code == 400
+              and _tac.p(f"/polls/{_p1['id']}/vote", {"option": "x"}).status_code == 400, "a bad answer is refused")
+        _tac.p(f"/polls/{_p1['id']}/vote", {"option": "0"})
+        _tac.p(f"/polls/{_p1['id']}/vote", {"option": "1"})
+        _tbc.p(f"/polls/{_p1['id']}/vote", {"option": "1"})
+        check(db.val("SELECT COUNT(*) FROM poll_votes WHERE poll_id=?", (_p1["id"],)) == 2
+              and _pl.my_vote(_p1["id"], _ta) == 1, "one vote each, and you can change it")
+        check(_pl.results(_p1["id"])[1] == 2 and _pl.results(_p1["id"])[0][1][1] == 2, "results count the votes")
+        check(any(b["id"] == _p1["id"] for b in _pl.banner(_tm)) and not any(b["id"] == _p1["id"] for b in _pl.banner(_ta)),
+              "the dashboard banner shows until you vote")
+        check(_tac.p(f"/polls/{_p1['id']}/close").status_code == 403, "drivers can't close a poll")
+        check(_pl.process(_p1["closes_at"] - 10) == 0 and _pl.process(_p1["closes_at"] + 1) == 1
+              and _pl.process(_p1["closes_at"] + 2) == 0, "a poll closes once, when its time is up")
+        check(db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '%Elko%'", (_ta,)) >= 1
+              and sum(1 for k_, t_ in _hooks_t if "Elko" in t_) == 1, "everyone is told the winner; Discord once")
+        _tac.p(f"/polls/{_p1['id']}/vote", {"option": "0"})
+        check(_pl.my_vote(_p1["id"], _ta) == 1, "no voting after it closes")
+        check(_tac.p(f"/polls/{_p1['id']}/delete").status_code == 403, "drivers can't delete a poll")
+        _tmc.p(f"/polls/{_p1['id']}/delete")
+        check(not db.one("SELECT 1 FROM polls WHERE id=?", (_p1["id"],))
+              and not db.val("SELECT COUNT(*) FROM poll_votes WHERE poll_id=?", (_p1["id"],)), "a Manager deletes a poll")
+
+        print("Welcome checklist")
+        _wa = _cu_r("welcome_a", "Welcome Alice", "welcomealicepw12", role="driver")
+        check(not _wc.done(_wa) and [s_["done"] for s_ in _wc.steps(_wa)] == [False] * len(_wc.steps(_wa)), "a new member starts at zero")
+        check(_wc.check(_wa) is False, "nothing is paid early")
+        db.insert("save_links", user_id=_wa, game="ats", profile_dir="x", created_at=_time.time())
+        db.insert("savings_prefs", user_id=_wa, auto_pct=5, week=0)
+        _wac = _signin("welcome_a", "welcomealicepw12")
+        check('id="welcome-card"' in _wac.get("/").get_data(as_text=True), "the checklist is on the new member's dashboard")
+        _x0 = db.val("SELECT xp FROM users WHERE id=?", (_wa,))
+        db.set_setting("welcome_xp", "250")
+        _wj = _pjob(_wa, _time.time())
+        _te.settle_job(_wj)
+        check(_wc.done(_wa) and db.val("SELECT xp FROM users WHERE id=?", (_wa,)) - _x0 >= 250, "finishing pays the XP")
+        _x1 = db.val("SELECT xp FROM users WHERE id=?", (_wa,))
+        check(_wc.check(_wa) is False and db.val("SELECT xp FROM users WHERE id=?", (_wa,)) == _x1, "only once")
+        check('id="welcome-card"' not in _wac.get("/").get_data(as_text=True), "the card goes away")
+        check(_tac.get("/welcome").status_code == 403 and _tmc.get("/welcome").status_code == 200, "the status page needs the permission")
+        db.ex("DELETE FROM save_links WHERE user_id=?", (_wa,))     # later save-game tests count the links
+
+        print("Company handbook")
+        check(_tac.get("/handbook/edit").status_code == 403 and _tmc.get("/handbook/edit").status_code == 403,
+              "only the Owner writes the handbook")
+        post("/handbook/edit", {"body": "# Rules\n- Be <nice>\n- Drive safe\n\nThat's all.", "note": "first"})
+        _v1 = _hb.current()
+        check(_v1 and _hb.signed(db.val("SELECT id FROM users WHERE role='owner' LIMIT 1"), _v1), "the Owner signs by writing it")
+        check(_hb.needs_sign(db.one("SELECT * FROM users WHERE id=?", (_ta,))) is not None
+              and db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '📘%'", (_ta,)) == 1,
+              "members are asked to sign")
+        _hp = _tac.get("/handbook").get_data(as_text=True)
+        check("<h2>Rules</h2>" in _hp or "Rules</h" in _hp, "headings are drawn")
+        check("&lt;nice&gt;" in _hp and "<nice>" not in _hp, "the handbook text is escaped")
+        check('id="handbook-banner"' in _tac.get("/").get_data(as_text=True), "a banner asks members to sign")
+        check(c.post("/handbook/sign", data={"version": _v1["id"]}).status_code in (400, 403), "signing needs the form token")
+        _tac.p("/handbook/sign", {"version": _v1["id"] + 99})
+        check(not _hb.signed(_ta, _v1), "signing an old version doesn't count")
+        _tac.p("/handbook/sign", {"version": _v1["id"]})
+        check(_hb.signed(_ta, _v1) and 'id="handbook-banner"' not in _tac.get("/").get_data(as_text=True), "signed: the banner goes")
+        post("/handbook/edit", {"body": "# Rules\n- Be nice\n- Drive safe", "kind": "minor"})
+        check(_hb.current()["id"] == _v1["id"] and _hb.signed(_ta), "a minor fix doesn't need everyone to sign again")
+        post("/handbook/edit", {"body": "# Rules v2\n- New rule", "note": "v2"})
+        check(_hb.current()["id"] != _v1["id"] and not _hb.signed(_ta), "a new version needs signing again")
+        check(post("/handbook/edit", {"body": "x" * (_hb.MAX_BODY + 1)}).status_code == 400, "too long is refused")
+        db.set_setting("handbook_block", "1")
+        _bl = _tbc.get("/fleet")
+        check(_bl.status_code == 302 and "/handbook" in _bl.headers.get("Location", ""), "blocking: members go to the handbook first")
+        check(_tbc.get("/handbook").status_code == 200 and c.get("/fleet").status_code == 200, "the handbook opens; the Owner isn't blocked")
+        _tbc.p("/handbook/sign", {"version": _hb.current()["id"]})
+        check(_tbc.get("/fleet").status_code == 200, "signed: the app opens again")
+        db.set_setting("handbook_block", "0")
+        check("Team Alice" in _tmc.get("/handbook").get_data(as_text=True), "Managers see who hasn't signed")
+
+        print("Accident reports")
+        db.set_setting("accident_damage_pct", "10")
+        _aj = db.insert("jobs", user_id=_ta, game="ats", source="manual", status="delivered", cargo="CrashCargo",
+                        source_city="Reno", destination_city="Elko", income=1000, revenue=1000, driven_km=100,
+                        cargo_damage=0.25, started_at=_time.time() - 600, finished_at=_time.time())
+        _ac.on_delivery(db.one("SELECT * FROM jobs WHERE id=?", (_aj,)))
+        check(db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND link=?", (_ta, f"/accidents/new?job={_aj}")) == 1,
+              "a rough load asks for a report")
+        db.set_setting("accident_damage_pct", "0")
+        _ac.on_delivery(db.one("SELECT * FROM jobs WHERE id=?", (_aj,)))
+        check(db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND link=?", (_ta, f"/accidents/new?job={_aj}")) == 1,
+              "0 turns the nudge off")
+        db.set_setting("accident_damage_pct", "10")
+        check(f'value="{_aj}" selected' in _tac.get(f"/accidents/new?job={_aj}").get_data(as_text=True), "the load is picked")
+        _bj = db.insert("jobs", user_id=_tb, game="ats", source="manual", status="delivered", cargo="OtherCargo",
+                        source_city="Reno", destination_city="Elko", income=1, revenue=1, driven_km=1, cargo_damage=0,
+                        started_at=_time.time() - 60, finished_at=_time.time())
+        check(_tac.p("/accidents/new", {"job": _bj, "what": "not mine"}).status_code == 400, "you can't report on someone else's load")
+        _n1 = db.val("SELECT COUNT(*) FROM accident_reports")
+        _tac.p("/accidents/new", {"job": _aj, "what": ""})
+        check(db.val("SELECT COUNT(*) FROM accident_reports") == _n1, "a report needs what happened")
+        _tac.p("/accidents/new", {"job": _aj, "what": "Jackknifed on <ice>", "location": "I-80", "at_fault": "me"})
+        _ar = db.one("SELECT * FROM accident_reports ORDER BY id DESC LIMIT 1")
+        check(_ar and _ar["job_id"] == _aj and _ar["damage_pct"] == 25 and _ar["at_fault"] == "me", "the driver files a report")
+        _tac.p("/accidents/new", {"job": _aj, "what": "again"})
+        check(db.val("SELECT COUNT(*) FROM accident_reports WHERE job_id=?", (_aj,)) == 1, "one report per load")
+        check(db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND link=?", (_tm, f"/accidents#acc-{_ar['id']}")) == 1,
+              "Managers are told")
+        _ap = _tbc.get("/accidents").get_data(as_text=True)
+        check(f'id="acc-{_ar["id"]}"' not in _ap, "drivers only see their own reports")
+        _ap = _tmc.get("/accidents").get_data(as_text=True)
+        check(f'id="acc-{_ar["id"]}"' in _ap and "&lt;ice&gt;" in _ap, "Managers see every report, escaped")
+        check(_tbc.p(f"/accidents/{_ar['id']}/review", {"status": "reviewed"}).status_code == 403, "drivers can't review")
+        check(_tmc.p(f"/accidents/{_ar['id']}/review", {"status": "bogus"}).status_code == 400, "a bad status is refused")
+        _tmc.p(f"/accidents/{_ar['id']}/review", {"status": "reviewed", "note": "Slow down on ice"})
+        _ar = db.one("SELECT * FROM accident_reports WHERE id=?", (_ar["id"],))
+        check(_ar["status"] == "reviewed" and _ar["reviewer_id"] == _tm and _ac.recent_count(_ta) == 1, "a Manager reviews it")
+        check(db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '%Slow down on ice%'", (_ta,)) == 1,
+              "the driver is told")
+        _tmc.p("/accidents/new", {"what": "Hit a deer"})
+        _mr = db.one("SELECT * FROM accident_reports ORDER BY id DESC LIMIT 1")
+        _tmc.p(f"/accidents/{_mr['id']}/review", {"status": "dismissed"})
+        check(db.val("SELECT status FROM accident_reports WHERE id=?", (_mr["id"],)) == "open", "you can't review your own report")
+
+        print("Handbook reminders")
+        _hv = _hb.current()
+        db.set_setting("handbook_remind_days", "0")
+        check(_hb.remind(_time.time() + 30 * 86400) == 0, "0 days turns reminders off")
+        db.set_setting("handbook_remind_days", "3")
+        check(_hb.remind(_hv["created_at"] + 86400) == 0, "nobody is reminded before the days are up")
+        _rn = _hb.remind(_hv["created_at"] + 4 * 86400)
+        _rq = "SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '📘 Reminder%'"
+        check(_rn >= 1 and db.val(_rq, (_ta,)) == 1 and db.val(_rq, (_tb,)) == 0,
+              "late members are reminded; those who signed aren't")
+        check(db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '%Still haven''t signed the handbook after 3 days%'",
+                     (_tm,)) == 1, "Managers are told who was reminded")
+        check(_hb.remind(_hv["created_at"] + 9 * 86400) == 0 and db.val(_rq, (_ta,)) == 1, "one reminder per version")
+
+        print("At-fault accidents")
+        from fmpro.pages import METRICS as _MX
+        _fj = db.insert("jobs", user_id=_tb, game="ats", source="manual", status="delivered", cargo="FaultCargo",
+                        source_city="Reno", destination_city="Elko", income=1000, revenue=1000, driven_km=100,
+                        cargo_damage=0, truck_wear_start=0.0, truck_wear_end=0.1, driving_s=3600, speeding_s=0,
+                        started_at=_time.time() - 600, finished_at=_time.time())
+        _safety = lambda: db.val(f"SELECT {_MX['safety'][1]} FROM jobs j WHERE j.id=?", (_fj,))
+        _s0 = _safety()
+        _tbc.p("/accidents/new", {"job": _fj, "what": "Rear-ended a car", "at_fault": "me"})
+        _fr = db.one("SELECT * FROM accident_reports WHERE job_id=?", (_fj,))
+        db.set_setting("accident_charge_pct", "50")
+        _amt = _ac.charge_amount(_fr)
+        check(_amt > 0 and _amt == round(_ac.repair_estimate(_fr) / 2, 2), "the charge is the set share of the repair")
+        _bal0 = _te.balance("driver", _tb)
+        _co0 = _te.balance("company")
+        _tmc.p(f"/accidents/{_fr['id']}/review", {"status": "reviewed", "fault": "1", "note": "Keep your distance"})
+        _fr = db.one("SELECT * FROM accident_reports WHERE id=?", (_fr["id"],))
+        check(_fr["driver_fault"] == 1 and _fr["charged"] == _amt, "the Manager finds the driver at fault")
+        check(round(_bal0 - _te.balance("driver", _tb), 2) == _amt and round(_te.balance("company") - _co0, 2) == _amt,
+              "the driver pays the share; the company gets it")
+        check(_s0 > 0 and _safety() == 0, "an at-fault load counts as unsafe")
+        db.set_setting("accident_safety", "0")
+        check(_safety() == _s0, "the Safety switch can leave accidents out")
+        db.set_setting("accident_safety", "1")
+        check(db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '%found at fault%comes out of your bank%'",
+                     (_tb,)) == 1, "the driver is told about the fault and the charge")
+        _tmc.p(f"/accidents/{_fr['id']}/review", {"status": "reviewed", "fault": "1"})
+        check(round(_bal0 - _te.balance("driver", _tb), 2) == _amt, "the charge is taken only once")
+        _dj = db.insert("jobs", user_id=_tb, game="ats", source="manual", status="delivered", cargo="DismissCargo",
+                        source_city="Reno", destination_city="Elko", income=1, revenue=1, driven_km=1, cargo_damage=0.3,
+                        started_at=_time.time() - 60, finished_at=_time.time())
+        _tbc.p("/accidents/new", {"job": _dj, "what": "Scraped a post"})
+        _dr = db.one("SELECT * FROM accident_reports WHERE job_id=?", (_dj,))
+        _tmc.p(f"/accidents/{_dr['id']}/review", {"status": "dismissed", "fault": "1"})
+        _dr = db.one("SELECT * FROM accident_reports WHERE id=?", (_dr["id"],))
+        check(_dr["status"] == "dismissed" and _dr["driver_fault"] == 0 and _dr["charged"] is None,
+              "a dismissed report never finds fault or charges")
+        db.set_setting("accident_charge_pct", "0")
+
+        print("Anonymous polls")
+        _hooks_t.clear()
+        _tmc.p("/polls/new", {"question": "Named poll", "options": "Yes\nNo", "post_discord": "1"})
+        _pn = db.one("SELECT * FROM polls ORDER BY id DESC LIMIT 1")
+        _tmc.p("/polls/new", {"question": "Secret poll", "options": "Yes\nNo", "anonymous": "1"})
+        _ps_ = db.one("SELECT * FROM polls ORDER BY id DESC LIMIT 1")
+        check(_pn["anonymous"] == 0 and _ps_["anonymous"] == 1, "a poll can be anonymous")
+        for _pid in (_pn["id"], _ps_["id"]):
+            _tac.p(f"/polls/{_pid}/vote", {"option": "0"})
+        check(_pl.voters(_pn)[0] == ["Team Alice"] and _pl.voters(_ps_) == [], "names only for a normal poll")
+        _mp = _tmc.get("/polls").get_data(as_text=True)
+        _sec = _mp[_mp.index(f'id="poll-{_ps_["id"]}"'):]
+        _sec = _sec[:_sec.find('id="poll-', 10)] if 'id="poll-' in _sec[10:] else _sec
+        _nam = _mp[_mp.index(f'id="poll-{_pn["id"]}"'):]
+        _nam = _nam[:_nam.find('id="poll-', 10)] if 'id="poll-' in _nam[10:] else _nam
+        check("Team Alice" in _nam and "Team Alice" not in _sec, "Managers see who voted, except on an anonymous poll")
+        check("Team Alice" not in _tbc.get("/polls").get_data(as_text=True), "drivers never see who voted")
+        _pl.close(_pn["id"])
+        _pl.close(_ps_["id"])
+        check([k_ for k_, t_ in _hooks_t if "Named poll" in t_] == ["event"] and not any("Secret poll" in t_ for _, t_ in _hooks_t),
+              "the result goes to Discord as an announcement, only when asked")
+        for _pid in (_pn["id"], _ps_["id"]):
+            _tmc.p(f"/polls/{_pid}/delete")
+
+        print("Permission presets")
+        _perm_snap = {r_["key"]: r_["value"] for r_ in db.q("SELECT key, value FROM settings WHERE key LIKE 'perm_%'")}
+        try:
+            check(_tmc.p("/roles/permissions/preset", {"role": "driver", "preset": "manager"}).status_code == 403
+                  and _tac.p("/roles/permissions/preset", {"role": "driver", "preset": "manager"}).status_code == 403,
+                  "only the Owner uses presets")
+            check(c.post("/roles/permissions/preset", data={"role": "driver", "preset": "manager"}).status_code in (400, 403)
+                  and "driver" not in _pm_.allowed_roles("finance"), "presets need the form token")
+            check(post("/roles/permissions/preset", {"role": "driver", "preset": "bogus"}).status_code == 400
+                  and post("/roles/permissions/preset", {"role": "nobody", "preset": "driver"}).status_code == 400
+                  and post("/roles/permissions/preset", {"role": "driver", "preset": "copy:driver"}).status_code == 400
+                  and post("/roles/permissions/preset", {"role": "owner", "preset": "manager"}).status_code == 400,
+                  "unknown roles and presets are refused")
+            post("/roles/permissions/preset", {"role": "driver", "preset": "dispatcher"})
+            _want = set(_pm_.PRESETS["dispatcher"][1])
+            check(all(("driver" in _pm_.allowed_roles(k_)) == (k_ in _want) for k_ in _pm_.KEYS)
+                  and "admin" in _pm_.allowed_roles("finance"), "a preset fills one role's column and leaves the others")
+            check(_tac.get("/accidents").status_code == 200 and _tac.get("/money-calendar").status_code == 403,
+                  "the preset takes effect")
+            post("/roles/permissions/preset", {"role": "driver", "preset": "copy:admin"})
+            check(all(("driver" in _pm_.allowed_roles(k_)) == ("admin" in _pm_.allowed_roles(k_)) for k_ in _pm_.KEYS),
+                  "a role can copy another role")
+            post("/roles/permissions/preset", {"role": "driver", "preset": "none"})
+            check(not any("driver" in _pm_.allowed_roles(k_) for k_ in _pm_.KEYS)
+                  and db.setting("perm_finance") == "", "Nothing clears the column; the defaults stay as they were")
+            check('action="/roles/permissions/preset"' in c.get("/settings?tab=roles").get_data(as_text=True)
+                  and 'action="/roles/permissions/preset"' not in _tmc.get("/settings?tab=roles").get_data(as_text=True),
+                  "the Quick fill form is the Owner's")
+        finally:
+            db.ex("DELETE FROM settings WHERE key LIKE 'perm_%'")
+            for k_, v_ in _perm_snap.items():
+                db.set_setting(k_, v_)
+
+        print("Owner's welcome checklist")
+        _wset = {k_: db.setting(k_, "") for k_ in ("welcome_steps", "welcome_custom", "welcome_custom_last", "welcome_xp")}
+        try:
+            _wb = _cu_r("welcome_b", "Welcome Bob", "welcomebobpw12", role="driver")
+            _wbc = _signin("welcome_b", "welcomebobpw12")
+            check(_tmc.p("/welcome/setup", {"on_game": "1"}).status_code == 403 and _wset["welcome_steps"] == db.setting("welcome_steps", ""),
+                  "only the Owner sets up the checklist")
+            post("/welcome/setup", {"on_bank": "1", "label_0": "Join the <Discord>", "link_0": "https://discord.example/x",
+                                    "label_1": "Read the rules", "link_1": "javascript:alert(1)",
+                                    "label_2": "Say hi", "link_2": "//evil.example", "xp": "300"})
+            _cs = _wc.custom()
+            check(_wc.enabled() == ["bank"] and [c_["label"] for c_ in _cs] == ["Join the <Discord>", "Read the rules", "Say hi"]
+                  and db.setting("welcome_xp") == "300", "the Owner picks the steps and adds their own")
+            check(_cs[0]["link"] == "https://discord.example/x" and _cs[1]["link"] == "" and _cs[2]["link"] == "",
+                  "unsafe links are dropped")
+            _wd = _wbc.get("/").get_data(as_text=True)
+            check("Join the &lt;Discord&gt;" in _wd and "<Discord>" not in _wd and f'/welcome/tick/{_cs[0]["id"]}' in _wd
+                  and 'rel="noopener' in _wd, "the member sees the Owner's steps, escaped")
+            check(_wbc.p("/welcome/tick/999999", {}).status_code == 404, "an unknown step is refused")
+            check(c.post(f"/welcome/tick/{_cs[0]['id']}", data={}).status_code in (400, 403), "ticking needs the form token")
+            db.insert("savings_prefs", user_id=_wb, auto_pct=5, week=0)
+            _xb = db.val("SELECT xp FROM users WHERE id=?", (_wb,))
+            for c_ in _cs[:2]:
+                _wbc.p(f"/welcome/tick/{c_['id']}", {})
+            check(not _wc.done(_wb), "not done until every step is ticked")
+            post("/welcome/setup", {"on_bank": "1", "label_0": "Join the <Discord>", "label_1": "Say hi",
+                                    "label_2": "Brand new step", "xp": "300"})
+            _cs2 = {c_["label"]: c_["id"] for c_ in _wc.custom()}
+            check(_cs2["Join the <Discord>"] == _cs[0]["id"] and _cs2["Say hi"] == _cs[2]["id"]
+                  and _cs2["Brand new step"] not in {c_["id"] for c_ in _cs}, "kept steps keep their ticks; ids aren't reused")
+            _wbc.p(f"/welcome/tick/{_cs2['Say hi']}", {})
+            _wbc.p(f"/welcome/tick/{_cs2['Brand new step']}", {})
+            check(_wc.done(_wb) and db.val("SELECT xp FROM users WHERE id=?", (_wb,)) - _xb >= 300, "ticking the last step pays the XP")
+            _wcn = _cu_r("welcome_c", "Welcome Cat", "welcomecatpw12", role="driver")
+            post("/welcome/setup", {"xp": "300"})
+            check(db.setting("welcome_steps") == "-" and _wc.steps(_wcn) == [] and _wc.card(_wcn) is None
+                  and _wc.check(_wcn) is False, "an empty checklist shows nothing and pays nothing")
+            check('id="setup"' in c.get("/welcome").get_data(as_text=True)
+                  and 'id="setup"' not in _tmc.get("/welcome").get_data(as_text=True), "the setup form is the Owner's")
+        finally:
+            for k_, v_ in _wset.items():
+                db.set_setting(k_, v_)
+    finally:
+        _te.webhook = _real_hook_t
+        db.set_setting("handbook_block", "0")
     # ---- end 2.1.18 features
     check('id="nav-msg-pill"' in page and 'id="nav-app-pill"' in page, "the menu keeps the Messages and Recruitment counters")
     post(f"/recruitment/{rid_}", {"action": "interview", "notes": "call Friday"})
@@ -6160,6 +6479,19 @@ def main():
           "a booked load not delivered in 72 hours lapses")
     bp_ = c.get("/brokers").get_data(as_text=True)
     check('id="broker-offers"' in bp_ and "Prairie Freight Brokers" in bp_, "the Load Brokers page")
+    _ge = db.insert("broker_offers", game="ets2", broker="Prairie Freight Brokers", from_city="Eurotown", to_city="Kanalstadt",
+                    premium=200, first_premium=200, lim=250, status="offer", created_at=now_, expires_at=now_ + 86400)
+    _gp0 = db.val("SELECT game_pref FROM users WHERE id=?", (uid,))
+    db.ex("UPDATE users SET game_pref='ats' WHERE id=?", (uid,))
+    bp_ = c.get("/brokers").get_data(as_text=True)
+    check("Eurotown" not in bp_ and "Asktown" in bp_, "ATS only hides ETS2 broker offers")
+    db.ex("UPDATE users SET game_pref='ets2' WHERE id=?", (uid,))
+    bp_ = c.get("/brokers").get_data(as_text=True)
+    check("Eurotown" in bp_ and "Asktown" not in bp_, "ETS2 only hides ATS broker offers and deals")
+    db.ex("UPDATE users SET game_pref='both' WHERE id=?", (uid,))
+    check("Eurotown" in c.get("/brokers").get_data(as_text=True), "Both shows every game")
+    db.ex("UPDATE users SET game_pref=? WHERE id=?", (_gp0, uid))
+    db.ex("DELETE FROM broker_offers WHERE id=?", (_ge,))
     r_ = post(f"/brokers/{_offer('Formcity', 'Postville')}/counter", {"ask": "245"}, follow_redirects=True)
     check("agreed to" in r_.get_data(as_text=True), "asking from the page")
 

@@ -873,9 +873,10 @@ class LocalSampler(threading.Thread):
                         owneroperator.nudge()                   # owning a truck kept paying more: say so
                     except Exception:  # noqa: BLE001  # never stop the tracker over it
                         logging.getLogger(__name__).exception("owner-operator nudge")
-                    from .. import dotm, milestones, profitshare
+                    from .. import dotm, handbook, milestones, profitshare, polls
                     for name, fn in (("driver of the month", dotm.process), ("anniversaries", milestones.daily),
-                                     ("profit share", profitshare.process)):
+                                     ("profit share", profitshare.process), ("polls", polls.process),
+                                     ("handbook reminders", handbook.remind)):
                         try:
                             fn()
                         except Exception:  # noqa: BLE001  # never stop the tracker over it

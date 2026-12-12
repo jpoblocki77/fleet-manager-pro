@@ -271,6 +271,26 @@ GUIDES = {
         "You can change your vote until voting closes. Trainees can't vote yet. Vote counts stay hidden until the month is over.",
         "The winner gets XP, a 🏆 badge on their profile and the Driver of the Month achievement. A tie goes to more loads that month.",
     ],
+    "polls": [
+        "Vote in any open poll; you can change your vote until it closes. Results show once you've voted or the poll has closed.",
+        "Members with the Company polls permission (Settings > Roles) can start, close and delete polls. Everyone is told the result.",
+        "Tick Anonymous when you start a poll and nobody, managers included, ever sees who voted for what. On other polls, whoever manages polls sees each answer's voters. A Discord result goes out only while Settings > Discord posts announcements.",
+    ],
+    "handbook": [
+        "Read the company handbook and press Sign. When the Owner publishes a new version, everyone signs it again.",
+        "Anyone who hasn't signed a few days after a new version (Settings > Recruitment, default 3 days) gets one reminder, and whoever sees the sign-off list is told who.",
+        "A small fix (spelling) doesn't need everyone to sign again. In Settings > Recruitment the Owner can require signing before the app can be used.",
+    ],
+    "welcome": [
+        "Each new member's welcome checklist: connect the game, sign the handbook, set up their bank, deliver a first load.",
+        'The Owner picks the steps at the bottom of the Welcome Checklist page: switch built-in steps off, add up to 6 of their own (members tick those off themselves) and set the XP.',
+        "Finishing it pays the XP set in Settings > Recruitment.",
+    ],
+    "accidents": [
+        "File a report after a crash or a rough load: where, what happened and whose fault. A load with a lot of damage asks you to.",
+        "Members with the Accident reports permission (Settings > Roles) review each report, but never their own.",
+        'The reviewer ticks Driver was at fault. That load then counts as unsafe in the Safety score, and with an at-fault charge set in Settings the driver pays that share of the repair from their bank account.',
+    ],
     "profit_share": [
         "After a month with a profit, the pool (the share of profit set in Settings) is split among the drivers who delivered that month.",
         "Approve & pay sends each driver's share to their wages; it lands on their next payday. Skip pays nobody.",
@@ -310,6 +330,7 @@ GUIDES = {
         ("owner", "The Auto start tab makes Fleet Manager Pro start by itself when you start ATS or ETS2."),
         ("admin", "The Roles tab adds your own roles (Senior Driver, Night Dispatcher...): a name, a colour and a pay rate on top of a built-in level, which decides what they can do."),
         ("owner", "Only the Owner can add or hand out a role on the Manager level."),
+        ("owner", "Under the permission grid, Quick fill sets a whole role's column at once: a Driver, Dispatcher or Manager preset, or the same ticks as another role."),
     ],
     "updates": [
         "New versions come from the Fleet Manager server. Press Check for updates to look now.",

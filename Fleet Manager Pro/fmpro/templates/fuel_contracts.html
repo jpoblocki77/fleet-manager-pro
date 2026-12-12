@@ -12,7 +12,7 @@
 {% for g, x in games.items() %}<div class="card"><div class="card-head"><h2>{{ g|upper }}</h2>{% if x.left %}<span class="right badge ok">{{ vol(g, x.left) }} left</span>{% endif %}</div>
   <p style="margin:0 0 4px">Pump now <b>{{ x.pump|money(3) }}</b> a {{ 'gallon' if x.gal else 'litre' }} · contract price <b class="pos">{{ x.locked|money(3) }}</b></p>
   <p class="small muted" style="margin:0 0 10px">The fleet burned {{ vol(g, burn.get(g, 0)) }} here in the last 30 days.</p>
-  {% if can('admin') %}<form method="post" action="/fuel-contracts/sign" class="row" style="gap:6px">{{ csrf() }}<input type="hidden" name="game" value="{{ g }}">
+  {% if perm('growth') %}<form method="post" action="/fuel-contracts/sign" class="row" style="gap:6px">{{ csrf() }}<input type="hidden" name="game" value="{{ g }}">
     {% if x.gal %}<input name="gallons" type="number" min="{{ min_gal }}" max="{{ max_gal }}" step="10" value="{{ [[(burn.get(g, 0) / l_per_gal * 2 / 100)|round|int * 100, min_gal]|max, max_gal]|min }}" aria-label="Gallons" style="width:120px" required> gal
     {% else %}<input name="litres" type="number" min="{{ min_l }}" max="{{ max_l }}" step="100" value="{{ [[(burn.get(g, 0) * 2 / 100)|round|int * 100, min_l]|max, max_l]|min }}" aria-label="Litres" style="width:120px" required> L{% endif %}
     <button class="btn primary sm">Sign</button></form>{% endif %}

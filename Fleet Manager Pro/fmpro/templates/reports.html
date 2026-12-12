@@ -8,7 +8,7 @@
     <a class="btn" href="/reports?month={{ prev }}" aria-label="Previous month">‹</a>
     <b style="align-self:center;min-width:130px;text-align:center">{{ r.label }}</b>
     {% if nxt %}<a class="btn" href="/reports?month={{ nxt }}" aria-label="Next month">›</a>{% endif %}
-    {% if can('admin') %}<a class="btn" href="/reports/{{ r.key }}/statement" target="_blank" rel="noopener">{{ icon('chart') }}Statement (PDF)</a>{% endif %}
+    {% if perm('reports') %}<a class="btn" href="/reports/{{ r.key }}/statement" target="_blank" rel="noopener">{{ icon('chart') }}Statement (PDF)</a>{% endif %}
     <a class="btn" href="/reports/{{ r.key }}.csv">{{ icon('download') }}CSV</a>
     <a class="btn primary" href="/reports/{{ r.key }}.xlsx">{{ icon('download') }}Excel</a>
   </div></div>
@@ -53,8 +53,8 @@
 </div>
 </div>
 
-<div class="card" id="goals" style="margin-bottom:16px;scroll-margin-top:72px"><div class="card-head"><h2>Budgets and targets</h2>{% if can('admin') %}<button class="btn sm right" data-open="dlg-goals">Set budgets and targets</button>{% endif %}</div>
-  {% if not r.budgets and not r.targets %}<p class="muted">No budgets or targets yet.{% if can('admin') %} Set a monthly limit per expense (fuel, repairs…), a profit goal, and targets for loads, distance, damage-free loads and fines.{% endif %}</p>{% endif %}
+<div class="card" id="goals" style="margin-bottom:16px;scroll-margin-top:72px"><div class="card-head"><h2>Budgets and targets</h2>{% if perm('reports') %}<button class="btn sm right" data-open="dlg-goals">Set budgets and targets</button>{% endif %}</div>
+  {% if not r.budgets and not r.targets %}<p class="muted">No budgets or targets yet.{% if perm('reports') %} Set a monthly limit per expense (fuel, repairs…), a profit goal, and targets for loads, distance, damage-free loads and fines.{% endif %}</p>{% endif %}
   {% if r.targets %}<h3>Targets{% if r.current %} <span class="small muted">({{ '%.0f'|format(pace * 100) }}% of the month gone)</span>{% endif %}</h3>
   {% for t in r.targets %}<div style="margin:8px 0">
     <div class="between"><span>{{ t.label }} <span class="small muted">{{ t.kind }} {{ t.goal|money if t.money else '{:,.0f}'.format(t.goal) }}</span></span>
@@ -68,7 +68,7 @@
     <div class="bar {{ '' if b.over else 'navy' }}"><i style="width:{{ [b.pct, 100]|min }}%"></i></div>
   </div>{% endfor %}{% endif %}
 </div>
-{% if can('admin') %}<dialog id="dlg-goals"><form method="post" action="/reports/goals">{{ csrf() }}
+{% if perm('reports') %}<dialog id="dlg-goals"><form method="post" action="/reports/goals">{{ csrf() }}
   <div class="dhead"><h2>Budgets and targets</h2><button type="button" class="btn ghost sm" data-close aria-label="Close">✕</button></div>
   <div class="dbody">
     <h3>Monthly targets <span class="small muted">(0 = no target)</span></h3>
@@ -95,7 +95,7 @@
   <p class="small muted">The last 7 days, ready to share.</p>
   <textarea class="cmd-line mono" readonly rows="8" aria-label="Weekly digest">{{ digest }}</textarea>
   <div class="row" style="gap:8px;margin-top:6px"><button type="button" class="btn sm copy-btn">Copy</button>
-    {% if can('admin') %}<form method="post" action="/reports/post">{{ csrf() }}<input type="hidden" name="what" value="digest"><button class="btn sm"{% if not discord %} disabled title="Set a Discord webhook in Settings first"{% endif %}>Post to Discord</button></form>{% endif %}</div>
+    {% if perm('reports') %}<form method="post" action="/reports/post">{{ csrf() }}<input type="hidden" name="what" value="digest"><button class="btn sm"{% if not discord %} disabled title="Set a Discord webhook in Settings first"{% endif %}>Post to Discord</button></form>{% endif %}</div>
 </div>
 <div class="card cmd-box" id="year" style="scroll-margin-top:72px"><div class="card-head"><h2>{{ review.year }} in review</h2>
   <span class="right"><a class="btn ghost sm" href="/reports?month={{ r.key }}&year={{ review.year - 1 }}#year">‹ {{ review.year - 1 }}</a></span></div>
@@ -103,7 +103,7 @@
     {% for m in review.months %}<div title="{{ m.label }}: {{ m.profit|money }}" style="flex:1;background:{{ 'var(--crimson)' if m.profit < 0 else 'var(--navy-600)' }};height:{{ [m.profit|abs / mx * 100, 2]|max }}%;border-radius:3px 3px 0 0"></div>{% endfor %}</div>
   <textarea class="cmd-line mono" readonly rows="8" aria-label="Year in review">{{ review.text }}</textarea>
   <div class="row" style="gap:8px;margin-top:6px"><a class="btn primary sm" href="/reports/year/{{ review.year }}" id="year-report-link">Open the full {{ review.year }} report</a><button type="button" class="btn sm copy-btn">Copy</button>
-    {% if can('admin') %}<form method="post" action="/reports/post">{{ csrf() }}<input type="hidden" name="what" value="year"><input type="hidden" name="year" value="{{ review.year }}"><button class="btn sm"{% if not discord %} disabled title="Set a Discord webhook in Settings first"{% endif %}>Post to Discord</button></form>{% endif %}</div>
+    {% if perm('reports') %}<form method="post" action="/reports/post">{{ csrf() }}<input type="hidden" name="what" value="year"><input type="hidden" name="year" value="{{ review.year }}"><button class="btn sm"{% if not discord %} disabled title="Set a Discord webhook in Settings first"{% endif %}>Post to Discord</button></form>{% endif %}</div>
 </div>
 </div>
 {% endblock %}

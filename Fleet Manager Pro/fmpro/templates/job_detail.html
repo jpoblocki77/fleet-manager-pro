@@ -19,7 +19,7 @@
 {% set real_flags = (j.flags or '').split(',')|reject('in', ['', 'joined-late', 'demo'])|list %}
 {# the money on a job is for its own driver and for Dispatchers and up #}
 {% set money = can('dispatcher') or j.user_id == current_user().id %}
-{% if can('admin') and (j.status == 'pending_review' or real_flags) %}
+{% if perm('job_review') and (j.status == 'pending_review' or real_flags) %}
 <div class="card accent" style="margin-bottom:16px">
   <div class="between"><div><b>Needs review.</b> <span class="muted">{% if j.status == 'pending_review' and j.source == 'manual' %}Manual job — approve to pay it out.{% elif j.status == 'pending_review' %}Pay is on hold{% if real_flags == ['no-licence'] %} — the driver had no valid driver's licence when this load started{% elif real_flags %} — anti-cheat flagged: {{ real_flags|join(', ') }}{% else %} (remote driver){% endif %}. Approve to pay it out.{% elif real_flags == ['no-licence'] %}The driver had no valid driver's licence when this load started.{% else %}Anti-cheat flagged: {{ real_flags|join(', ') }}.{% endif %}</span></div>
   <form method="post" action="/jobs/{{ j.id }}/review" class="row">{{ csrf() }}
@@ -125,7 +125,7 @@
       {% if j.contract_id %}<dt>Contract</dt><dd><a href="/dispatch">#{{ j.contract_id }}</a></dd>{% endif %}
       <dt>Started</dt><dd>{{ j.started_at|dt }}</dd><dt>Finished</dt><dd>{{ j.finished_at|dt }}</dd>
     </dl>{% if j.notes %}<p class="muted small" style="margin-top:10px">{{ j.notes }}</p>{% endif %}</div>
-    {% if can('admin') %}<form method="post" action="/jobs/{{ j.id }}/review">{{ csrf() }}<button name="action" value="delete" class="btn danger sm" data-confirm="Delete job #{{ j.id }} from the logbook? Money already booked stays in the ledger.">Delete job</button></form>{% endif %}
+    {% if perm('job_review') %}<form method="post" action="/jobs/{{ j.id }}/review">{{ csrf() }}<button name="action" value="delete" class="btn danger sm" data-confirm="Delete job #{{ j.id }} from the logbook? Money already booked stays in the ledger.">Delete job</button></form>{% endif %}
   </div>
 </div>
 {% if episode %}

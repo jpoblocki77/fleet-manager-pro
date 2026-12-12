@@ -147,6 +147,17 @@ def can(min_role):
     return bool(u) and role_level(u["role"]) >= role_level(min_role)
 
 
+def allowed(role):
+    """can(role), except that a Manager-level route the Owner opened up in Settings > Roles (perms.py) follows the
+    permission's roles instead."""
+    if role == "admin" and request.url_rule is not None:
+        from . import perms
+        key = perms.for_rule(request.url_rule.rule)
+        if key:
+            return perms.has(key)
+    return can(role)
+
+
 def login_required(fn=None, role="trainee"):
     def deco(f):
         @functools.wraps(f)
@@ -157,7 +168,7 @@ def login_required(fn=None, role="trainee"):
                 # come back to the same view (filters, tabs) after signing in; a POST can't be repeated, so just its page
                 back = request.full_path if request.method == "GET" and request.query_string else request.path
                 return redirect(url_for("auth.login", next=back))
-            if not can(role):
+            if not allowed(role):
                 abort(403)
             return f(*a, **kw)
         return inner

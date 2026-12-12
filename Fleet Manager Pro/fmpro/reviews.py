@@ -7,7 +7,7 @@ import time
 
 from flask import Blueprint, abort, flash, redirect, request, url_for
 
-from . import db
+from . import db, perms
 from .auth import can, login_required, role_level, user
 
 bp = Blueprint("reviews", __name__)
@@ -119,11 +119,11 @@ def review_view(uid):
 
 
 def visible(uid):
-    return user()["id"] == uid or can("admin")
+    return user()["id"] == uid or can("admin") or perms.has("reviews")
 
 
 def can_write(p):
     """The signed-in member may review p (someone they outrank, not themself)."""
     me = user()
-    return bool(can("admin") and p and p["id"] != me["id"] and p.get("status") != "removed" and
+    return bool(perms.has("reviews") and p and p["id"] != me["id"] and p.get("status") != "removed" and
                 (me["role"] == "owner" or role_level(me["role"]) > role_level(p["role"])))

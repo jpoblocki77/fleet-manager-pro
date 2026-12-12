@@ -18,7 +18,7 @@ import time
 
 from flask import Blueprint, abort, flash, g, redirect, request, url_for
 
-from . import db
+from . import db, perms
 from .auth import DEFAULT_ROLE_LABELS, ROLE_LABELS, ROLES, can, login_required, user
 
 log = logging.getLogger(__name__)
@@ -304,7 +304,39 @@ def save_builtin():
     return redirect(url_for("pages.settings", tab="roles"))
 
 
+@bp.route("/roles/permissions", methods=["POST"])
+@login_required(role="owner")
+def save_permissions():
+    """The Owner's grid: which roles may do each Manager job (perms.py)."""
+    changed = perms.save(request.form)
+    if changed:
+        db.audit(user()["id"], "edit role permissions", ", ".join(changed))
+        flash("Saved: " + ", ".join(changed) + ".", "success")
+    else:
+        flash("Nothing changed.", "success")
+    return redirect(url_for("pages.settings", tab="roles") + "#permissions")
+
+
+@bp.route("/roles/permissions/preset", methods=["POST"])
+@login_required(role="owner")
+def permission_preset():
+    """Fill one role's column of the grid from a preset or another role (perms.apply_preset)."""
+    role, preset = request.form.get("role", ""), request.form.get("preset", "")
+    changed = perms.apply_preset(role, preset)
+    if changed is None:
+        abort(400)
+    if changed:
+        what = (f"a copy of {ROLE_LABELS.get(preset[5:], preset[5:])}" if preset.startswith("copy:")
+                else f"the {perms.PRESETS[preset][0]} preset")
+        db.audit(user()["id"], "edit role permissions", f"{role}: {preset}")
+        flash(f"{ROLE_LABELS.get(role, role)} now has {what}: changed " + ", ".join(changed) + ".", "success")
+    else:
+        flash("Nothing changed.", "success")
+    return redirect(url_for("pages.settings", tab="roles") + "#permissions")
+
+
 def install(app):
     app.jinja_env.globals.update(role_label=label, role_color=color, custom_roles=all_roles,
                                  role_choices=choices, role_picked=picked, builtin_roles=builtins,
-                                 member_pay_rate=pay_rate)
+                                 member_pay_rate=pay_rate, perm=perms.has, perm_grid=perms.grid,
+                                 perm_presets=perms.PRESETS)
