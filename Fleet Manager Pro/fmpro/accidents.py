@@ -1,6 +1,7 @@
 """Accident reports: a driver writes up what happened on a load (where, what, how bad, whose fault). A delivery
 with a lot of cargo damage or truck wear (accident_damage_pct, default 10%; 0 turns the nudge off) asks the driver
-to file one. Anyone with the Accident reports permission (Settings > Roles) reviews them, but never their own.
+to file one. Anyone with the Accident reports permission (Settings > Roles) reviews them, but never their own, except
+the Owner, who has no one above them to review theirs.
 Drivers see their own reports; reviewers see everyone's. A cargo claim on the same load is linked.
 
 The reviewer decides whether the driver was at fault (driver_fault). With accident_safety on (default), that load
@@ -107,6 +108,11 @@ def recent_count(uid, days=90):
                   (uid, time.time() - days * 86400), 0)
 
 
+def can_review(a, me):
+    """Reviewers can't review their own report, except the Owner, who has no one above them."""
+    return a["user_id"] != me["id"] or me["role"] == "owner"
+
+
 def _reviewers():
     return perms.holders("accidents")
 
@@ -123,7 +129,7 @@ def page():
                 "LEFT JOIN jobs j ON j.id=a.job_id LEFT JOIN cargo_claims c ON c.job_id=a.job_id "
                 f"{where} ORDER BY a.status='open' DESC, a.created_at DESC LIMIT 300", args)  # nosec B608  # fixed text
     return render_template("accidents.html", rows=rows, see_all=see_all, FAULT=FAULT, STATUS=STATUS, me=me,
-                           charge_pct=charge_pct(), charge_amount=charge_amount,
+                           charge_pct=charge_pct(), charge_amount=charge_amount, can_review=can_review,
                            safety_on=db.setting("accident_safety", "1") == "1")
 
 
@@ -185,7 +191,7 @@ def review(aid):
         abort(403)
     a = db.one("SELECT * FROM accident_reports WHERE id=?", (aid,)) or abort(404)
     me = user()
-    if a["user_id"] == me["id"]:
+    if not can_review(a, me):
         flash("Someone else has to review your own report.", "error")
         return redirect(url_for("accidents.page") + f"#acc-{aid}")
     st = request.form.get("status")

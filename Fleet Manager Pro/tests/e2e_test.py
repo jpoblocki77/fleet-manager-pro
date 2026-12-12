@@ -5334,6 +5334,17 @@ def main():
         _mr = db.one("SELECT * FROM accident_reports ORDER BY id DESC LIMIT 1")
         _tmc.p(f"/accidents/{_mr['id']}/review", {"status": "dismissed"})
         check(db.val("SELECT status FROM accident_reports WHERE id=?", (_mr["id"],)) == "open", "you can't review your own report")
+        _ow = db.val("SELECT id FROM users WHERE role='owner' ORDER BY id LIMIT 1")
+        post("/accidents/new", {"what": "Owner jackknifed"})
+        _or = db.one("SELECT * FROM accident_reports WHERE user_id=? ORDER BY id DESC LIMIT 1", (_ow,))
+        check(_or and f'action="/accidents/{_or["id"]}/review"' in c.get("/accidents").get_data(as_text=True),
+              "the Owner sees a review form on their own report")
+        check(f'action="/accidents/{_mr["id"]}/review"' not in _tmc.get("/accidents").get_data(as_text=True),
+              "a Manager sees no review form on their own report")
+        post(f"/accidents/{_or['id']}/review", {"status": "reviewed", "note": "My fault"})
+        check(db.val("SELECT status FROM accident_reports WHERE id=?", (_or["id"],)) == "reviewed"
+              and db.val("SELECT reviewer_id FROM accident_reports WHERE id=?", (_or["id"],)) == _ow,
+              "the Owner can review their own report")
 
         print("Handbook reminders")
         _hv = _hb.current()
