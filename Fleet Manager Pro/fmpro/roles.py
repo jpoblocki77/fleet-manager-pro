@@ -19,7 +19,7 @@ import time
 from flask import Blueprint, abort, flash, g, redirect, request, url_for
 
 from . import db
-from .auth import ROLE_LABELS, ROLES, can, login_required, user
+from .auth import DEFAULT_ROLE_LABELS, ROLE_LABELS, ROLES, can, login_required, user
 
 log = logging.getLogger(__name__)
 bp = Blueprint("roles", __name__)
@@ -102,7 +102,7 @@ def builtins():
     out = []
     for b in BUILTIN:
         n = db.val("SELECT COUNT(*) FROM users WHERE role=? AND status!='removed'", (b,), 0)
-        out.append(dict(role=b, name=ROLE_LABELS.get(b, b), color=builtin_color(b), pay_per_km=builtin_pay(b),
+        out.append(dict(role=b, name=ROLE_LABELS.get(b, b), default_name=DEFAULT_ROLE_LABELS[b], color=builtin_color(b), pay_per_km=builtin_pay(b),
                         members=n))
     return out
 
@@ -180,7 +180,8 @@ def _clean(form, me_owner, old_pay=None):
     rate = (form.get("pay_per_km") or "").strip()
     if not 2 <= len(name) <= 32 or not re.fullmatch(r"[\w .&'()/-]+", name):
         return None, "Role name: 2-32 letters, numbers, spaces and . & ' ( ) / -"
-    if name.lower() in {v.lower() for v in ROLE_LABELS.values()} | set(ROLES):
+    if name.lower() in {v.lower() for v in ROLE_LABELS.values()} | set(ROLES) | \
+            {v.lower() for v in DEFAULT_ROLE_LABELS.values()}:
         return None, f"{name} is a built-in role name."
     if base not in BASES:
         return None, "Pick the level the role is on."
@@ -245,10 +246,29 @@ def save():
     return back
 
 
+def _builtin_name(b, raw, form):
+    """The new name for built-in role b from the form: blank puts the standard name back. It must not clash with
+    another built-in role's name (as it will be after this save) or a custom role's."""
+    if raw is None:
+        return ROLE_LABELS[b], None
+    name = " ".join(raw.split())[:32] or DEFAULT_ROLE_LABELS[b]
+    if not 2 <= len(name) <= 32 or not re.fullmatch(r"[\w .&'()/-]+", name):
+        return None, f"{DEFAULT_ROLE_LABELS[b]} name: 2-32 letters, numbers, spaces and . & ' ( ) / -"
+    for o in BUILTIN:
+        if o == b:
+            continue
+        other = " ".join((form.get(f"name_{o}") or "").split())[:32] if f"name_{o}" in form else ROLE_LABELS[o]
+        if name.lower() == (other or DEFAULT_ROLE_LABELS[o]).lower():
+            return None, f"{name} is already the name of another built-in role."
+    if any(name.lower() == r["name"].lower() for r in all_roles()):
+        return None, f"{name} is already a custom role's name."
+    return name, None
+
+
 @bp.route("/roles/builtin", methods=["POST"])
 @login_required(role="admin")
 def save_builtin():
-    """Colour and default pay for the built-in roles. Manager and Owner are the Owner's to change."""
+    """Name, colour and default pay for the built-in roles. Manager and Owner are the Owner's to change."""
     me = user()
     owner = me["role"] == "owner"
     f = request.form
@@ -258,12 +278,20 @@ def save_builtin():
             continue
         if f"present_{b}" not in f:
             continue
+        name, err = _builtin_name(b, f.get(f"name_{b}"), f)
+        if err:
+            flash(err, "error")
+            return redirect(url_for("pages.settings", tab="roles"))
         col = f.get(f"color_{b}", "") if f.get(f"use_color_{b}") else ""
         col = col if re.fullmatch(r"#[0-9a-fA-F]{6}", col) else ""
         pay, err = _pay(f.get(f"pay_{b}"), f.get("units"), builtin_pay(b))
         if err:
             flash(f"{ROLE_LABELS.get(b, b)}: {err}", "error")
             return redirect(url_for("pages.settings", tab="roles"))
+        old_name = ROLE_LABELS[b]
+        if name != old_name:
+            db.set_setting(f"role_name_{b}", "" if name == DEFAULT_ROLE_LABELS[b] else name)
+            changed.append(f"{old_name} renamed {name}")
         if col != builtin_color(b) or pay != builtin_pay(b):
             db.set_setting(f"role_color_{b}", col)
             db.set_setting(f"role_pay_{b}", "" if pay is None else repr(pay))

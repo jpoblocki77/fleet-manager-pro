@@ -2128,6 +2128,25 @@ def main():
     from fmpro.telemetry.service import HUB as _HUB
     check(updater.busy() is None or bool(_HUB.all_live()), "busy() reports live drivers only")
 
+    # installed copies update by running the Setup in the package (so the uninstaller stays current); unzipped
+    # copies, the no-exe build and packages without a Setup copy the files
+    _tmp = tempfile.mkdtemp(prefix="fmp-setuppick-")
+    _inst, _stg = os.path.join(_tmp, "inst"), os.path.join(_tmp, "staged")
+    os.makedirs(_inst); os.makedirs(_stg)
+    _ir = updater._install_root
+    updater._install_root = lambda flavor: _inst
+    try:
+        check(updater._setup_to_run(_stg, "exe") is None, "no Setup in the package: the files are copied")
+        open(os.path.join(_stg, updater.SETUP_NAME), "wb").close()
+        check(updater._setup_to_run(_stg, "exe") is None, "an unzipped copy (no uninstaller) never runs the Setup")
+        open(os.path.join(_inst, updater.UNINSTALLER), "wb").close()
+        check(updater._setup_to_run(_stg, "exe") == os.path.join(_stg, updater.SETUP_NAME),
+              "an installed copy runs the Setup from the package")
+        check(updater._setup_to_run(_stg, "noexe") is None, "the no-exe build never runs the Setup")
+    finally:
+        updater._install_root = _ir
+        shutil.rmtree(_tmp, ignore_errors=True)
+
     # "Please update" notices for bad versions (server side: updates/notices.json, set with update_notice.py)
     import contextlib
     import io
@@ -4547,9 +4566,43 @@ def main():
     check(app.test_client().post("/roles/builtin", data={"present_driver": "1", "pay_driver": "50"}).status_code in (302, 400, 401, 403)
           and _roles.builtin_pay("driver") is None, "changing built-in roles needs a sign-in and the CSRF token")
     check('id="builtin-roles"' in c.get("/settings?tab=roles").get_data(as_text=True), "the Roles tab lists the built-in roles")
+    # renaming the built-in roles
+    from fmpro.auth import ROLE_LABELS as _RL
+    post("/roles/builtin", {"units": "metric", "present_trainee": "1", "name_trainee": "  Rookie   Hauler ",
+                            "present_dispatcher": "1", "name_dispatcher": "Dispatch Lead"})
+    check(_RL["trainee"] == "Rookie Hauler" and _RL["dispatcher"] == "Dispatch Lead" and _RL["driver"] == "Driver",
+          "the Owner can rename built-in roles (spaces tidied)")
+    db.update("users", rd_["id"], role="dispatcher", custom_role_id=None)
+    check("Dispatch Lead" in c.get(f"/drivers/{rd_['id']}").get_data(as_text=True)
+          and "Dispatch Lead" in c.get("/drivers").get_data(as_text=True), "the new name shows on the profile and the members list")
+    check(_roles.label(db.one("SELECT * FROM users WHERE id=?", (rd_["id"],))) == "Dispatch Lead", "role_label uses the new name")
+    post("/roles/builtin", {"units": "metric", "present_driver": "1", "name_driver": "rookie hauler"})
+    check(_RL["driver"] == "Driver", "two built-in roles can't share a name")
+    post("/roles/builtin", {"units": "metric", "present_driver": "1", "name_driver": "<b>x</b>"})
+    check(_RL["driver"] == "Driver", "a name with odd characters is refused")
+    post("/roles/builtin", {"units": "metric", "present_driver": "1", "name_driver": "Hauler",
+                            "present_trainee": "1", "name_trainee": "Driver"})
+    check(_RL["driver"] == "Hauler" and _RL["trainee"] == "Driver", "names can be swapped in one save")
+    mg_.p("/roles/builtin", {"units": "metric", "present_owner": "1", "name_owner": "Big Boss",
+                             "present_admin": "1", "name_admin": "Boss"})
+    check(_RL["owner"] == "Owner" and _RL["admin"] == "Manager", "a Manager can't rename Manager or Owner")
+    check(rdc_.p("/roles/builtin", {"present_driver": "1", "name_driver": "Nope"}).status_code == 403 and _RL["driver"] == "Hauler",
+          "a driver can't rename roles")
+    db.insert("custom_roles", name="Road Captain", base="driver", color="", description="", pay_per_km=None)
+    post("/roles/builtin", {"units": "metric", "present_driver": "1", "name_driver": "road captain"})
+    check(_RL["driver"] == "Hauler", "a built-in role can't take a custom role's name")
+    post("/roles", {"units": "metric", "name": "Hauler", "base": "driver"})
+    check(not db.one("SELECT 1 FROM custom_roles WHERE name='Hauler'"), "a custom role can't take a renamed built-in role's name")
+    post("/roles/builtin", {"units": "metric", "present_driver": "1", "name_driver": "", "present_trainee": "1", "name_trainee": "",
+                            "present_dispatcher": "1", "name_dispatcher": ""})
+    check(_RL["driver"] == "Driver" and _RL["trainee"] == "Trainee" and _RL["dispatcher"] == "Dispatcher"
+          and db.setting("role_name_driver") == "", "a blank name puts the standard name back")
+    db.ex("DELETE FROM custom_roles WHERE name='Road Captain'")
+    db.update("users", rd_["id"], role=rd_["role"])
     for k_ in ("trainee", "driver", "dispatcher", "admin", "owner"):
         db.set_setting(f"role_color_{k_}", "")
         db.set_setting(f"role_pay_{k_}", "")
+        db.set_setting(f"role_name_{k_}", "")
     print("Damage-free streaks")
     from fmpro import streaks as _stk
     _sk_u = _cu_r("streak_drv", "Streak Driver", "streakdrvpw12", role="driver")

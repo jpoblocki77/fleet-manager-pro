@@ -95,7 +95,7 @@
       <p class="small">{{ promo.loads }} of {{ promo.need }} {{ 'damage-free ' if promo.damage_free }}loads delivered{% if promo.points is not none %} · {{ promo.points }} licence point{{ '' if promo.points == 1 else 's' }} (at most {{ promo.max_points }}){% endif %}.{% if not promo.on %} <span class="muted">Promotion notices are off in Settings.</span>{% endif %}</p>
       <div class="bar" style="margin:4px 0 8px"><i style="width:{{ promo.pct }}%"></i></div>
       {% if can('admin') and not is_self %}<form method="post" action="/drivers/{{ p.id }}/promote" class="row" style="gap:8px">{{ csrf() }}
-        {% if promo_roles %}<select name="custom_role_id" style="width:auto" aria-label="New role"><option value="">Driver</option>{% for r in promo_roles %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}</select>{% endif %}
+        {% if promo_roles %}<select name="custom_role_id" style="width:auto" aria-label="New role"><option value="">{{ ROLE_LABELS['driver'] }}</option>{% for r in promo_roles %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}</select>{% endif %}
         <button class="btn primary sm" data-confirm="Promote {{ p.display_name }} to Driver?{{ '' if promo.ready else ' They have not met the rules yet.' }}">Promote</button></form>{% endif %}</div>{% endif %}
     {% if oo_contract %}{% set t = oo_contract %}<div class="card" id="oo-contract"><div class="between"><h2>Owner-operator contract</h2><span class="badge">On contract</span></div>
       <p class="small">{{ 'You drive' if is_self else 'Drives' }} {{ t.truck_name or 'their own truck' }} for {{ S.company_name or 'the company' }} since {{ t.started_at|dt('%b %d, %Y') }},

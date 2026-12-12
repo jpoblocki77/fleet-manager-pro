@@ -20,8 +20,33 @@ log = logging.getLogger("fmpro.auth")
 bp = Blueprint("auth", __name__)
 
 ROLES = ["trainee", "driver", "dispatcher", "admin", "owner"]
-ROLE_LABELS = {"trainee": "Trainee", "driver": "Driver", "dispatcher": "Dispatcher", "admin": "Manager",
-               "owner": "Owner"}
+DEFAULT_ROLE_LABELS = {"trainee": "Trainee", "driver": "Driver", "dispatcher": "Dispatcher", "admin": "Manager",
+                       "owner": "Owner"}
+
+
+class _RoleLabels(dict):
+    """The built-in roles' names: the Owner can rename them (Settings > Roles, setting role_name_<role>), and every
+    page that reads ROLE_LABELS shows the new name. Permissions never depend on the name."""
+
+    def __getitem__(self, role):
+        default = dict.__getitem__(self, role)
+        try:
+            name = (db.setting(f"role_name_{role}", "") or "").strip()
+        except Exception:  # noqa: BLE001  # no database yet (start-up, tools): the standard name
+            name = ""
+        return name or default
+
+    def get(self, role, default=None):
+        return self[role] if role in self else default
+
+    def values(self):
+        return [self[k] for k in self]
+
+    def items(self):
+        return [(k, self[k]) for k in self]
+
+
+ROLE_LABELS = _RoleLabels(DEFAULT_ROLE_LABELS)
 
 
 def role_level(role):
