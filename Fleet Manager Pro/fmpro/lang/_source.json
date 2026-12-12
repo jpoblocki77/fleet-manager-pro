@@ -213,7 +213,7 @@
 "({0}). Look at the payments before then, or see the": [
 "templates/money_calendar.html"
 ],
-"({0}/{1}, {2} less than the dearest on the way)": [
+"({0}/{1}, {2} less than the most expensive on the way)": [
 "templates/next_load.html"
 ],
 "). The cost is taken from the company account:": [

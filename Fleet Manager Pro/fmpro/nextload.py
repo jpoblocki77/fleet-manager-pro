@@ -535,7 +535,7 @@ def fit_hours(rows, hos):
 
 def cheapest_diesel(game, xy, names, at=None):
     """The cheapest diesel on a route through these cities (lower-case names), from the game's own prices:
-    {state, price (per litre), near, less (per litre, than the dearest on the way)}, or None when the route
+    {state, price (per litre), near, less (per litre, than the most expensive on the way)}, or None when the route
     stays at one price, a city isn't placed, or the game's prices aren't used."""
     from . import fuel_prices
     if db.setting("fuel_price_game", "1") != "1":
