@@ -1,4 +1,5 @@
 """Compliance pages: ELD logbook, DVIR, roadside inspections, violations."""
+import datetime as _dt
 import json
 import time
 
@@ -33,6 +34,53 @@ def _game(uid):
     if v and v["game"] in ("ats", "ets2"):
         return v["game"]
     return game_scope() or db.setting("default_game", "ats")
+
+
+DOW = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+
+
+def game_clock(uid, game=None):
+    """(game, in-game minute) for the dashboard calendar: the game's own clock (telemetry game_time_abs) while it's
+    being driven, else the latest in-game minute this driver's jobs recorded in that game. None when there's none."""
+    game = game or _game(uid)
+    v = _live_values(uid)
+    if v and v["game"] == game and v.get("game_time_abs"):
+        return game, int(v["game_time_abs"])
+    m = db.val("SELECT MAX(MAX(COALESCE(game_time_end, 0)), MAX(COALESCE(game_time_start, 0))) FROM jobs "
+               "WHERE user_id=? AND COALESCE(game,'ats')=?", (uid, game))
+    return (game, int(m)) if m else None
+
+
+GAME_EPOCH = _dt.date(2024, 1, 1)   # a Monday, like in-game day 0: the save's first day is Jan. 1
+
+
+def game_calendar(uid, game=None):
+    """The in-game calendar. The game has days of the week but no dates, so the save's first day (in-game day 0, a
+    Monday) is counted as Jan. 1 and every in-game day after it gets a date ("Sept. 25"), weekday kept. Three weeks
+    (last, this, next), Monday first, nothing before the first day. None when no in-game time is known yet.
+    {game, live, weekday, weekday_name, date, month, day, time, weeks: [[{d, date, day, today, past, first}]]}"""
+    from .calview import short_date
+    gc = game_clock(uid, game)
+    if not gc:
+        return None
+    game, m = gc
+    day0 = m // 1440
+    wd = day0 % 7
+    first = day0 - wd - 7
+    weeks = []
+    for w in range(3):
+        row = []
+        for n in range(first + 7 * w, first + 7 * w + 7):
+            dt = GAME_EPOCH + _dt.timedelta(days=n) if n >= 0 else None
+            row.append({"day": n + 1 if dt else None, "d": dt.day if dt else None, "date": short_date(dt) if dt else "",
+                        "today": n == day0, "past": n < day0, "first": bool(dt and dt.day == 1)})
+        if any(c["day"] for c in row):
+            weeks.append(row)
+    today = GAME_EPOCH + _dt.timedelta(days=day0)
+    v = _live_values(uid)
+    return {"game": game, "live": bool(v and v["game"] == game and v.get("game_time_abs")), "weekday": wd,
+            "weekday_name": DOW[wd], "date": short_date(today), "month": today.strftime("%B"), "day": day0 + 1,
+            "time": f"{(m % 1440) // 60:02d}:{m % 60:02d}", "weeks": weeks}
 
 
 def _now_min(uid, game=None):

@@ -206,6 +206,16 @@ def settle_job(job_id):
         accidents.on_delivery(job)                       # a rough load: ask the driver for an accident report
     except Exception:  # noqa: BLE001
         logging.getLogger(__name__).exception("accident check failed for job #%s", job_id)
+    try:
+        from . import trips
+        trips.on_delivery(job)                           # ticks off a leg of the driver's planned trip
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).exception("trip leg check failed for job #%s", job_id)
+    try:
+        from . import rivals
+        rivals.on_delivery(job)                          # takes market share back from a rival in that region
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).exception("rival share update failed for job #%s", job_id)
     if job["truck_id"]:
         db.ex("UPDATE trucks SET odometer = MAX(odometer, ?) WHERE id=?", (job["odo_end"] or 0, job["truck_id"]))
         try:
@@ -328,6 +338,8 @@ ACHIEVEMENTS = [
     ("kudos_10", "Team Player", "Get 10 kudos from other members.", "👏", "kudos", 10),
     ("kudos_50", "Crowd Favourite", "Get 50 kudos from other members.", "🙌", "kudos", 50),
     ("dotm_1", "Driver of the Month", "Be voted Driver of the Month.", "🏆", "dotm", 1),
+    ("season_1", "Podium Finish", "Finish in the top 3 of a season category.", "🥉", "season_podium", 1),
+    ("season_gold", "Season Champion", "Win a season category.", "🥇", "season_gold", 1),
 ]
 
 
@@ -339,6 +351,9 @@ def _metric(uid, m):
         return db.val("SELECT COUNT(*) FROM kudos WHERE to_id=?", (uid,), 0) or 0
     if m == "dotm":
         return db.val("SELECT COUNT(*) FROM dotm_winners WHERE user_id=?", (uid,), 0) or 0
+    if m in ("season_podium", "season_gold"):
+        return db.val("SELECT COUNT(*) FROM season_awards WHERE user_id=?" + (" AND place=1" if m == "season_gold" else ""),
+                      (uid,), 0) or 0
     D = "status='delivered' AND user_id=?"
     sql = {
         "jobs": f"SELECT COUNT(*) FROM jobs WHERE {D}",  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter

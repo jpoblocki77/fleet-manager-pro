@@ -107,7 +107,7 @@ def make_offers(now=None, force=False):
     now = now or time.time()
     if not on():
         return 0
-    from . import marketing, training, upgrades
+    from . import marketing, rivals, training, upgrades
     every = min(upgrades.offer_every(EVERY_H), min([marketing.offer_every(g, EVERY_H, now) for g in ("ats", "ets2")]))
     if not force and now - db.setting_f("brokers_last_offer", 0.0) < every * HOUR:
         return 0
@@ -131,7 +131,8 @@ def make_offers(now=None, force=False):
         if not pool or not brokers:
             continue
         # a marketing campaign makes the lanes from its area come up more often
-        lane = rng.choices(pool, weights=[r["n"] * marketing.weight(game, r["a"], now) for r in pool])[0]
+        lane = rng.choices(pool, weights=[r["n"] * marketing.weight(game, r["a"], now)
+                                     * rivals.offer_weight(game, r["a"]) for r in pool])[0]
         name, _days, _late, generous, room = rng.choice(brokers)
         s = score(name)
         premium = max(100.0, round(lane["rev"] * rng.uniform(0.08, 0.18) * generous / 10) * 10)
@@ -142,6 +143,7 @@ def make_offers(now=None, force=False):
         if special and rng.random() < 0.3:
             needs = rng.choice(special)
             premium *= 1.5
+        premium *= rivals.premium_factor(game, lane["a"])    # a rival that holds the region keeps rates down
         premium = max(100.0, round(premium * (1 + boost) * (1 + rep) / 10) * 10)
         lim = round(premium * (1 + room * rng.uniform(0.4, 1.0) + (s - 50) / 500) * (1 + rep), 2)
         oid = db.insert("broker_offers", game=game, broker=name, from_city=lane["a"], to_city=lane["b"],

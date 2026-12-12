@@ -12,6 +12,11 @@ arrives on time and damage-free raises it (+2); a late one or a damaged one lowe
 customer offers no contracts. Good (60+): +3% on its contracts' bonus. Trusted (80+): +6%, always 8-week contracts,
 and it offers the lane again as soon as a contract finishes. Shown on Customer Contracts, the Dispatch Board and Best
 Next Load.
+
+Renewal: in a contract's last week the customer offers to renew it. The new bonus depends on how reliable you were
+with them: the share of loads on time and clean, minus 2 points for every week you fell short. Accept it, counter
+once (they agree when the ask is at most their offer plus their standing's bonus, at least 2 points), or walk away.
+A renewal accepted runs on from the day the old contract finishes. A week short also costs reputation (-3).
 """
 import logging
 import time
@@ -34,6 +39,8 @@ MAX_ACTIVE = 5
 CLEAN_DAMAGE = 0.02        # at most 2% cargo damage counts as damage-free
 SIDES = {"from": "loads from them", "to": "loads to them", "either": "loads from or to them"}
 REP_START, REP_CLEAN, REP_LATE, REP_DAMAGED = 50, 2, -5, -5
+REP_MISSED = -3            # a contract week that ended short
+RENEW_MIN, RENEW_MAX = 5, 30
 # (from score, key, name, contract bonus added)
 TIERS = [(80, "trusted", "Trusted", 6), (60, "good", "Good", 3), (30, "fair", "Fair", 0), (0, "poor", "Poor", 0)]
 
@@ -163,7 +170,7 @@ def make_offers(now=None):
         avg = (r["rev"] or 0) / r["n"]
         bonus = 10 + (5 if loads >= 3 else 0) + (5 if r["n"] >= 8 else 0) + t["bonus"]
         penalty = max(500, round(avg * 0.25 / 100) * 100)
-        weeks = 8 if r["n"] >= 6 or t["key"] == "trusted" else 4
+        weeks = 12 if t["key"] == "trusted" and r["n"] >= 10 else 8 if r["n"] >= 6 or t["key"] == "trusted" else 4
         db.insert("customer_deals", game=game, company=r["co"], side=side, loads_per_week=loads, weeks=weeks,
                   bonus_pct=bonus, penalty=penalty, status="offer", offered_at=now, created_at=now)
         taken.add((game, r["co"].lower()))
@@ -227,10 +234,13 @@ def process(now=None):
     now = now or time.time()
     for d in db.q("SELECT * FROM customer_deals WHERE status='active' AND week_start + ? <= ?", (WEEK, now)):
         start, week, done, pen, total = d["week_start"], d["week_no"], d["loads_this_week"] or 0, d["penalties"] or 0, 0.0
+        missed = d.get("missed_weeks") or 0
         status = "active"
         while start + WEEK <= now and status == "active":
             short = max(0, d["loads_per_week"] - done)
             if short:
+                missed += 1
+                _bump_rep(d["game"], d["company"], REP_MISSED, now)
                 fee = round(short * d["penalty"], 2)
                 post("customer penalty", -fee, f"Customer contract #{d['id']} with {d['company']}: week {week + 1}, "
                                                f"{short} load{'s' if short != 1 else ''} short")
@@ -240,12 +250,98 @@ def process(now=None):
             if week >= d["weeks"]:
                 status = "done"
         db.update("customer_deals", d["id"], week_start=start, week_no=week, loads_this_week=done,
-                  penalties=round(pen, 2), status=status, ended_at=start if status == "done" else None)
+                  penalties=round(pen, 2), status=status, ended_at=start if status == "done" else None, missed_weeks=missed)
+        if status == "done" and d.get("renewal") == "accepted":
+            _start_renewal(dict(d, missed_weeks=missed), start, now)
         if status == "done":
             for m in db.q("SELECT id FROM users WHERE role IN ('admin','owner') AND status!='removed'"):
                 db.notify(m["id"], f"The contract with {d['company']} has finished: {d['loads_total'] or 0} loads, "
                                    f"bonuses {d['bonus_paid'] or 0:,.0f}, penalties {pen:,.0f}.", "/customers", "info")
+    for d in db.q("SELECT * FROM customer_deals WHERE status='active' AND COALESCE(renewal,'')='' AND week_no >= weeks - 1"):
+        offer_renewal(d, now)
     make_offers(now)
+
+
+# ------------------------------------------------------------------------------------------- renewals
+def _bump_rep(game, company, delta, now):
+    db.ex("INSERT INTO customer_rep(game, company, score, loads, late, damaged, updated_at) VALUES (?,?,?,0,0,0,?) "
+          "ON CONFLICT(game, company) DO UPDATE SET score=MAX(0, MIN(100, score + ?)), updated_at=excluded.updated_at",
+          (game or "ats", company, max(0, min(100, REP_START + delta)), now, delta))
+
+
+def renewal_terms(d):
+    """(bonus %, weeks) the customer offers to renew at: the old bonus moved by how reliable you were with them."""
+    loads = d.get("loads_total") or 0
+    clean_rate = (d.get("clean_total") or 0) / loads if loads else 0.5
+    t = reputation(d["game"], d["company"])
+    pct = d["bonus_pct"] + round((clean_rate - 0.8) * 10) - 2 * (d.get("missed_weeks") or 0)
+    pct = max(RENEW_MIN, min(RENEW_MAX, pct))
+    weeks = 12 if t["key"] == "trusted" else d["weeks"]
+    return float(pct), int(weeks)
+
+
+def offer_renewal(d, now=None):
+    """The customer's renewal offer, made once in a contract's last week. Poor standing: no renewal."""
+    if d.get("renewal") or d["status"] != "active":
+        return False
+    if reputation(d["game"], d["company"])["key"] == "poor":
+        db.update("customer_deals", d["id"], renewal="refused")
+        return False
+    pct, weeks = renewal_terms(d)
+    db.update("customer_deals", d["id"], renewal="offered", renew_bonus_pct=pct, renew_weeks=weeks, renew_counters=0)
+    for m in db.q("SELECT id FROM users WHERE role IN ('admin','owner') AND status!='removed'"):
+        db.notify(m["id"], f"{d['company']} offers to renew its contract for {weeks} weeks at +{pct:g}%. "
+                           "Accept, counter or walk away before it ends.", "/customers#cc-active", "info")
+    return True
+
+
+def respond_renewal(deal_id, action, ask=None):
+    """accept / counter (with ask, in %) / walk. Returns (ok, message)."""
+    d = db.one("SELECT * FROM customer_deals WHERE id=? AND status='active'", (deal_id,))
+    if not d or d.get("renewal") not in ("offered", "countered"):
+        return False, "There's no renewal offer open on that contract."
+    if action == "accept":
+        db.update("customer_deals", deal_id, renewal="accepted")
+        return True, f"Renewal agreed: {d['renew_weeks']} more weeks at +{d['renew_bonus_pct']:g}% from when this one ends."
+    if action == "walk":
+        db.update("customer_deals", deal_id, renewal="walked")
+        return True, f"You told {d['company']} you won't renew. The contract runs to its end."
+    if action == "counter":
+        if (d.get("renew_counters") or 0) >= 1:
+            return False, "You've already countered once. Accept their offer or walk away."
+        try:
+            ask = float(ask)
+        except (TypeError, ValueError):
+            return False, "Give the bonus you want, in %."
+        if not RENEW_MIN <= ask <= RENEW_MAX:
+            return False, f"Ask between {RENEW_MIN}% and {RENEW_MAX}%."
+        room = max(2, reputation(d["game"], d["company"])["bonus"])
+        if ask <= d["renew_bonus_pct"] + room:
+            db.update("customer_deals", deal_id, renewal="accepted", renew_bonus_pct=round(ask, 1), renew_counters=1)
+            return True, f"{d['company']} agrees: +{ask:g}% for {d['renew_weeks']} more weeks."
+        db.update("customer_deals", deal_id, renewal="countered", renew_counters=1)
+        return True, f"{d['company']} holds at +{d['renew_bonus_pct']:g}%. Accept it or walk away."
+    return False, "Unknown answer."
+
+
+def _start_renewal(d, start, now):
+    db.insert("customer_deals", game=d["game"], company=d["company"], side=d["side"], cargo=d["cargo"] or "",
+              loads_per_week=d["loads_per_week"], weeks=d["renew_weeks"] or d["weeks"], bonus_pct=d["renew_bonus_pct"],
+              penalty=d["penalty"], status="active", week_start=start, week_no=0, loads_this_week=0,
+              offered_at=now, started_at=start, created_at=now, renew_of=d["id"])
+
+
+def due_this_week(game=None):
+    """Running contracts with loads still owed this week, the soonest week end first."""
+    rows = db.q("SELECT * FROM customer_deals WHERE status='active'" + (" AND game=?" if game else "") +
+                " ORDER BY week_start", (game,) if game else ())
+    out = []
+    for d in rows:
+        d["left"] = max(0, d["loads_per_week"] - (d["loads_this_week"] or 0))
+        d["week_ends"] = d["week_start"] + WEEK
+        d["side_text"] = SIDES.get(d["side"], SIDES["either"])
+        out.append(d)
+    return out
 
 
 def running(game):
@@ -284,7 +380,7 @@ def page():
     loads = db.q("""SELECT l.*, j.source_city, j.destination_city, j.cargo, j.finished_at, d.company FROM customer_loads l
                     JOIN jobs j ON j.id=l.job_id JOIN customer_deals d ON d.id=l.deal_id
                     ORDER BY l.created_at DESC LIMIT 20""")
-    return render_template("customers.html", deals=deals, past=past, loads=loads, now=now, sides=SIDES,
+    return render_template("customers.html", deals=deals, past=past, loads=loads, now=now, sides=SIDES, renew_max=RENEW_MAX,
                            clean=CLEAN_DAMAGE, max_active=MAX_ACTIVE,
                            reps=rep_rows)
 
@@ -300,6 +396,19 @@ def accept_view(did):
         db.audit(user()["id"], "customer contract", f"#{did} with {d['company']} accepted")
         flash(f"Contract with {d['company']} signed. Its first week starts now.", "success")
     return redirect(url_for("customers.page"))
+
+
+@bp.route("/customers/<int:did>/renew", methods=["POST"])
+@login_required
+def renew_view(did):
+    if not perms.has("loads"):
+        return "Forbidden", 403
+    action = request.form.get("action", "")
+    ok, msg = respond_renewal(did, action, request.form.get("ask"))
+    if ok:
+        db.audit(user()["id"], "customer contract", f"#{did} renewal: {action}")
+    flash(msg, "success" if ok else "error")
+    return redirect(url_for("customers.page") + "#cc-active")
 
 
 @bp.route("/customers/<int:did>/decline", methods=["POST"])

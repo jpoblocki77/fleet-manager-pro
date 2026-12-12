@@ -161,6 +161,66 @@ def main():
           f"starting capital is locked at 300,000 (the form asked for 5,000,000; got {[x['amount'] for x in cap]})")
     check('name="starting_balance"' not in c.get("/").get_data(as_text=True), "nothing on the pages can set the starting capital")
     dash_dc_ = c.get("/").get_data(as_text=True)
+    check('id="cal-card"' in dash_dc_ and "No in-game time yet" in dash_dc_ and 'class="mini-cal"' not in dash_dc_,
+          "the in-game calendar waits for in-game time (no wall-clock fallback)")
+    from fmpro import compliance_views as _cvw
+    _cal_uid = db.val("SELECT id FROM users WHERE role='owner' ORDER BY id LIMIT 1")
+    _lv_ = _cvw._live_values
+    try:
+        # in-game minute 27989 = day 19 (0-based), 10:29; day 0 is a Monday, so 19 % 7 = 5 = Saturday
+        _cvw._live_values = lambda _u: {"game": "ats", "game_time_abs": 27989}
+        dash_gc_ = c.get("/?game=ats").get_data(as_text=True)
+        dash_gc_ = dash_gc_[dash_gc_.index('id="cal-card"'):dash_gc_.index('id="sched-card"')]   # just the in-game card
+        _gc = _cvw.game_calendar(_cal_uid, "ats")
+        check(_gc["weekday"] == 5 and _gc["weekday_name"] == "Saturday" and _gc["day"] == 20 and _gc["time"] == "10:29"
+              and _gc["live"] and len(_gc["weeks"]) == 3 and [d["day"] for d in _gc["weeks"][1]] == list(range(15, 22))
+              and [d["day"] for d in _gc["weeks"][1] if d["today"]] == [20],
+              "the calendar runs on the game clock: in-game minute 27989 is Saturday 10:29, day 20")
+        check(_gc["date"] == "Jan. 20" and _gc["month"] == "January", "the in-game day has a date: day 20 is Jan. 20")
+        _cvw._live_values = lambda _u: {"game": "ats", "game_time_abs": 1440 * 268 + 60}   # day 269
+        _gc = _cvw.game_calendar(_cal_uid, "ats")
+        check(_gc["date"] == "Sept. 25" and _gc["weekday_name"] == "Wednesday" and _gc["month"] == "September",
+              "dates are written like Sept. 25 (in-game day 269 = Wednesday, Sept. 25)")
+        check('<th class="cal-dow-today" aria-current="date">Sat</th>' in dash_gc_ and dash_gc_.count('cal-dow-today') == 1
+              and "Saturday, Jan. 20 · 10:29" in dash_gc_ and 'title="Jan. 20 · day 20"' in dash_gc_ and dash_gc_.count(' cal-today"') == 1,
+              "the dashboard highlights the in-game weekday (Sat) and today's in-game day")
+        _cvw._live_values = lambda _u: {"game": "ats", "game_time_abs": 600}       # day 1, Monday 10:00: no weeks before it
+        _gc = _cvw.game_calendar(_cal_uid, "ats")
+        check(_gc["weekday"] == 0 and _gc["day"] == 1 and _gc["weeks"][0][0]["day"] == 1 and len(_gc["weeks"]) == 2,
+              "the in-game calendar starts at the save's first day")
+    finally:
+        _cvw._live_values = _lv_
+    _jid_gc = db.insert("jobs", user_id=_cal_uid, game="ats", status="delivered", source_city="A", destination_city="B",
+                        cargo="Gc", game_time_start=40000, game_time_end=41000, started_at=1.0, finished_at=2.0)
+    _gc = _cvw.game_calendar(_cal_uid, "ats")
+    check(_gc and not _gc["live"] and _gc["day"] == 41000 // 1440 + 1 and _gc["weekday"] == (41000 // 1440) % 7,
+          "not driving: the calendar shows the game day the last job ended on")
+    db.ex("DELETE FROM jobs WHERE id=?", (_jid_gc,))
+    # the Schedule calendar: real dates, who's off and the days brokers have to pay by
+    import datetime as _dtc, time as _tmc
+    from fmpro import calview as _cv, timeoff as _tof
+    _t0 = _dtc.date.fromisoformat(_tof.today())
+    _to_id = db.insert("time_off", user_id=_cal_uid, start_day=_t0.isoformat(), end_day=_t0.isoformat(), note="",
+                       created_by=_cal_uid, created_at=_tmc.time())
+    _due = _tmc.mktime(_t0.timetuple()) + 15 * 3600
+    _inv_b = db.insert("invoices", kind="broker", payer="Zed Brokers", amount=1234.0, issued_at=_due - 86400 * 7,
+                       due_at=_due, pay_at=_due, status="open")
+    _inv_f = db.insert("invoices", kind="freight", payer="Not A Broker", amount=99.0, issued_at=_due - 86400,
+                       due_at=_due, pay_at=_due, status="open")
+    dash_sc_ = c.get("/").get_data(as_text=True)
+    check('id="sched-card"' in dash_sc_ and "Zed Brokers pays" in dash_sc_ and "The Boss off" in dash_sc_
+          and "Not A Broker" not in dash_sc_ and f'cal-ev-date">{_cv.short_date(_t0)}<' in dash_sc_, "the Schedule calendar shows today's time off and the broker's pay-by day")
+    _sc = _cv.schedule(_t0.isoformat(), money=True)
+    _cell = [d for w in _sc["weeks"] for d in w if d["today"]][0]
+    check(_cell["off"] == ["The Boss"] and [i["payer"] for i in _cell["due"]] == ["Zed Brokers"]
+          and _sc["weekday"] == _t0.weekday(), "the schedule puts both on today's date")
+    check(_cv.schedule(_t0.isoformat(), money=False)["weeks"] and not any(d["due"] for w in _cv.schedule(_t0.isoformat())["weeks"] for d in w),
+          "broker payments stay off the calendar for members who can't see invoices")
+    _sc = _cv.schedule("2026-12-12", money=False)
+    check(_sc["weekday"] == 5 and _sc["today"] == "Saturday, Dec. 12" and _sc["weeks"][0][0]["d"] == 30
+          and _sc["weeks"][0][0]["other"], "the schedule month: Monday-first weeks, Saturday 12 December 2026")
+    db.ex("DELETE FROM time_off WHERE id=?", (_to_id,))
+    db.ex("DELETE FROM invoices WHERE id IN (?,?)", (_inv_b, _inv_f))
     check('href="https://discord.gg/uZF8HbfyUD" class="" target="_blank" rel="noopener"' in dash_dc_ and "Join our Discord" in dash_dc_,
           "the sidebar's Community section links to the Fleet Manager Pro Discord, opening in a new tab")
     log_dc_ = app.test_client().get("/login").get_data(as_text=True)
@@ -5501,6 +5561,206 @@ def main():
     finally:
         _te.webhook = _real_hook_t
         db.set_setting("handbook_block", "0")
+    # ---- 2.1.39 features: contract renewals, budget planner, seasons, trip planner, rivals
+    from fmpro import customers as _cus, budget as _bud, seasons as _sea, trips as _trp, rivals as _riv, compliance as _cmp
+    from fmpro import economy as _e9
+    import json as _j9
+    _hooks9 = []
+    _real_hook9 = _e9.webhook
+    _e9.webhook = lambda kind, text: _hooks9.append((kind, text))
+    _set9 = {k_: db.setting(k_, "") for k_ in ("budgets", "season_xp", "season_bonus", "rivals_count", "rivals_on")}
+    try:
+        _d9 = _cu_r("f9_drv", "Nine Driver", "ninedriverpw12", role="driver")
+        _d9b = _cu_r("f9_drv2", "Nine Other", "nineotherpw12", role="driver")
+        _d9c = _signin("f9_drv", "ninedriverpw12")
+        _d9c.get("/")
+        _d9o = _signin("f9_drv2", "nineotherpw12")
+        _d9o.get("/")
+        _n9 = _time.time()
+
+        print("Customer contracts: missed weeks and renewals")
+        _did = db.insert("customer_deals", game="ats", company="Renew Test Co", side="either", cargo="", loads_per_week=2,
+                         weeks=2, bonus_pct=5, penalty=500, status="active", week_start=_n9 - 8 * 86400, week_no=0,
+                         loads_this_week=0, offered_at=_n9 - 9 * 86400, started_at=_n9 - 8 * 86400, created_at=_n9 - 9 * 86400)
+        _cus.process(_n9)
+        _dd = db.one("SELECT * FROM customer_deals WHERE id=?", (_did,))
+        check(_dd["missed_weeks"] == 1 and _dd["week_no"] == 1 and _dd["penalties"] == 1000,
+              "a short week costs a penalty per missing load and counts as missed")
+        check(_cus.reputation("ats", "Renew Test Co")["score"] < 50, "a missed week lowers the customer's reputation")
+        check(_dd["renewal"] == "offered" and _dd["renew_bonus_pct"] is not None, "the customer offers a renewal in the last week")
+        check(any(d_["id"] == _did for d_ in _cus.due_this_week("ats")), "the contract is listed as due this week")
+        check("Renew Test Co" in c.get("/").get_data(as_text=True) and 'id="contract-due"' in c.get("/").get_data(as_text=True),
+              "the dashboard shows contract loads due this week")
+        check(_d9c.p(f"/customers/{_did}/renew", {"action": "accept"}).status_code == 403
+              and db.val("SELECT renewal FROM customer_deals WHERE id=?", (_did,)) == "offered", "drivers can't answer a renewal")
+        check(c.post(f"/customers/{_did}/renew", data={"action": "accept"}).status_code in (400, 403), "answering needs the form token")
+        post(f"/customers/{_did}/renew", {"action": "counter", "ask": "999"})
+        check(db.val("SELECT renew_counters FROM customer_deals WHERE id=?", (_did,)) == 0, "an impossible counter is refused")
+        _ask = _dd["renew_bonus_pct"] + 1
+        post(f"/customers/{_did}/renew", {"action": "counter", "ask": str(_ask)})
+        _dd = db.one("SELECT * FROM customer_deals WHERE id=?", (_did,))
+        check(_dd["renewal"] == "accepted" and _dd["renew_bonus_pct"] == round(_ask, 1), "a modest counter is accepted")
+        check(_cus.respond_renewal(_did, "counter", _ask + 1)[0] is False, "only one counter-offer")
+        _cus.process(_n9 + 7 * 86400)
+        _nd = db.one("SELECT * FROM customer_deals WHERE renew_of=?", (_did,))
+        check(db.val("SELECT status FROM customer_deals WHERE id=?", (_did,)) == "done" and _nd and _nd["status"] == "active"
+              and _nd["bonus_pct"] == round(_ask, 1), "an accepted renewal starts a new contract when the old one ends")
+        db.update("customer_deals", _nd["id"], status="ended")
+
+        print("Budget planner")
+        db.set_setting("budgets", _j9.dumps({"f9 testcat": 1000}))
+        _e9.post("f9 testcat", -850, "budget test")
+        check(_bud.process() == 1 and _bud.process() == 0, "the 80% alert is sent once")
+        _e9.post("f9 testcat", -200, "budget test")
+        check(_bud.process() == 1 and _bud.process() == 0, "the 100% alert is sent once")
+        _bp = _bud.plan()
+        _br = next(r_ for r_ in _bp["rows"] if r_["category"] == "f9 testcat")
+        check(_br["spent"] == 1050 and _br["status"] == "over" and _br["left"] == -50, "budget against actual for the month")
+        check(len(_bud.trend()) == 12, "the trend covers 12 months")
+        _bpage = c.get("/budget").get_data(as_text=True)
+        check(c.get("/budget").status_code == 200 and "f9 testcat" in _bpage, "the Budget page shows the categories")
+        check(_d9c.get("/budget").status_code == 403 and _d9c.p("/budget/save", {"budget_cat": "x", "budget_limit": "1"}).status_code == 403
+              and _d9c.p("/budget/copy", {}).status_code == 403, "drivers can't see or change budgets")
+        check(c.post("/budget/copy", data={}).status_code in (400, 403), "copying needs the form token")
+        post("/budget/save", {"budget_cat": ["F9 Fuel", "bad", ""], "budget_limit": ["1200", "abc", "5"]})
+        check(_j9.loads(db.setting("budgets")) == {"f9 fuel": 1200.0}, "saved budgets drop bad rows")
+        check(_bud._round_up(1234) == 1300 and _bud._round_up(55) == 60, "copied actuals are rounded up")
+
+        print("VTC seasons")
+        check(_sea.season_key(_time.mktime((2021, 2, 10, 12, 0, 0, 0, 0, -1))) == "2021-Q1" and _sea.prev_season("2021-Q1") == "2020-Q4",
+              "seasons are calendar quarters")
+        _t21 = _time.mktime((2021, 2, 10, 12, 0, 0, 0, 0, -1))
+        for i_ in range(4):
+            db.insert("jobs", user_id=_d9, game="ats", source="manual", status="delivered", cargo=f"Season{i_}", source_city="Reno",
+                      destination_city="Elko", income=5000, revenue=5000, driven_km=500, cargo_damage=0, started_at=_t21 - 600, finished_at=_t21 + i_)
+        db.insert("jobs", user_id=_d9b, game="ats", source="manual", status="delivered", cargo="SeasonB", source_city="Reno",
+                  destination_city="Elko", income=1000, revenue=1000, driven_km=100, cargo_damage=0, started_at=_t21 - 600, finished_at=_t21)
+        db.set_setting("season_xp", "1000")
+        db.set_setting("season_bonus", "3000")
+        check(_sea.close("2026-Q4", _n9) == 0, "a season can't close before it ends")
+        _xp9 = db.val("SELECT xp FROM users WHERE id=?", (_d9,))
+        _h0 = len(_hooks9)
+        _aw = _sea.close("2021-Q1", _n9)
+        check(_aw > 0 and _sea.close("2021-Q1", _n9) == 0, "a finished season closes once")
+        check(db.val("SELECT place FROM season_awards WHERE season='2021-Q1' AND category='loads' AND user_id=?", (_d9,)) == 1
+              and db.val("SELECT xp FROM users WHERE id=?", (_d9,)) - _xp9 >= 1000, "the winner gets the medal and the XP")
+        check([k_ for k_, t_ in _hooks9[_h0:] if "Hall of Fame" in t_] == ["achievement"],
+              "one Discord post for the season")
+        check(db.val("SELECT bonus_status FROM season_closes WHERE season='2021-Q1'") == "pending", "the cash bonus waits for the Owner")
+        _paid0 = db.val("SELECT COUNT(*) FROM ledger WHERE category='season bonus'", (), 0)
+        check(_d9c.p("/seasons/2021-Q1/bonus/approve", {}).status_code in (302, 403)
+              and db.val("SELECT bonus_status FROM season_closes WHERE season='2021-Q1'") == "pending", "only the Owner approves the bonus")
+        post("/seasons/2021-Q1/bonus/approve", {})
+        post("/seasons/2021-Q1/bonus/approve", {})
+        check(db.val("SELECT bonus_status FROM season_closes WHERE season='2021-Q1'") == "paid"
+              and db.val("SELECT COUNT(*) FROM ledger WHERE category='season bonus'", (), 0) == _paid0 + 1, "the bonus is paid once")
+        check(c.post("/seasons/2021-Q1/bonus/skip", data={}).status_code in (400, 403), "deciding needs the form token")
+        check(post("/seasons/bogus/bonus/approve", {}).status_code == 404, "a bad season is refused")
+        _sp = c.get("/seasons").get_data(as_text=True)
+        check("Season 2021 Q1" in _sp and "Nine Driver" in _sp, "the Hall of Fame lists the winners")
+        check(any(b_["place"] == 1 for b_ in _sea.badges(_d9)), "season medals show on the profile")
+        _sea.close("2021-Q2", _n9)
+        post("/seasons/2021-Q2/bonus/skip", {})
+
+        print("Multi-stop trip planner")
+        _rules = _cmp.RULESETS["us70"]
+        _st = {"drive": 0.0, "since_break": 0.0, "clock": 0.0, "breaks": 0, "rests": 0}
+        _trp.hos_drive(12 * 60, _st, _rules)
+        check(_st["breaks"] >= 1 and _st["rests"] == 1 and _st["clock"] > 12 * 60, "12 hours of driving needs a break and a daily rest")
+        _pl = _trp.plan("ats", "Reno", [{"source_city": "Reno", "destination_city": "Elko", "cargo": "", "revenue": 4000, "deadline_h": 0.5},
+                                        {"source_city": "Elko", "destination_city": "Reno", "cargo": "", "revenue": 3000, "deadline_h": None}],
+                        rates={"cargo": {}, "avg": None, "fuel": 0.1, "wear": 0.05, "pay": 0.3})
+        check(_pl["revenue"] == 7000 and len(_pl["legs"]) == 2 and _pl["legs"][0]["deadhead"] == 0
+              and abs(_pl["profit"] - (7000 - _pl["km"] * 0.45)) < 0.5, "the whole trip's pay, costs and profit")
+        check(_pl["legs"][0]["late"] is True and _pl["late"] is True and _pl["legs"][1]["spare_h"] is None, "a deadline that can't be made is flagged")
+        _tf = {"title": "F9 <trip>", "game": "ats", "start": "Reno", "driver": str(_d9), "src_1": "Reno", "dst_1": "Elko", "rev_1": "4000",
+               "src_2": "Elko", "dst_2": "Reno", "rev_2": "3000", "dl_2": "48"}
+        check(_d9c.p("/trips", dict(_tf, action="save")).status_code == 403, "drivers can't plan trips")
+        _pv = post("/trips", dict(_tf, action="preview")).get_data(as_text=True)
+        check('id="trip-preview"' in _pv and not db.val("SELECT 1 FROM trips WHERE title='F9 <trip>'"), "a preview isn't saved")
+        check("needs both" in post("/trips", {"src_1": "Reno", "action": "preview"}).get_data(as_text=True), "a half-filled leg is refused")
+        check("2 to 5" in post("/trips", {"src_1": "Reno", "dst_1": "Elko", "action": "preview"}).get_data(as_text=True), "a trip needs at least 2 loads")
+        r = post("/trips", dict(_tf, action="save"))
+        _tid = db.val("SELECT id FROM trips WHERE title='F9 <trip>'")
+        check(r.status_code == 302 and _tid and db.val("SELECT COUNT(*) FROM trip_legs WHERE trip_id=?", (_tid,)) == 2,
+              "a trip is saved with its legs")
+        check(db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND link=?", (_d9, f"/trips/{_tid}")) == 1, "the driver is told")
+        _tp = _d9c.get(f"/trips/{_tid}").get_data(as_text=True)
+        check("F9 &lt;trip&gt;" in _tp and "<trip>" not in _tp, "the driver sees their trip, escaped")
+        check(_d9o.get(f"/trips/{_tid}").status_code == 403, "another driver can't see it")
+        check(_d9c.p(f"/trips/{_tid}/cancel", {}).status_code in (302, 403)
+              and db.val("SELECT status FROM trips WHERE id=?", (_tid,)) == "planned", "drivers can't cancel a trip")
+        _j1 = db.insert("jobs", user_id=_d9, game="ats", source="manual", status="delivered", cargo="Pipes", source_city="Reno",
+                        destination_city="Elko", income=4000, revenue=4000, driven_km=400, cargo_damage=0, started_at=_n9 - 600, finished_at=_n9)
+        _trp.on_delivery(db.one("SELECT * FROM jobs WHERE id=?", (_j1,)))
+        check(db.val("SELECT status FROM trips WHERE id=?", (_tid,)) == "active"
+              and db.val("SELECT job_id FROM trip_legs WHERE trip_id=? AND seq=1", (_tid,)) == _j1, "a delivery ticks off its leg")
+        check(_trp.on_delivery(db.one("SELECT * FROM jobs WHERE id=?", (_j1,)) | {"id": _j1 + 99999, "source_city": "Boise"}) is None,
+              "a load on another route ticks nothing")
+        _j2 = db.insert("jobs", user_id=_d9, game="ats", source="manual", status="delivered", cargo="Pipes", source_city="Elko",
+                        destination_city="Reno", income=3000, revenue=3000, driven_km=400, cargo_damage=0, started_at=_n9 - 600, finished_at=_n9)
+        _trp.on_delivery(db.one("SELECT * FROM jobs WHERE id=?", (_j2,)))
+        check(db.val("SELECT status FROM trips WHERE id=?", (_tid,)) == "done", "the last leg finishes the trip")
+        post(f"/trips/{_tid}/assign", {"driver": str(_d9b)})
+        check(db.val("SELECT driver_id FROM trips WHERE id=?", (_tid,)) == _d9b, "a dispatcher can reassign a trip")
+        check(_tid and "F9 &lt;trip&gt;" in c.get("/trips").get_data(as_text=True), "the Trip Planner lists saved trips")
+
+        print("Rival companies")
+        db.set_setting("rivals_count", "3")
+        db.ex("DELETE FROM rivals WHERE game='ats'")
+        check(_riv.seed("ats", _n9) == 3 and _riv.seed("ats", _n9) == 0, "rivals are made once, as many as the setting says")
+        _reg = _riv.region_of("ats", "Reno")
+        check(bool(_reg), f"Reno has a region ({_reg})")
+        _rv = db.q("SELECT * FROM rivals WHERE game='ats' ORDER BY id")
+        db.update("rivals", _rv[0]["id"], home=_reg, share=0.5)
+        db.update("rivals", _rv[1]["id"], home="F9 Nowhere")
+        db.update("rivals", _rv[2]["id"], home="F9 Nowhere")
+        check(_riv.squeeze("ats", "Reno") == 0.5 and _riv.offer_weight("ats", "Reno") < 1 and _riv.premium_factor("ats", "Reno") < 1,
+              "a dominant rival means fewer and smaller broker offers there")
+        check(_riv.squeeze("ats", "") == 0 and _riv.premium_factor("ats", "Nowhere Town") == 1, "no rival, no squeeze")
+        check(_riv.on_delivery({"game": "ats", "source_city": "Reno"}) == [_rv[0]["id"]]
+              and db.val("SELECT share FROM rivals WHERE id=?", (_rv[0]["id"],)) == 0.49, "taking their loads pushes a rival back")
+        db.update("rivals", _rv[1]["id"], cash=-1e9)
+        db.update("rivals", _rv[2]["id"], status="broke", broke_at=_n9 - 30 * 86400)
+        _h0 = len(_hooks9)
+        check(_riv.week(_n9) >= 2, "a week of business moves the rivals")
+        check(db.val("SELECT status FROM rivals WHERE id=?", (_rv[1]["id"],)) == "broke" and len(_hooks9) - _h0 == 1
+              and db.val("SELECT COUNT(*) FROM notifications WHERE text LIKE ?", (f"%{_rv[1]['name']} (%has gone broke%",)) >= 1,
+              "a rival out of cash goes broke and the Owner is told")
+        check(db.val("SELECT status FROM rivals WHERE id=?", (_rv[2]["id"],)) == "closed", "a broke rival nobody buys closes down")
+        check(db.val("SELECT COUNT(*) FROM rival_history WHERE rival_id=?", (_rv[0]["id"],)) == 1, "market share is kept week by week")
+        _rp = c.get("/rivals").get_data(as_text=True)
+        check(_rv[0]["name"] in _rp and f"/rivals/{_rv[1]['id']}/buy" in _rp, "the Rivals page shows the market and the buyout")
+        check(f"/rivals/{_rv[1]['id']}/buy" not in _d9c.get("/rivals").get_data(as_text=True), "drivers don't get the buyout button")
+        _price = _riv.buyout_price(db.one("SELECT * FROM rivals WHERE id=?", (_rv[1]["id"],)))
+        _e9.post("f9 top-up", max(0.0, _price + 1000 - _e9.balance()), "test money")
+        _trk0 = db.val("SELECT COUNT(*) FROM trucks", (), 0)
+        check(_d9c.p(f"/rivals/{_rv[1]['id']}/buy", {}).status_code in (302, 403)
+              and db.val("SELECT status FROM rivals WHERE id=?", (_rv[1]["id"],)) == "broke", "only the Owner buys a rival")
+        check(c.post(f"/rivals/{_rv[1]['id']}/buy", data={}).status_code in (400, 403), "buying needs the form token")
+        _bal0 = _e9.balance()
+        post(f"/rivals/{_rv[1]['id']}/buy", {})
+        post(f"/rivals/{_rv[1]['id']}/buy", {})
+        _fl = db.val("SELECT fleet FROM rivals WHERE id=?", (_rv[1]["id"],))
+        check(db.val("SELECT status FROM rivals WHERE id=?", (_rv[1]["id"],)) == "bought"
+              and round(_bal0 - _e9.balance(), 2) == _price
+              and db.val("SELECT COUNT(*) FROM trucks", (), 0) - _trk0 == min(10, max(1, _fl)), "the buyout is paid once and its trucks join the fleet")
+        check(post(f"/rivals/{_rv[0]['id']}/buy", {}).status_code == 302
+              and db.val("SELECT status FROM rivals WHERE id=?", (_rv[0]["id"],)) == "active", "a rival that isn't broke can't be bought")
+        check(post("/rivals/999999/buy", {}).status_code == 404, "an unknown rival is refused")
+        db.set_setting("rivals_on", "0")
+        check(_riv.squeeze("ats", "Reno") == 0 and _riv.process(_n9) == 0, "turning rivals off stops them")
+
+        print("Nav and settings for the new pages")
+        _nav = c.get("/").get_data(as_text=True)
+        check(all(h_ in _nav for h_ in ('href="/trips"', 'href="/budget"', 'href="/seasons"')) and 'href="/rivals"' not in _nav,
+              "the menu has the new pages, and Rivals hides when off")
+        post("/settings", {"tab": "company", "rivals_count": "9"})
+        check(db.setting("rivals_count") in ("3", "5", _set9["rivals_count"] or "4", "3.0", "5.0"), "the rivals count stays 3 to 5")
+    finally:
+        _e9.webhook = _real_hook9
+        for k_, v_ in _set9.items():
+            db.set_setting(k_, v_)
     # ---- end 2.1.18 features
     check('id="nav-msg-pill"' in page and 'id="nav-app-pill"' in page, "the menu keeps the Messages and Recruitment counters")
     post(f"/recruitment/{rid_}", {"action": "interview", "notes": "call Friday"})

@@ -175,6 +175,12 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     for m in (polls, handbook, welcome, accidents):
         app.register_blueprint(m.bp)
     app.jinja_env.globals.update(polls=polls, handbook=handbook, welcome=welcome, accidents=accidents)
+    from . import budget, seasons, trips, rivals
+    for m in (budget, seasons, trips, rivals):
+        app.register_blueprint(m.bp)
+    from . import compliance_views
+    from . import calview
+    app.jinja_env.globals.update(game_calendar=compliance_views.game_calendar, schedule_calendar=calview.schedule)
     handbook.install(app)
     from . import milestones
     app.jinja_env.globals.update(kudos=kudos, dotm=dotm, referral=referral, milestones=milestones)

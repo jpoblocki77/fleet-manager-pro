@@ -20,6 +20,15 @@
     <dl class="kv small"><dt>Bonus</dt><dd>+{{ '%g'|format(d.bonus_pct) }}% on loads on time with at most {{ clean|pct(0) }} damage</dd>
       <dt>Penalty</dt><dd>{{ d.penalty|money }} per load short at the end of each week{% if d.left %} <span class="neg">({{ (d.left * d.penalty)|money }} if the week ended now)</span>{% endif %}</dd>
       <dt>So far</dt><dd>{{ d.loads_total or 0 }} loads, {{ d.clean_total or 0 }} on time and clean · bonuses {{ (d.bonus_paid or 0)|money }} · penalties {{ (d.penalties or 0)|money }}</dd></dl>
+    {% if d.renewal in ('offered', 'countered') %}<div class="renewal" id="renew-{{ d.id }}" style="margin-top:10px;padding:10px;border-radius:8px;background:var(--bg-2, rgba(127,127,127,.08))">
+      <b>Renewal offer:</b> {{ d.renew_weeks }} more weeks at <b class="pos">+{{ '%g'|format(d.renew_bonus_pct) }}%</b>{% if d.renewal == 'countered' %} <span class="muted small">(they turned down your counter)</span>{% endif %}
+      <div class="small muted">Based on {{ d.clean_total or 0 }} of {{ d.loads_total or 0 }} loads on time and clean{% if d.missed_weeks %}, {{ d.missed_weeks }} week{{ 's' if d.missed_weeks != 1 }} short{% endif %}.</div>
+      {% if perm('loads') %}<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <form method="post" action="/customers/{{ d.id }}/renew" style="display:inline">{{ csrf() }}<input type="hidden" name="action" value="accept"><button class="btn sm primary">Accept</button></form>
+        {% if not d.renew_counters %}<form method="post" action="/customers/{{ d.id }}/renew" style="display:inline-flex;gap:4px">{{ csrf() }}<input type="hidden" name="action" value="counter"><input name="ask" type="number" min="5" max="{{ renew_max }}" step="0.5" value="{{ d.renew_bonus_pct + 2 }}" style="width:80px" aria-label="Bonus you ask, %"><button class="btn sm">Counter</button></form>{% endif %}
+        <form method="post" action="/customers/{{ d.id }}/renew" style="display:inline">{{ csrf() }}<input type="hidden" name="action" value="walk"><button class="btn sm ghost" data-confirm="Walk away? The contract runs to its end and isn't renewed.">Walk away</button></form></div>{% endif %}
+    </div>{% elif d.renewal == 'accepted' %}<p class="small" style="margin:8px 0 0"><span class="badge ok">Renewed</span> {{ d.renew_weeks }} more weeks at +{{ '%g'|format(d.renew_bonus_pct) }}% when this one ends.</p>
+    {% elif d.renewal == 'walked' %}<p class="small muted" style="margin:8px 0 0">Not renewing: this contract ends after week {{ d.weeks }}.</p>{% endif %}
     {% if can('owner') %}<form method="post" action="/customers/{{ d.id }}/end" style="margin-top:8px">{{ csrf() }}<button class="btn sm" data-confirm="End the contract with {{ d.company }} early? It costs one week's penalties: {{ (d.penalty * d.loads_per_week)|money }}.">End early ({{ (d.penalty * d.loads_per_week)|money }})</button></form>{% endif %}
   </div>{% else %}<div class="card"><p class="muted" style="margin:0">No customer contracts running.{% if offers %} Sign one of the offers below.{% endif %}</p></div>{% endfor %}
 </div>
@@ -53,6 +62,6 @@
   <tbody>{% for r in reps %}<tr><td>{{ r.company }}</td><td><span class="badge">{{ r.game|upper }}</span></td><td class="num"><b>{{ r.score }}</b></td><td>{{ rep(r.tier) }}</td>
     <td class="num">{{ r.loads }}</td><td class="num">{{ r.late }}</td><td class="num">{{ r.damaged }}</td></tr>
   {% else %}<tr><td colspan="7" class="empty">No deliveries yet. Every company you load from or deliver to starts at 50.</td></tr>{% endfor %}</tbody></table></div>
-  <p class="small muted" style="padding:0 18px 14px">On time and damage-free: +2. Late or damaged: -5 each. Poor (below 30): no contract offers. Good (60+): +3% on contract bonuses. Trusted (80+): +6%, 8-week contracts, and the lane is offered again as soon as a contract finishes.</p></div>
-<p class="small muted" style="margin-top:12px">Loads count when they're delivered and paid. A contract week runs seven days from when you signed; up to {{ max_active }} contracts at a time.</p>
+  <p class="small muted" style="padding:0 18px 14px">On time and damage-free: +2. Late or damaged: -5 each. Poor (below 30): no contract offers. Good (60+): +3% on contract bonuses. Trusted (80+): +6%, 8- to 12-week contracts, and the lane is offered again as soon as a contract finishes.</p></div>
+<p class="small muted" style="margin-top:12px">Loads count when they're delivered and paid. A contract week runs seven days from when you signed; up to {{ max_active }} contracts at a time. A week that ends short also costs 3 reputation. In the last week the customer offers a renewal priced on how reliable you were.</p>
 {% endblock %}

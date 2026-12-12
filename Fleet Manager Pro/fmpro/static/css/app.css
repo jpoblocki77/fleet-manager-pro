@@ -580,3 +580,22 @@ ol.steps ul { margin: 6px 0 0; padding-left: 18px; } ol.steps ul li { margin: 4p
 .search-res .none { padding: 14px 18px; color: var(--muted); }
 .search-foot { padding: 8px 18px; border-top: 1px solid var(--line); }
 @media (max-width: 720px) { .search-btn span, .search-btn kbd { display: none; } }
+
+/* dashboard calendar: today's weekday column and today's date highlighted */
+.mini-cal{width:100%;border-collapse:separate;border-spacing:2px;table-layout:fixed;text-align:center;font-size:13px}
+.mini-cal th{font-weight:600;color:var(--muted);padding:4px 0;border-radius:6px}
+.mini-cal td{padding:5px 0;border-radius:6px}
+.mini-cal td.cal-other{opacity:.35}
+.mini-cal th.cal-dow-today{background:var(--crimson);color:var(--on-accent)}
+.mini-cal td.cal-col-today{background:color-mix(in srgb, var(--crimson) 14%, transparent)}
+.mini-cal td.cal-today{background:var(--crimson);color:var(--on-accent);font-weight:700;box-shadow:0 0 0 2px color-mix(in srgb, var(--crimson) 45%, transparent)}
+.cal-today-name{color:var(--crimson)}
+.sched-cal td{position:relative;padding-bottom:9px}
+.cal-dots{position:absolute;left:0;right:0;bottom:2px;display:flex;gap:3px;justify-content:center;line-height:0}
+.cal-dot{display:inline-block;width:6px;height:6px;border-radius:50%;vertical-align:middle}
+.cal-dot-off{background:var(--info)}
+.cal-dot-due{background:var(--warn)}
+.mini-cal td.cal-today .cal-dot{box-shadow:0 0 0 1px var(--on-accent)}
+.cal-ev-off{color:var(--info)}
+.mini-cal .cal-mon{font-size:10px;font-weight:700;white-space:nowrap}
+.feed .ic.cal-ev-date{width:auto;min-width:52px;font-size:12px;font-weight:600}

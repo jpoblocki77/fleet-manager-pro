@@ -409,6 +409,15 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
   {{ check('dotm_on', 'Hold a Driver of the Month vote', "In the last days of each month every member except trainees votes for someone who delivered that month. The winner is picked when the month ends.") }}
   <div class="fields"><div class="field"><label>Voting days at the end of the month</label><input name="dotm_days" type="number" min="1" max="15" value="{{ S.dotm_days }}"></div>
   <div class="field"><label>Winner's XP</label><input name="dotm_xp" type="number" min="0" max="100000" value="{{ S.dotm_xp }}"></div></div></div>
+  <div id="season-rules" style="margin:6px 0 14px"><b>VTC seasons</b>
+  {{ check('seasons_on', 'Run quarterly seasons', "Standings for loads, distance, revenue, Safety and kudos each quarter. At the end the top three in each get a medal, XP and a Hall of Fame place, and the standings reset.") }}
+  <div class="fields"><div class="field"><label>Season winner's XP</label><input name="season_xp" type="number" min="0" max="100000" value="{{ S.season_xp }}"><div class="hint">2nd place gets 60%, 3rd 30%.</div></div>
+  <div class="field"><label>Season winner's cash bonus ({{ S.currency or '$' }})</label><input name="season_bonus" type="number" min="0" step="100" value="{{ S.season_bonus }}"><div class="hint">Paid on payday from the company, only after the Owner approves it on the Seasons page. 0 = none.</div></div></div></div>
+  <div id="growth-extra" style="margin:6px 0 14px"><b>Trips, rivals and budget</b>
+  {{ check('trips_on', 'Multi-stop trip planner', "Dispatchers chain 2 to 5 loads into one trip and assign it; each leg is ticked off as it's delivered.") }}
+  {{ check('rivals_on', 'Rival companies', "Computer-run haulers take part of the broker work in their home regions. Delivering from their regions pushes them back; a broke rival can be bought out.") }}
+  <div class="fields"><div class="field"><label>Rivals per game</label><input name="rivals_count" type="number" min="3" max="5" value="{{ S.rivals_count }}"><div class="hint">Used the first time rivals are made.</div></div></div>
+  {{ check('budget_alerts_on', 'Tell Managers when spending reaches 80% and 100% of a budget', "Budgets are set on the Budget page under Reports.") }}</div>
   <div id="newcomer-rules" style="margin:6px 0 14px"><b>New members, handbook and accidents</b>
   {{ check('handbook_block', 'Members must sign the company handbook before using the app', "Until they sign the newest version, members only see the handbook, their profile and notices. Off: they just get a reminder banner. Write the handbook on the Company Handbook page.") }}
   <div class="fields"><div class="field"><label>Welcome checklist XP</label><input name="welcome_xp" type="number" min="0" max="100000" value="{{ S.welcome_xp }}"><div class="hint">Paid once when a new member finishes the checklist on their dashboard. 0 = none.</div></div>

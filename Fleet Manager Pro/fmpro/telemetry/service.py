@@ -881,6 +881,13 @@ class LocalSampler(threading.Thread):
                             fn()
                         except Exception:  # noqa: BLE001  # never stop the tracker over it
                             logging.getLogger(__name__).exception(name)
+                    from .. import budget, rivals, seasons
+                    for name, fn in (("budget alerts", budget.process), ("season close", seasons.process),
+                                     ("rivals", rivals.process)):
+                        try:
+                            fn()
+                        except Exception:  # noqa: BLE001  # never stop the tracker over it
+                            logging.getLogger(__name__).exception(name)
                 mode = db.setting("telemetry_mode", "auto")
                 uid = local_user()
                 if mode == "off" or not uid:

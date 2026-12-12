@@ -341,6 +341,37 @@ GUIDES = {
         "Back up now saves a copy of the company database; automatic backups are also made every day.",
         "Logs show what the app has been doing. Filter them when you need to report a problem.",
     ],
+    "customers": [
+        "Customers offer lane contracts of 4, 8 or 12 weeks at a rate above spot; the better your reliability, the higher the rate.",
+        "Each week of a contract needs its loads. A missed week costs a penalty and reputation with that customer.",
+        ("dispatcher", "Near the end a customer offers to renew: accept, walk away, or counter once for a better rate."),
+        "Contract loads due this week show on the dashboard, and Dispatch marks contract loads.",
+    ],
+    "budget": [
+        "Each expense category has a monthly budget. The bars show what has been spent so far and where the month is heading at this pace.",
+        ("dispatcher", "Type a budget for any category and press Save; leave it blank for no budget. Copy last month uses last month's actual spending as this month's budget."),
+        "Managers are told once when a category reaches 80% of its budget and again at 100%.",
+        "The 12-month table shows what the company spent in each category, month by month.",
+    ],
+    "seasons": [
+        "Each quarter is a season. Standings rank drivers by loads, distance, revenue, Safety (3 loads or more) and kudos.",
+        "When a season ends, the top three in each category get a medal, XP and a place in the Hall of Fame, and the standings start again.",
+        ("owner", "If Settings sets a season cash bonus, you approve or skip it here; nothing is paid without that click."),
+    ],
+    "trips": [
+        "Chain 2 to 5 loads into one trip: pick an open contract or type the cities for each leg.",
+        "Work it out shows the deadhead, Hours of Service breaks and rests, fuel and driver pay, the whole-trip profit, the cheapest diesel on the way and whether each deadline is met.",
+        ("dispatcher", "Save the trip and assign it to a driver; they're told. Each leg is ticked off by itself when they deliver it."),
+    ],
+    "trip": [
+        "Each leg is ticked off when the driver delivers a job between the same cities (with the same cargo, if one was set), or the contract the leg came from.",
+        "When every leg is delivered the trip is done and the planner is told.",
+    ],
+    "rivals": [
+        "Three to five computer-run companies compete with yours in each game. Each has a home region.",
+        "Where a rival holds a big share, brokers offer fewer premium loads there and pay less for them. Every load you deliver from that region pushes it back.",
+        ("owner", "A rival that runs out of money goes broke. Buy it out within a few weeks and its trucks join your fleet."),
+    ],
 }
 
 TITLE = "How to use this page"

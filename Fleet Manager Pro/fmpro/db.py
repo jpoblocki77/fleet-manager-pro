@@ -283,6 +283,8 @@ DEFAULT_SETTINGS = {
     "promote_on": "1", "promote_loads": "10", "promote_damage_free": "1", "promote_max_points": "3",  # promotion.py
     "oo_apply": "1", "oo_contract_weeks": "26",           # owner-operators may apply with their own truck, on contract
     "dotm_on": "1", "dotm_days": "5", "dotm_xp": "500",  # dotm.py: Driver of the Month vote
+    "budget_alerts_on": "1", "seasons_on": "1", "season_xp": "1000", "season_bonus": "0",  # budget.py, seasons.py
+    "trips_on": "1", "rivals_on": "1", "rivals_count": "4",  # trips.py, rivals.py
     "handbook_block": "0", "handbook_remind_days": "3", "welcome_xp": "250", "accident_damage_pct": "10",
     "accident_safety": "1", "accident_charge_pct": "0",  # handbook.py, welcome.py, accidents.py
     "referral_on": "1", "referral_loads": "5", "referral_xp": "500", "referral_cash": "5000",  # referral.py
@@ -343,6 +345,10 @@ def init(path):
                              # 2.1.18: referral bonus
                              ("users", "ref_code", "TEXT"), ("users", "referred_by", "INTEGER"), ("users", "referral_paid_at", "REAL"),
                              ("applications", "referred_by", "INTEGER"), ("applications", "referred_text", "TEXT DEFAULT ''"),
+                             # 2.1.39: customer contract renewals and missed weeks (customers.py)
+                             ("customer_deals", "renewal", "TEXT DEFAULT ''"), ("customer_deals", "renew_bonus_pct", "REAL"),
+                             ("customer_deals", "renew_weeks", "INTEGER"), ("customer_deals", "renew_counters", "INTEGER DEFAULT 0"),
+                             ("customer_deals", "renew_of", "INTEGER"), ("customer_deals", "missed_weeks", "INTEGER DEFAULT 0"),
                              # 1.4.4: a simulated rest (minutes) - a zero-length marker line the HOS clocks count as rest
                              ("hos_logs", "sim_rest", "INTEGER DEFAULT 0"),
                              # 2.1.13: a loaded Fees paid / Fees Received slot moved to the Recycle Bin (savemoney.py)
@@ -420,6 +426,9 @@ def init(path):
         m.init()
     from . import polls, handbook, welcome, accidents
     for m in (polls, handbook, welcome, accidents):
+        m.init()
+    from . import budget, seasons, trips, rivals
+    for m in (budget, seasons, trips, rivals):
         m.init()
     if setting("repair_cost_lowered") != "1":            # 0.02: 180 per 1% wear made repairs cost far too much
         if setting("repair_cost_per_pct") == "180":
