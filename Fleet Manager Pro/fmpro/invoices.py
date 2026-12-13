@@ -60,7 +60,7 @@ def late_days(seed, low, high):
     """A deterministic number of days late in [low, high] for one invoice."""
     if high <= 0:
         return 0
-    return random.Random(f"fmp-invoice-{seed}").randint(low, high)
+    return random.Random(f"fmp-invoice-{seed}").randint(low, high)  # nosec B311  # game randomness, not security
 
 
 def issue(kind, payer, amount, days, late, job_id=None, game="ats", description="", now=None):

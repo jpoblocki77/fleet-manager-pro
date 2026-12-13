@@ -89,7 +89,7 @@ def standing(s):
 def _relate(broker, delta, **counts):
     db.ex("INSERT OR IGNORE INTO broker_relations(broker) VALUES (?)", (broker,))
     sets = ", ".join(f"{k}={k}+?" for k in counts)
-    db.ex(f"UPDATE broker_relations SET score=MAX(0, MIN(100, score+?)){', ' + sets if sets else ''} WHERE broker=?",
+    db.ex(f"UPDATE broker_relations SET score=MAX(0, MIN(100, score+?)){', ' + sets if sets else ''} WHERE broker=?",  # nosec B608  # column names are this function's own keyword names
           (delta, *counts.values(), broker))
 
 
@@ -119,7 +119,7 @@ def make_offers(now=None, force=False):
         return 0
     busy = {(r["game"], r["from_city"].lower(), r["to_city"].lower()) for r in
             db.q("SELECT game, from_city, to_city FROM broker_offers WHERE status IN ('offer','accepted')")}
-    rng = random.Random(f"fmp-broker-{int(now // HOUR)}")
+    rng = random.Random(f"fmp-broker-{int(now // HOUR)}")  # nosec B311  # game randomness, not security
     made = []
     for game in sorted({(r["game"] or "ats") for r in lanes}):
         open_ = db.val("SELECT COUNT(*) FROM broker_offers WHERE status='offer' AND game=?", (game,), 0)
@@ -293,10 +293,10 @@ def page():
     if perms.has("loads"):
         process(now)
     gw, ga = game_sql()     # ATS only / ETS2 only in the top bar shows just that game's offers
-    offers = [dict(o) for o in db.q(f"SELECT * FROM broker_offers WHERE status='offer'{gw} ORDER BY expires_at", ga)]
+    offers = [dict(o) for o in db.q(f"SELECT * FROM broker_offers WHERE status='offer'{gw} ORDER BY expires_at", ga)]  # nosec B608  # game_sql() is a fixed fragment
     _break_even(offers, now)
-    booked = db.q(f"SELECT * FROM broker_offers WHERE status='accepted'{gw} ORDER BY deadline", ga)
-    past = db.q(f"SELECT * FROM broker_offers WHERE status NOT IN ('offer','accepted'){gw} ORDER BY COALESCE(ended_at, "
+    booked = db.q(f"SELECT * FROM broker_offers WHERE status='accepted'{gw} ORDER BY deadline", ga)  # nosec B608  # game_sql() is a fixed fragment
+    past = db.q(f"SELECT * FROM broker_offers WHERE status NOT IN ('offer','accepted'){gw} ORDER BY COALESCE(ended_at, "  # nosec B608  # game_sql() is a fixed fragment
                 "created_at) DESC LIMIT 25", ga)
     rel = {r["broker"]: r for r in db.q("SELECT * FROM broker_relations")}
     table = []

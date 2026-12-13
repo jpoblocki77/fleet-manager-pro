@@ -73,7 +73,7 @@ def reputation(game, company):
 
 def reps(game=None):
     """{(game, company lower): tier + loads, late, damaged} for every customer with a reputation (one game, or all)."""
-    rows = db.q("SELECT * FROM customer_rep" + (" WHERE game=?" if game else ""), (game,) if game else ())
+    rows = db.q("SELECT * FROM customer_rep" + (" WHERE game=?" if game else ""), (game,) if game else ())  # nosec B608  # fixed fragment, ? placeholder
     return {(r["game"], r["company"].lower()): dict(tier(r["score"]), loads=r["loads"], late=r["late"],
                                                        damaged=r["damaged"]) for r in rows}
 
@@ -333,7 +333,7 @@ def _start_renewal(d, start, now):
 
 def due_this_week(game=None):
     """Running contracts with loads still owed this week, the soonest week end first."""
-    rows = db.q("SELECT * FROM customer_deals WHERE status='active'" + (" AND game=?" if game else "") +
+    rows = db.q("SELECT * FROM customer_deals WHERE status='active'" + (" AND game=?" if game else "") +  # nosec B608  # fixed fragment, ? placeholder
                 " ORDER BY week_start", (game,) if game else ())
     out = []
     for d in rows:

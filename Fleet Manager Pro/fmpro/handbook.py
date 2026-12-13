@@ -175,7 +175,7 @@ def sign():
     try:
         from . import welcome
         welcome.check(me["id"])
-    except Exception:  # noqa: BLE001  # signing never fails over the checklist
+    except Exception:  # nosec B110  # noqa: BLE001  # signing never fails over the checklist
         pass
     flash("Thanks, you've signed the company handbook.", "success")
     return redirect(url_for("handbook.page"))

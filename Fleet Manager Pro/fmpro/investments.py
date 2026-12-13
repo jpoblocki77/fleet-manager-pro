@@ -64,7 +64,7 @@ def week_of(now=None):
 def price_at_week(w):
     while len(_prices) <= w:
         i = len(_prices)
-        r = random.Random(f"fmp-fund-{i}").gauss(DRIFT, SWING)
+        r = random.Random(f"fmp-fund-{i}").gauss(DRIFT, SWING)  # nosec B311  # game randomness, not security
         _prices.append(round(max(5.0, _prices[-1] * math.exp(r)), 4))
     return _prices[w]
 

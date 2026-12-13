@@ -81,7 +81,7 @@ def seed(game, now=None, rng=None):
     if db.val("SELECT COUNT(*) FROM rivals WHERE game=?", (game,), 0):
         return 0
     now = now or time.time()
-    rng = rng or random.Random(f"fmp-rivals-{game}-{db.setting('company_name', '')}")
+    rng = rng or random.Random(f"fmp-rivals-{game}-{db.setting('company_name', '')}")  # nosec B311  # game randomness, not security
     n = int(min(5, max(3, db.setting_f("rivals_count", 4))))
     regs = _regions(game)
     rng.shuffle(regs)
@@ -156,7 +156,7 @@ def week(now=None, rng=None):
     """One week of the rivals' business: share drifts back, cash in and out, trucks bought, the broke and the closed.
     Returns the number of rivals moved."""
     now = now or time.time()
-    rng = rng or random.Random(f"fmp-rivals-week-{int(now // WEEK)}")
+    rng = rng or random.Random(f"fmp-rivals-week-{int(now // WEEK)}")  # nosec B311  # game randomness, not security
     key = week_key(now)
     moved = 0
     from . import reports

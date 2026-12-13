@@ -104,7 +104,7 @@ def years(uid=None):
 def year_return(year):
     """The company's return for a year: income and costs by category, profit, the tax, and whether it's filed."""
     a, b = _year_span(year)
-    cats = db.q("SELECT category, ROUND(SUM(amount), 2) total FROM ledger WHERE account='company' AND created_at>=? AND "
+    cats = db.q("SELECT category, ROUND(SUM(amount), 2) total FROM ledger WHERE account='company' AND created_at>=? AND "  # nosec B608  # only ? placeholders
                 f"created_at<? AND category NOT IN ({','.join('?' * len(NOT_PROFIT))}) GROUP BY category ORDER BY total DESC",
                 (a, b, *NOT_PROFIT))
     income = round(sum(c["total"] for c in cats if c["total"] > 0), 2)

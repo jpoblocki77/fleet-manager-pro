@@ -1419,8 +1419,9 @@ def fuel_tax():
     pick = request.args.get("q", "")
     try:
         y, q = (int(v) for v in pick.split("-"))
-        assert (y, q) in qs
-    except (ValueError, AssertionError):
+        if (y, q) not in qs:
+            raise ValueError(pick)
+    except ValueError:
         y, q = qs[0]
     return render_template("fuel_tax.html", r=ifta.quarter_report(game, y, q), quarters=qs, game=game)
 

@@ -87,14 +87,14 @@ def _lanes(game, rng):
                     lanes.append((a, b, round(km)))
                 if len(lanes) >= 6:
                     break
-        except Exception:  # noqa: BLE001  # no bundled map: the fixed lanes
+        except Exception:  # nosec B110  # noqa: BLE001  # no bundled map: the fixed lanes
             pass
     return lanes or list(FALLBACK.get(game, FALLBACK["ats"]))
 
 
 def post_tender(game, now=None, rng=None):
     """A shipper puts a lane out to tender. Returns the new tender's id."""
-    rng = rng or random.Random()
+    rng = rng or random.Random()  # nosec B311  # game randomness, not security
     now = now or time.time()
     a, b, km = rng.choice(_lanes(game, rng))
     weeks = rng.choice((4, 8, 12))
@@ -227,7 +227,7 @@ def process(now=None, rng=None):
     game, MAX_OPEN open at once)."""
     if not on():
         return
-    rng = rng or random.Random()
+    rng = rng or random.Random()  # nosec B311  # game randomness, not security
     now = now or time.time()
     for t in db.q("SELECT * FROM tenders WHERE status='open' AND closes_at<=?", (now,)):
         _close(t, now, rng)

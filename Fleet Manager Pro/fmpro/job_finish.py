@@ -57,7 +57,7 @@ def _city_keys(game, name):
         from .nextload import _lists
         keys |= {_key(c["id"]) for c in _lists()[0].get("cities", {}).get(game, [])
                  if (c.get("name") or "").lower() == (name or "").lower()}
-    except Exception:  # noqa: BLE001  # without the list the name alone is matched
+    except Exception:  # nosec B110  # noqa: BLE001  # without the list the name alone is matched
         pass
     return keys - {""}
 

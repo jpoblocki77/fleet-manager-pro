@@ -92,7 +92,7 @@ def _leap(y):
 def anniversaries(quiet=False, only=None, today=None):
     """Once a day: members whose hire date is today N years ago. Returns [(uid, years)] celebrated."""
     today = today or _dt.date.today()
-    rows = db.q("SELECT id, display_name, created_at FROM users WHERE status!='removed'" + (" AND id=?" if only else ""),
+    rows = db.q("SELECT id, display_name, created_at FROM users WHERE status!='removed'" + (" AND id=?" if only else ""),  # nosec B608  # fixed fragment, ? placeholder
                 (only,) if only else ())
     company = db.setting("company_name") or "the company"
     done = []

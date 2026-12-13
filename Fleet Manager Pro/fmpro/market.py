@@ -77,7 +77,7 @@ def ensure(game, t=None):
         month = dt.date.fromtimestamp(ws + 3 * 86400).month
         c = db.conn()
         for reg in regions:
-            rng = random.Random(f"fmp-market-{db.setting('company_name', '')}-{game}-{reg.lower()}-{wk}")
+            rng = random.Random(f"fmp-market-{db.setting('company_name', '')}-{game}-{reg.lower()}-{wk}")  # nosec B311  # game randomness, not security
             base = prev.get(reg, 1.0 + rng.uniform(-0.08, 0.08))
             n = hauled.get(reg, 0)
             sat = 0.02 * min(3.0, n / avg) if avg else 0.0

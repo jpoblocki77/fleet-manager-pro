@@ -255,7 +255,7 @@ def send(src=None):
         log.warning("off-site backup failed: %s", msg)
         try:
             _status(False, msg)
-        except Exception:
+        except Exception:  # nosec B110  # a status update must never break the backup
             pass
         return False, msg
 

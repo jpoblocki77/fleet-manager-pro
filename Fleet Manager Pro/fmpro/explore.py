@@ -28,7 +28,7 @@ def init():
                       SELECT game, {col}, user_id, MIN(COALESCE(finished_at, started_at, ?)) FROM jobs
                       WHERE status='delivered' AND game IN ('ats','ets2') AND COALESCE({col},'') != ''
                       AND user_id IS NOT NULL AND COALESCE(flags,'') NOT LIKE '%demo%'
-                      GROUP BY game, {col}, user_id""", (now,))
+                      GROUP BY game, {col}, user_id""", (now,))  # nosec B608  # col is one of two fixed names
     c.commit()
     db.set_setting("city_visits_backfilled", "1")
 
@@ -59,7 +59,7 @@ def visit(game, name, uid):
         from .economy import webhook
         who = db.val("SELECT display_name FROM users WHERE id=?", (uid,), "A driver")
         webhook("event", f"🗺️ First visit: {who} is the first in the company to reach **{name}** ({game.upper()}).")
-    except Exception:
+    except Exception:  # nosec B110
         pass
     return True
 

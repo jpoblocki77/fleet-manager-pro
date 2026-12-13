@@ -44,7 +44,7 @@ def long_path(path):
         n = ctypes.windll.kernel32.GetLongPathNameW(str(path), buf, len(buf))
         if 0 < n < len(buf):
             return buf.value
-    except Exception:  # noqa: BLE001  # no full form: keep the path as it is
+    except Exception:  # nosec B110  # noqa: BLE001  # no full form: keep the path as it is
         pass
     return path
 

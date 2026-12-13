@@ -56,7 +56,7 @@ def suggest(uid, q=None):
     q = q or quarter_key()
     s, e = quarter_bounds(q)
     where = "status='delivered' AND COALESCE(finished_at, started_at)>=? AND COALESCE(finished_at, started_at)<?"
-    rows = db.q(f"SELECT score, game_time_end, game_time_deadline, fuel_used, "
+    rows = db.q(f"SELECT score, game_time_end, game_time_deadline, fuel_used, "  # nosec B608  # where is a fixed string
                 f"COALESCE(NULLIF(driven_km,0), planned_km) km FROM jobs WHERE user_id=? AND {where}", (uid, s, e))
     out = {"quarter": q, "loads": len(rows)}
     if not rows:
@@ -66,7 +66,7 @@ def suggest(uid, q=None):
     on = 1 - late / len(rows)
     fuel, km = sum(r["fuel_used"] or 0 for r in rows), sum(r["km"] or 0 for r in rows)
     mine = fuel / km * 100 if fuel > 0 and km > 0 else None
-    team = db.one(f"SELECT SUM(fuel_used) f, SUM(COALESCE(NULLIF(driven_km,0), planned_km)) km FROM jobs "
+    team = db.one(f"SELECT SUM(fuel_used) f, SUM(COALESCE(NULLIF(driven_km,0), planned_km)) km FROM jobs "  # nosec B608  # where is a fixed string
                   f"WHERE fuel_used>0 AND {where}", (s, e))
     team = team["f"] / team["km"] * 100 if team and team["f"] and team["km"] else None
     fuel_score = _band(team / mine, (1.1, 1.0, 0.9, 0.8)) if mine and team else 3   # better than the fleet: higher

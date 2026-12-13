@@ -60,7 +60,7 @@ def kind_on(game, region, day):
     if not region:
         return "clear"
     day = day if isinstance(day, dt.date) else dt.date.fromisoformat(str(day))
-    rng = random.Random(f"fmp-wx-{db.setting('company_name', '')}-{game}-{region.lower()}-{day.isoformat()}")
+    rng = random.Random(f"fmp-wx-{db.setting('company_name', '')}-{game}-{region.lower()}-{day.isoformat()}")  # nosec B311  # game randomness, not security
     w = _weights(day.month)
     return rng.choices(list(w), weights=list(w.values()))[0]
 

@@ -160,7 +160,7 @@ def settle_job(job_id):
     ot_pay = 0.0
     if not own:                                       # hours past the weekly limit pay more
         from . import overtime
-        ot_h, ot_pay = overtime.extra(job, driver_pay)
+        ot_h, ot_pay = overtime.extra(job, driver_pay)  # nosec B610  # overtime.extra(), not Django
         if ot_pay:
             post("overtime", -ot_pay, f"Overtime job #{job_id} ({ot_h:g} h)", job_id=job_id)
             bank.earn(job["user_id"], ot_pay, f"Overtime for {route} ({ot_h:g} h)", job_id)
@@ -369,7 +369,7 @@ def _metric(uid, m):
     if m == "hazard":
         return db.val("SELECT COUNT(*) FROM weather_pay WHERE user_id=? AND kind IN ('fog','snow','storm')", (uid,), 0) or 0
     if m in ("season_podium", "season_gold"):
-        return db.val("SELECT COUNT(*) FROM season_awards WHERE user_id=?" + (" AND place=1" if m == "season_gold" else ""),
+        return db.val("SELECT COUNT(*) FROM season_awards WHERE user_id=?" + (" AND place=1" if m == "season_gold" else ""),  # nosec B608  # fixed fragment
                       (uid,), 0) or 0
     D = "status='delivered' AND user_id=?"
     sql = {
