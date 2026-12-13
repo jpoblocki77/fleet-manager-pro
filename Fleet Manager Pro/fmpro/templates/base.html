@@ -39,6 +39,9 @@
         ('/customers', ep.startswith('customers.'), 'apply', 'Customer Contracts', true, ''),
         ('/brokers', ep.startswith('brokers.'), 'megaphone', 'Load Brokers', S.brokers_on != '0', ''),
         ('/next-load', ep == 'nextload.page', 'route', 'Best Next Load', true, ''),
+        ('/tenders', ep.startswith('tenders.'), 'jobs', 'Shipper Tenders', S.tenders_on != '0', ''),
+        ('/weather', ep.startswith('weather.'), 'route', 'Weather &amp; Roads', S.weather_on != '0', ''),
+        ('/market', ep.startswith('market.'), 'chart', 'Freight Market', S.market_on != '0', ''),
         ('/short-loads', ep == 'nextload.short_page', 'route', 'Best Short Loads', true, ''),
         ('/planner', ep == 'insights.planner', 'route', 'Route Planner', true, ''),
         ('/map', ep == 'pages.live_map', 'map', 'Fleet Map', true, ''),
@@ -78,6 +81,8 @@
         ('/perks', ep.startswith('perks.'), 'trophy', 'Driver Perks', S.growth_on != '0', ''),
         ('/investments', ep.startswith('investments.'), 'chart', 'Investments', S.growth_on != '0', ''),
         ('/rivals', ep.startswith('rivals.'), 'trophy', 'Rivals', S.rivals_on != '0', ''),
+        ('/terminals', ep.startswith('terminals.'), 'home', 'Terminals', S.terminals_on != '0', ''),
+        ('/shop', ep.startswith('shop.'), 'cog', 'Repair Shop', S.shop_on != '0', ''),
       ]),
       ('Reports', [
         ('/reports', ep.startswith('reports.'), 'chart', 'Reports', true, ''),

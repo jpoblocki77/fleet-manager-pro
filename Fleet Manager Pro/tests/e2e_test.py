@@ -156,6 +156,10 @@ def main():
                         "units": "imperial", "currency": "$", "default_game": "ats", "starting_balance": "5000000"})
     check(r.status_code == 302, "setup creates company")
     check(db.setting("initialized") == "1", "initialized flag set")
+    # Weather hazard pay and the freight market change load pay; the older amount tests expect neutral rates. Both are
+    # turned on and tested in their own block (2.1.40 features).
+    db.set_setting("weather_on", "0")
+    db.set_setting("market_on", "0")
     cap = db.q("SELECT amount FROM ledger WHERE category='capital'")
     check([x["amount"] for x in cap] == [300000.0] and db.setting("starting_balance") == "300000",
           f"starting capital is locked at 300,000 (the form asked for 5,000,000; got {[x['amount'] for x in cap]})")
@@ -209,7 +213,10 @@ def main():
                        due_at=_due, pay_at=_due, status="open")
     dash_sc_ = c.get("/").get_data(as_text=True)
     check('id="sched-card"' in dash_sc_ and "Zed Brokers pays" in dash_sc_ and "The Boss off" in dash_sc_
-          and "Not A Broker" not in dash_sc_ and f'cal-ev-date">{_cv.short_date(_t0)}<' in dash_sc_, "the Schedule calendar shows today's time off and the broker's pay-by day")
+          and "Not A Broker" not in dash_sc_ and f'cal-ev-date">{_cv.short_date(_t0)}<' in dash_sc_
+          and (not _cv.schedule()["season"] or ("cal-dot-season" in dash_sc_ and 'href="/seasons" class="cal-ev-season"' in dash_sc_))
+          and 'class="cal-key' in dash_sc_ and "a member is off that day" in dash_sc_ and "an open broker invoice is due" in dash_sc_
+          and "the VTC season's last day" in dash_sc_, "the Schedule calendar shows today's time off and the broker's pay-by day")
     _sc = _cv.schedule(_t0.isoformat(), money=True)
     _cell = [d for w in _sc["weeks"] for d in w if d["today"]][0]
     check(_cell["off"] == ["The Boss"] and [i["payer"] for i in _cell["due"]] == ["Zed Brokers"]
@@ -219,6 +226,14 @@ def main():
     _sc = _cv.schedule("2026-12-12", money=False)
     check(_sc["weekday"] == 5 and _sc["today"] == "Saturday, Dec. 12" and _sc["weeks"][0][0]["d"] == 30
           and _sc["weeks"][0][0]["other"], "the schedule month: Monday-first weeks, Saturday 12 December 2026")
+    _dec31 = [d for w in _sc["weeks"] for d in w if d["iso"] == "2026-12-31"][0]
+    check(_dec31["season"] == "Season 2026 Q4" and _sc["season"] and _dec31 in _sc["events"]
+          and not any(d["season"] for w in _sc["weeks"] for d in w if d["iso"] != "2026-12-31"),
+          "the schedule marks the last day of the VTC season (Season 2026 Q4 ends Dec. 31)")
+    check(not _cv.schedule("2026-11-12")["season"], "a month with no season end has no season mark")
+    db.set_setting("seasons_on", "0")
+    check(not _cv.schedule("2026-12-12")["season"], "with seasons turned off the calendar shows no season end")
+    db.set_setting("seasons_on", "1")
     db.ex("DELETE FROM time_off WHERE id=?", (_to_id,))
     db.ex("DELETE FROM invoices WHERE id IN (?,?)", (_inv_b, _inv_f))
     check('href="https://discord.gg/uZF8HbfyUD" class="" target="_blank" rel="noopener"' in dash_dc_ and "Join our Discord" in dash_dc_,
@@ -5761,6 +5776,193 @@ def main():
         _e9.webhook = _real_hook9
         for k_, v_ in _set9.items():
             db.set_setting(k_, v_)
+    # ---- 2.1.40 features: regional terminals, shipper tenders, repair shop, weather, freight market
+    from fmpro import terminals as _ter, tenders as _tnd, shop as _shp, weather as _wx, market as _mkt, economy as _e40
+    from fmpro import rivals as _riv40, trips as _trp40
+    _hooks40 = []
+    _real_hook40, _real_kind40 = _e40.webhook, _wx.kind_on
+    _e40.webhook = lambda kind, text: _hooks40.append((kind, text))
+    _set40 = {k_: db.setting(k_, "") for k_ in ("weather_on", "market_on", "terminals_on", "tenders_on", "shop_on")}
+    for k_ in ("weather_on", "market_on"):
+        db.set_setting(k_, "0")                                  # each feature is turned on where it's tested
+    try:
+        _d40 = _cu_r("f40_drv", "Forty Driver", "fortydriverpw12", role="driver")
+        _d40c = _signin("f40_drv", "fortydriverpw12")
+        _d40c.get("/")
+        _boss40 = db.val("SELECT id FROM users WHERE username='boss'")
+        _n40 = _time.time()
+        _city40 = next((c_ for c_ in ("Sacramento", "Reno", "Las Vegas", "Phoenix", "Los Angeles", "Portland")
+                        if _riv40.region_of("ats", c_)), "Sacramento")
+        _reg40 = _riv40.region_of("ats", _city40)
+        _jn40 = [0]
+
+        def _job40(uid_=None, src=None, dst="Elko", revenue=1000, when=None):
+            _jn40[0] += 1
+            when = when or _time.time()
+            return db.insert("jobs", user_id=uid_ or _d40, game="ats", source="manual", status="delivered",
+                             cargo=f"FortyCargo{_jn40[0]}", source_city=src or _city40, destination_city=dst,
+                             income=revenue, revenue=revenue, driven_km=300, cargo_damage=0,
+                             started_at=when - 600, finished_at=when)
+
+        def _cat40(jid, cat):
+            return db.val("SELECT COALESCE(SUM(amount),0) FROM ledger WHERE job_id=? AND category=?", (jid, cat), 0)
+
+        print("Regional terminals")
+        check(_reg40 != "", f"the test city has a region ({_city40})")
+        check(_d40c.p("/terminals/new", {"game": "ats", "city": _city40, "slots": "4"}).status_code == 403
+              and not db.val("SELECT COUNT(*) FROM terminals"), "a driver can't open a terminal")
+        if _e40.balance() < 100000:
+            _e40.post("owner capital", 100000 - _e40.balance(), "Test money for the terminal tests")
+        _bal40 = _e40.balance()
+        post("/terminals/new", {"game": "ats", "city": _city40, "name": "West Yard", "slots": "4", "manager_id": str(_boss40)})
+        _t40 = db.one("SELECT * FROM terminals WHERE city=?", (_city40,))
+        check(_t40 and _t40["slots"] == 4 and _t40["region"] == _reg40, "the Owner opens a terminal")
+        check(round(_bal40 - _e40.balance(), 2) == round(_ter.open_fee() + _ter.rent_of(_t40), 2),
+              "opening it costs the fee and the first month's rent")
+        post("/terminals/new", {"game": "ats", "city": _city40.lower(), "slots": "4"})
+        post("/terminals/new", {"game": "ats", "city": "Nowhere", "slots": "999"})
+        check(db.val("SELECT COUNT(*) FROM terminals") == 1, "a second terminal in the same city and a bad slot count are refused")
+        post("/terminals/assign", {"kind": "driver", "id": str(_d40), "terminal_id": str(_t40["id"])})
+        check(db.val("SELECT terminal_id FROM users WHERE id=?", (_d40,)) == _t40["id"], "a driver gets a home terminal")
+        _tj40 = _job40()
+        _e40.settle_job(_tj40)
+        check(_cat40(_tj40, "terminal bonus") == round(1000 * _ter.bonus_pct() / 100, 2), "a load from a terminal city earns the bonus")
+        _ter.on_delivery(db.one("SELECT * FROM jobs WHERE id=?", (_tj40,)))
+        check(db.val("SELECT COUNT(*) FROM terminal_bonuses WHERE job_id=?", (_tj40,)) == 1, "the bonus is paid once")
+        check(_d40c.get("/terminals").status_code == 200 and "West Yard" in c.get("/terminals").get_data(as_text=True),
+              "the Terminals page lists it")
+        post(f"/terminals/{_t40['id']}/close", {})
+        check(db.val("SELECT status FROM terminals WHERE id=?", (_t40["id"],)) != "open", "a terminal can be closed")
+        check(post("/terminals/999999/close", {}).status_code == 404, "an unknown terminal is refused")
+
+        print("Shipper tenders")
+        _td40 = _tnd.post_tender("ats", _n40, __import__("random").Random(40))
+        _tt40 = db.one("SELECT * FROM tenders WHERE id=?", (_td40,))
+        check(_tt40["status"] == "open" and _tt40["loads"] >= 4, "a shipper puts a lane out to tender")
+        _per40 = _tnd._per_unit()[1]
+        check(_d40c.p(f"/tenders/{_td40}/bid", {"rate": str(_tt40["est_rate"] * _per40)}).status_code == 403,
+              "a driver can't bid")
+        post(f"/tenders/{_td40}/bid", {"rate": str(_tt40["est_rate"] * 5 * _per40)})
+        check(not db.val("SELECT COUNT(*) FROM tender_bids WHERE tender_id=?", (_td40,)), "a silly bid is refused")
+        post(f"/tenders/{_td40}/bid", {"rate": str(round(_tt40["est_rate"] * 0.6 * _per40, 4))})
+        check(db.val("SELECT COUNT(*) FROM tender_bids WHERE tender_id=? AND bidder='us'", (_td40,)) == 1, "a Manager bids")
+        _tnd.process(_tt40["closes_at"] + 1, __import__("random").Random(1))
+        _tt40 = db.one("SELECT * FROM tenders WHERE id=?", (_td40,))
+        check(_tt40["status"] == "active" and _tt40["winner"] == "us", f"the lowest bid wins ({_tt40['status']}, {_tt40['winner']})")
+        _tnj40 = _job40(src=_tt40["from_city"], dst=_tt40["to_city"], revenue=1, when=_tt40["starts_at"] + 3600)
+        _e40.settle_job(_tnj40)
+        check(_cat40(_tnj40, "tender rate") > 0 and db.val("SELECT delivered FROM tenders WHERE id=?", (_td40,)) == 1,
+              "a load on the lane counts toward the volume and is topped up to the bid rate")
+        _tnd.on_delivery(db.one("SELECT * FROM jobs WHERE id=?", (_tnj40,)))
+        check(db.val("SELECT delivered FROM tenders WHERE id=?", (_td40,)) == 1, "a load counts once")
+        _tnd.process(_tt40["ends_at"] + 1)
+        _tt40 = db.one("SELECT * FROM tenders WHERE id=?", (_td40,))
+        check(_tt40["status"] == "failed" and _tt40["owed"] > 0 and _e40.balance() is not None,
+              "a contract that ends short pays the penalty")
+        check(_d40c.get("/tenders").status_code == 200, "the Tenders page opens")
+        check(post("/tenders/999999/bid", {"rate": "1"}).status_code == 404, "an unknown tender is refused")
+
+        print("Repair shop and parts stock")
+        _tr40 = db.insert("trucks", brand="Volvo", model="VNL", plate="SHOP1", status="active", wear_engine=0.03,
+                          wear_chassis=0.02, assigned_user_id=_d40, odometer=1000, created_at=_n40)
+        check(_d40c.p("/shop/hire", {"name": "Nope"}).status_code == 403 and not _shp.mechanics(), "a driver can't hire")
+        post("/shop/hire", {"name": "Mo Mechanic"})
+        _m40 = _shp.mechanics()
+        check(len(_m40) == 1 and _m40[0]["wage"] == _shp.wage(), "the Owner hires a mechanic")
+        post("/shop/parts", {"qty": "3"})
+        check(_shp.kits() == 3, "parts kits are bought")
+        post("/shop/parts", {"qty": "0"})
+        check(_shp.kits() == 3, "a bad quantity is refused")
+        post("/shop/send", {"truck_id": str(_tr40)})
+        _q40 = db.one("SELECT * FROM repair_queue WHERE truck_id=?", (_tr40,))
+        check(_q40 and _q40["kits"] == __import__("math").ceil(_q40["wear_pct"]) and _q40["status"] == "queued"
+              and db.val("SELECT status FROM trucks WHERE id=?", (_tr40,)) == "maintenance",
+              "a truck with 5% wear goes in; it waits for parts")
+        check(db.val("SELECT parts_warned FROM repair_queue WHERE id=?", (_q40["id"],)) == 1, "the staff are told parts are short")
+        post("/shop/parts", {"qty": "5"})
+        _shp.process(_n40)
+        check(db.val("SELECT status FROM repair_queue WHERE id=?", (_q40["id"],)) == "working" and _shp.kits() == 8 - _q40["kits"],
+              "with parts in, a mechanic starts and the kits are used")
+        check(post(f"/shop/mechanics/{_m40[0]['id']}/fire", {}).status_code == 302 and len(_shp.mechanics()) == 1,
+              "a busy mechanic can't be let go")
+        _shp.process(_n40 + _shp.hours_for(_q40["wear_pct"]) * 3600 + 1)
+        _tr40r = db.one("SELECT * FROM trucks WHERE id=?", (_tr40,))
+        check(_tr40r["status"] == "active" and _shp.wear_pct(_tr40r) == 0 and _tr40r["shop_credit"] == _q40["wear_pct"],
+              "when the time is up the truck is fixed and back on the road")
+        check(_shp.absorb(_tr40, 3.0) == 0 and _shp.absorb(_tr40, 4.0) == 2.0, "the game repair after it is free up to what the shop fixed")
+        post("/shop/send", {"truck_id": str(_tr40)})
+        check(db.val("SELECT COUNT(*) FROM repair_queue WHERE truck_id=?", (_tr40,)) == 1, "a truck with no wear isn't taken")
+        check(_d40c.get("/shop").status_code == 200 and "Mo Mechanic" in c.get("/shop").get_data(as_text=True), "the Repair Shop page opens")
+        check(post("/shop/999999/cancel", {}).status_code == 404, "an unknown queue entry is refused")
+
+        print("Weather and road events")
+        db.set_setting("weather_on", "1")
+        _wd40 = _wx.week("ats")
+        check(len(_wd40[0]) == 7 and _wd40[1] and all(k_ in _wx.KINDS for r_ in _wd40[1] for k_ in r_["days"]),
+              "the week's forecast covers every region")
+        check(_wx.kind_on("ats", _reg40, "2026-12-01") == _wx.kind_on("ats", _reg40, "2026-12-01"), "the weather is the same all day")
+        _wx.kind_on = lambda game, region, day: "storm" if region else "clear"
+        _wj40 = _job40(revenue=1000)
+        _xp40 = db.val("SELECT xp FROM users WHERE id=?", (_d40,), 0)
+        _e40.settle_job(_wj40)
+        check(_cat40(_wj40, "hazard pay") == round(1000 * 1.0 * _wx.pct() / 100, 2), "a load through a storm earns hazard pay")
+        _wr40 = db.one("SELECT * FROM weather_pay WHERE job_id=?", (_wj40,))
+        check(_wr40 and _wr40["kind"] == "storm" and _wr40["xp"] == int(db.setting_f("hazard_xp", 50))
+              and db.val("SELECT xp FROM users WHERE id=?", (_d40,), 0) - _xp40 >= _wr40["xp"], "and hazard XP")
+        check(_wx.on_delivery(db.one("SELECT * FROM jobs WHERE id=?", (_wj40,))) == 0
+              and db.val("SELECT COUNT(*) FROM ledger WHERE job_id=? AND category='hazard pay'", (_wj40,)) == 1, "hazard pay is paid once")
+        for _ in range(4):
+            _e40.settle_job(_job40())
+        check(db.val("SELECT 1 FROM user_achievements WHERE user_id=? AND code='storm_5'", (_d40,)), "5 stormy loads earn Storm Chaser")
+        _ww40 = _wx.warnings("ats", [_city40, "Elko"])
+        check(_ww40 and _ww40[0]["city"] == _city40 and _ww40[0]["kind"] == "storm", "the trip planner's warning list")
+        _pl40 = _trp40.plan("ats", _city40, [{"source_city": _city40, "destination_city": "Elko", "cargo": "x", "revenue": 0}])
+        check(any(w_["kind"] == "storm" for w_ in _pl40["legs"][0].get("weather", [])), "each trip leg lists the weather")
+        check(_wx.pay_boost("ats", _city40) == _wx.pct() / 100 and _wx.booster("ats")(_city40, "") == _wx.pct() / 100,
+              "Best Next Load and broker offers add the hazard pay")
+        _wpg40 = _d40c.get("/weather").get_data(as_text=True)
+        check('id="weather-week"' in _wpg40 and 'class="wx-row' in _wpg40 and 'id="weather-pay"' in _wpg40, "the Weather page opens")
+        db.set_setting("weather_on", "0")
+        _wj40b = _job40()
+        _e40.settle_job(_wj40b)
+        check(_cat40(_wj40b, "hazard pay") == 0 and _wx.pay_boost("ats", _city40) == 0, "turning weather off stops hazard pay")
+        _wx.kind_on = _real_kind40
+
+        print("Freight market")
+        db.set_setting("market_on", "1")
+        _mf40 = _mkt.factors("ats")
+        check(_mf40 and all(_mkt.LOW <= f_ <= _mkt.HIGH for f_ in _mf40.values()), "this week's index is 0.80 to 1.25 everywhere")
+        check(db.val("SELECT COUNT(DISTINCT week) FROM market_index WHERE game='ats'") == _mkt.HISTORY, "past weeks are filled in for the trend")
+        _mkt.ensure("ats")
+        check(db.val("SELECT COUNT(*) FROM market_index WHERE game='ats'") == _mkt.HISTORY * len(_mf40), "it's worked out once a week")
+        db.ex("UPDATE market_index SET factor=1.2 WHERE game='ats' AND region=? AND week=?", (_reg40, _mkt._wk(_time.time())))
+        check(abs(_mkt.premium_pct("ats", _city40) - 0.1) < 1e-9 and abs(_mkt.booster("ats")(_city40) - 0.1) < 1e-9,
+              "a busy region adds half its index over 1 to the pay")
+        _mj40 = _job40(revenue=1000)
+        _e40.settle_job(_mj40)
+        check(_cat40(_mj40, "market premium") == 100.0, "a load picked up there earns the market premium")
+        check(_mkt.on_delivery(db.one("SELECT * FROM jobs WHERE id=?", (_mj40,))) == 0
+              and db.val("SELECT COUNT(*) FROM ledger WHERE job_id=? AND category='market premium'", (_mj40,)) == 1, "once")
+        check(any(l_["from_city"].lower() == _city40.lower() and l_["factor"] == 1.2 for l_ in _mkt.best_lanes("ats", 50)), "the best lanes this week")
+        check('id="market-tile"' in c.get("/").get_data(as_text=True), "the dashboard shows the busy lanes")
+        _mpg40 = _d40c.get("/market").get_data(as_text=True)
+        check('id="market-heat"' in _mpg40 and 'class="market-lane' in _mpg40, "the Freight Market page opens")
+        db.set_setting("market_on", "0")
+        _mj40b = _job40()
+        _e40.settle_job(_mj40b)
+        check(_cat40(_mj40b, "market premium") == 0 and _mkt.premium_pct("ats", _city40) == 0, "turning the market off stops the premium")
+
+        print("Nav for the new pages")
+        _nav40 = c.get("/").get_data(as_text=True)
+        check(all(h_ in _nav40 for h_ in ('href="/terminals"', 'href="/tenders"', 'href="/shop"')), "the menu has the new pages")
+        check(not _hooks40 or all(isinstance(t_, str) for _k, t_ in _hooks40), "webhook posts are text")
+    finally:
+        _e40.webhook = _real_hook40
+        _wx.kind_on = _real_kind40
+        for k_, v_ in _set40.items():
+            db.set_setting(k_, v_)
+        db.set_setting("weather_on", "0")
+        db.set_setting("market_on", "0")
     # ---- end 2.1.18 features
     check('id="nav-msg-pill"' in page and 'id="nav-app-pill"' in page, "the menu keeps the Messages and Recruitment counters")
     post(f"/recruitment/{rid_}", {"action": "interview", "notes": "call Friday"})
@@ -6397,6 +6599,18 @@ def main():
     ou = db.val("SELECT id FROM users WHERE username='oouser'")
     ok_, m_ = oo.start(ou, "used", "lease")
     check(not ok_ and "turned off" in m_, "owner-operators are off to start")
+    # the Owner can go owner-operator even with it off for drivers
+    _own_ = db.val("SELECT id FROM users WHERE role='owner' AND status!='removed' ORDER BY id LIMIT 1")
+    with app.test_request_context():
+        check(oo.allowed(_own_) and not oo.allowed(ou) and oo.card(_own_)["on"] and oo.card(ou) is None,
+              "owner-operators off: the Owner may still run their own truck, a driver may not")
+    _txe.post("bonus", 100000, "Test money", account="driver", user_id=_own_)
+    ok_, m_ = oo.start(_own_, "used", "buy")
+    check(ok_ and oo.active(_own_) and oo.active(_own_)["how"] == "buy", f"the Owner bought their own truck ({m_})")
+    if _own_ == uid:
+        check('id="own-truck"' in c.get("/bank").get_data(as_text=True), "the Owner's My Bank shows Your own truck")
+    ok_, m_ = oo.end(_own_)
+    check(ok_ and not oo.active(_own_), "and sold it back")
     db.set_setting("owner_operators", "1")
     try:
         ok_, m_ = oo.start(ou, "used", "lease")
@@ -9439,7 +9653,8 @@ def main():
         oc_ = _oo.compare(boss_id_)
         dp_ = c.get(f"/drivers/{boss_id_}").get_data(as_text=True)
         check(oc_ and oc_["loads"] >= 1 and oc_["best"] and len(oc_["trucks"]) >= 1
-              and "Company driver or owner-operator?" in dp_ and "Owner-operators are turned off" in dp_
+              and "Company driver or owner-operator?" in dp_ and "Owner-operators are turned off" not in dp_
+              and "Get a truck of your own on My Bank" in dp_
               and f"{oc_['company']:,.0f}" in dp_ and abs(oc_["share"] - oc_["revenue"] * oc_["share_pct"] / 100) < 0.01,
               f"the driver page compares company pay with owning a truck over the last 30 days ({oc_ and oc_['company']})")
         # 2.1.14: the distance a week above which owning pays more (or that it never does)

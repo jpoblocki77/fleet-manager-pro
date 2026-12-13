@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Tenders{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>📑 Shipper tenders</h1><p>Big shippers put a lane out to tender: a number of loads over some weeks. Bid a rate per {{ unit }} against the rival companies; the lowest bid wins, with a small edge for good on-time delivery{% if ot is not none %} (yours: {{ ot }}%){% endif %}. A won tender pays at least your rate on every load of that lane, and costs {{ penalty|money }} for each load short of the volume or the on-time target.{% if not on %} Tenders are off in Settings.{% endif %}</p></div>
+</div>
+<div class="card flush" id="tender-list"><div class="table-wrap"><table><thead><tr><th>Shipper</th><th>Lane</th><th class="num">Loads</th><th class="num">Weeks</th><th class="num">Estimate / {{ unit }}</th><th class="num">On time</th><th>Status</th><th></th></tr></thead><tbody>
+{% for t in tenders %}<tr class="tender" data-id="{{ t.id }}" data-status="{{ t.status }}">
+  <td><b>{{ t.shipper }}</b> <span class="small muted">{{ t.game|upper }}</span></td>
+  <td>{{ t.from_city }} → {{ t.to_city }} <span class="small muted">{{ (t.km / per)|round|int }} {{ unit }}</span></td>
+  <td class="num">{% if t.status in ('active', 'done', 'failed') %}{{ t.delivered }} / {% endif %}{{ t.loads }}</td>
+  <td class="num">{{ t.weeks }}</td>
+  <td class="num">{{ (t.est_rate * per)|money(2) }}</td>
+  <td class="num">{% if t.pct is not none %}{{ t.pct }}% <span class="small muted">of {{ t.min_on_time }}%</span>{% else %}{{ t.min_on_time }}%{% endif %}</td>
+  <td>{% if t.status == 'open' %}<span class="badge">Open · {{ t.hours_left }} h</span> <span class="small muted">{{ t.bidders }} bid{{ '' if t.bidders == 1 else 's' }}</span>
+      {% elif t.status == 'active' %}<span class="badge ok">Won · {{ t.days_left }} days left</span> <span class="small muted">at {{ (t.our_bid * per)|money(2) }}</span>
+      {% elif t.status == 'done' %}<span class="badge ok">Complete</span>
+      {% elif t.status == 'failed' %}<span class="badge warn">Ended short · −{{ t.owed|money }}</span>
+      {% elif t.status == 'lost' %}<span class="badge">Lost to {{ t.winner }}</span> <span class="small muted">{{ (t.win_rate * per)|money(2) }} vs your {{ (t.our_bid * per)|money(2) }}</span>
+      {% elif t.status == 'missed' %}<span class="small muted">Went to {{ t.winner or 'another carrier' }}</span>
+      {% else %}<span class="small muted">No bids</span>{% endif %}</td>
+  <td>{% if t.status == 'open' and can('dispatcher') %}<form method="post" action="/tenders/{{ t.id }}/bid" style="display:inline-flex;gap:6px;align-items:center">{{ csrf() }}
+      <input name="rate" type="number" step="0.01" min="{{ (t.est_rate * per * lo)|round(2) }}" max="{{ (t.est_rate * per * hi)|round(2) }}" value="{{ ((t.mine or t.est_rate) * per)|round(2) }}" aria-label="Your rate per {{ unit }}" style="width:90px">
+      <button class="btn sm primary">{{ 'Change bid' if t.mine else 'Bid' }}</button></form>
+      {% if t.mine %}<form method="post" action="/tenders/{{ t.id }}/withdraw" style="display:inline">{{ csrf() }}<button class="btn sm ghost">Withdraw</button></form>{% endif %}
+    {% elif t.status == 'open' and t.mine %}<span class="small muted">Your bid: {{ (t.mine * per)|money(2) }}</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="8" class="muted">No tenders yet. Shippers post about one a week for each game you drive.</td></tr>{% endfor %}
+</tbody></table></div></div>
+<p class="small muted">Bids stay open 3 days. A company can run {{ max_active }} won tenders at once. A load counts when it runs the tender's lane, from and to the same cities.</p>
+{% endblock %}

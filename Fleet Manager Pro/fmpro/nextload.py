@@ -346,6 +346,8 @@ def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, place
     from . import customers
     deals = customers.running(game)
     reps = customers.reps(game)
+    from . import market, weather
+    wx_boost, mk_boost = weather.booster(game), market.booster(game)
     out = []
     if states:
         st_ids, st_names = city_states(game)
@@ -407,6 +409,9 @@ def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, place
             if deals else None
         bonus = pay * deal["bonus_pct"] / 100 if deal else 0.0          # paid when it arrives on time and damage-free
         pay += bonus
+        wx = pay * wx_boost(src_name, dst_name)                         # hazard pay for bad weather at either end
+        mk = (pay - bonus) * mk_boost(src_name)                         # market premium for a busy pickup region
+        pay += wx + mk
         cost = loaded * (r["fuel"] + r["wear"] + r["pay"]) + empty * (r["fuel"] + r["wear"])
         profit = pay - cost
         try:
@@ -428,7 +433,7 @@ def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, place
                "loaded_km": loaded, "empty_km": empty, "pay": round(pay, 2), "cost": round(cost, 2),
                "profit": round(profit, 2), "per_km": profit / (loaded + empty), "basis": basis, "loads": n, "hired": nh,
                "rough": rough, "deal": {"company": deal["company"], "pct": deal["bonus_pct"], "bonus": round(bonus, 2)} if deal else None,
-               "urgency": urgency, "hours": hours, "key": key,
+               "urgency": urgency, "hours": hours, "key": key, "hazard": round(wx, 2), "market": round(mk, 2),
                "rep_from": customers.rep_of(reps, game, companies.get(src_co) or nice(src_co)),
                "rep_to": customers.rep_of(reps, game, companies.get(dst_co) or nice(dst_co)),
                "raw_pay": round(raw * (1 + (deal["bonus_pct"] if deal else 0) / 100), 2)}

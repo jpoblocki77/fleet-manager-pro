@@ -92,6 +92,15 @@ def hos_drive(minutes, state, rules):
         left -= step
 
 
+def _wx(game, src, dst):
+    """Bad weather or roadworks at either end of a leg today (empty when the weather's fine or weather is off)."""
+    try:
+        from . import weather
+        return weather.warnings(game, [src, dst])
+    except Exception:  # noqa: BLE001  # no region data: no warning
+        return []
+
+
 def plan(game, start_city, legs, driver_id=None, rates=None):
     """Work out a trip. legs: [{source_city, destination_city, cargo, revenue (0 = estimate), deadline_h (hours from
     the start, or None)}]. Returns {legs: [...], totals...}."""
@@ -130,13 +139,14 @@ def plan(game, start_city, legs, driver_id=None, rates=None):
             per = (rates.get("cargo") or {}).get((lg.get("cargo") or "").lower())
             per = per[0] if per else rates.get("avg")
             if per:
-                rev, estimated = round(per * loaded, 2), True
+                from . import market
+                rev, estimated = round(per * loaded * (1 + market.premium_pct(game, src)), 2), True
         dl = lg.get("deadline_h")
         eta_h = state["clock"] / 60
         out.append({**lg, "seq": i + 1, "deadhead": round(dead, 1), "loaded": round(loaded, 1),
                     "revenue": rev, "estimated": estimated, "eta_h": round(eta_h, 1),
                     "breaks": state["breaks"] - b0, "rests": state["rests"] - r0,
-                    "late": dl is not None and eta_h > float(dl),
+                    "late": dl is not None and eta_h > float(dl), "weather": _wx(game, src, dst),
                     "spare_h": round(float(dl) - eta_h, 1) if dl is not None else None})
         tot["deadhead"] += dead
         tot["loaded"] += loaded

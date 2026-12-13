@@ -22,7 +22,8 @@ def _local_day(ts):
 
 
 def schedule(day=None, money=False):
-    """{title, today, weekday, weeks: [[{d, iso, today, other, off: [names], due: [{payer, amount, id}]}]], events}."""
+    """{title, today, weekday, weeks: [[{d, iso, today, other, off: [names], due: [{payer, amount, id}], season}]], events}.
+    season is the label of the VTC season that ends that day ("Season 2026 Q4"), on a quarter's last day."""
     t = _dt.date.fromisoformat(day or timeoff.today())
     days = calendar.Calendar(0).monthdatescalendar(t.year, t.month)
     first, last = days[0][0].isoformat(), days[-1][-1].isoformat()
@@ -41,8 +42,19 @@ def schedule(day=None, money=False):
         for r in db.q("SELECT id, payer, amount, due_at FROM invoices WHERE kind='broker' AND status='open' "
                       "AND due_at>=? AND due_at<? ORDER BY due_at", (lo, hi)):
             due.setdefault(_local_day(r["due_at"]), []).append({"id": r["id"], "payer": r["payer"], "amount": r["amount"]})
+    season = {}
+    from . import seasons
+    if seasons.on():
+        for w in days:
+            for x in w:
+                nxt = x + _dt.timedelta(days=1)
+                if nxt.day == 1 and nxt.month in (1, 4, 7, 10):
+                    season[x.isoformat()] = f"Season {x.year} Q{(x.month - 1) // 3 + 1}"
     weeks = [[{"d": x.day, "date": short_date(x), "iso": x.isoformat(), "today": x == t, "other": x.month != t.month,
-               "off": off.get(x.isoformat(), []), "due": due.get(x.isoformat(), [])} for x in w] for w in days]
-    events = [c for w in weeks for c in w if not c["other"] and c["iso"] >= t.isoformat() and (c["off"] or c["due"])]
+               "off": off.get(x.isoformat(), []), "due": due.get(x.isoformat(), []),
+               "season": season.get(x.isoformat())} for x in w] for w in days]
+    events = [c for w in weeks for c in w if not c["other"] and c["iso"] >= t.isoformat() and (c["off"] or c["due"] or c["season"])]
     return {"title": t.strftime("%B %Y"), "today": t.strftime("%A, ") + short_date(t), "weekday": t.weekday(),
-            "weeks": weeks, "events": events, "money": money}
+            "weeks": weeks, "events": events, "money": money,
+            "seasons_on": bool(season) or seasons.on(),
+            "season": any(not c["other"] for w in weeks for c in w if c["season"])}

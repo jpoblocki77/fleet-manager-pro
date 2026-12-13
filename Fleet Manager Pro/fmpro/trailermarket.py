@@ -68,7 +68,7 @@ def buy(uid, tid):
     """An owner-operator buys a listed trailer. Returns (ok, message)."""
     from . import bank, economy, owneroperator, savings
     cur = db.setting("currency", "$")
-    if not owneroperator.enabled():
+    if not owneroperator.allowed(uid):
         return False, "Owner-operators are turned off in this company, so drivers can't own trailers."
     with bank.lock:
         t = db.one("SELECT * FROM trailers WHERE id=?", (tid,))
@@ -104,7 +104,7 @@ def page():
     if perms.has("markets"):
         own = [t for t in db.q("SELECT * FROM trailers WHERE market_price IS NULL AND status NOT IN ('sold','returned') "
                                "ORDER BY name") if can_list(t)]
-    return render_template("trailer_market.html", trailers=listed(), on=owneroperator.enabled(),
+    return render_template("trailer_market.html", trailers=listed(), on=owneroperator.allowed(me["id"]),
                            oo=owneroperator.active(me["id"]), mine=owned_by(me["id"]), own=own)
 
 

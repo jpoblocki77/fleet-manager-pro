@@ -270,6 +270,8 @@ class JobTracker:
         # in-game repair: wear drops noticeably (a quick-job truck is the game's: it repairs it for free)
         if self.last_wear and sum(self.last_wear) - sum(wear) > 0.01 and not row.get("quick_job"):
             drop = sum(self.last_wear) - sum(wear)
+            from .. import shop
+            drop = shop.absorb(row["id"], drop * 100) / 100   # what the company's own shop already fixed is free
             bill = round(drop * 100 * db.setting_f("repair_cost_per_pct", 40), 2)
             cost, covered = insurance.claim(v.get("game") or row.get("game"), bill)   # the policy pays its part
             from .. import warranty
@@ -881,9 +883,11 @@ class LocalSampler(threading.Thread):
                             fn()
                         except Exception:  # noqa: BLE001  # never stop the tracker over it
                             logging.getLogger(__name__).exception(name)
-                    from .. import budget, rivals, seasons
+                    from .. import budget, market, rivals, seasons, shop, tenders, terminals, weather
                     for name, fn in (("budget alerts", budget.process), ("season close", seasons.process),
-                                     ("rivals", rivals.process)):
+                                     ("rivals", rivals.process), ("terminals", terminals.process),
+                                     ("tenders", tenders.process), ("repair shop", shop.process),
+                                     ("weather", weather.process), ("market", market.process)):
                         try:
                             fn()
                         except Exception:  # noqa: BLE001  # never stop the tracker over it

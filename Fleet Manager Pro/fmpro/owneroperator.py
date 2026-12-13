@@ -70,6 +70,14 @@ def enabled():
     return db.setting("owner_operators", "0") == "1"
 
 
+def allowed(uid):
+    """Can this member run a truck of their own? Drivers when owner-operators are on; the Owner always, since the
+    Owner sets the rules (the setting is about whether drivers may)."""
+    if enabled():
+        return True
+    return bool(uid) and db.val("SELECT role FROM users WHERE id=? AND status!='removed'", (uid,)) == "owner"
+
+
 def share():
     """The percent of a load's pay an owner-operator keeps."""
     return max(40.0, min(95.0, db.setting_f("oo_share", 72.0)))
@@ -110,7 +118,7 @@ def offers(uid):
 def card(uid):
     """What My Bank shows about owning a truck, or None when it's off and the driver never had one."""
     row = active(uid)
-    if not enabled() and not row:
+    if not allowed(uid) and not row:
         return None
     from . import drivercredit
     c = drivercredit.info(uid, marks=0)
@@ -118,7 +126,7 @@ def card(uid):
         row = dict(row, name=row.get("truck_name") or BY_KEY.get(row["kind"], (row["kind"], 0))[0])
         row["end_fee"] = round(row["weekly"] * END_FEE_WEEKS, 2) if row["how"] == "lease" else 0
         row["buy_back"] = round(row["price"] * BUY_BACK_PCT / 100, 2) if row["how"] != "lease" else 0
-    return {"on": enabled(), "row": row, "offers": offers(uid), "ok": c["oo"], "score": c["score"], "share": share(),
+    return {"on": allowed(uid), "row": row, "offers": offers(uid), "ok": c["oo"], "score": c["score"], "share": share(),
             "insurance": insurance(), "weeks": LEASE_WEEKS, "down_pct": DOWN_PCT, "fee_weeks": END_FEE_WEEKS,
             "buy_back_pct": BUY_BACK_PCT}
 
@@ -127,7 +135,7 @@ def start(uid, kind, how):
     """Buy (how='buy') or lease-purchase (how='lease') a truck. Returns (ok, message)."""
     from . import drivercredit
     cur = db.setting("currency", "$")
-    if not enabled():
+    if not allowed(uid):
         return False, "Owner-operators are turned off in this company."
     if kind not in BY_KEY or how not in ("buy", "lease"):
         return False, "Pick a truck and how to pay for it."

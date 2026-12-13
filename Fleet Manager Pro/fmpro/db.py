@@ -285,6 +285,11 @@ DEFAULT_SETTINGS = {
     "dotm_on": "1", "dotm_days": "5", "dotm_xp": "500",  # dotm.py: Driver of the Month vote
     "budget_alerts_on": "1", "seasons_on": "1", "season_xp": "1000", "season_bonus": "0",  # budget.py, seasons.py
     "trips_on": "1", "rivals_on": "1", "rivals_count": "4",  # trips.py, rivals.py
+    "terminals_on": "1", "terminal_rent_per_slot": "250", "terminal_open_fee": "20000", "terminal_bonus_pct": "5",  # terminals.py
+    "tenders_on": "1", "tender_base_rate": "1.8", "tender_penalty": "1500",  # tenders.py
+    "shop_on": "1", "mechanic_wage": "900", "shop_parts_price": "20",  # shop.py
+    "weather_on": "1", "hazard_pay_pct": "8", "hazard_xp": "50",  # weather.py
+    "market_on": "1",  # market.py
     "handbook_block": "0", "handbook_remind_days": "3", "welcome_xp": "250", "accident_damage_pct": "10",
     "accident_safety": "1", "accident_charge_pct": "0",  # handbook.py, welcome.py, accidents.py
     "referral_on": "1", "referral_loads": "5", "referral_xp": "500", "referral_cash": "5000",  # referral.py
@@ -427,8 +432,8 @@ def init(path):
     from . import polls, handbook, welcome, accidents
     for m in (polls, handbook, welcome, accidents):
         m.init()
-    from . import budget, seasons, trips, rivals
-    for m in (budget, seasons, trips, rivals):
+    from . import budget, seasons, trips, rivals, terminals, tenders, shop, weather, market
+    for m in (budget, seasons, trips, rivals, terminals, tenders, shop, weather, market):
         m.init()
     if setting("repair_cost_lowered") != "1":            # 0.02: 180 per 1% wear made repairs cost far too much
         if setting("repair_cost_per_pct") == "180":

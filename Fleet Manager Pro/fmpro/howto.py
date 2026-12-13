@@ -88,6 +88,8 @@ GUIDES = {
         "The statement lists every deposit, traffic ticket and fine; Pay slips lists the loads in each payday.",
         "Personal loans: pick one of four APRs and the money is in your account straight away; it is paid back every Friday.",
         ("admin", "Driver accounts at the bottom opens any driver's account you manage."),
+        ("owner", "Your own truck: as the Owner you can go owner-operator here even when drivers can't. You keep a share of "
+                  "each load's pay and pay your own fuel, repairs and insurance from this account."),
     ],
     "cdl": [
         "Take the drivers test to get your licence: two in-game hours, in your own truck, with the game running.",
@@ -371,6 +373,31 @@ GUIDES = {
         "Three to five computer-run companies compete with yours in each game. Each has a home region.",
         "Where a rival holds a big share, brokers offer fewer premium loads there and pay less for them. Every load you deliver from that region pushes it back.",
         ("owner", "A rival that runs out of money goes broke. Buy it out within a few weeks and its trucks join your fleet."),
+    ],
+    "terminals": [
+        "Terminals are yards the company rents in cities. Each has parking slots, a monthly rent and a branch manager.",
+        "A load that starts or ends in a terminal's city earns the terminal bonus. Each terminal shows this month's loads, profit, bonuses and rent.",
+        ("admin", "Open a terminal, then give trucks and drivers a home terminal below. A truck needs a free parking slot."),
+    ],
+    "tenders": [
+        "Shippers put a lane out to tender: a number of loads between two cities over some weeks. Bidding stays open for 3 days.",
+        "The lowest rate wins; a company with a good on-time record gets a small edge.",
+        "Won lanes pay at least your bid rate. At the end the company owes a penalty for each load short and for an on-time rate under the target.",
+        ("dispatcher", "Type your rate per mile (or km) and press Bid. You can change or withdraw it until bidding closes."),
+    ],
+    "shop": [
+        "The company's own repair shop fixes trucks for less than the dealer, using parts from stock.",
+        "A truck in the shop is off the road until it's done. Each mechanic fixes a set amount of wear an hour.",
+        ("admin", "Hire mechanics, buy parts and send trucks in. Mechanics are paid every week, busy or not."),
+    ],
+    "weather": [
+        "Each region gets a forecast every week: clear, rain, fog, snow, storms or roadworks.",
+        "Loads that start or end in bad weather earn hazard pay and XP, but are more likely to run late. The trip planner warns about them.",
+    ],
+    "market": [
+        "Each region's freight demand moves every week with the season and how much the company hauls there.",
+        "Busy regions pay more. The job board, Best Next Load, the trip planner and the budget all use these rates.",
+        "Best lanes this week lists the routes into the busiest regions.",
     ],
 }
 

@@ -107,7 +107,7 @@ def make_offers(now=None, force=False):
     now = now or time.time()
     if not on():
         return 0
-    from . import marketing, rivals, training, upgrades
+    from . import market, marketing, rivals, training, upgrades, weather
     every = min(upgrades.offer_every(EVERY_H), min([marketing.offer_every(g, EVERY_H, now) for g in ("ats", "ets2")]))
     if not force and now - db.setting_f("brokers_last_offer", 0.0) < every * HOUR:
         return 0
@@ -144,6 +144,8 @@ def make_offers(now=None, force=False):
             needs = rng.choice(special)
             premium *= 1.5
         premium *= rivals.premium_factor(game, lane["a"])    # a rival that holds the region keeps rates down
+        premium *= market.factor(game, lane["a"]) if market.on() else 1.0   # busy regions pay more
+        premium *= 1 + weather.pay_boost(game, lane["a"], lane["b"])          # brokers pay extra to move it in a storm
         premium = max(100.0, round(premium * (1 + boost) * (1 + rep) / 10) * 10)
         lim = round(premium * (1 + room * rng.uniform(0.4, 1.0) + (s - 50) / 500) * (1 + rep), 2)
         oid = db.insert("broker_offers", game=game, broker=name, from_city=lane["a"], to_city=lane["b"],

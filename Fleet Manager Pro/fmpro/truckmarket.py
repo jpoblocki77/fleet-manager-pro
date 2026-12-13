@@ -54,7 +54,7 @@ def buy(uid, tid):
     """A driver buys a listed truck. Returns (ok, message)."""
     from . import bank, economy, owneroperator, savings
     cur = db.setting("currency", "$")
-    if not owneroperator.enabled():
+    if not owneroperator.allowed(uid):
         return False, "Owner-operators are turned off in this company, so drivers can't own trucks."
     with bank.lock:
         t = db.one("SELECT * FROM trucks WHERE id=?", (tid,))
@@ -92,7 +92,7 @@ def page():
     if perms.has("markets"):
         own = [t for t in db.q("SELECT * FROM trucks WHERE market_price IS NULL AND status NOT IN ('sold','returned') "
                                "ORDER BY brand, model") if can_list(t)]
-    return render_template("truck_market.html", trucks=listed(), on=owneroperator.enabled(), mine=mine, own=own)
+    return render_template("truck_market.html", trucks=listed(), on=owneroperator.allowed(me["id"]), mine=mine, own=own)
 
 
 @bp.route("/truck-market/list", methods=["POST"])

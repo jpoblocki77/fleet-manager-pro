@@ -595,6 +595,15 @@ ol.steps ul { margin: 6px 0 0; padding-left: 18px; } ol.steps ul li { margin: 4p
 .cal-dot{display:inline-block;width:6px;height:6px;border-radius:50%;vertical-align:middle}
 .cal-dot-off{background:var(--info)}
 .cal-dot-due{background:var(--warn)}
+.cal-dot-season{background:var(--ok)}
+.sched-wrap{display:flex;gap:14px;align-items:flex-start}
+.sched-wrap .sched-cal{flex:1 1 auto;min-width:0}
+.cal-key{list-style:none;margin:0;padding:4px 0 0 12px;border-left:1px solid var(--line);flex:0 0 132px;display:flex;flex-direction:column;gap:9px;line-height:1.25}
+.cal-key li{display:flex;gap:8px;align-items:flex-start}
+.cal-key .cal-dot{margin-top:4px;flex:none}
+.cal-key-today{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--crimson);margin-top:1px;flex:none}
+#sched-card{container-type:inline-size}
+@container (max-width:360px){.sched-wrap{flex-direction:column;gap:10px}.sched-wrap .sched-cal{width:100%}.cal-key{border-left:0;padding:10px 0 0;border-top:1px solid var(--line);flex-basis:auto;width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}.cal-key li.muted{grid-column:1/-1}}
 .mini-cal td.cal-today .cal-dot{box-shadow:0 0 0 1px var(--on-accent)}
 .cal-ev-off{color:var(--info)}
 .mini-cal .cal-mon{font-size:10px;font-weight:700;white-space:nowrap}

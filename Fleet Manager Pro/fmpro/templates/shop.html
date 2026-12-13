@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Repair Shop{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>🔧 Repair shop</h1><p>The company's own workshop. A repair here costs only parts ({{ price|money(2) }} a kit for 1% of wear; the dealer charges {{ dealer|money(2) }}), but the truck is off the road while a mechanic works on it ({{ rate|round(1) }}% of wear an hour per mechanic), and mechanics are paid {{ wage|money }} a week each.{% if not on %} The shop is off in Settings.{% endif %}</p></div>
+</div>
+<div class="grid three" style="gap:16px;margin-bottom:16px" id="shop-stats">
+  <div class="card stat"><div class="label">Mechanics</div><div class="value">{{ mechanics|length }} / {{ max_mech }}</div></div>
+  <div class="card stat"><div class="label">Parts kits in stock</div><div class="value" id="shop-kits">{{ kits }}</div></div>
+  <div class="card stat"><div class="label">Trucks in the shop</div><div class="value">{{ rows|selectattr('status', 'in', ['queued', 'working'])|list|length }}</div></div>
+</div>
+<div class="card flush" id="shop-queue" style="margin-bottom:16px"><div class="card-head pad"><h2>Queue</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Truck</th><th class="num">Wear</th><th class="num">Kits</th><th class="num">Parts cost</th><th>Status</th><th>Mechanic</th><th></th></tr></thead><tbody>
+  {% for r in rows %}<tr class="shop-row" data-status="{{ r.status }}">
+    <td>{{ r.brand }} {{ r.model }}{% if r.plate %} <span class="small muted">{{ r.plate }}</span>{% endif %}</td>
+    <td class="num">{{ r.wear_pct|round(1) }}%</td><td class="num">{{ r.kits }}</td><td class="num">{{ r.cost|money(2) }}</td>
+    <td>{% if r.status == 'working' %}<span class="badge warn">Working · {{ r.left_h }} h left</span>{% elif r.status == 'queued' %}<span class="badge">Waiting{% if r.parts_warned %} for parts{% endif %} · {{ r.hours }} h</span>{% elif r.status == 'done' %}<span class="badge ok">Done</span>{% else %}<span class="badge">Taken out</span>{% endif %}</td>
+    <td>{{ r.mechanic or '—' }}</td>
+    <td>{% if r.status == 'queued' and can('admin') %}<form method="post" action="/shop/{{ r.id }}/cancel">{{ csrf() }}<button class="btn sm" data-confirm="Take this truck out of the queue? It goes back on the road unrepaired.">Take out</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="7" class="muted">No trucks have been in the shop yet.</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% if can('admin') %}
+<div class="grid three" style="gap:16px">
+<div class="card" id="shop-send"><h2>Send a truck in</h2>
+  <form method="post" action="/shop/send">{{ csrf() }}
+  <div class="field"><label>Truck</label><select name="truck_id">{% for t in trucks %}<option value="{{ t.id }}">{{ t.brand }} {{ t.model }}{% if t.plate %} ({{ t.plate }}){% endif %} · {{ t.pct|round(0)|int }}% wear · dealer {{ repair_price(t.id)|money }}</option>{% else %}<option value="0">No trucks on the road</option>{% endfor %}</select></div>
+  <p class="small muted">The truck is off the road from now until it's done. Its driver is told.</p>
+  <button class="btn primary">Send to the shop</button></form>
+</div>
+<div class="card" id="shop-parts"><h2>Buy parts</h2>
+  <form method="post" action="/shop/parts">{{ csrf() }}
+  <div class="field"><label>Kits</label><input name="qty" type="number" min="1" max="5000" value="50"></div>
+  <p class="small muted">{{ price|money(2) }} a kit, paid now.</p>
+  <button class="btn">Buy</button></form>
+</div>
+<div class="card" id="shop-mechanics"><h2>Mechanics</h2>
+  {% for m in mechanics %}<div class="row" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span>{{ m.name }} <span class="small muted">{{ m.wage|money }}/wk</span></span>
+    <form method="post" action="/shop/mechanics/{{ m.id }}/fire">{{ csrf() }}<button class="btn sm danger" data-confirm="Let {{ m.name }} go?">Let go</button></form></div>
+  {% else %}<p class="muted">No mechanics yet. Trucks wait in the queue until you hire one.</p>{% endfor %}
+  <form method="post" action="/shop/hire" style="margin-top:8px">{{ csrf() }}
+  <div class="field"><label>Name</label><input name="name" maxlength="40" required></div>
+  <button class="btn sm primary">Hire</button></form>
+</div>
+</div>
+{% endif %}
+{% endblock %}

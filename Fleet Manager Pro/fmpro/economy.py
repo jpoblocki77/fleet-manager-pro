@@ -91,6 +91,19 @@ def job_xp(job):
     return int(base * mult)
 
 
+def _growth_bonuses(job):
+    """Extra pay on a delivery from the 2.1.39 features; each books its own ledger line. A failure in one never
+    stops the load being paid."""
+    import importlib
+    total = 0.0
+    for name in ("terminals", "tenders", "weather", "market"):
+        try:
+            total += importlib.import_module(f".{name}", __package__).on_delivery(job) or 0
+        except Exception:  # noqa: BLE001
+            logging.getLogger(__name__).exception("%s bonus failed for job #%s", name, job.get("id"))
+    return round(total, 2)
+
+
 def settle_job(job_id):
     """Pay out a delivered job: company income, costs, driver pay, XP, achievements."""
     job = db.one("SELECT * FROM jobs WHERE id=?", (job_id,))
@@ -136,6 +149,7 @@ def settle_job(job_id):
     from . import brokers, invoices
     invoices.issue_freight(job, revenue)                  # payment terms on: the shipper pays the invoice later
     contract_bonus += brokers.match(job)                  # a broker's load: its premium, invoiced on its terms
+    contract_bonus += _growth_bonuses(job)                # terminal bonus, tender rate, hazard pay, market premium
     from . import perks
     perks.on_delivery(job)                                # a new driver's sign-on bonus, after the first load
     # Fuel is charged to the ledger when the driver actually refuels; fuel_cost here is the
@@ -340,6 +354,7 @@ ACHIEVEMENTS = [
     ("dotm_1", "Driver of the Month", "Be voted Driver of the Month.", "🏆", "dotm", 1),
     ("season_1", "Podium Finish", "Finish in the top 3 of a season category.", "🥉", "season_podium", 1),
     ("season_gold", "Season Champion", "Win a season category.", "🥇", "season_gold", 1),
+    ("storm_5", "Storm Chaser", "Deliver 5 loads through fog, snow or storms.", "⛈️", "hazard", 5),
 ]
 
 
@@ -351,6 +366,8 @@ def _metric(uid, m):
         return db.val("SELECT COUNT(*) FROM kudos WHERE to_id=?", (uid,), 0) or 0
     if m == "dotm":
         return db.val("SELECT COUNT(*) FROM dotm_winners WHERE user_id=?", (uid,), 0) or 0
+    if m == "hazard":
+        return db.val("SELECT COUNT(*) FROM weather_pay WHERE user_id=? AND kind IN ('fog','snow','storm')", (uid,), 0) or 0
     if m in ("season_podium", "season_gold"):
         return db.val("SELECT COUNT(*) FROM season_awards WHERE user_id=?" + (" AND place=1" if m == "season_gold" else ""),
                       (uid,), 0) or 0
