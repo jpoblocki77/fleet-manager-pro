@@ -5,7 +5,7 @@
 <div class="page-head">
   <div><h1>🔧 Repair shop</h1><p>The company's own workshop. A repair here costs only parts ({{ price|money(2) }} a kit for 1% of wear; the dealer charges {{ dealer|money(2) }}), but the truck is off the road while a mechanic works on it ({{ rate|round(1) }}% of wear an hour per mechanic), and mechanics are paid {{ wage|money }} a week each.{% if not on %} The shop is off in Settings.{% endif %}</p></div>
 </div>
-<div class="grid three" style="gap:16px;margin-bottom:16px" id="shop-stats">
+<div class="grid g3" style="gap:16px;margin-bottom:16px" id="shop-stats">
   <div class="card stat"><div class="label">Mechanics</div><div class="value">{{ mechanics|length }} / {{ max_mech }}</div></div>
   <div class="card stat"><div class="label">Parts kits in stock</div><div class="value" id="shop-kits">{{ kits }}</div></div>
   <div class="card stat"><div class="label">Trucks in the shop</div><div class="value">{{ rows|selectattr('status', 'in', ['queued', 'working'])|list|length }}</div></div>
@@ -22,7 +22,7 @@
   </tbody></table></div>
 </div>
 {% if can('admin') %}
-<div class="grid three" style="gap:16px">
+<div class="grid g3" style="gap:16px">
 <div class="card" id="shop-send"><h2>Send a truck in</h2>
   <form method="post" action="/shop/send">{{ csrf() }}
   <div class="field"><label>Truck</label><select name="truck_id">{% for t in trucks %}<option value="{{ t.id }}">{{ t.brand }} {{ t.model }}{% if t.plate %} ({{ t.plate }}){% endif %} · {{ t.pct|round(0)|int }}% wear · dealer {{ repair_price(t.id)|money }}</option>{% else %}<option value="0">No trucks on the road</option>{% endfor %}</select></div>
@@ -36,21 +36,21 @@
   {% if bulk %}<table class="small" id="shop-bulk" style="margin:0 0 8px"><tbody>
   {% for q, p in bulk %}<tr data-qty="{{ q }}" data-pct="{{ p }}"><td>{{ q }}+ kits</td><td class="num"><span class="badge ok">{{ p|round(1) }}% off</span></td><td class="num muted">{{ (price * (1 - p / 100))|money(2) }} a kit</td></tr>{% endfor %}
   </tbody></table>{% endif %}
-  <p class="small" id="shop-total" data-price="{{ price }}"></p>
+  <p class="small" id="shop-total" data-price="{{ price }}" data-cur="{{ (0|money)[:-1] }}"></p>
   <button class="btn">Buy</button></form>
   <script>
   (function () {
     var q = document.getElementById("shop-qty"), out = document.getElementById("shop-total");
     if (!q || !out) return;
-    var price = parseFloat(out.dataset.price) || 0;
+    var price = parseFloat(out.dataset.price) || 0, cur = out.dataset.cur || "";
     var tiers = Array.prototype.map.call(document.querySelectorAll("#shop-bulk tr"), function (r) {
       return [parseInt(r.dataset.qty, 10), parseFloat(r.dataset.pct)]; });
     function show() {
       var n = parseInt(q.value, 10) || 0, off = 0;
       tiers.forEach(function (t) { if (n >= t[0] && t[1] > off) off = t[1]; });
       var total = n * price * (1 - off / 100);
-      out.textContent = n > 0 ? "Total " + total.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})
-        + (off ? " (" + off + "% off, saves " + (n * price - total).toLocaleString(undefined, {maximumFractionDigits: 2}) + ")" : "") : "";
+      out.textContent = n > 0 ? "Total " + cur + total.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})
+        + (off ? " (" + off + "% off, saves " + cur + (n * price - total).toLocaleString(undefined, {maximumFractionDigits: 2}) + ")" : "") : "";
     }
     q.addEventListener("input", show); show();
   })();

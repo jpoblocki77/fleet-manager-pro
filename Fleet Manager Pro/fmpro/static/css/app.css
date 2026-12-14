@@ -621,3 +621,51 @@ ol.steps ul { margin: 6px 0 0; padding-left: 18px; } ol.steps ul li { margin: 4p
 .cal-ev-off{color:var(--info)}
 .mini-cal .cal-mon{font-size:10px;font-weight:700;white-space:nowrap}
 .feed .ic.cal-ev-date{width:auto;min-width:52px;font-size:12px;font-weight:600}
+
+/* ---------- 2.2.05: dress-up pass (cards, tables, headers, forms, empty states) ---------- */
+/* Page titles get a short crimson underline, cards a soft top sheen. */
+.page-head h1 { position: relative; padding-bottom: 8px; }
+.page-head h1::after { content: ""; position: absolute; left: 0; bottom: 0; width: 42px; height: 3px; border-radius: 3px;
+  background: linear-gradient(90deg, var(--crimson), var(--crimson-400)); }
+.card { background-image: linear-gradient(180deg, color-mix(in srgb, var(--text) 2.5%, transparent), transparent 120px);
+  transition: border-color .15s, box-shadow .15s; }
+.card:not(.stat):not(.flush):hover { border-color: color-mix(in srgb, var(--navy-500) 55%, var(--line)); }
+/* A card's own heading reads as a heading: small crimson tick before card titles. */
+.card > h2:first-child, .card-head > h2 { display: flex; align-items: center; gap: 8px; }
+.card > h2:first-child::before, .card-head > h2::before { content: ""; width: 4px; height: 16px; border-radius: 2px; flex: none;
+  background: linear-gradient(var(--crimson), var(--crimson-600)); }
+/* Tables: gentle zebra rows, a clearer hover, a firmer header edge. */
+tbody tr:nth-child(even) { background: color-mix(in srgb, var(--panel-2) 35%, transparent); }
+tbody tr { transition: background-color .12s; }
+tbody tr:hover { background: color-mix(in srgb, var(--navy-500) 14%, transparent); }
+thead th { border-bottom: 1px solid var(--line); }
+/* "Nothing here yet" rows (a single muted cell across the table) look like an empty state, not a data row. */
+tbody td[colspan].muted, tbody td[colspan] > .muted:only-child { text-align: center; padding: 26px 12px; font-style: italic; }
+tbody tr:has(> td[colspan].muted:only-child) { background: transparent !important; }
+/* Stat tiles: tabular figures in the brand colour on hover. */
+.card.stat .value { transition: color .15s; }
+.card.stat:hover .value { color: var(--crimson-400); }
+:root[data-theme="light"] .card.stat:hover .value { color: var(--crimson); }
+/* Forms and buttons: hover feedback and smooth state changes. */
+input:not([type=checkbox]):not([type=radio]):hover, select:hover, textarea:hover { border-color: var(--navy-500); }
+input, select, textarea { transition: border-color .12s, box-shadow .12s; }
+.btn { transition: background-color .12s, border-color .12s, box-shadow .12s, transform .06s; }
+.btn:disabled, .btn[disabled] { opacity: .55; cursor: not-allowed; transform: none; box-shadow: none; }
+.btn.danger:hover { background: rgba(226,53,82,.12); }
+.btn.ghost:hover { background: color-mix(in srgb, var(--panel-2) 70%, transparent); }
+/* Flash messages: a coloured edge so success / error / info read at a glance. */
+.flash { border-left-width: 4px; box-shadow: var(--shadow); animation: fmp-rise .25s ease-out both; }
+.flash.success { border-left-color: var(--ok); } .flash.error { border-left-color: var(--bad); } .flash.info { border-left-color: var(--info); }
+/* Badges: a little dot of the status colour. */
+.badge.ok::before, .badge.warn::before, .badge.bad::before, .badge.info::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+/* Tabs and segmented controls: hover state. */
+.tabs a:hover { color: var(--text); text-decoration: none; border-bottom-color: color-mix(in srgb, var(--crimson) 40%, transparent); }
+.seg a:hover:not(.on) { background: color-mix(in srgb, var(--panel-2) 80%, transparent); color: var(--text); text-decoration: none; }
+/* Top bar: a faint shadow so content scrolling under it stays separate. */
+.top { box-shadow: 0 1px 0 var(--line), 0 6px 16px rgba(0, 0, 0, .12); }
+@media print { .card, .flash { box-shadow: none !important; background-image: none !important; } tbody tr:nth-child(even) { background: none; } }
+/* Light theme: the sidebar stays dark navy, so its links keep their light colours (the light-theme crimson link rule made them hard to read). */
+:root[data-theme="light"] .side .brand { color: #fff; }
+:root[data-theme="light"] .nav a { color: #c7d4ea; }
+:root[data-theme="light"] .nav a:hover, :root[data-theme="light"] .nav a.active { color: #fff; }
+:root[data-theme="light"] .side-foot a { color: inherit; }
