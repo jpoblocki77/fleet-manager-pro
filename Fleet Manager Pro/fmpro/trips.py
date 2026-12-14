@@ -306,8 +306,11 @@ def page():
                      {"WHERE t.driver_id=?" if mine_only else ""}
                      ORDER BY CASE t.status WHEN 'active' THEN 0 WHEN 'planned' THEN 1 ELSE 2 END, t.created_at DESC
                      LIMIT 50""", (u["id"],) if mine_only else ())  # nosec B608  # fixed SQL fragment
-    contracts = db.q("SELECT id, title, source_city, destination_city, cargo, game FROM contracts "
+    contracts = db.q("SELECT id, title, source_city, destination_city, cargo, game, deadline FROM contracts "
                      "WHERE status IN ('open','assigned') AND game=? ORDER BY deadline IS NULL, deadline LIMIT 100", (game,))
+    now = time.time()
+    for c in contracts:       # what picking it fills into the leg (the server takes the same values from the contract)
+        c["deadline_h"] = max(0.5, round((c["deadline"] - now) / 3600 * 2) / 2) if c["deadline"] else ""
     return render_template("trips.html", trips=trips, preview=preview, form=form, game=game, max_legs=MAX_LEGS,
                            can_plan=not mine_only, drivers=users_list(), contracts=contracts, on=on())
 

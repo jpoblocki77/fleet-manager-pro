@@ -827,6 +827,27 @@ def dispatch():
                            form_game=game_scope() or db.setting("default_game", "ats"), profiles=profiles)
 
 
+@bp.route("/company-finder")
+@login_required
+def company_finder():
+    """Every company depot in the game as a table: which cities a company is in, which companies a city has."""
+    co = cargo_options()
+    rows = {}
+    for g in ("ats", "ets2"):
+        d = co.get(g) or {}
+        cities = {c[0]: c for c in d.get("cities") or []}
+        out = []
+        for cid, names in (d.get("depots") or {}).items():
+            c = cities.get(cid)
+            label = c[2] if c else cid
+            city, _, region = label.rpartition(", ") if c and label != c[1] and ", " in label else (label, "", "")
+            out.extend([n, city, region] for n in names)
+        out.sort(key=lambda r: (r[0].lower(), r[1].lower()))
+        rows[g] = out
+    return render_template("company_finder.html", rows=rows, cargo=co, local=_is_local(),
+                           form_game=game_scope() or db.setting("default_game", "ats"))
+
+
 def _is_local():
     import ipaddress
     try:
@@ -844,7 +865,7 @@ def dispatch_scan_mods():
         abort(403)
     if not _is_local():
         flash("Scanning for map mods only works from a browser on the PC where the game is installed.", "error")
-        return redirect(url_for("pages.dispatch"))
+        return redirect(url_for("pages.company_finder"))
     cargo_options()                                      # loads the base lists
     said = []
     for g, label in (("ats", "ATS"), ("ets2", "ETS2")):
@@ -855,19 +876,27 @@ def dispatch_scan_mods():
         newest = max((s for p in profs for s in p["saves"]), key=lambda s: s["time"], default=None)
         if not newest:
             continue
+        libs = current_app.config.get("STEAM_LIBRARIES")          # tests point this at a temp folder
         try:
-            n, cities, cos = mapmods.scan(g, os.path.join(newest["dir"], "game.sii"), _RAW_LISTS)
+            gdirs = ([os.path.join(x, "steamapps", "common", GAME_DIRS[g]) for x in libs] if libs is not None
+                     else [d for gid, _f, d in _game_dirs() if gid == g])
+            libs = _steam_libraries() if libs is None else libs
+        except Exception:  # nosec B110  # no Steam found: the Documents mod folder only
+            libs, gdirs = [], []
+        names = mapmods.mod_names(g, os.path.dirname(os.path.dirname(newest["dir"])), libs, gdirs)
+        try:
+            n, cities, cos, named = mapmods.scan(g, os.path.join(newest["dir"], "game.sii"), _RAW_LISTS, names)
         except (savegame.SaveError, OSError, ValueError) as e:
             said.append(f"{label}: couldn't read the save ({e})")
             continue
-        said.append(f"{label}: {n} map-mod depots ({cities} cities, {cos} companies)" if n
+        said.append(f"{label}: {n} map-mod depots ({cities} cities, {named} named from your mods; {cos} companies)" if n
                     else f"{label}: no map-mod depots (base game and DLC only)")
     if not said:
         flash("No saves found on this PC. Load your profile in the game and save once, then scan again.", "error")
     else:
         db.audit(user()["id"], "map mods scanned", "; ".join(said)[:300])
         flash("Map mods scanned from your newest saves. " + "; ".join(said) + ".", "success")
-    return redirect(url_for("pages.dispatch"))
+    return redirect(url_for("pages.company_finder"))
 
 
 @bp.route("/dispatch/<int:cid>/to-game", methods=["POST"])

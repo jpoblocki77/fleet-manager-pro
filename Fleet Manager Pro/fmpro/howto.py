@@ -63,6 +63,12 @@ GUIDES = {
         "Use your browser's Back button to return to the Logbook.",
         "Kudos: on someone else's delivered load, press Give kudos with a short note. Five a day; one per load.",
     ],
+    "company_finder": [
+        "The table lists every company depot in the game: one row per company and city.",
+        "Type a company, a city, a state or a country in the box; pick ATS or ETS2 next to it.",
+        "Click a company or city name in the table to show only that one. Click a column heading to sort by it.",
+        ("dispatcher", "Using a map mod? On the game PC press Scan for map mods: its companies and cities join this table and the New contract lists, with the real city, state and province names read from the mods switched on in your game profile (the mod files are only read)."),
+    ],
     "job_new": [
         "Use this form for a delivery you drove without telemetry, for example on another PC.",
         "Fill in the route, cargo, distance and pay, then press Submit job.",
@@ -74,8 +80,7 @@ GUIDES = {
         "Drivers press Claim to take an open contract (Release gives it back).",
         "Pick up the matching load in the game and the contract links up and completes by itself on delivery; Done finishes it by hand.",
         "Send to game puts the contract into your game's freight market so you can pick it up in the truck.",
-        "Type a company name in Find a company's cities to see every city where it has a depot.",
-        ("dispatcher", "Using a map mod? On the game PC press Scan for map mods: its companies and cities join the search and the New contract lists."),
+        "Press Company & City Finder to see which cities a company is in, or which companies a city has.",
         ("dispatcher", "Assigned drivers get a notification; Cancel or Reopen a contract if plans change."),
     ],
     "planner": [

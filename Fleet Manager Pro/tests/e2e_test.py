@@ -865,22 +865,55 @@ def main():
     mm_save(["company : company.volatile.rfm_cement.monterrey_mx {", " permanent_data: company.permanent.rfm_cement",
              " job_offer: 0", "}", "", "company : company.volatile.gld_frm.monterrey_mx {", " job_offer: 0", "}", "",
              "company : company.volatile.Evil.x {", "}", ""])
-    check('Scan for map mods' in c.get("/dispatch").get_data(as_text=True), "the game PC's dispatcher is offered the map-mod scan")
+    check('Scan for map mods' in c.get("/company-finder").get_data(as_text=True), "the game PC's dispatcher is offered the map-mod scan")
+    # the profile's active mods: one in Documents\<game>\mod (a zip .scs) and one Steam Workshop item (a loose folder)
+    import zipfile as _zf
+    mm_mod = os.path.join(docs, "American Truck Simulator", "mod")
+    os.makedirs(mm_mod, exist_ok=True)
+    with _zf.ZipFile(os.path.join(mm_mod, "Mexico_Map.scs"), "w") as z:
+        z.writestr("def/city.mexico.sii", "SiiNunit\r\n{\r\n@include \"city/monterrey_mx.sui\"\r\n}\r\n")
+        z.writestr("def/city/monterrey_mx.sui", 'city_data: city.monterrey_mx\r\n{\r\n\tcity_name: "Monterrey"\r\n'
+                   '\tcity_name_localized: "@@monterrey@@"\r\n\tcountry: nuevo_leon\r\n}\r\n')
+        z.writestr("def/country/nuevo_leon.sui", 'country_data: country.data.nuevo_leon\n{\n name_localized: "@@nl@@"\n'
+                   ' name: "Nuevo Le\u00f3n"\n country_code: "NL"\n}\n')
+        z.writestr("def/company/x.sui", 'company_permanent: company.permanent.gld_frm\n{\n name: "Wrong Name"\n}\n')
+        z.writestr("map/evil.mbd", "not read")
+    mm_steam = tempfile.mkdtemp(prefix="fmp-steam-")
+    ws = os.path.join(mm_steam, "steamapps", "workshop", "content", "270880", str(0x1F), "universal", "def", "company")
+    os.makedirs(ws)
+    open(os.path.join(ws, "rfm.sui"), "w").write('company_permanent: company.permanent.rfm_cement\n{\n name: "RFM Cementos"\n}\n')
+    open(os.path.join(prof, "profile.sii"), "w").write(
+        'SiiNunit\n{\nuser_profile : _nameless.1 {\n active_mods: 4\n active_mods[0]: "mod_workshop_package.000000000000001F|Cement"\n'
+        ' active_mods[1]: "Mexico_Map|Mexico"\n active_mods[2]: "../../evil|x"\n active_mods[3]: "Not_Installed|Gone"\n}\n}\n')
+    app.config["STEAM_LIBRARIES"] = [mm_steam]
+    mm_before = {f: os.path.getmtime(os.path.join(mm_mod, f)) for f in os.listdir(mm_mod)}
     r = post("/dispatch/scan-mods", {})
+    check(r.status_code == 302 and r.headers["Location"].endswith("/company-finder"), "the scan goes back to the Company & City Finder")
     mm = {(x["company_id"], x["city_id"]): (x["company"], x["city"]) for x in db.q("SELECT * FROM map_depots WHERE game='ats'")}
-    check(mm == {("rfm_cement", "monterrey_mx"): ("Rfm Cement", "Monterrey Mx"),
-                 ("gld_frm", "monterrey_mx"): ("Golden Meadows", "Monterrey Mx")},
-          f"only the depots the base lists lack are stored, a known company keeps its name, odd ids are skipped ({mm})")
+    check(mm == {("rfm_cement", "monterrey_mx"): ("RFM Cementos", "Monterrey"),
+                 ("gld_frm", "monterrey_mx"): ("Golden Meadows", "Monterrey")},
+          f"only the depots the base lists lack are stored, names come from the active mods, a known company keeps its name ({mm})")
+    check(db.val("SELECT region FROM map_depots WHERE company_id='gld_frm'") == "Nuevo Le\u00f3n",
+          "the mod city's state/province name is read from the mod (not its @@ locale key)")
+    check(mm_before == {f: os.path.getmtime(os.path.join(mm_mod, f)) for f in os.listdir(mm_mod)}, "the mod files are left untouched")
     page = c.get("/dispatch").get_data(as_text=True)
-    check("Monterrey Mx (map mod)" in page and "2 map-mod depots" in page and '"monterrey_mx": ["Golden Meadows", "Rfm Cement"]' in page,
-          "the mod city and its companies are in the Dispatch lists and the company search")
+    check("1 named from your mods" in page and "Monterrey (map mod), Nuevo Le\\u00f3n" in page and '"monterrey_mx": ["Golden Meadows", "RFM Cementos"]' in page,
+          "the mod city (with its state) and its companies are in the Dispatch lists")
+    page = c.get("/company-finder").get_data(as_text=True)
+    check("2 map-mod depots" in page
+          and '["RFM Cementos", "Monterrey (map mod)", "Nuevo Le\\u00f3n"]' in page
+          and '["Golden Meadows", "Monterrey (map mod)", "Nuevo Le\\u00f3n"]' in page,
+          "the mod city, its state and its companies are rows in the Company & City Finder")
+    from fmpro import mapmods as _mmp
+    _nm = _mmp.package_paths("ats", prof, "../../evil", [mm_steam])
+    check(_nm == [], "a mod name with .. in it is never looked up")
     check(db.val("SELECT COUNT(*) FROM audit_log WHERE action='map mods scanned'", (), 0) >= 1, "the scan is in the audit log")
     post("/dispatch/new", {"title": "Cement run", "game": "ats", "source_city_pick": "dodge_city|Dodge City",
-                           "destination_city": "Monterrey Mx", "destination_company_pick": "Rfm Cement"})
+                           "destination_city": "Monterrey", "destination_company_pick": "RFM Cementos"})
     mmc = db.one("SELECT * FROM contracts WHERE title='Cement run'")
-    check(mmc and mmc["destination_city_id"] == "monterrey_mx" and mmc["destination_company"] == "Rfm Cement",
+    check(mmc and mmc["destination_city_id"] == "monterrey_mx" and mmc["destination_company"] == "RFM Cementos",
           "a contract can go to a map-mod company, a typed mod city finds its id")
-    post("/dispatch/new", {"title": "Wrong depot", "game": "ats", "destination_city_pick": "monterrey_mx|Monterrey Mx",
+    post("/dispatch/new", {"title": "Wrong depot", "game": "ats", "destination_city_pick": "monterrey_mx|Monterrey",
                            "destination_company_pick": "Walbert"})
     check(not db.val("SELECT COUNT(*) FROM contracts WHERE title='Wrong depot'"), "a company with no depot in the mod city is refused")
     from fmpro import mapmods as _mm
@@ -895,6 +928,10 @@ def main():
     check(db.val("SELECT COUNT(*) FROM map_depots") == 0 and "monterrey_mx" not in c.get("/dispatch").get_data(as_text=True),
           "a rescan without the mod drops its depots")
     shutil.rmtree(mm_slot)
+    shutil.rmtree(mm_mod)
+    shutil.rmtree(mm_steam)
+    os.remove(os.path.join(prof, "profile.sii"))
+    app.config.pop("STEAM_LIBRARIES", None)
     db.ex("DELETE FROM contracts WHERE title='Cement run'")
     check(open(os.path.join(slot0, "game.sii"), "rb").read() == before, "the driver's own save is untouched")
     check(db.one("SELECT game_slot FROM contracts WHERE id=?", (tc["id"],))["game_slot"].endswith(f"#{tc['id']}")
@@ -2547,6 +2584,36 @@ def main():
     check(_redact("PASS oauth:abcdef123456 x") == "PASS oauth:**** x" and "ya29" not in _redact("tok ya29.a0AfH6SMx_y-z")
           and "SECRETTOK" not in _redact("Authorization: Bearer SECRETTOK") and "1//0gAbc" not in _redact("r 1//0gAbcdefghijklmnopqrstuvwxyz"),
           "chat sign-in tokens are masked in the log")
+    check(_redact("hook https://discord.com/api/webhooks/123456789012/AbC-dEf_123.x end")
+          == "hook https://discord.com/api/webhooks/123456789012/**** end"
+          and "SeCrEt" not in _redact("https://discordapp.com/api/v10/webhooks/42/SeCrEt"),
+          "a Discord webhook address is masked in every log line (its id is kept)")
+    import logging as _lgm
+    from fmpro import tracelog as _tlm
+    _seen_m = []
+    class _CapM(_lgm.Handler):
+        def emit(self, rec_):
+            _seen_m.append(rec_.getMessage())
+    _hm = _CapM()
+    _lgm.getLogger(_tlm.log.name).addHandler(_hm)
+    _lvl_m = _tlm.log.level
+    _tlm.log.setLevel(_lgm.INFO)
+    _old_m = {k_: db.setting(k_) for k_ in ("twitch_refresh", "discord_webhook", "webhook_applications")}
+    db.set_setting("twitch_refresh", "refreshvalue123")
+    db.set_setting("discord_webhook", "https://discord.com/api/webhooks/1/hookvalue123")
+    db.set_setting("webhook_applications", "https://discord.com/api/webhooks/2/appsvalue123")
+    try:
+        _tlm._report_db()
+    finally:
+        _lgm.getLogger(_tlm.log.name).removeHandler(_hm)
+        _tlm.log.setLevel(_lvl_m)
+        for k_, v_ in _old_m.items():
+            db.set_setting(k_, v_ or "")
+    _line_m = next((m_ for m_ in _seen_m if m_.startswith("settings (")), "")
+    check(_line_m and "twitch_refresh=****" in _line_m and "discord_webhook=****" in _line_m
+          and "webhook_applications=****" in _line_m and "refreshvalue123" not in _line_m
+          and "hookvalue123" not in _line_m and "appsvalue123" not in _line_m,
+          "the settings list in the trace log hides the Twitch refresh token and the Discord webhooks")
 
     # Twitch, against a fake chat server on this PC
     from fmpro.telemetry.service import local_user as _local_user
@@ -5939,6 +6006,14 @@ def main():
         check(_d9c.p("/trips", dict(_tf, action="save")).status_code == 403, "drivers can't plan trips")
         _pv = post("/trips", dict(_tf, action="preview")).get_data(as_text=True)
         check('id="trip-preview"' in _pv and not db.val("SELECT 1 FROM trips WHERE title='F9 <trip>'"), "a preview isn't saved")
+        import time as _pft
+        _pfc = db.ex("INSERT INTO contracts (title, game, source_city, destination_city, cargo, deadline, status, created_at) "
+                     "VALUES ('Prefill <run>', 'ats', 'Reno', 'Elko \"East\"', 'Gravel', ?, 'open', ?)", (_pft.time() + 10 * 3600, _pft.time()))
+        _pfp = c.get("/trips?game=ats").get_data(as_text=True)
+        check(f'value="{_pfc}" data-src="Reno" data-dst="Elko &#34;East&#34;" data-cargo="Gravel" data-dl="10.0"' in _pfp
+              and "Prefill &lt;run&gt;" in _pfp and "picking a dispatcher's contract fills its leg" in _pfp,
+              "a dispatcher's contract carries its pickup, delivery, cargo and deadline for the leg to be filled from (escaped)")
+        db.ex("DELETE FROM contracts WHERE id=?", (_pfc,))
         check("needs both" in post("/trips", {"src_1": "Reno", "action": "preview"}).get_data(as_text=True), "a half-filled leg is refused")
         check("2 to 5" in post("/trips", {"src_1": "Reno", "dst_1": "Elko", "action": "preview"}).get_data(as_text=True), "a trip needs at least 2 loads")
         r = post("/trips", dict(_tf, action="save"))
@@ -6246,8 +6321,20 @@ def main():
         for t_ in (_ta41, _tb41):
             post(f"/terminals/{t_['id']}/close", {})
         _dsp41 = _o41c.get("/dispatch").get_data(as_text=True)
-        check(_dsp41.count('id="company-search"') == 1 and 'id="cs-name"' in _dsp41 and '"depots"' in _dsp41,
-              "the Dispatch page has the company search for every member, with the game's depot list")
+        check('href="/company-finder"' in _dsp41 and 'id="company-search"' not in _dsp41,
+              "the Dispatch page links to the Company & City Finder instead of a search box")
+        _cf41 = _o41c.get("/company-finder")
+        _cft41 = _cf41.get_data(as_text=True)
+        check(_cf41.status_code == 200 and _cft41.count('id="cf-table"') == 1 and 'id="cf-q"' in _cft41
+              and 'data-col="2"' in _cft41 and '"ats": [[' in _cft41 and '"ets2": [[' in _cft41,
+              "every member gets the Company & City Finder: a search box and a sortable depot table for both games")
+        from fmpro import pages as _pg41
+        _co41 = _pg41.cargo_options()["ats"]
+        _n41 = sum(len(v) for v in _co41["depots"].values())
+        check(_cft41.count('], [') + 2 >= _n41 > 100, f"one row per depot, none dropped ({_n41} ATS depots)")
+        check('Sacramento", "California"]' in _cft41, "the city and its state are separate columns")
+        _cfnav41 = _o41c.get("/").get_data(as_text=True)
+        check('href="/company-finder"' in _cfnav41, "the Company & City Finder is in the menu")
 
         print("Shipper tenders")
         _td40 = _tnd.post_tender("ats", _n40, __import__("random").Random(40))
@@ -8391,6 +8478,56 @@ def main():
     _sm.process(force=True)
     check(_sm.fee_state(link_)["paid"] and abs(_sm.account_balance(link_) - 251020) < 0.005,
           "paying again after an undo: taken as paid, nothing charged twice")
+    # a loaded slot whose file was touched since (the game, a cloud sync, antivirus) still goes, and a failed move is retried
+    _snap_led_ = db.val("SELECT MAX(id) FROM ledger", (), 0)            # this block is undone at its end
+    _snap_fs_ = db.val("SELECT MAX(id) FROM save_fee_slots", (), 0)
+    _snap_sync_ = [dict(r_) for r_ in db.q("SELECT * FROM save_sync")]
+    _sme.post("maintenance", -500.0, "Service - truck #1 again")
+    post("/savegame/fees", {"key": "company"})
+    prow_ = _sm.fee_state(link_)["pending"]
+    tdir_ = os.path.join(profA, "save", prow_["slot"])
+    _later_ = _tm.time() + 120
+    os.utime(os.path.join(tdir_, "game.sii"), (_later_, _later_))
+    _fails_ = [2]                                                         # the move and the retry in the same pass fail
+    def flaky_recycle_(path_):
+        if _fails_[0]:
+            _fails_[0] -= 1
+            return False
+        return fake_recycle_(path_)
+    _sm._recycle = flaky_recycle_
+    _tm.sleep(0.01)
+    sm_write(profA, "autosave", 250520, 0, encrypt_=True)
+    _sm.process(force=True)
+    prow_ = db.one("SELECT * FROM save_fee_slots WHERE id=?", (prow_["id"],))
+    check(prow_["status"] == "paid" and not prow_["recycled_at"] and os.path.isdir(tdir_) and _fails_[0] == 0,
+          "the slot was loaded but the move to the Recycle Bin failed: it's still there for now")
+    _tm.sleep(0.01)
+    sm_write(profA, "autosave", 250520, 0, encrypt_=True)
+    _sm.process(force=True)
+    check(not os.path.isdir(tdir_) and db.val("SELECT recycled_at FROM save_fee_slots WHERE id=?", (prow_["id"],)),
+          "the next save tries again and moves it, even though its file time changed after it was written")
+    _sm._recycle = fake_recycle_
+    _sme.post("maintenance", -300.0, "Service - truck #1 once more")
+    post("/savegame/fees", {"key": "company"})
+    prow_ = _sm.fee_state(link_)["pending"]
+    tdir_ = os.path.join(profA, "save", prow_["slot"])
+    g_ = os.path.join(tdir_, "game.sii")
+    txt_ = _sgf.read_sii(g_)
+    open(g_, "w", encoding="utf-8", newline="").write(txt_.replace("money_account: 250220", "money_account: 249000"))
+    os.utime(g_, (_later_, _later_))                                      # the player played on and saved into it
+    _tm.sleep(0.01)
+    sm_write(profA, "autosave", 250220, 0, encrypt_=True)
+    _sm.process(force=True)
+    _sm.process(force=True)
+    check(_sm.fee_state(link_)["paid"]["id"] == prow_["id"] and os.path.isdir(tdir_),
+          "a slot the player saved into with a different bank is theirs now: never moved")
+    shutil.rmtree(tdir_)
+    db.ex("DELETE FROM ledger WHERE id>?", (_snap_led_,))
+    db.ex("DELETE FROM save_fee_slots WHERE id>?", (_snap_fs_,))
+    db.ex("DELETE FROM save_sync")
+    for r_ in _snap_sync_:
+        db.ex("INSERT INTO save_sync(%s) VALUES (%s)" % (",".join(r_), ",".join("?" * len(r_))), tuple(r_.values()))
+    sm_write(profA, "autosave", 251020, 0, encrypt_=True)
     r_ = post("/savegame/fees", {"key": "company"}, follow_redirects=True)
     check("nothing to settle with the save" in r_.get_data(as_text=True), "nothing owed: no slot is written")
     big_ = db.insert("ledger", account="company", category="repairs", amount=-300000.0, description="huge repair", created_at=_tm.time())

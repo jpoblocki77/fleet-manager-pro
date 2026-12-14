@@ -38,6 +38,10 @@ _PAIR_RX = re.compile(r"/pair/[A-Za-z0-9_\-]+")
 _OAUTH_RX = re.compile(r"(?i)\b(oauth:|bearer\s+)[A-Za-z0-9_\-.~+/=]{6,}|\bya29\.[A-Za-z0-9_\-.]+|\b1//[A-Za-z0-9_\-]{20,}")
 
 
+# A Discord webhook address lets anyone post as the company: the id is kept, the token never written.
+_HOOK_RX = re.compile(r"(?i)(discord(?:app)?\.com/api/(?:v\d+/)?webhooks/\d+/)[A-Za-z0-9_\-.]+")
+
+
 def _mask_key(m):
     return f"FMP-{m.group(1)}-****-****-{m.group(4)}"
 
@@ -45,6 +49,7 @@ def _mask_key(m):
 def redact(text):
     text = _KEY_RX.sub(_mask_key, text)
     text = _PAIR_RX.sub("/pair/****", text)
+    text = _HOOK_RX.sub(lambda m: m.group(1) + "****", text)
     text = _OAUTH_RX.sub(lambda m: (m.group(1) or "") + "****", text)
     text = _SECRET_RX.sub(lambda m: f"{m.group(1)}{m.group(2)}****", text)
     return text

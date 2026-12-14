@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf %}
+{% block title %}Company &amp; City Finder{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const ROWS = {{ rows|tojson }};          // {game: [[company, city, state or country], ...]}
+  const LIMIT = 500;
+  const q = document.getElementById("cf-q"), game = document.getElementById("cf-game"),
+        body = document.getElementById("cf-body"), count = document.getElementById("cf-count"),
+        more = document.getElementById("cf-more"), heads = document.querySelectorAll("#cf-table th[data-col]");
+  if (!q) return;
+  const fold = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  let col = 0, asc = true, folded = {};
+  function rows() {
+    const g = game.value;
+    if (!folded[g]) folded[g] = (ROWS[g] || []).map(r => [r, fold(r.join(" \u0001 "))]);
+    return folded[g];
+  }
+  function cell(text, cls, filter) {
+    const td = document.createElement("td");
+    if (cls) td.className = cls;
+    if (filter) {
+      const a = document.createElement("a"); a.href = "#"; a.textContent = text;
+      a.title = "Show only " + text; a.dataset.filter = text; td.appendChild(a);
+    } else td.textContent = text || "—";
+    return td;
+  }
+  function show() {
+    const words = fold(q.value.trim()).split(/\s+/).filter(Boolean);
+    let hits = rows().filter(([, f]) => words.every(w => f.includes(w))).map(([r]) => r);
+    hits.sort((a, b) => (a[col] || "").localeCompare(b[col] || "") * (asc ? 1 : -1)
+                        || a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]));
+    const cos = new Set(hits.map(r => r[0])).size, cities = new Set(hits.map(r => r[1] + "|" + r[2])).size;
+    count.textContent = hits.length ? hits.length + (hits.length === 1 ? " depot" : " depots") + " · " + cos
+      + (cos === 1 ? " company" : " companies") + " · " + cities + (cities === 1 ? " city" : " cities") : "";
+    body.innerHTML = "";
+    if (!hits.length) {
+      const tr = document.createElement("tr"), td = cell(words.length ? "No company or city matches that in this game." : "No depots in this game's list.", "empty");
+      td.colSpan = 3; tr.appendChild(td); body.appendChild(tr);
+    }
+    const frag = document.createDocumentFragment();
+    hits.slice(0, LIMIT).forEach(r => {
+      const tr = document.createElement("tr");
+      tr.appendChild(cell(r[0], "", true)); tr.appendChild(cell(r[1], "", true)); tr.appendChild(cell(r[2], "muted", false));
+      frag.appendChild(tr);
+    });
+    body.appendChild(frag);
+    more.textContent = hits.length > LIMIT ? "Showing the first " + LIMIT + " of " + hits.length + ". Type more to narrow it down." : "";
+    heads.forEach(h => {
+      const on = +h.dataset.col === col;
+      h.setAttribute("aria-sort", on ? (asc ? "ascending" : "descending") : "none");
+      h.querySelector(".arrow").textContent = on ? (asc ? " ▲" : " ▼") : "";
+    });
+  }
+  heads.forEach(h => h.querySelector("button").addEventListener("click", () => {
+    const c = +h.dataset.col;
+    asc = c === col ? !asc : true; col = c; show();
+  }));
+  body.addEventListener("click", e => {
+    const a = e.target.closest("a[data-filter]");
+    if (!a) return;
+    e.preventDefault(); q.value = a.dataset.filter; show(); q.focus();
+  });
+  q.addEventListener("input", show);
+  game.addEventListener("change", show);
+  show();
+})();
+</script>
+{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Company &amp; City Finder</h1><p>Every company depot in the game: which cities a company is in, and which companies are in a city.
+    Type a company, a city or a {{ 'state' if form_game != 'ets2' else 'country' }}; click a name in the table to show only that one.</p></div>
+  <div class="actions"><a class="btn" href="/dispatch">{{ icon('dispatch') }}Dispatch Board</a></div>
+</div>
+<div class="card" style="margin-bottom:16px">
+  <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
+    <div class="field" style="margin:0;flex:1;min-width:220px"><label for="cf-q">Company, city, state or country</label>
+      <input id="cf-q" type="search" maxlength="64" autocomplete="off" placeholder="e.g. Walbert, Sacramento or Texas" autofocus></div>
+    <div class="field" style="margin:0"><label for="cf-game">Game</label>
+      <select id="cf-game"><option value="ats"{{ ' selected' if form_game != 'ets2' }}>ATS</option><option value="ets2"{{ ' selected' if form_game == 'ets2' }}>ETS2</option></select></div>
+  </div>
+  {% set mods_ = (cargo.ats.mods or 0) + (cargo.ets2.mods or 0) %}
+  <div id="map-mods" class="small muted" style="margin-top:10px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+    <span>{% if mods_ %}Includes {{ mods_ }} map-mod depot{{ 's' if mods_ != 1 }}{% if cargo.ats.mods %} (ATS {{ cargo.ats.mods }}){% endif %}{% if cargo.ets2.mods %} (ETS2 {{ cargo.ets2.mods }}){% endif %}, also in the New contract lists.
+      {% else %}Base game and DLC companies. Using a map mod? Scan your saves to add its companies and cities.{% endif %}
+      {% if not local and can('dispatcher') %}Scanning works from the PC where the game is installed.{% endif %}</span>
+    {% if can('dispatcher') and local %}
+    <form method="post" action="/dispatch/scan-mods" style="margin:0">{{ csrf() }}<button class="btn" type="submit" title="Reads the newest save of each game on this PC, and the city and state names in the mods its profile has switched on. Scan again after adding or removing a map mod.">Scan for map mods</button></form>
+    {% endif %}
+  </div>
+</div>
+<div class="small muted" id="cf-count" aria-live="polite" style="margin:0 0 8px 2px"></div>
+<div class="card flush"><div class="table-wrap"><table id="cf-table">
+  <thead><tr>
+    <th data-col="0" aria-sort="ascending"><button type="button" class="btn ghost sm" style="padding:0;font:inherit;color:inherit;text-transform:inherit;letter-spacing:inherit">Company<span class="arrow"></span></button></th>
+    <th data-col="1" aria-sort="none"><button type="button" class="btn ghost sm" style="padding:0;font:inherit;color:inherit;text-transform:inherit;letter-spacing:inherit">City<span class="arrow"></span></button></th>
+    <th data-col="2" aria-sort="none"><button type="button" class="btn ghost sm" style="padding:0;font:inherit;color:inherit;text-transform:inherit;letter-spacing:inherit">State / Country<span class="arrow"></span></button></th>
+  </tr></thead>
+  <tbody id="cf-body"><tr><td colspan="3" class="empty">Loading the depot list…</td></tr></tbody>
+</table></div></div>
+<p class="small muted" id="cf-more" style="margin-top:8px"></p>
+{% endblock %}

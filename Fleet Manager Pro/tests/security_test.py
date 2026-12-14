@@ -550,13 +550,15 @@ def main():
     r_ = anon.c.post(f"/notifications/{n_m}/delete", data={"csrf": "x"})
     check(r_.status_code in (302, 400, 403) and db.val("SELECT 1 FROM notifications WHERE id=?", (n_m,)) == 1,
           "signed-out visitors can't delete notifications")
+    r_ = anon.c.get("/company-finder")
+    check(r_.status_code == 302 and "/login" in r_.headers.get("Location", ""), "the Company & City Finder needs a sign-in")
     check(mgr.c.get(f"/notifications/{n_m}/delete").status_code == 405, "deleting a notification can't be done with a link (GET)")
     db.insert("notifications", user_id=mgr_id, text=XSS, link="javascript:alert(1)", created_at=time.time())
     j_ = mgr.get("/api/notifications").get_json()
     check(any(n["text"] == XSS for n in j_["items"]), "notification text comes back as data (the dropdown escapes it)")
     jid = db.val("SELECT id FROM jobs WHERE source='manual'")
     pages = ["/leasing", f"/fleet/lease/{xlease}", "/fleet", "/", "/recruitment", "/messages", "/drivers", f"/drivers/{drv_id}", "/jobs", f"/jobs/{jid}", "/announcements",
-             "/dispatch", "/leaderboard?period=all", "/compliance", "/cdl", f"/cdl?driver={drv_id}", "/bank", f"/bank?driver={drv_id}", "/finance", "/settings?tab=audit",
+             "/dispatch", "/company-finder", "/leaderboard?period=all", "/compliance", "/cdl", f"/cdl?driver={drv_id}", "/bank", f"/bank?driver={drv_id}", "/finance", "/settings?tab=audit",
              "/events", f"/events/{xev}", f"/events/{xev}?edit=1"]
     raw = [u for u in pages if XSS.encode() in boss.get(u).data]
     check(not raw, f"script text is escaped on {len(pages)} pages ({raw or 'none raw'})")
@@ -809,7 +811,7 @@ def main():
     hd = boss.get("/").headers
     check(hd.get("X-Frame-Options") == "SAMEORIGIN" and hd.get("X-Content-Type-Options") == "nosniff", "framing and sniffing headers set")
     csp = hd.get("Content-Security-Policy", "")
-    check("default-src 'self'" in csp and "connect-src 'self'" in csp and "form-action 'self'" in csp and "object-src 'none'" in csp,
+    check("default-src 'self'" in csp and "connect-src 'self'" in csp and "form-action 'self' https://discord.com;" in csp and "object-src 'none'" in csp,
           "Content-Security-Policy limits scripts, connections and form targets to this site")
     check(b"Traceback" not in boss.get("/jobs/999999").data and boss.get("/jobs/999999").status_code == 404, "missing pages give a plain 404")
 

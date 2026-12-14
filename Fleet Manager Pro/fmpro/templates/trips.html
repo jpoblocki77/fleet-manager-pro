@@ -15,13 +15,34 @@
   </div>
   <div class="table-wrap"><table id="trip-legs"><thead><tr><th>#</th><th>Contract</th><th>Pickup</th><th>Delivery</th><th>Cargo</th><th class="num">Pay</th><th class="num">Deadline (h)</th></tr></thead><tbody>
   {% for i in range(1, max_legs + 1) %}<tr><td>{{ i }}</td>
-    <td><select name="contract_{{ i }}"><option value="">Type a load</option>{% for c in contracts %}<option value="{{ c.id }}"{% if form.get('contract_' ~ i) == c.id|string %} selected{% endif %}>{{ c.title }}</option>{% endfor %}</select></td>
+    <td><select name="contract_{{ i }}"><option value="">Type a load</option>{% for c in contracts %}<option value="{{ c.id }}" data-src="{{ c.source_city or '' }}" data-dst="{{ c.destination_city or '' }}" data-cargo="{{ c.cargo or '' }}" data-dl="{{ c.deadline_h }}"{% if form.get('contract_' ~ i) == c.id|string %} selected{% endif %}>{{ c.title }}</option>{% endfor %}</select></td>
     <td><input name="src_{{ i }}" maxlength="60" value="{{ form.get('src_' ~ i, '') }}"></td>
     <td><input name="dst_{{ i }}" maxlength="60" value="{{ form.get('dst_' ~ i, '') }}"></td>
     <td><input name="cargo_{{ i }}" maxlength="60" value="{{ form.get('cargo_' ~ i, '') }}"></td>
     <td class="num"><input name="rev_{{ i }}" type="number" min="0" step="1" style="width:7em" value="{{ form.get('rev_' ~ i, '') }}" placeholder="estimate"></td>
     <td class="num"><input name="dl_{{ i }}" type="number" min="1" max="720" step="0.5" style="width:6em" value="{{ form.get('dl_' ~ i, '') }}"></td></tr>{% endfor %}
   </tbody></table></div>
+  <script>
+  (function () {   // picking a dispatcher's contract fills its leg in from the contract (locked while it's picked)
+    const f = document.getElementById("trip-form");
+    function fill(sel) {
+      const i = sel.name.split("_")[1], o = sel.selectedOptions[0], c = !!sel.value;
+      const map = {src: "src", dst: "dst", cargo: "cargo", dl: "dl"};
+      for (const k in map) {
+        const inp = f.elements[map[k] + "_" + i];
+        if (!inp) continue;
+        if (c) { inp.value = o.dataset[k] || ""; }
+        else if (inp.readOnly) { inp.value = ""; }
+        inp.readOnly = c;
+        inp.title = c ? "From the contract: pick Type a load to change it" : "";
+      }
+    }
+    f.querySelectorAll('select[name^="contract_"]').forEach(function (sel) {
+      sel.addEventListener("change", function () { fill(sel); });
+      if (sel.value) fill(sel);
+    });
+  })();
+  </script>
   <p class="small muted">Pick a contract or type the cities. Blank pay is estimated from what that cargo has paid per {{ 'mile' if current_units() == 'mi' else 'km' }}; the deadline is hours from the start.</p>
   <div class="actions"><button class="btn sm" name="action" value="preview">Work it out</button><button class="btn sm primary" name="action" value="save">Save trip</button></div>
 </form>

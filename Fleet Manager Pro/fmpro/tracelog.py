@@ -250,7 +250,7 @@ def _report_db():
         log.info("database rows: %s", ", ".join(counts))
         settings = db.all_settings()
         log.info("settings (%d): %s", len(settings), ", ".join(
-            f"{k}={'****' if SECRET_COL.search(k) or SECRET_FIELD.search(k) else short(v, 60)}" for k, v in sorted(settings.items())))
+            f"{k}={'****' if SECRET_COL.search(k) or SECRET_FIELD.search(k) or SECRET_SETTING.search(k) else short(v, 60)}" for k, v in sorted(settings.items())))
         users = db.q("SELECT id, display_name, role, status, game_pref, last_seen FROM users ORDER BY id")
         for u in users:
             log.info("member #%s %s role=%s status=%s games=%s last seen %s", u["id"], u["display_name"], u["role"],
@@ -358,7 +358,8 @@ def request_line(request, resp, user, ms):
 _db = logs.get("trace.db")
 
 
-SECRET_SETTING = re.compile(r"(?i)(pass|pwd|token|secret|key|webhook|pin|signature)")
+# settings whose values are never written (a Discord webhook address posts as the company; a refresh token signs in)
+SECRET_SETTING = re.compile(r"(?i)(pass|pwd|token|secret|key|webhook|pin|signature|refresh)")
 
 
 def _shown_args(sql, args, cols):

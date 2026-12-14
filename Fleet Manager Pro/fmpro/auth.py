@@ -241,7 +241,9 @@ def install(app):
         resp.headers.setdefault("Content-Security-Policy",
                                 "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
                                 "img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; "
-                                "form-action 'self'; frame-ancestors 'self'")
+                                # discord.com: Link Discord is a form whose answer sends the browser on to Discord's
+                                # approval page, and the browser applies form-action to that hop too
+                                "form-action 'self' https://discord.com; frame-ancestors 'self'")
         return resp
 
     @app.errorhandler(403)

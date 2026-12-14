@@ -607,19 +607,38 @@ def _to_recycle_bin(path):
 _recycle = _to_recycle_bin                                    # the tests swap this for a temp folder
 
 
+def _still_ours(folder, row):
+    """True when the slot at folder is still the one written for row: it carries this app's name and either its file
+    wasn't touched since, or it still holds the bank and game time that were written (the game, a cloud sync or an
+    antivirus touched the file, but nobody played on in it and saved over it)."""
+    if savegame._slot_name(folder) not in (FEES_TITLE, SETTLE_TITLE):
+        return False
+    game = os.path.join(folder, "game.sii")
+    try:
+        written = os.path.getmtime(game)
+    except OSError:
+        return False
+    if written <= row["created_at"] + 5:
+        return True
+    if row["bank_before"] is None:
+        return False
+    try:
+        m = bank_of(savegame.read_sii(game, binary=True, units=BANK_UNITS))
+    except Exception:                                         # unreadable: leave it alone
+        return False
+    return (abs(m["balance"] - (row["bank_before"] - row["amount"])) < 0.5
+            and (m["game_time"] or 0) == (row["game_time"] or 0))
+
+
 def recycle_slot(link, row):
     """A Fees paid / Fees Received slot the game has loaded is moved to the Recycle Bin, so it can't be loaded a second
     time (that would undo the progress made since and pay the fees, or the money, twice). Only a slot still carrying
-    this app's name and still the file it wrote is touched; anything else is left alone. Returns True when moved."""
+    this app's name and still holding what it wrote is touched; anything else is left alone. Returns True when moved."""
     if not row or not row["slot"]:
         return False
     folder = os.path.join(link["profile"], "save", row["slot"])
-    try:
-        written = os.path.getmtime(os.path.join(folder, "game.sii"))
-    except OSError:
-        return False
-    if savegame._slot_name(folder) not in (FEES_TITLE, SETTLE_TITLE) or written > row["created_at"] + 5:
-        return False                                          # the player saved over it since: theirs now
+    if not _still_ours(folder, row):
+        return False                                          # gone, or the player saved over it since: theirs now
     try:
         ok = _recycle(folder)
     except Exception as e:                                    # never stops the matching
@@ -630,6 +649,23 @@ def recycle_slot(link, row):
         db.ex("UPDATE save_fee_slots SET recycled_at=? WHERE id=?", (time.time(), row["id"]))
         log.info("save money: %s: the loaded slot %s went to the Recycle Bin", link["label"], folder)
     return ok
+
+
+RETRY_DAYS = 30
+
+
+def recycle_leftovers(link):
+    """Loaded Fees paid / Fees Received slots that couldn't be moved when they were found loaded (the move failed, or
+    the file looked changed) are tried again, so none stays in the Load menu. A slot a waiting row uses is never
+    touched. Returns how many were moved."""
+    key = main_link(link)["key"]
+    busy = {r["slot"] for r in db.q("SELECT slot FROM save_fee_slots WHERE key=? AND status='pending'", (key,))}
+    moved = 0
+    for row in db.q("SELECT * FROM save_fee_slots WHERE key=? AND status='paid' AND recycled_at IS NULL "
+                    "AND slot IS NOT NULL AND created_at>? ORDER BY id", (key, time.time() - RETRY_DAYS * 86400)):
+        if row["slot"] not in busy and recycle_slot(link, row):
+            moved += 1
+    return moved
 
 
 def undo_paid(link):
@@ -801,6 +837,10 @@ def sync(link, force=False):
                                 f"Fees received in the game: {cur}{-pend['amount']:,.0f} went into your save's bank.")
                           + (" The slot went to the Recycle Bin so it can't be loaded twice." if gone else ""),
                           "/savegame", "success")
+        try:
+            recycle_leftovers(link)
+        except Exception:                                     # never stops the matching
+            log.exception("save money: retrying the Recycle Bin failed")
         if abs(diff) >= 0.005:
             if not db.val("SELECT 1 FROM ledger WHERE category=? LIMIT 1", (CATEGORY,)):
                 try:

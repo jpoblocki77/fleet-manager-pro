@@ -109,80 +109,11 @@
   });
 })();
 </script>
-<script>
-(function () {
-  const CO = {{ cargo|tojson }};
-  const name = document.getElementById("cs-name"), game = document.getElementById("cs-game"),
-        list = document.getElementById("cs-list"), out = document.getElementById("cs-out");
-  if (!name) return;
-  function index(g) {           // {company lower: {name, cities: [label]}}, from the game's own depot list
-    const d = CO[g] || {}, labels = {}, by = {};
-    (d.cities || []).forEach(c => { labels[c[0]] = c[2] || c[1]; });
-    Object.entries(d.depots || {}).forEach(([cid, cos]) => cos.forEach(n => {
-      const k = n.toLowerCase();
-      (by[k] = by[k] || { name: n, cities: new Set() }).cities.add(labels[cid] || cid);
-    }));
-    return by;
-  }
-  let idx = {};
-  function fillList() {
-    idx = index(game.value);
-    list.innerHTML = "";
-    Object.values(idx).sort((a, b) => a.name.localeCompare(b.name)).forEach(c => {
-      const o = document.createElement("option"); o.value = c.name; list.appendChild(o);
-    });
-    show();
-  }
-  function show() {
-    const q = name.value.trim().toLowerCase();
-    out.innerHTML = "";
-    if (q.length < 2) return;
-    let hits = idx[q] ? [idx[q]] : Object.values(idx).filter(c => c.name.toLowerCase().includes(q));
-    hits.sort((a, b) => a.name.localeCompare(b.name));
-    if (!hits.length) { out.textContent = "No company with a depot matches that name in this game."; out.className = "small muted"; return; }
-    out.className = "small";
-    hits.slice(0, 8).forEach(c => {
-      const cities = [...c.cities].sort((a, b) => a.localeCompare(b));
-      const p = document.createElement("p"); p.style.margin = "4px 0";
-      const b = document.createElement("b"); b.textContent = c.name;
-      p.appendChild(b);
-      p.appendChild(document.createTextNode(" (" + cities.length + (cities.length === 1 ? " city): " : " cities): ") + cities.join(", ")));
-      out.appendChild(p);
-    });
-    if (hits.length > 8) {
-      const m = document.createElement("p"); m.className = "muted"; m.style.margin = "4px 0";
-      m.textContent = "…and " + (hits.length - 8) + " more. Type more of the name to narrow it down."; out.appendChild(m);
-    }
-  }
-  name.addEventListener("input", show);
-  game.addEventListener("change", fillList);
-  fillList();
-})();
-</script>
 {% endblock %}
 {% block content %}
 <div class="page-head banner banner-dispatch" title="Photo: Rhys Moult / Unsplash">
   <div><h1>Dispatch Board</h1><p>Contracts with bonuses and deadlines. Pick up a matching load in-game and it's linked and completed automatically on delivery.</p></div>
-  <div class="actions"><a class="btn" href="/customers">Customer contracts</a>{% if can('dispatcher') %}<button class="btn primary" data-open="new-contract">{{ icon('plus') }}New contract</button>{% endif %}</div>
-</div>
-<div class="card" id="company-search" style="margin-bottom:16px">
-  <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
-    <div class="field" style="margin:0;flex:1;min-width:220px"><label for="cs-name">Find a company's cities</label>
-      <input id="cs-name" list="cs-list" maxlength="64" autocomplete="off" placeholder="Type a company name, e.g. Walbert"></div>
-    <div class="field" style="margin:0"><label for="cs-game">Game</label>
-      <select id="cs-game"><option value="ats"{{ ' selected' if form_game != 'ets2' }}>ATS</option><option value="ets2"{{ ' selected' if form_game == 'ets2' }}>ETS2</option></select></div>
-  </div>
-  <datalist id="cs-list"></datalist>
-  <div id="cs-out" class="small" style="margin-top:10px" aria-live="polite"></div>
-  {% set mods_ = (cargo.ats.mods or 0) + (cargo.ets2.mods or 0) %}
-  <div id="map-mods" class="small muted" style="margin-top:10px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap">
-    <span>{% if mods_ %}Includes {{ mods_ }} map-mod depot{{ 's' if mods_ != 1 }}{% if cargo.ats.mods %} (ATS {{ cargo.ats.mods }}){% endif %}{% if cargo.ets2.mods %} (ETS2 {{ cargo.ets2.mods }}){% endif %}, also in the New contract lists.
-      {% else %}Base game and DLC companies. Using a map mod? Scan your saves to add its companies and cities.{% endif %}
-      {% if not (profiles.get('ats') or profiles.get('ets2')) and can('dispatcher') %}Scanning works from the PC where the game is installed.{% endif %}</span>
-    {% if can('dispatcher') and (profiles.get('ats') or profiles.get('ets2')) %}
-    <form method="post" action="/dispatch/scan-mods" style="margin:0">{{ csrf() }}<button class="btn" type="submit" title="Reads the newest save of each game on this PC. Scan again after adding or removing a map mod.">Scan for map mods</button></form>
-    {% endif %}
-  </div>
+  <div class="actions"><a class="btn" href="/company-finder" title="Which cities a company is in, and which companies a city has">{{ icon('map') }}Company &amp; City Finder</a><a class="btn" href="/customers">Customer contracts</a>{% if can('dispatcher') %}<button class="btn primary" data-open="new-contract">{{ icon('plus') }}New contract</button>{% endif %}</div>
 </div>
 {% if profiles.get('ats') or profiles.get('ets2') %}{% set open_ = rows|selectattr('status', 'in', ('open', 'assigned'))|list %}
 <div class="card" id="togame-help" style="border-left:4px solid var(--navy-600);display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap">
