@@ -848,6 +848,54 @@ def main():
           and "job_offer: 1" in new.text and "cargo_offer_seeds: 0" in new.text,
           "the company's job list is left exactly as the game wrote it (no extra slot for the game to trim)")
     check(savegame._slot_name(slot) == f"Fleet Manager Pro - Contract #{tc['id']}", "slot has the contract's name in the game's load menu")
+
+    print("Map-mod depots from the newest save")
+    mm_slot = os.path.join(prof, "save", "mm_scan")
+    os.makedirs(mm_slot)
+
+    def mm_save(extra):
+        txt = NL.join(["SiiNunit", "{", "economy : _nameless.1.2.3 {", " game_time: 5000", "}", "",
+                       "company : company.volatile.gld_frm.dodge_city {", " permanent_data: company.permanent.gld_frm",
+                       " job_offer: 0", "}", ""] + extra + ["}", ""])
+        open(os.path.join(mm_slot, "game.sii"), "wb").write(scsc(txt))
+        open(os.path.join(mm_slot, "info.sii"), "wb").write(scsc(info_txt.replace("My own save", "Mod save")))
+        import time as _tm
+        _fut = _tm.time() + 3600
+        os.utime(os.path.join(mm_slot, "game.sii"), (_fut, _fut))   # the newest save
+    mm_save(["company : company.volatile.rfm_cement.monterrey_mx {", " permanent_data: company.permanent.rfm_cement",
+             " job_offer: 0", "}", "", "company : company.volatile.gld_frm.monterrey_mx {", " job_offer: 0", "}", "",
+             "company : company.volatile.Evil.x {", "}", ""])
+    check('Scan for map mods' in c.get("/dispatch").get_data(as_text=True), "the game PC's dispatcher is offered the map-mod scan")
+    r = post("/dispatch/scan-mods", {})
+    mm = {(x["company_id"], x["city_id"]): (x["company"], x["city"]) for x in db.q("SELECT * FROM map_depots WHERE game='ats'")}
+    check(mm == {("rfm_cement", "monterrey_mx"): ("Rfm Cement", "Monterrey Mx"),
+                 ("gld_frm", "monterrey_mx"): ("Golden Meadows", "Monterrey Mx")},
+          f"only the depots the base lists lack are stored, a known company keeps its name, odd ids are skipped ({mm})")
+    page = c.get("/dispatch").get_data(as_text=True)
+    check("Monterrey Mx (map mod)" in page and "2 map-mod depots" in page and '"monterrey_mx": ["Golden Meadows", "Rfm Cement"]' in page,
+          "the mod city and its companies are in the Dispatch lists and the company search")
+    check(db.val("SELECT COUNT(*) FROM audit_log WHERE action='map mods scanned'", (), 0) >= 1, "the scan is in the audit log")
+    post("/dispatch/new", {"title": "Cement run", "game": "ats", "source_city_pick": "dodge_city|Dodge City",
+                           "destination_city": "Monterrey Mx", "destination_company_pick": "Rfm Cement"})
+    mmc = db.one("SELECT * FROM contracts WHERE title='Cement run'")
+    check(mmc and mmc["destination_city_id"] == "monterrey_mx" and mmc["destination_company"] == "Rfm Cement",
+          "a contract can go to a map-mod company, a typed mod city finds its id")
+    post("/dispatch/new", {"title": "Wrong depot", "game": "ats", "destination_city_pick": "monterrey_mx|Monterrey Mx",
+                           "destination_company_pick": "Walbert"})
+    check(not db.val("SELECT COUNT(*) FROM contracts WHERE title='Wrong depot'"), "a company with no depot in the mod city is refused")
+    from fmpro import mapmods as _mm
+    from fmpro import RES as _RES
+    _wl = _mm.for_save_writer("ats", savegame.load_static(_RES)[0])
+    check(any(x["id"] == "rfm_cement" for x in _wl["companies"]["ats"]) and any(x["id"] == "monterrey_mx" for x in _wl["cities"]["ats"]),
+          "Send to game knows the mod companies and cities")
+    post("/dispatch/scan-mods", {}, environ_base={"REMOTE_ADDR": "10.1.2.3"})
+    check(db.val("SELECT COUNT(*) FROM map_depots") == 2, "a scan from another PC's browser is refused")
+    mm_save([])
+    post("/dispatch/scan-mods", {})
+    check(db.val("SELECT COUNT(*) FROM map_depots") == 0 and "monterrey_mx" not in c.get("/dispatch").get_data(as_text=True),
+          "a rescan without the mod drops its depots")
+    shutil.rmtree(mm_slot)
+    db.ex("DELETE FROM contracts WHERE title='Cement run'")
     check(open(os.path.join(slot0, "game.sii"), "rb").read() == before, "the driver's own save is untouched")
     check(db.one("SELECT game_slot FROM contracts WHERE id=?", (tc["id"],))["game_slot"].endswith(f"#{tc['id']}")
           and b"in game" in c.get("/dispatch").data, "contract shows it's in the game")
@@ -6033,6 +6081,174 @@ def main():
         check(db.val("SELECT status FROM terminals WHERE id=?", (_t40["id"],)) != "open", "a terminal can be closed")
         check(post("/terminals/999999/close", {}).status_code == 404, "an unknown terminal is refused")
 
+        print("Branch offices 2.0: garage, manager powers, standings, transfers, map pins")
+        from fmpro import expclaims as _xc41, reports as _rp41
+        _c41 = [c_ for c_ in ("Reno", "Las Vegas", "Phoenix", "Los Angeles", "Portland", "Sacramento", "Seattle", "Denver")
+                if c_ != _city40 and _riv40.region_of("ats", c_)][:3]
+        check(len(_c41) == 3, f"three test cities with regions ({_c41})")
+        _d41 = _cu_r("f41_drv", "Branch Driver", "branchdriverpw12", role="driver")
+        _o41 = _cu_r("f41_oth", "Other Driver", "otherdriverpw123", role="driver")
+        _m41 = _cu_r("f41_mgr", "Branch Boss", "branchbosspw1234", role="driver")
+        _m41c = _signin("f41_mgr", "branchbosspw1234")
+        _m41c.get("/")
+        _o41c = _signin("f41_oth", "otherdriverpw123")
+        _o41c.get("/")
+        if _e40.balance() < 300000:
+            _e40.post("owner capital", 300000 - _e40.balance(), "Test money for the branch tests")
+        post("/terminals/new", {"game": "ats", "city": _c41[0], "name": "Alpha Yard", "slots": "3", "manager_id": str(_m41)})
+        post("/terminals/new", {"game": "ats", "city": _c41[1], "name": "Beta Yard", "slots": "2"})
+        _ta41 = db.one("SELECT * FROM terminals WHERE name='Alpha Yard' AND status='open'")
+        _tb41 = db.one("SELECT * FROM terminals WHERE name='Beta Yard' AND status='open'")
+        check(_ta41 and _tb41, "two terminals for the branch tests")
+        post("/terminals/assign", {"kind": "driver", "id": str(_d41), "terminal_id": str(_ta41["id"])})
+        post("/terminals/assign", {"kind": "driver", "id": str(_o41), "terminal_id": str(_tb41["id"])})
+
+        # garage
+        check(_m41c.p(f"/terminals/{_ta41['id']}/garage", {}).status_code == 403 and
+              not db.val("SELECT garage FROM terminals WHERE id=?", (_ta41["id"],)), "a branch manager can't build a garage")
+        check(c.post(f"/terminals/{_ta41['id']}/garage", data={}).status_code == 400, "building a garage needs the CSRF token")
+        _bal41 = _e40.balance()
+        post(f"/terminals/{_ta41['id']}/garage", {})
+        check(db.val("SELECT garage FROM terminals WHERE id=?", (_ta41["id"],)) == 1
+              and round(_bal41 - _e40.balance(), 2) == round(_ter.garage_fee(), 2), "the Owner builds a garage for its fee")
+        _bal41 = _e40.balance()
+        post(f"/terminals/{_ta41['id']}/garage", {})
+        check(_e40.balance() == _bal41, "a second garage isn't charged")
+        check(_ter.rent_of(db.one("SELECT * FROM terminals WHERE id=?", (_ta41["id"],)))
+              == round(_ter.rent_of(_ta41) + _ter.garage_upkeep(), 2), "the garage upkeep is added to the rent")
+        check(post("/terminals/999999/garage", {}).status_code == 404, "a garage for an unknown terminal is refused")
+        _ga41 = db.insert("trucks", brand="Kenworth", model="W900", plate="GAR1", status="active", wear_engine=0.041,
+                          odometer=1000, created_at=_n40, terminal_id=_ta41["id"])
+        _gb41 = db.insert("trucks", brand="Kenworth", model="T680", plate="GAR2", status="active", wear_engine=0.041,
+                          odometer=1000, created_at=_n40, terminal_id=_tb41["id"])
+        _sh41 = db.setting("shop_on", "1")
+        db.set_setting("shop_on", "1")
+        _shp.send(_ga41, _boss40, _n40)
+        _shp.send(_gb41, _boss40, _n40)
+        _qa41 = db.one("SELECT * FROM repair_queue WHERE truck_id=? ORDER BY id DESC", (_ga41,))
+        _qb41 = db.one("SELECT * FROM repair_queue WHERE truck_id=? ORDER BY id DESC", (_gb41,))
+        check(_qa41 and _qa41["garage_pct"] == _ter.garage_pct()
+              and _shp.hours_of(_qa41) == _shp.hours_for(_qa41["wear_pct"], _ter.garage_pct()) < _shp.hours_for(_qa41["wear_pct"]),
+              "a truck at a terminal with a garage gets a shorter repair")
+        check(_qb41 and not _qb41["garage_pct"] and _shp.hours_of(_qb41) == _shp.hours_for(_qb41["wear_pct"]),
+              "a truck at a terminal without one doesn't")
+        check(_qa41["kits"] == max(1, __import__("math").ceil(_qa41["wear_pct"] * (1 - _ter.garage_parts_pct() / 100)))
+              and _qa41["kits"] < _qb41["kits"] == __import__("math").ceil(_qb41["wear_pct"]) and _ter.garage_parts_pct() == 10,
+              "the garage truck's repair uses 10% fewer parts kits, the other the full count")
+        for q_ in (_qa41, _qb41):
+            db.update("repair_queue", q_["id"], status="done", done_at=_time.time())
+            db.update("trucks", q_["truck_id"], status="active")
+        db.set_setting("shop_on", _sh41)
+        check(_ter.pnl(_ta41["id"])["garage_hours"] > 0 and not _ter.pnl(_tb41["id"])["garage_hours"],
+              "the garage's saved shop hours are on its terminal's P&L only")
+        check(_ter.pnl(_ta41["id"])["garage_kits"] == _qb41["kits"] - _qa41["kits"] and not _ter.pnl(_tb41["id"])["garage_kits"],
+              "so are its saved parts kits")
+
+        # manager powers
+        _pj41 = db.insert("jobs", user_id=_d41, game="ats", source="manual", status="pending_review", cargo="BranchCargo",
+                          source_city="Elko", destination_city="Boise", income=900, revenue=900, driven_km=200,
+                          cargo_damage=0, started_at=_n40 - 600, finished_at=_n40)
+        _po41 = db.insert("jobs", user_id=_o41, game="ats", source="manual", status="pending_review", cargo="OtherCargo",
+                          source_city="Elko", destination_city="Boise", income=900, revenue=900, driven_km=200,
+                          cargo_damage=0, started_at=_n40 - 600, finished_at=_n40)
+        _w41 = _ter.waiting_for(_m41)
+        check([j_["id"] for j_ in _w41["jobs"]] == [_pj41], "the branch manager's list has only their own driver's job")
+        check('id="branch-waiting"' in _m41c.get("/terminals").get_data(as_text=True), "the Terminals page shows what waits for them")
+        check('id="branch-review"' in _m41c.get(f"/jobs/{_pj41}").get_data(as_text=True)
+              and 'id="branch-review"' not in _m41c.get(f"/jobs/{_po41}").get_data(as_text=True), "the job page offers them the review")
+        check(_m41c.p(f"/jobs/{_po41}/review", {"action": "approve"}).status_code == 403
+              and db.val("SELECT status FROM jobs WHERE id=?", (_po41,)) == "pending_review", "not another terminal's driver's job (403)")
+        check(_m41c.p(f"/jobs/{_pj41}/review", {"action": "delete"}).status_code == 403
+              and db.val("SELECT 1 FROM jobs WHERE id=?", (_pj41,)), "a branch manager can't delete a job")
+        check(_m41c.post(f"/jobs/{_pj41}/review", data={"action": "approve"}).status_code == 400, "the review needs the CSRF token")
+        _m41c.p(f"/jobs/{_pj41}/review", {"action": "approve"})
+        check(db.val("SELECT status FROM jobs WHERE id=?", (_pj41,)) == "delivered", "the branch manager approves their driver's job")
+        _ok41, _ = _xc41.submit(_d41, "meals", 40, "BranchLunch41")
+        _ok41b, _ = _xc41.submit(_o41, "parking", 25, "OtherLot41")
+        _ca41 = db.val("SELECT id FROM expense_claims WHERE user_id=? AND status='pending'", (_d41,))
+        _cb41 = db.val("SELECT id FROM expense_claims WHERE user_id=? AND status='pending'", (_o41,))
+        check(_ok41 and _ok41b and _ca41 and _cb41, "two expense claims")
+        _ecp41 = _m41c.get("/expense-claims").get_data(as_text=True)
+        check("BranchLunch41" in _ecp41 and "OtherLot41" not in _ecp41, "the claims page shows only their drivers' claims")
+        check(_m41c.p(f"/expense-claims/{_cb41}/approve", {}).status_code == 403
+              and db.val("SELECT status FROM expense_claims WHERE id=?", (_cb41,)) == "pending", "not another terminal's claim (403)")
+        _m41c.p(f"/expense-claims/{_ca41}/approve", {})
+        check(db.val("SELECT status FROM expense_claims WHERE id=?", (_ca41,)) == "approved", "they approve their driver's claim")
+        check(_o41c.p(f"/expense-claims/{_cb41}/approve", {}).status_code == 403, "a driver who manages nothing gets 403")
+        _xc41.decide(_cb41, False, _boss40)
+        db.ex("DELETE FROM ledger WHERE description LIKE ?", (f"Expense claim #{_ca41}%",))
+
+        # targets and standings
+        check(_m41c.p(f"/terminals/{_tb41['id']}/edit", {"name": "Beta Yard", "slots": "2", "target_loads": "5"}).status_code == 403,
+              "a branch manager can't set targets")
+        post(f"/terminals/{_tb41['id']}/edit", {"name": "Beta Yard", "slots": "2", "manager_id": "0", "target_loads": "5", "target_net": "0"})
+        check(db.val("SELECT target_loads FROM terminals WHERE id=?", (_tb41["id"],)) == 5, "the Owner sets a monthly target")
+        post(f"/terminals/{_tb41['id']}/edit", {"name": "Beta Yard", "slots": "2", "manager_id": "0", "target_loads": "-3", "target_net": "abc"})
+        check(db.val("SELECT target_loads FROM terminals WHERE id=?", (_tb41["id"],)) == 5, "a bad target is refused")
+        _xj41 = db.insert("jobs", user_id=_d41, game="ats", source="manual", status="delivered", cargo="WinCargo",
+                          source_city=_c41[0], destination_city="Boise", income=50000, revenue=50000, driven_km=300,
+                          cargo_damage=0, started_at=_time.time() - 600, finished_at=_time.time(), truck_id=_ga41)
+        _e40.settle_job(_xj41)
+        _st41 = _ter.standings()
+        check(_st41[0]["id"] == _ta41["id"] and not next(r_ for r_ in _st41 if r_["id"] == _tb41["id"])["met"],
+              "the standings put the terminal on target first")
+        check('id="branch-standings"' in c.get("/terminals").get_data(as_text=True), "the Branch standings card")
+        _xp41 = db.val("SELECT xp FROM users WHERE id=?", (_d41,)) or 0
+        _xpo41 = db.val("SELECT xp FROM users WHERE id=?", (_o41,)) or 0
+        _h41 = len(_hooks40)
+        _win41 = _ter.close_month(_rp41.month_key())
+        check(_win41 and _win41["id"] == _ta41["id"]
+              and (db.val("SELECT xp FROM users WHERE id=?", (_d41,)) or 0) == _xp41 + _ter.win_xp(),
+              "the branch of the month's driver gets the XP")
+        check((db.val("SELECT xp FROM users WHERE id=?", (_o41,)) or 0) == _xpo41, "other terminals' drivers aren't paid")
+        check(_ter.close_month(_rp41.month_key()) is None
+              and (db.val("SELECT xp FROM users WHERE id=?", (_d41,)) or 0) == _xp41 + _ter.win_xp(), "the XP is paid once")
+        check(len(_hooks40) == _h41 + 1 and _hooks40[-1][0] == "achievement" and "Alpha Yard" in _hooks40[-1][1],
+              "one Discord post for the branch of the month")
+        db.ex("DELETE FROM terminal_winners")
+
+        # transfers
+        _tc41 = db.insert("trucks", brand="Mack", model="Anthem", plate="MOVE1", status="active", odometer=10,
+                          created_at=_n40, terminal_id=_ta41["id"])
+        db.insert("trucks", brand="Mack", model="Pinnacle", plate="FULL1", status="active", odometer=10,
+                  created_at=_n40, terminal_id=_tb41["id"])
+        check(_ter.used_slots(_tb41["id"]) >= _tb41["slots"], "Beta Yard is full")
+        _bal41 = _e40.balance()
+        post("/terminals/transfer", {"truck_id": str(_tc41), "terminal_id": str(_tb41["id"])})
+        check(db.val("SELECT terminal_id FROM trucks WHERE id=?", (_tc41,)) == _ta41["id"] and _e40.balance() == _bal41,
+              "a transfer to a full terminal is refused")
+        check(_m41c.p("/terminals/transfer", {"truck_id": str(_tc41), "terminal_id": str(_tb41["id"])}).status_code == 403,
+              "a branch manager can't transfer trucks")
+        check(c.post("/terminals/transfer", data={"truck_id": str(_tc41), "terminal_id": str(_tb41["id"])}).status_code == 400,
+              "a transfer needs the CSRF token")
+        post(f"/terminals/{_tb41['id']}/edit", {"name": "Beta Yard", "slots": "4", "manager_id": str(_o41), "target_loads": "5"})
+        _n41 = db.val("SELECT COUNT(*) FROM notifications WHERE user_id IN (?,?)", (_m41, _o41), 0)
+        post("/terminals/transfer", {"truck_id": str(_tc41), "terminal_id": str(_tb41["id"])})
+        _cost41 = _ter.transfer_cost() * (1 if _ta41["region"] == _tb41["region"] else 2)
+        check(db.val("SELECT terminal_id FROM trucks WHERE id=?", (_tc41,)) == _tb41["id"]
+              and round(_bal41 - _e40.balance(), 2) == round(_cost41, 2), "a truck moves to a free slot for the transfer cost")
+        check(db.val("SELECT COUNT(*) FROM notifications WHERE user_id IN (?,?)", (_m41, _o41), 0) == _n41 + 2,
+              "both branch managers are told")
+        check(db.val("SELECT COUNT(*) FROM audit_log WHERE action='truck transfer'", (), 0) >= 1, "the transfer is in the audit log")
+        post("/terminals/transfer", {"truck_id": "abc", "terminal_id": "x"})
+        check(db.val("SELECT terminal_id FROM trucks WHERE id=?", (_tc41,)) == _tb41["id"], "a bad transfer form is refused")
+
+        # map pins
+        _mp41 = c.get("/map?game=ats").get_data(as_text=True)
+        check('id="terminal-legend"' in _mp41 and "Alpha Yard" in _mp41, "the Fleet Map has the terminal pins")
+        _json41 = lambda html_: {p_["name"]: p_ for p_ in __import__("json").loads(html_.split("const TERMINALS = ")[1].split(";\n")[0])}
+        _pins41 = _json41(_mp41)
+        check(_pins41["Alpha Yard"]["colour"] in ("#2fb67c", "#e23552") and _pins41["Alpha Yard"]["trucks"] == 1
+              and _pins41["Alpha Yard"]["net"] is not None, "a pin is coloured by its net and sized by its trucks")
+        _dp41 = _json41(_o41c.get("/map?game=ats").get_data(as_text=True))
+        check(_dp41["Alpha Yard"]["net"] is None and _dp41["Alpha Yard"]["colour"] == "#8fa8cc" and _dp41["Beta Yard"]["net"] is not None,
+              "a branch manager sees only their own terminal's money on the map")
+        for t_ in (_ta41, _tb41):
+            post(f"/terminals/{t_['id']}/close", {})
+        _dsp41 = _o41c.get("/dispatch").get_data(as_text=True)
+        check(_dsp41.count('id="company-search"') == 1 and 'id="cs-name"' in _dsp41 and '"depots"' in _dsp41,
+              "the Dispatch page has the company search for every member, with the game's depot list")
+
         print("Shipper tenders")
         _td40 = _tnd.post_tender("ats", _n40, __import__("random").Random(40))
         _tt40 = db.one("SELECT * FROM tenders WHERE id=?", (_td40,))
@@ -6064,13 +6280,45 @@ def main():
         _tr40 = db.insert("trucks", brand="Volvo", model="VNL", plate="SHOP1", status="active", wear_engine=0.03,
                           wear_chassis=0.02, assigned_user_id=_d40, odometer=1000, created_at=_n40)
         check(_d40c.p("/shop/hire", {"name": "Nope"}).status_code == 403 and not _shp.mechanics(), "a driver can't hire")
-        post("/shop/hire", {"name": "Mo Mechanic"})
+        _pool40 = _shp.pool(_n40)
+        check(len(_pool40) == 10 and {1, 2, 3, 4} <= {c_["level"] for c_ in _pool40}
+              and set(_shp.SPECIALTIES) <= {c_["specialty"] for c_ in _pool40}
+              and len({c_["name"] for c_ in _pool40}) == 10,
+              "10 candidates a week, with every level from Apprentice to Senior and every specialty")
+        check(all(c_["wage"] == _shp.level_wage(c_["level"]) for c_ in _pool40)
+              and _shp.level_wage(4) > _shp.level_wage(2) == _shp.wage() > _shp.level_wage(1),
+              "a faster mechanic asks for more pay")
+        check(_shp.pool(_n40) == _pool40 and [c_["id"] for c_ in _shp.pool(_n40 + 8 * 86400)] != [c_["id"] for c_ in _pool40],
+              "the list stays all week and changes the next")
+        db.set_setting("shop_pool_week", "")
+        _pool40 = _shp.pool(_n40)
+        db.ex("UPDATE mechanic_pool SET name='Mo Mechanic', level=2, specialty='' WHERE id=?", (_pool40[0]["id"],))
+        check(post("/shop/hire", {"cand": "999999"}).status_code == 302 and not _shp.mechanics(), "an unknown candidate is refused")
+        post("/shop/hire", {"cand": str(_pool40[0]["id"])})
         _m40 = _shp.mechanics()
-        check(len(_m40) == 1 and _m40[0]["wage"] == _shp.wage(), "the Owner hires a mechanic")
+        check(len(_m40) == 1 and _m40[0]["wage"] == _shp.wage() and _m40[0]["name"] == "Mo Mechanic"
+              and not db.val("SELECT 1 FROM mechanic_pool WHERE id=?", (_pool40[0]["id"],)),
+              "the Owner hires a mechanic from the list, who leaves it")
+        check(_d40c.get("/shop").status_code == 200 and "Candidates this week" not in _d40c.get("/shop").get_data(as_text=True)
+              and "Candidates this week" in c.get("/shop").get_data(as_text=True), "only managers see the candidates")
         post("/shop/parts", {"qty": "3"})
         check(_shp.kits() == 3, "parts kits are bought")
         post("/shop/parts", {"qty": "0"})
         check(_shp.kits() == 3, "a bad quantity is refused")
+        _pr40 = _shp.kit_price()
+        check(_shp.bulk_pct(49) == 0 and _shp.bulk_pct(50) == 10 and _shp.bulk_pct(100) == 15 and _shp.bulk_pct(999) == 20
+              and _shp.parts_cost(49) == round(49 * _pr40, 2) and _shp.parts_cost(50) == round(50 * _pr40 * 0.9, 2),
+              "parts kits are cheaper in bulk: 10% off 50, 15% off 100, 20% off 250")
+        from fmpro import economy as _eco_b
+        _bb40 = _eco_b.balance()
+        post("/shop/parts", {"qty": "100"})
+        check(_shp.kits() == 103 and round(_bb40 - _eco_b.balance(), 2) == round(100 * _pr40 * 0.85, 2)
+              and "15% bulk discount" in (db.val("SELECT description FROM ledger WHERE category='shop parts' ORDER BY id DESC LIMIT 1") or ""),
+              "a 100-kit order is charged 15% less, and the ledger says so")
+        db.set_setting("shop_bulk2_pct", "0")
+        check(_shp.bulk_pct(100) == 10 and "shop-bulk" in c.get("/shop").get_data(as_text=True), "a tier set to 0% is turned off")
+        db.set_setting("shop_bulk2_pct", "15")
+        db.ex("UPDATE parts_stock SET kits=3 WHERE id=1")
         post("/shop/send", {"truck_id": str(_tr40)})
         _q40 = db.one("SELECT * FROM repair_queue WHERE truck_id=?", (_tr40,))
         check(_q40 and _q40["kits"] == __import__("math").ceil(_q40["wear_pct"]) and _q40["status"] == "queued"
@@ -6083,13 +6331,86 @@ def main():
               "with parts in, a mechanic starts and the kits are used")
         check(post(f"/shop/mechanics/{_m40[0]['id']}/fire", {}).status_code == 302 and len(_shp.mechanics()) == 1,
               "a busy mechanic can't be let go")
+        check(db.val("SELECT speed FROM repair_queue WHERE id=?", (_q40["id"],)) == 1.0, "a standard mechanic works at 100%")
+        check(_shp.train(_m40[0]["id"], _boss40, _n40)[0] is False, "a mechanic can't go on a course mid-repair")
         _shp.process(_n40 + _shp.hours_for(_q40["wear_pct"]) * 3600 + 1)
         _tr40r = db.one("SELECT * FROM trucks WHERE id=?", (_tr40,))
         check(_tr40r["status"] == "active" and _shp.wear_pct(_tr40r) == 0 and _tr40r["shop_credit"] == _q40["wear_pct"],
               "when the time is up the truck is fixed and back on the road")
         check(_shp.absorb(_tr40, 3.0) == 0 and _shp.absorb(_tr40, 4.0) == 2.0, "the game repair after it is free up to what the shop fixed")
+        check(not db.val("SELECT COUNT(*) FROM ledger WHERE category='shop repair credit'"),
+              "no credit when the save the repair was made in isn't linked")
+        from fmpro import savemoney as _svm40
+        _sv40 = {k_: db.setting(k_, "") for k_ in ("save_company_game", "save_company_profile", "save_company_linked_at")}
+        db.set_setting("save_company_game", "ats")
+        db.set_setting("save_company_profile", "Z:/nowhere/profiles/40")
+        db.set_setting("save_company_linked_at", _time.time() - 60)
+        _cl40 = next(x for x in _svm40.links() if x["key"] == "company")
+        _fo40 = _svm40.fees_owed(_cl40)
+        db.ex("UPDATE trucks SET shop_credit=5 WHERE id=?", (_tr40,))
+        check(_shp.absorb(_tr40, 3.0, _boss40) == 0, "the Owner's game repair is free in Fleet Manager Pro")
+        _cr40 = db.one("SELECT * FROM ledger WHERE category='shop repair credit'")
+        check(_cr40 and _cr40["account"] == "company" and _cr40["amount"] == round(3 * db.setting_f("repair_cost_per_pct", 40), 2),
+              "what the game charged for the shop's part is booked back to the company at the dealer rate")
+        check(round(_fo40 - _svm40.fees_owed(_cl40), 2) == _cr40["amount"], "and goes into the Fees Received slot")
+        _shp.absorb(_tr40, 2.0, _d40)
+        check(db.val("SELECT COUNT(*) FROM ledger WHERE category='shop repair credit'") == 1,
+              "a driver whose own save isn't linked gets no credit")
+        _svm40.link_driver(_d40, "ats", "Z:/nowhere/profiles/41")
+        db.ex("UPDATE trucks SET shop_credit=4 WHERE id=?", (_tr40,))
+        _shp.absorb(_tr40, 10.0, _d40)
+        _cr40d = db.one("SELECT * FROM ledger WHERE category='shop repair credit' AND account='driver'")
+        check(_cr40d and _cr40d["user_id"] == _d40 and _cr40d["amount"] == round(4 * db.setting_f("repair_cost_per_pct", 40), 2),
+              "a driver's own linked save gets the credit in My Bank, only up to what the shop fixed")
+        _svm40.link_driver(_d40, "ats", "")
+        for k_, v_ in _sv40.items():
+            db.set_setting(k_, v_)
+        db.ex("DELETE FROM ledger WHERE category='shop repair credit'")
         post("/shop/send", {"truck_id": str(_tr40)})
         check(db.val("SELECT COUNT(*) FROM repair_queue WHERE truck_id=?", (_tr40,)) == 1, "a truck with no wear isn't taken")
+        # mechanics of different levels and specialties; training
+        check(_shp.hours_for(10, 0, 1.6) < _shp.hours_for(10, 0, 1.0) < _shp.hours_for(10, 0, 0.8), "faster mechanics take less time")
+        _mf40 = db.insert("mechanics", name="Fast Fran", wage=_shp.level_wage(4), level=4, specialty="engine", hired_at=_n40)
+        _ms40 = db.insert("mechanics", name="Slow Sid", wage=_shp.level_wage(1), level=1, specialty="", hired_at=_n40)
+        _tre = db.one("SELECT * FROM trucks WHERE id=?", (_tr40,))
+        check(_shp.speed_for({"level": 4, "specialty": "engine"}, dict(_tre, wear_engine=0.2, wear_cabin=0.05)) == round(1.4 * 1.25, 3)
+              and _shp.speed_for({"level": 4, "specialty": "engine"}, dict(_tre, wear_engine=0.01, wear_cabin=0.05)) == 1.4,
+              "a specialist is quicker when their part is the most worn")
+        db.update("trucks", _tr40, wear_engine=0.08)
+        db.ex("UPDATE parts_stock SET kits=kits+40 WHERE id=1")
+        post("/shop/send", {"truck_id": str(_tr40)})
+        _shp.process(_n40 + 1)
+        _qf40 = db.one("SELECT * FROM repair_queue WHERE truck_id=? AND status='working'", (_tr40,))
+        check(_qf40 and _qf40["mechanic_id"] == _mf40 and _qf40["speed"] == round(1.4 * 1.25, 3)
+              and _shp.hours_of(_qf40) < _shp.hours_for(_qf40["wear_pct"]),
+              "the waiting truck goes to the fastest free mechanic, the engine specialist")
+        check(_shp.train(_mf40, _boss40, _n40)[0] is False, "a busy mechanic can't go on a course")
+        _shp.process(_n40 + 2 + _shp.hours_of(_qf40) * 3600)
+        from fmpro import economy as _eco
+        _bal40 = _eco.balance()
+        check(post(f"/shop/mechanics/{_ms40}/train", {}).status_code == 302
+              and db.val("SELECT training_until FROM mechanics WHERE id=?", (_ms40,))
+              and round(_bal40 - _eco.balance(), 2) == _shp.train_cost(1)
+              and db.val("SELECT COUNT(*) FROM ledger WHERE category='mechanic training'") >= 1,
+              "the Owner sends the apprentice on a course, paid for now")
+        check(_d40c.p(f"/shop/mechanics/{_ms40}/train", {}).status_code == 403, "a driver can't")
+        check(_shp.train(_ms40, _boss40)[0] is False, "nor twice at once")
+        db.update("trucks", _tr40, wear_engine=0, wear_cabin=0.05)
+        _tr_at = _time.time()
+        _shp.process(_tr_at)
+        check(db.val("SELECT mechanic_id FROM repair_queue WHERE truck_id=? ORDER BY id DESC LIMIT 1", (_tr40,)) != _ms40,
+              "a mechanic on a course isn't given work")
+        db.ex("UPDATE mechanics SET training_until=? WHERE id=?", (_tr_at - 1, _ms40))
+        _w40 = db.val("SELECT wage FROM mechanics WHERE id=?", (_ms40,))
+        _shp.process(_tr_at)
+        _msr = db.one("SELECT * FROM mechanics WHERE id=?", (_ms40,))
+        check(_msr["level"] == 2 and not _msr["training_until"] and _msr["trained"] == 1 and _msr["wage"] > _w40,
+              "back from the course: a level up, faster, and paid to match")
+        db.update("mechanics", _mf40, level=5)
+        check(_shp.train(_mf40, _boss40)[0] is False, "a Master can't train further")
+        check(_shp.LEVEL_SPEED[5] / _shp.LEVEL_SPEED[1] == 2.0, "a Master works twice as fast as an Apprentice")
+        _shp.process(_tr_at + 30 * 86400)
+        db.ex("UPDATE mechanics SET fired_at=? WHERE id IN (?,?)", (_tr_at, _mf40, _ms40))
         check(_d40c.get("/shop").status_code == 200 and "Mo Mechanic" in c.get("/shop").get_data(as_text=True), "the Repair Shop page opens")
         check(post("/shop/999999/cancel", {}).status_code == 404, "an unknown queue entry is refused")
 

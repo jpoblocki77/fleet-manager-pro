@@ -271,7 +271,7 @@ class JobTracker:
         if self.last_wear and sum(self.last_wear) - sum(wear) > 0.01 and not row.get("quick_job"):
             drop = sum(self.last_wear) - sum(wear)
             from .. import shop
-            drop = shop.absorb(row["id"], drop * 100) / 100   # what the company's own shop already fixed is free
+            drop = shop.absorb(row["id"], drop * 100, self.user_id) / 100   # what the company's own shop already fixed is free
             bill = round(drop * 100 * db.setting_f("repair_cost_per_pct", 40), 2)
             cost, covered = insurance.claim(v.get("game") or row.get("game"), bill)   # the policy pays its part
             from .. import warranty

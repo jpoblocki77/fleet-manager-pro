@@ -95,6 +95,7 @@ _CARGO = None
 _COMPANIES = None
 _CITIES = None
 _DEPOTS = {}
+_RAW_LISTS = {}
 
 
 def cargo_options():
@@ -116,6 +117,8 @@ def cargo_options():
                 by_name.setdefault(c["name"], set()).add(c["id"])
             _CARGO[g] = sorted(([next(iter(ids)) if len(ids) == 1 else "", n] for n, ids in by_name.items()),
                                key=lambda x: x[1].lower())
+        _RAW_LISTS.clear()
+        _RAW_LISTS.update(raw)
         _COMPANIES = {g: sorted({c["name"] for c in raw.get("companies", {}).get(g, [])}, key=str.lower)
                       for g in ("ats", "ets2")}
         # {city id: [company names with a depot there]}, from the game's own files
@@ -141,9 +144,14 @@ def cargo_options():
                        AND COALESCE(flags,'') NOT LIKE '%demo%' UNION SELECT destination_city FROM jobs
                        WHERE game=? AND source='telemetry' AND COALESCE(flags,'') NOT LIKE '%demo%')
                        WHERE name != '' ORDER BY name COLLATE NOCASE""", (g, g))
+        from . import mapmods
+        cities, companies, depots = mapmods.merge(g, _CITIES[g], _COMPANIES[g], _DEPOTS[g],
+                                                  {c[0] for c in _CITIES[g]})
         out[g] = {"hauled": [[h["cargo_id"] or "", h["cargo"]] for h in hauled], "all": _CARGO[g],
-                  "cities": _CITIES[g], "been": [r["name"] for r in been],
-                  "visited": [r["name"] for r in seen], "companies": _COMPANIES[g], "depots": _DEPOTS[g]}
+                  "cities": cities, "been": [r["name"] for r in been],
+                  "visited": [r["name"] for r in seen], "companies": companies, "depots": depots,
+                  "mods": db.val("SELECT COUNT(*) FROM map_depots WHERE game=?", (g,), 0),
+                  "mods_at": int(db.setting(f"map_mods_scanned_{g}", "0") or 0)}
     return out
 
 
@@ -327,8 +335,14 @@ def live_map():
     game = scope or (request.args.get("game") if request.args.get("game") in ("ats", "ets2") else db.setting("default_game", "ats"))
     plan = _map_plan()
     from .reports import _units
+    from . import terminals
+    try:
+        pins = terminals.map_pins(game, user()["id"])
+    except Exception:
+        logging.getLogger("fmpro").exception("terminal map pins")
+        pins = []
     return render_template("map.html", drivers=users_list(), game=game, scope=scope, plan=plan,
-                           plan_fuel=_plan_fuel(game, plan), unit=_units()[0])
+                           plan_fuel=_plan_fuel(game, plan), unit=_units()[0], terminal_pins=pins)
 
 
 @bp.route("/map/tank")
@@ -649,7 +663,11 @@ def job_detail(jid):
         cfg = episode.config(user()["id"])
         ep = {"cfg": cfg, "pay": pay_ok and request.args.get("pay") == "1", "pay_ok": pay_ok}
         ep["notes"] = episode.notes(j, cfg, current_units() == "imperial", db.setting("currency", "$") or "$", ep["pay"])
-    return render_template("job_detail.html", j=j, events=events, points=points, fin=fin, episode=ep)
+    from . import terminals
+    branch_review = (j["status"] == "pending_review" and not perms.has("job_review")
+                     and terminals.manages_job(user()["id"], j))
+    return render_template("job_detail.html", j=j, events=events, points=points, fin=fin, episode=ep,
+                           branch_review=branch_review)
 
 
 @bp.route("/jobs/episode-settings", methods=["POST"])
@@ -736,7 +754,9 @@ def job_new():
             economy.settle_job(jid)
             flash("Job logged and paid.", "success")
         else:
-            for m in db.q("SELECT id FROM users WHERE role IN ('admin','owner')"):
+            from . import terminals
+            branch = terminals.waiting_manager(jid)
+            for m in db.q("SELECT id FROM users WHERE role IN ('admin','owner')") + ([{"id": branch}] if branch else []):
                 db.notify(m["id"], f"Manual job #{jid} is waiting for approval.", f"/jobs/{jid}", "warning")
             flash("Job submitted — a manager will review it.", "success")
         return redirect(url_for("pages.job_detail", jid=jid))
@@ -815,6 +835,41 @@ def _is_local():
         return False
 
 
+@bp.route("/dispatch/scan-mods", methods=["POST"])
+@login_required
+def dispatch_scan_mods():
+    """Find the companies and cities map mods add, from the newest save of each game on this PC."""
+    from . import savegame, mapmods
+    if not can("dispatcher"):
+        abort(403)
+    if not _is_local():
+        flash("Scanning for map mods only works from a browser on the PC where the game is installed.", "error")
+        return redirect(url_for("pages.dispatch"))
+    cargo_options()                                      # loads the base lists
+    said = []
+    for g, label in (("ats", "ATS"), ("ets2", "ETS2")):
+        try:
+            profs = savegame.list_profiles(g, current_app.config.get("SAVE_DIRS"))
+        except OSError:
+            profs = []
+        newest = max((s for p in profs for s in p["saves"]), key=lambda s: s["time"], default=None)
+        if not newest:
+            continue
+        try:
+            n, cities, cos = mapmods.scan(g, os.path.join(newest["dir"], "game.sii"), _RAW_LISTS)
+        except (savegame.SaveError, OSError, ValueError) as e:
+            said.append(f"{label}: couldn't read the save ({e})")
+            continue
+        said.append(f"{label}: {n} map-mod depots ({cities} cities, {cos} companies)" if n
+                    else f"{label}: no map-mod depots (base game and DLC only)")
+    if not said:
+        flash("No saves found on this PC. Load your profile in the game and save once, then scan again.", "error")
+    else:
+        db.audit(user()["id"], "map mods scanned", "; ".join(said)[:300])
+        flash("Map mods scanned from your newest saves. " + "; ".join(said) + ".", "success")
+    return redirect(url_for("pages.dispatch"))
+
+
 @bp.route("/dispatch/<int:cid>/to-game", methods=["POST"])
 @login_required
 def dispatch_to_game(cid):
@@ -839,6 +894,8 @@ def dispatch_to_game(cid):
     profile, save = choices[wanted]
     market = "cargo" if request.form.get("market") == "cargo" else "freight"
     lists, xy = savegame.load_static(RES)
+    from . import mapmods
+    lists = mapmods.for_save_writer(c["game"], lists)
     title = f"Fleet Manager Pro - Contract #{cid}"
     unit_kg = None
     if market == "cargo":
@@ -925,12 +982,13 @@ def dispatch_new():
     def company(field):
         v = request.form.get(field + "_pick", "")
         return txt(field, 64) if v in ("__other", "") else v.strip()[:64]
-    depots = cargo_options() and _DEPOTS.get(game, {})
+    opts = cargo_options()[game]
+    depots, all_cities = opts["depots"], opts["cities"]
     for which, label in (("source", "From"), ("destination", "To")):
         cid_, name_ = (source_city_id, source_city) if which == "source" else (dest_id, dest)
         if cid_ or not name_:
             continue
-        same = [c for c in _CITIES.get(game, []) if c[1].lower() == name_.lower()]
+        same = [c for c in all_cities if c[1].lower() == name_.lower()]
         co = company(which + "_company").lower()
         if co and len(same) > 1:
             same = [c for c in same if co in {n.lower() for n in depots.get(c[0], [])}] or same
@@ -2419,7 +2477,7 @@ SETTING_FIELDS = {
     "maint_price_inspection": ("num", (0, 1e6)), "maint_price_upgrade": ("num", (0, 1e6)), "maint_price_wash": ("num", (0, 1e6)),
     "dvir_repair_per_defect": ("num", (0, 1e6)),
     "auto_create_trucks": ("bool", None), "auto_charge_repairs": ("bool", None),
-    "personal_loans": ("bool", None), "bank_opening": ("num", (0, 1e6)), "drivers_pay_fines": ("bool", None), "household_bills": ("bool", None), "household_scale": ("num", (0, 10)), "household_home_bonus": ("num", (0, 10000)), "owner_operators": ("bool", None), "oo_share": ("num", (40, 95)), "oo_apply": ("bool", None), "dotm_on": ("bool", None), "dotm_days": ("num", (1, 15)), "dotm_xp": ("num", (0, 100000)), "budget_alerts_on": ("bool", None), "seasons_on": ("bool", None), "season_xp": ("num", (0, 100000)), "season_bonus": ("num", (0, 1e7)), "trips_on": ("bool", None), "rivals_on": ("bool", None), "rivals_count": ("num", (3, 5)), "terminals_on": ("bool", None), "terminal_rent_per_slot": ("num", (0, 100000)), "terminal_open_fee": ("num", (0, 1e7)), "terminal_bonus_pct": ("num", (0, 50)), "tenders_on": ("bool", None), "tender_base_rate": ("num", (0.1, 20)), "tender_penalty": ("num", (0, 1e6)), "shop_on": ("bool", None), "mechanic_wage": ("num", (0, 100000)), "shop_parts_price": ("num", (0, 10000)), "weather_on": ("bool", None), "hazard_pay_pct": ("num", (0, 50)), "hazard_xp": ("num", (0, 10000)), "market_on": ("bool", None), "handbook_block": ("bool", None), "handbook_remind_days": ("num", (0, 60)), "accident_safety": ("bool", None), "accident_charge_pct": ("num", (0, 100)), "welcome_xp": ("num", (0, 100000)), "accident_damage_pct": ("num", (0, 100)), "referral_on": ("bool", None), "referral_loads": ("num", (1, 1000)), "referral_xp": ("num", (0, 100000)), "referral_cash": ("num", (0, 1e7)), "profit_share_on": ("bool", None), "profit_share_pct": ("num", (0, 50)), "profit_share_split": ("choice", ("loads", "revenue", "equal")), "oo_contract_weeks": ("num", (0, 520)), "promote_on": ("bool", None), "mentor_xp": ("num", (0, 10000)), "promote_loads": ("num", (1, 1000)), "promote_damage_free": ("bool", None), "promote_max_points": ("num", (0, 12)), "oo_insurance": ("num", (0, 10000)), "income_tax_pct": ("num", (0, 60)), "company_tax_pct": ("num", (0, 60)), "truck_insurance_weekly": ("num", (0, 10000)), "per_diem": ("num", (0, 10000)), "invoice_terms": ("choice", ("0", "7", "15", "30", "60")), "invoice_factor_pct": ("num", (0, 20)), "retire_match_pct": ("num", (0, 200)), "retire_match_cap": ("num", (0, 15)), "retire_return": ("num", (0, 15)), "retire_vest_weeks": ("num", (0, 260)), "retire_free_years": ("num", (0, 50)), "fuel_card_limit": ("num", (0, 1e7)), "warranty_pct": ("num", (0, 50)), "warranty_months": ("num", (1, 120)), "overtime_hours": ("num", (0, 168)), "overtime_pct": ("num", (0, 200)), "cargo_claim_pct": ("num", (0, 100)), "cargo_claim_x": ("num", (0, 10)), "cargo_claim_driver_pct": ("num", (0, 100)), "pto_hours": ("num", (0, 1000)), "pto_day_pay": ("num", (0, 100000)), "inspection_due_days": ("num", (0, 3650)), "inspection_overdue_fine": ("num", (0, 100000)), "fuel_bonus": ("num", (0, 100000)), "fuel_bonus_min_km": ("num", (1, 10000)), "brokers_on": ("bool", None), "growth_on": ("bool", None), "reserve_target": ("num", (0, 1e8)), "pwa_on": ("bool", None), "push_on": ("bool", None), "push_contact": ("str", 120), "savings_apr": ("num", (0, 20)), "savings_credit_min": ("num", (0, 1e7)), "require_manual_approval": ("bool", None), "agent_jobs_need_approval": ("bool", None), "telemetry_mode": ("choice", ("auto", "demo", "off")),
+    "personal_loans": ("bool", None), "bank_opening": ("num", (0, 1e6)), "drivers_pay_fines": ("bool", None), "household_bills": ("bool", None), "household_scale": ("num", (0, 10)), "household_home_bonus": ("num", (0, 10000)), "owner_operators": ("bool", None), "oo_share": ("num", (40, 95)), "oo_apply": ("bool", None), "dotm_on": ("bool", None), "dotm_days": ("num", (1, 15)), "dotm_xp": ("num", (0, 100000)), "budget_alerts_on": ("bool", None), "seasons_on": ("bool", None), "season_xp": ("num", (0, 100000)), "season_bonus": ("num", (0, 1e7)), "trips_on": ("bool", None), "rivals_on": ("bool", None), "rivals_count": ("num", (3, 5)), "terminals_on": ("bool", None), "terminal_rent_per_slot": ("num", (0, 100000)), "terminal_open_fee": ("num", (0, 1e7)), "terminal_bonus_pct": ("num", (0, 50)), "terminal_garage_fee": ("num", (0, 1e7)), "terminal_garage_upkeep": ("num", (0, 1e6)), "terminal_garage_pct": ("num", (0, 90)), "terminal_garage_parts_pct": ("num", (0, 50)), "terminal_transfer_cost": ("num", (0, 1e6)), "terminal_win_xp": ("num", (0, 100000)), "tenders_on": ("bool", None), "tender_base_rate": ("num", (0.1, 20)), "tender_penalty": ("num", (0, 1e6)), "shop_on": ("bool", None), "mechanic_wage": ("num", (0, 100000)), "mechanic_train_cost": ("num", (0, 1e6)), "mechanic_train_days": ("num", (0.5, 30)), "shop_parts_price": ("num", (0, 10000)), "shop_bulk1_qty": ("num", (0, 5000)), "shop_bulk1_pct": ("num", (0, 75)), "shop_bulk2_qty": ("num", (0, 5000)), "shop_bulk2_pct": ("num", (0, 75)), "shop_bulk3_qty": ("num", (0, 5000)), "shop_bulk3_pct": ("num", (0, 75)), "weather_on": ("bool", None), "hazard_pay_pct": ("num", (0, 50)), "hazard_xp": ("num", (0, 10000)), "market_on": ("bool", None), "handbook_block": ("bool", None), "handbook_remind_days": ("num", (0, 60)), "accident_safety": ("bool", None), "accident_charge_pct": ("num", (0, 100)), "welcome_xp": ("num", (0, 100000)), "accident_damage_pct": ("num", (0, 100)), "referral_on": ("bool", None), "referral_loads": ("num", (1, 1000)), "referral_xp": ("num", (0, 100000)), "referral_cash": ("num", (0, 1e7)), "profit_share_on": ("bool", None), "profit_share_pct": ("num", (0, 50)), "profit_share_split": ("choice", ("loads", "revenue", "equal")), "oo_contract_weeks": ("num", (0, 520)), "promote_on": ("bool", None), "mentor_xp": ("num", (0, 10000)), "promote_loads": ("num", (1, 1000)), "promote_damage_free": ("bool", None), "promote_max_points": ("num", (0, 12)), "oo_insurance": ("num", (0, 10000)), "income_tax_pct": ("num", (0, 60)), "company_tax_pct": ("num", (0, 60)), "truck_insurance_weekly": ("num", (0, 10000)), "per_diem": ("num", (0, 10000)), "invoice_terms": ("choice", ("0", "7", "15", "30", "60")), "invoice_factor_pct": ("num", (0, 20)), "retire_match_pct": ("num", (0, 200)), "retire_match_cap": ("num", (0, 15)), "retire_return": ("num", (0, 15)), "retire_vest_weeks": ("num", (0, 260)), "retire_free_years": ("num", (0, 50)), "fuel_card_limit": ("num", (0, 1e7)), "warranty_pct": ("num", (0, 50)), "warranty_months": ("num", (1, 120)), "overtime_hours": ("num", (0, 168)), "overtime_pct": ("num", (0, 200)), "cargo_claim_pct": ("num", (0, 100)), "cargo_claim_x": ("num", (0, 10)), "cargo_claim_driver_pct": ("num", (0, 100)), "pto_hours": ("num", (0, 1000)), "pto_day_pay": ("num", (0, 100000)), "inspection_due_days": ("num", (0, 3650)), "inspection_overdue_fine": ("num", (0, 100000)), "fuel_bonus": ("num", (0, 100000)), "fuel_bonus_min_km": ("num", (1, 10000)), "brokers_on": ("bool", None), "growth_on": ("bool", None), "reserve_target": ("num", (0, 1e8)), "pwa_on": ("bool", None), "push_on": ("bool", None), "push_contact": ("str", 120), "savings_apr": ("num", (0, 20)), "savings_credit_min": ("num", (0, 1e7)), "require_manual_approval": ("bool", None), "agent_jobs_need_approval": ("bool", None), "telemetry_mode": ("choice", ("auto", "demo", "off")),
     "discord_webhook": ("url", 300), "webhook_on_delivery": ("bool", None), "webhook_on_event": ("bool", None), "webhook_on_achievement": ("bool", None),
     "webhook_applications": ("url", 300), "webhook_on_application": ("bool", None),
     "weekly_recap": ("bool", None), "weekly_recap_day": ("choice", ("0", "1", "2", "3", "4", "5", "6")),

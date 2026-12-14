@@ -153,8 +153,11 @@ def allowed(role):
     if role == "admin" and request.url_rule is not None:
         from . import perms
         key = perms.for_rule(request.url_rule.rule)
-        if key:
-            return perms.has(key)
+        ok = perms.has(key) if key else can(role)
+        if not ok and request.method == "POST" and user():
+            from . import terminals       # a branch manager decides their own drivers' jobs and expense claims
+            ok = terminals.may(request.url_rule.rule, request.view_args, request.form, user()["id"])
+        return ok
     return can(role)
 
 

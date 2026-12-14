@@ -62,7 +62,7 @@ KEPT = ("maintenance", "repairs", "compliance fine", "inspection fine", "licence
         "fuel savings", "investment", "investment return", "reserve", "reserve cover",
         "contract bonus", "customer bonus", "customer penalty",
         "dividend", "fuel card", "truck market sale", "trailer market sale", "warranty",
-        "cargo claim", "paid time off", "expense claim", "fuel bonus")
+        "cargo claim", "paid time off", "expense claim", "fuel bonus", "shop repair credit")
 # on a driver's own profile (not sharing the company's save), also kept: interest and growth Fleet Manager Pro pays into
 # their savings and retirement accounts, which count as part of the game's bank but the game never paid
 DRIVER_KEPT = ("savings interest", "retirement growth", "retirement match")
@@ -377,6 +377,19 @@ def links():
 
 
 FROM_GAME = ("payday", "fines", "save game")    # on a My Bank sharing the company's save: what the game's bank has
+
+
+def repair_payer(uid):
+    """Whose linked save paid for a game repair this member made: ("company", None) when they play on the company's
+    profile (sharing it, or the Owner without a profile of their own), ("driver", uid) for their own linked profile,
+    None when the save they play in isn't linked (nothing of it can be put back)."""
+    ls = links()
+    mine = next((x for x in ls if x["account"] == "driver" and x["user_id"] == uid), None)
+    if mine:
+        return ("company", None) if mine.get("shared") else ("driver", uid)
+    if any(x["key"] == "company" for x in ls) and db.val("SELECT role FROM users WHERE id=?", (uid,)) == "owner":
+        return ("company", None)
+    return None
 
 
 def main_link(link):

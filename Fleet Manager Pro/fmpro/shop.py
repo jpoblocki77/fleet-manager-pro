@@ -4,8 +4,14 @@ on one truck at a time and fixes RATE % of wear an hour. The repair costs only t
 dealer's rate, but mechanics are paid every week whether the shop is busy or not.
 
 Wear comes from the game, so a finished shop repair leaves a credit on the truck: when the driver next repairs it in
-the game, the telemetry takes that much off the bill (see absorb())."""
+the game, the telemetry takes that much off the bill (see absorb()).
+
+Mechanics are hired from a pool of candidates that changes every week. Each has a level (1-5: how fast they work,
+LEVEL_SPEED; their wage follows it) and may have a specialty: they're SPEC_BONUS faster on a truck whose most worn
+part is theirs. A waiting truck goes to the fastest free mechanic for it. The company can send a mechanic on a
+training course (they're away for a few days) to go up a level."""
 import math
+import random
 import time
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
@@ -25,11 +31,24 @@ CREATE TABLE IF NOT EXISTS repair_queue (
     cost REAL NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'queued', mechanic_id INTEGER, prev_status TEXT,
     parts_warned INTEGER NOT NULL DEFAULT 0, created_by INTEGER, created_at REAL NOT NULL, started_at REAL,
     done_at REAL);
+CREATE TABLE IF NOT EXISTS mechanic_pool (
+    id INTEGER PRIMARY KEY, name TEXT NOT NULL, level INTEGER NOT NULL, specialty TEXT NOT NULL DEFAULT '',
+    week TEXT NOT NULL, created_at REAL NOT NULL);
 """
 RATE = 5.0                    # % of wear one mechanic fixes an hour
 MAX_MECHANICS = 10
 MAX_BUY = 5000                # kits in one order
 WEAR_COLS = ("wear_engine", "wear_transmission", "wear_cabin", "wear_chassis", "wear_wheels")
+LEVEL_SPEED = {1: 0.8, 2: 1.0, 3: 1.2, 4: 1.4, 5: 1.6}         # x RATE; level 2 is the standard mechanic
+LEVEL_NAMES = {1: "Apprentice", 2: "Mechanic", 3: "Skilled", 4: "Senior", 5: "Master"}
+SPECIALTIES = {"engine": "Engines", "transmission": "Transmissions", "cabin": "Cabins", "chassis": "Chassis",
+               "wheels": "Wheels & tyres"}
+SPEC_BONUS = 1.25
+POOL_SIZE = 10
+_FIRST = ("Alex", "Sam", "Jordan", "Casey", "Riley", "Morgan", "Jamie", "Taylor", "Drew", "Robin", "Pat", "Kim",
+          "Lee", "Chris", "Dana", "Jesse", "Avery", "Quinn", "Toni", "Mo", "Ray", "Sky", "Frankie", "Cody")
+_LAST = ("Walker", "Novak", "Garcia", "Okafor", "Lindqvist", "Brennan", "Kowalski", "Moreau", "Tanaka", "Silva",
+         "Fischer", "Murphy", "Rossi", "Haddad", "Jensen", "Duarte", "Kaminski", "Byrne", "Varga", "Hughes")
 
 
 def init():
@@ -38,6 +57,16 @@ def init():
     c.execute("INSERT OR IGNORE INTO parts_stock(id, kits, updated_at) VALUES (1, 0, ?)", (time.time(),))
     if "shop_credit" not in {r[1] for r in c.execute("PRAGMA table_info(trucks)")}:
         c.execute("ALTER TABLE trucks ADD COLUMN shop_credit REAL DEFAULT 0")
+    qcols = {r[1] for r in c.execute("PRAGMA table_info(repair_queue)")}
+    if "garage_pct" not in qcols:
+        c.execute("ALTER TABLE repair_queue ADD COLUMN garage_pct REAL NOT NULL DEFAULT 0")
+    if "speed" not in qcols:
+        c.execute("ALTER TABLE repair_queue ADD COLUMN speed REAL NOT NULL DEFAULT 1")
+    mcols = {r[1] for r in c.execute("PRAGMA table_info(mechanics)")}
+    for col, decl in (("level", "INTEGER NOT NULL DEFAULT 2"), ("specialty", "TEXT NOT NULL DEFAULT ''"),
+                      ("training_until", "REAL"), ("trained", "INTEGER NOT NULL DEFAULT 0")):
+        if col not in mcols:
+            c.execute(f"ALTER TABLE mechanics ADD COLUMN {col} {decl}")
     c.commit()
 
 
@@ -49,8 +78,60 @@ def kit_price():
     return db.setting_f("shop_parts_price", 20)
 
 
+BULK_DEFAULTS = ((50, 10), (100, 15), (250, 20))       # (kits in one order, % off)
+
+
+def bulk_tiers():
+    """Bulk-buy discounts, smallest order first: [(kits, pct)] (a tier with 0 kits or 0% is left out)."""
+    out = []
+    for i, (dq, dp) in enumerate(BULK_DEFAULTS, 1):
+        q = int(db.setting_f(f"shop_bulk{i}_qty", dq))
+        p = max(0.0, min(75.0, db.setting_f(f"shop_bulk{i}_pct", dp)))
+        if q > 0 and p > 0:
+            out.append((q, p))
+    return sorted(out)
+
+
+def bulk_pct(qty):
+    """The % off an order of qty kits: the best tier it reaches."""
+    return max([p for q, p in bulk_tiers() if qty >= q], default=0.0)
+
+
+def parts_cost(qty):
+    """What qty kits cost in one order, after any bulk discount."""
+    return round(qty * kit_price() * (1 - bulk_pct(qty) / 100), 2)
+
+
 def wage():
     return db.setting_f("mechanic_wage", 900)
+
+
+def level_wage(level):
+    """The weekly wage for a mechanic of this level: the Settings wage is a level-2 mechanic's."""
+    return round(wage() * LEVEL_SPEED.get(int(level or 2), 1.0), 2)
+
+
+def train_cost(level):
+    """A course from this level to the next."""
+    return round(db.setting_f("mechanic_train_cost", 2500) * int(level or 1), 2)
+
+
+def train_days():
+    return max(0.5, min(30.0, db.setting_f("mechanic_train_days", 2)))
+
+
+def top_part(truck):
+    """The truck's most worn part (a SPECIALTIES key), or '' with no wear."""
+    best = max(WEAR_COLS, key=lambda c: truck.get(c) or 0)
+    return best[5:] if (truck.get(best) or 0) > 0 else ""
+
+
+def speed_for(m, truck=None):
+    """How fast a mechanic works (x RATE), on this truck if given."""
+    sp = LEVEL_SPEED.get(int(m.get("level") or 2), 1.0)
+    if truck is not None and m.get("specialty") and m["specialty"] == top_part(truck):
+        sp *= SPEC_BONUS
+    return round(sp, 3)
 
 
 def kits():
@@ -65,8 +146,15 @@ def wear_pct(truck):
     return round(sum(truck.get(c) or 0 for c in WEAR_COLS) * 100, 1)
 
 
-def hours_for(pct):
-    return round(pct / RATE, 1)
+def hours_for(pct, garage_pct=0, speed=1.0):
+    """Hours of work for pct % wear; a truck based at a terminal with a garage takes garage_pct % less, and a faster
+    mechanic (speed x RATE) less again."""
+    return round(pct / (RATE * max(0.1, speed or 1.0)) * (1 - max(0.0, min(90.0, garage_pct or 0)) / 100), 1)
+
+
+def hours_of(r):
+    """A repair_queue row's hours of work (at the speed of the mechanic on it; a standard one while it waits)."""
+    return hours_for(r["wear_pct"], r.get("garage_pct") or 0, r.get("speed") or 1.0)
 
 
 def _take_kits(n):
@@ -83,16 +171,86 @@ def _staff_notify(text, kind="info"):
 
 
 # ------------------------------------------------------------------------------------------------ actions
-def hire(name, uid):
+def pool(now=None):
+    """This week's candidates for a job in the shop (made afresh each week)."""
+    from . import rivals
+    now = now or time.time()
+    wk = rivals.week_key(now)
+    if db.setting("shop_pool_week", "") != wk:
+        db.set_setting("shop_pool_week", wk)
+        db.ex("DELETE FROM mechanic_pool")
+        taken = {r["name"] for r in mechanics()}
+        rng = random.Random()                      # nosec B311 - game candidates, not security
+        levels = [1, 2, 3, 4] + rng.choices((1, 2, 3, 4, 5), weights=(25, 30, 25, 15, 5), k=POOL_SIZE - 4)
+        specs = list(SPECIALTIES) + rng.choices(list(SPECIALTIES) + [""], k=POOL_SIZE - len(SPECIALTIES))
+        rng.shuffle(levels)
+        rng.shuffle(specs)                         # every week: each level 1-4 and each specialty at least once
+        for level, spec in zip(levels, specs):
+            name = f"{rng.choice(_FIRST)} {rng.choice(_LAST)}"
+            for _ in range(20):
+                if name not in taken:
+                    break
+                name = f"{rng.choice(_FIRST)} {rng.choice(_LAST)}"
+            taken.add(name)
+            db.insert("mechanic_pool", name=name, level=level, specialty=spec, week=wk, created_at=now)
+    out = db.q("SELECT * FROM mechanic_pool ORDER BY level DESC, id")
+    for c in out:
+        c["wage"] = level_wage(c["level"])
+        c["speed"] = LEVEL_SPEED[c["level"]]
+    return out
+
+
+def hire(cand_id, uid):
     from . import reports
-    name = (name or "").strip()[:40]
-    if not name:
-        return False, "Type the mechanic's name."
+    try:
+        cand_id = int(cand_id or 0)
+    except (TypeError, ValueError):
+        cand_id = 0
+    c = db.one("SELECT * FROM mechanic_pool WHERE id=?", (cand_id,)) if cand_id else None
+    if not c:
+        return False, "Pick a candidate from this week's list."
     if len(mechanics()) >= MAX_MECHANICS:
         return False, f"The shop has room for {MAX_MECHANICS} mechanics."
-    db.insert("mechanics", name=name, wage=wage(), hired_at=time.time())
-    db.audit(uid, "mechanic hired", name)
-    return True, f"{name} is hired at {reports.money_txt(wage())} a week."
+    w = level_wage(c["level"])
+    db.insert("mechanics", name=c["name"], wage=w, level=c["level"], specialty=c["specialty"], hired_at=time.time())
+    db.ex("DELETE FROM mechanic_pool WHERE id=?", (c["id"],))
+    db.audit(uid, "mechanic hired", f"{c['name']} (level {c['level']})")
+    return True, f"{c['name']} ({LEVEL_NAMES[c['level']]}) is hired at {reports.money_txt(w)} a week."
+
+
+def train(mid, uid, now=None):
+    """Send a mechanic on a course: paid now, away for train_days(), then one level up (and paid to match)."""
+    from . import economy, reports
+    now = now or time.time()
+    m = db.one("SELECT * FROM mechanics WHERE id=? AND fired_at IS NULL", (mid,))
+    if not m:
+        return False, "That mechanic doesn't work here."
+    if m["training_until"]:
+        return False, f"{m['name']} is already on a course."
+    if int(m["level"] or 2) >= 5:
+        return False, f"{m['name']} is already a Master mechanic."
+    if db.val("SELECT 1 FROM repair_queue WHERE mechanic_id=? AND status='working'", (mid,)):
+        return False, f"{m['name']} is working on a truck. Train them when it's done."
+    cost = train_cost(m["level"])
+    if economy.balance() < cost:
+        return False, f"The course costs {reports.money_txt(cost)}, more than the company has."
+    if cost:
+        economy.post("mechanic training", -cost, f"Training course for {m['name']}")
+    db.update("mechanics", mid, training_until=now + train_days() * 86400)
+    db.audit(uid, "mechanic training", f"{m['name']} level {m['level']} to {int(m['level']) + 1}")
+    return True, (f"{m['name']} is on a {train_days():g}-day course ({reports.money_txt(cost)}). They come back a "
+                  f"{LEVEL_NAMES[int(m['level']) + 1]}, {int(LEVEL_SPEED[int(m['level']) + 1] * 100)}% speed.")
+
+
+def _trained(now):
+    """Mechanics back from a course: one level up, and the wage that goes with it."""
+    for m in db.q("SELECT * FROM mechanics WHERE fired_at IS NULL AND training_until IS NOT NULL AND training_until<=?",
+                  (now,)):
+        lv = min(5, int(m["level"] or 2) + 1)
+        new_wage = max(m["wage"] or 0, round((m["wage"] or 0) * LEVEL_SPEED[lv] / LEVEL_SPEED[lv - 1], 2))
+        db.update("mechanics", m["id"], level=lv, wage=new_wage, training_until=None, trained=(m["trained"] or 0) + 1)
+        _staff_notify(f"🎓 {m['name']} finished the course and is now a {LEVEL_NAMES[lv]} mechanic "
+                      f"({int(LEVEL_SPEED[lv] * 100)}% speed).", "success")
 
 
 def fire(mid, uid):
@@ -114,14 +272,18 @@ def buy_parts(qty, uid):
         return False, "Type how many kits to buy."
     if not 1 <= qty <= MAX_BUY:
         return False, f"Buy 1 to {MAX_BUY} kits at a time."
-    cost = round(qty * kit_price(), 2)
+    off = bulk_pct(qty)
+    cost = parts_cost(qty)
     if economy.balance() < cost:
         return False, f"{qty} kits cost {reports.money_txt(cost)}, more than the company has."
     db.ex("UPDATE parts_stock SET kits=kits+?, updated_at=? WHERE id=1", (qty, time.time()))
     if cost:
-        economy.post("shop parts", -cost, f"{qty} parts kits for the repair shop")
-    db.audit(uid, "shop parts", f"{qty} kits")
-    return True, f"Bought {qty} parts kits for {reports.money_txt(cost)}."
+        economy.post("shop parts", -cost, f"{qty} parts kits for the repair shop"
+                     + (f" ({off:g}% bulk discount)" if off else ""))
+    db.audit(uid, "shop parts", f"{qty} kits" + (f", {off:g}% off" if off else ""))
+    saved = round(qty * kit_price() - cost, 2)
+    return True, (f"Bought {qty} parts kits for {reports.money_txt(cost)}"
+                  + (f": {off:g}% bulk discount, you saved {reports.money_txt(saved)}." if off else "."))
 
 
 def send(truck_id, uid, now=None):
@@ -137,16 +299,22 @@ def send(truck_id, uid, now=None):
     pct = wear_pct(t)
     if pct < 1:
         return False, "That truck has less than 1% wear; there's nothing to fix."
-    n = math.ceil(pct)
+    from . import terminals
+    garage = terminals.garage_for_truck(t) if terminals.on() else None
+    gpct = terminals.garage_pct() if garage else 0
+    ppct = terminals.garage_parts_pct() if garage else 0
+    n = max(1, math.ceil(pct * (1 - ppct / 100)))         # a garage terminal's trucks use fewer parts kits
     db.insert("repair_queue", truck_id=truck_id, wear_pct=pct, kits=n, cost=round(n * kit_price(), 2),
-              status="queued", prev_status=t["status"], created_by=uid, created_at=now)
+              status="queued", prev_status=t["status"], created_by=uid, created_at=now, garage_pct=gpct)
     db.update("trucks", truck_id, status="maintenance")
     if t.get("assigned_user_id") and t["assigned_user_id"] != uid:
         db.notify(t["assigned_user_id"], f"🔧 Your {t['brand']} {t['model']} ({t['plate']}) went into the company "
                                          f"shop for {pct:.0f}% wear. It's off the road until it's fixed.", "/shop", "info")
     db.audit(uid, "truck to shop", f"truck #{truck_id}, {pct:.0f}% wear")
     process(now)
-    return True, f"{t['brand']} {t['model']} is in the shop: about {hours_for(pct)} hours of work, {n} kits."
+    extra = (f" ({gpct:.0f}% quicker, {ppct:.0f}% fewer kits at the {garage['name']} garage)" if garage and (gpct or ppct)
+             else "")
+    return True, f"{t['brand']} {t['model']} is in the shop: about {hours_for(pct, gpct)} hours of work{extra}, {n} kits."
 
 
 def cancel(qid, uid):
@@ -183,10 +351,11 @@ def process(now=None):
         return
     now = now or time.time()
     for r in db.q("SELECT * FROM repair_queue WHERE status='working'"):
-        if now >= (r["started_at"] or now) + hours_for(r["wear_pct"]) * 3600:
+        if now >= (r["started_at"] or now) + hours_of(r) * 3600:
             _finish(r, now)
+    _trained(now)
     busy = {r["mechanic_id"] for r in db.q("SELECT mechanic_id FROM repair_queue WHERE status='working'")}
-    free = [m for m in mechanics() if m["id"] not in busy]
+    free = [m for m in mechanics() if m["id"] not in busy and not m["training_until"]]
     for r in db.q("SELECT * FROM repair_queue WHERE status='queued' ORDER BY created_at"):
         if not free:
             break
@@ -196,8 +365,11 @@ def process(now=None):
                 _staff_notify(f"🔧 The shop needs {r['kits']} parts kits for truck #{r['truck_id']} and has "
                               f"{kits()}. Buy more on the Repair Shop page.", "warning")
             break                                  # first come, first served: don't let a smaller job jump ahead
-        m = free.pop(0)
-        db.update("repair_queue", r["id"], status="working", mechanic_id=m["id"], started_at=now)
+        truck = db.one("SELECT * FROM trucks WHERE id=?", (r["truck_id"],)) or {}
+        m = max(free, key=lambda x: (speed_for(x, truck), -x["id"]))      # the fastest free mechanic for this truck
+        free.remove(m)
+        db.update("repair_queue", r["id"], status="working", mechanic_id=m["id"], started_at=now,
+                  speed=speed_for(m, truck))
     _pay(now)
 
 
@@ -212,14 +384,35 @@ def _pay(now):
         economy.post("mechanic wages", -total, f"Repair shop wages, week {wk}")
 
 
-def absorb(truck_id, drop_pct):
+CREDIT_CAT = "shop repair credit"
+
+
+def absorb(truck_id, drop_pct, user_id=None):
     """An in-game repair of drop_pct % wear was seen: take what the shop already fixed off it. Returns the % left to
-    bill."""
+    bill.
+
+    The game still charged its own price for that part, out of the bank of the save it was played in. When that save
+    is linked (the company's profile, or the driver's own), the part the shop had already done is booked back at the
+    dealer rate as a "shop repair credit": it's kept on top of the save (savemoney.KEPT), so it goes into the
+    Fleet Manager Pro Fees Received slot."""
     credit = db.val("SELECT shop_credit FROM trucks WHERE id=?", (truck_id,), 0) or 0
     if credit <= 0:
         return drop_pct
     used = min(credit, drop_pct)
     db.ex("UPDATE trucks SET shop_credit=? WHERE id=?", (round(credit - used, 2), truck_id))
+    if user_id and used > 0:
+        try:
+            from . import economy, savemoney
+            payer = savemoney.repair_payer(user_id)
+            amount = round(used * db.setting_f("repair_cost_per_pct", 40), 2)
+            if payer and amount > 0:
+                t = db.one("SELECT brand, model, plate FROM trucks WHERE id=?", (truck_id,)) or {}
+                economy.post(CREDIT_CAT, amount, f"Game repair the company shop had done: {used:.1f}% wear on "
+                                                 f"{t.get('brand', '')} {t.get('model', '')} ({t.get('plate', '')})",
+                             account=payer[0], user_id=payer[1])
+        except Exception:                          # the repair itself is already handled; never break telemetry
+            import logging
+            logging.getLogger("fmpro.shop").exception("shop repair credit")
     return round(drop_pct - used, 4)
 
 
@@ -234,7 +427,7 @@ def tile():
     now = time.time()
     for r in rows:
         if r["status"] == "working":
-            r["left_h"] = max(0.0, round(((r["started_at"] or now) + hours_for(r["wear_pct"]) * 3600 - now) / 3600, 1))
+            r["left_h"] = max(0.0, round(((r["started_at"] or now) + hours_of(r) * 3600 - now) / 3600, 1))
     return {"rows": rows, "mechanics": len(mechanics()), "kits": kits()}
 
 
@@ -249,7 +442,7 @@ def page():
                    LIMIT 40""")
     now = time.time()
     for r in rows:
-        r["hours"] = hours_for(r["wear_pct"])
+        r["hours"] = hours_of(r)
         if r["status"] == "working":
             r["left_h"] = max(0.0, round(((r["started_at"] or now) + r["hours"] * 3600 - now) / 3600, 1))
     in_shop = {r["truck_id"] for r in rows if r["status"] in ("queued", "working")}
@@ -260,9 +453,16 @@ def page():
             trucks.append(t)
     from . import economy
     dealer = db.setting_f("repair_cost_per_pct", 40)
-    return render_template("shop.html", rows=rows, trucks=trucks, mechanics=mechanics(), kits=kits(), on=on(),
+    mechs = mechanics()
+    working = {r["mechanic_id"] for r in rows if r["status"] == "working"}
+    for m in mechs:
+        m["speed"] = speed_for(m)
+        m["busy"] = m["id"] in working
+        m["next_cost"] = train_cost(m["level"]) if int(m["level"] or 2) < 5 else None
+    return render_template("shop.html", rows=rows, trucks=trucks, mechanics=mechs, kits=kits(), on=on(),
                            price=kit_price(), wage=wage(), dealer=dealer, rate=RATE, max_mech=MAX_MECHANICS,
-                           repair_price=economy.repair_price)
+                           repair_price=economy.repair_price, pool=pool(now), bulk=bulk_tiers(), level_names=LEVEL_NAMES,
+                           specialties=SPECIALTIES, spec_bonus=SPEC_BONUS, train_days=train_days())
 
 
 def _back(ok, msg):
@@ -273,7 +473,13 @@ def _back(ok, msg):
 @bp.route("/shop/hire", methods=["POST"])
 @login_required(role="admin")
 def hire_view():
-    return _back(*hire(request.form.get("name"), user()["id"]))
+    return _back(*hire(request.form.get("cand"), user()["id"]))
+
+
+@bp.route("/shop/mechanics/<int:mid>/train", methods=["POST"])
+@login_required(role="admin")
+def train_view(mid):
+    return _back(*train(mid, user()["id"]))
 
 
 @bp.route("/shop/mechanics/<int:mid>/fire", methods=["POST"])

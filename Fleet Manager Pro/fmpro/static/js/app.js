@@ -462,7 +462,7 @@
       st.trails.forEach((t) => {
         const labels = () => (t.labels || []).forEach((l) => {
           const [lx, ly] = toScreen(l.x, l.z);
-          ctx.fillStyle = l.color || "#fff"; ctx.beginPath(); ctx.arc(lx, ly, 4 * devicePixelRatio, 0, 7); ctx.fill();
+          ctx.fillStyle = l.color || "#fff"; ctx.beginPath(); ctx.arc(lx, ly, (l.r || 4) * devicePixelRatio, 0, 7); ctx.fill();
           ctx.font = `${600} ${12 * devicePixelRatio}px Segoe UI, sans-serif`;
           ctx.fillText(l.text || "", lx + 8 * devicePixelRatio, ly - 6 * devicePixelRatio);
         });

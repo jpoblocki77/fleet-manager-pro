@@ -286,8 +286,10 @@ DEFAULT_SETTINGS = {
     "budget_alerts_on": "1", "seasons_on": "1", "season_xp": "1000", "season_bonus": "0",  # budget.py, seasons.py
     "trips_on": "1", "rivals_on": "1", "rivals_count": "4",  # trips.py, rivals.py
     "terminals_on": "1", "terminal_rent_per_slot": "250", "terminal_open_fee": "20000", "terminal_bonus_pct": "5",  # terminals.py
+    "terminal_garage_fee": "15000", "terminal_garage_upkeep": "500", "terminal_garage_pct": "25", "terminal_garage_parts_pct": "10",
+    "terminal_transfer_cost": "1500", "terminal_win_xp": "250",  # terminals.py (branch offices 2.0)
     "tenders_on": "1", "tender_base_rate": "1.8", "tender_penalty": "1500",  # tenders.py
-    "shop_on": "1", "mechanic_wage": "900", "shop_parts_price": "20",  # shop.py
+    "shop_on": "1", "mechanic_wage": "900", "shop_parts_price": "20", "shop_bulk1_qty": "50", "shop_bulk1_pct": "10", "shop_bulk2_qty": "100", "shop_bulk2_pct": "15", "shop_bulk3_qty": "250", "shop_bulk3_pct": "20", "mechanic_train_cost": "2500", "mechanic_train_days": "2",  # shop.py
     "weather_on": "1", "hazard_pay_pct": "8", "hazard_xp": "50",  # weather.py
     "market_on": "1",  # market.py
     "handbook_block": "0", "handbook_remind_days": "3", "welcome_xp": "250", "accident_damage_pct": "10",
@@ -413,6 +415,8 @@ def init(path):
     mentors.init()
     from . import timeoff
     timeoff.init()
+    from . import mapmods
+    mapmods.init()
     from . import calfeed
     calfeed.init()
     from . import explore

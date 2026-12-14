@@ -17,6 +17,7 @@
       <div style="margin-top:4px"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;border:1.5px solid #c8d6ec"></i> City (real-world position) &nbsp;
            <i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#e23552;border:1.5px solid #fff"></i> Visited (exact)</div>
       <div class="small" id="fuel-legend" style="display:none;margin-top:4px"><span style="background:hsl(125,62%,36%);color:#fff;border-radius:8px;padding:0 6px">cheap</span> → <span style="background:hsl(0,62%,36%);color:#fff;border-radius:8px;padding:0 6px">dear</span> diesel per <span id="fuel-unit">litre</span>, the game's own prices</div>
+      {% if terminal_pins %}<div class="small" id="terminal-legend" style="margin-top:4px">🏢 Terminals: <span style="color:#2fb67c">●</span> in profit this month <span style="color:#e23552">●</span> at a loss, bigger = more trucks · <a href="/terminals">Open Terminals</a></div>{% endif %}
       <div class="small" style="color:#93a7c6;margin-top:6px" id="map-note"></div>
     </div>
   </div>
@@ -59,6 +60,13 @@ function tankTick() {          // On your tank follows the truck's range while y
   if (!box || document.hidden) return;
   FMP.get("/map/tank" + location.search).then(d => { box.innerHTML = d.html; planFill = d.fill; }).catch(() => {});
 }
+const TERMINALS = {{ (terminal_pins or [])|tojson }};
+function terminalPins() {      // branch offices: a pin per terminal, sized by its trucks, green/red by this month's net
+  const byName = new Map((bg.cities || []).map(c => [c.n.toLowerCase(), c.p]));
+  return TERMINALS.map(t => { const p = byName.get(t.city.toLowerCase()); return p && { points: [{ x: p[0], z: p[1] }],
+    labels: [{ x: p[0], z: p[1], r: Math.min(12, 5 + t.trucks), color: t.colour,
+               text: "🏢 " + t.name + " · " + t.trucks + " truck" + (t.trucks === 1 ? "" : "s") + (t.net === null ? "" : " · " + FMP.money(t.net)) }] }; }).filter(Boolean);
+}
 const map = FMP.WorldMap(document.getElementById("map"));
 const bg = { lines: [], regions: [], cities: [], roads: [], places: [] };
 document.getElementById("fit").onclick = () => map.refit();
@@ -93,7 +101,7 @@ function tick() {
   FMP.get("/api/live/all?game=" + GAME).then(d => {
     const trails = d.drivers.map(x => ({ color: x.user.color, points: x.trail.concat([{ x: x.x, z: x.z }]) }));
     const markers = d.drivers.map(x => ({ id: x.user.id, x: x.x, z: x.z, heading: x.heading, color: x.user.color, label: x.user.display_name }));
-    map.set(trails.concat(planTrails()), markers);
+    map.set(trails.concat(planTrails(), terminalPins()), markers);
     document.getElementById("count").textContent = d.drivers.length;
     document.getElementById("list").innerHTML = d.drivers.length ? d.drivers.map(x => `
       <div style="cursor:pointer" onclick="map.focus(${x.user.id})"><div class="who"><span class="avatar sm" style="background:${FMP.esc(x.user.color)}">${FMP.esc(x.user.display_name[0])}</span><b>${FMP.esc(x.user.display_name)}</b>

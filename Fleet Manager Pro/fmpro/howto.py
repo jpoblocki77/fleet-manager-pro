@@ -74,6 +74,8 @@ GUIDES = {
         "Drivers press Claim to take an open contract (Release gives it back).",
         "Pick up the matching load in the game and the contract links up and completes by itself on delivery; Done finishes it by hand.",
         "Send to game puts the contract into your game's freight market so you can pick it up in the truck.",
+        "Type a company name in Find a company's cities to see every city where it has a depot.",
+        ("dispatcher", "Using a map mod? On the game PC press Scan for map mods: its companies and cities join the search and the New contract lists."),
         ("dispatcher", "Assigned drivers get a notification; Cancel or Reopen a contract if plans change."),
     ],
     "planner": [
@@ -386,6 +388,9 @@ GUIDES = {
         "Terminals are yards the company rents in cities. Each has parking slots, a monthly rent and a branch manager.",
         "A load that starts or ends in a terminal's city earns the terminal bonus. Each terminal shows this month's loads, profit, bonuses and rent.",
         ("admin", "Open a terminal, then give trucks and drivers a home terminal below. A truck needs a free parking slot."),
+        "A terminal's branch manager can approve or reject the jobs and expense claims of the drivers based there, and sees that terminal's money.",
+        "Branch standings rank the terminals each month. The leader, if it reached its targets, is the branch of the month and its drivers get XP.",
+        ("admin", "Add a garage to a terminal so its trucks spend less time in the repair shop and use fewer parts kits, set monthly targets in its row, and transfer trucks between terminals for a fee."),
     ],
     "tenders": [
         "Shippers put a lane out to tender: a number of loads between two cities over some weeks. Bidding stays open for 3 days.",
@@ -397,6 +402,11 @@ GUIDES = {
         "The company's own repair shop fixes trucks for less than the dealer, using parts from stock.",
         "A truck in the shop is off the road until it's done. Each mechanic fixes a set amount of wear an hour.",
         ("admin", "Hire mechanics, buy parts and send trucks in. Mechanics are paid every week, busy or not."),
+        ("admin", "Buy parts kits in bulk for a discount: by default 10% off 50 kits or more, 15% off 100 and 20% off 250 (set in Settings)."),
+        ("admin", "Hire from 10 candidates a week. Each has a level (Apprentice to Master: faster, and paid more) and may have a specialty that makes them quicker on that part. A waiting truck goes to the fastest free mechanic for it."),
+        ("admin", "Send a mechanic on a training course to go up a level. They're away from the shop for a few days, then come back faster and paid to match."),
+        "Repair the truck in the game afterwards: the game still charges for it, so the part the shop already fixed comes back as a shop repair credit in the Fleet Manager Pro Fees Received save slot (when that save is linked).",
+        "Trucks based at a terminal with a garage are fixed quicker and use fewer parts kits.",
     ],
     "weather": [
         "Each region gets a forecast every week: clear, rain, fog, snow, storms or roadworks.",

@@ -26,6 +26,12 @@
     {% if j.status == 'pending_review' %}<button name="action" value="approve" class="btn primary">Approve &amp; pay</button><button name="action" value="reject" class="btn danger">Reject</button>{% endif %}
     {% if real_flags %}<button name="action" value="clear_flags" class="btn">Clear flags</button>{% endif %}
   </form></div>
+</div>{% elif branch_review %}
+<div class="card accent" style="margin-bottom:16px" id="branch-review">
+  <div class="between"><div><b>Needs review.</b> <span class="muted">This driver is based at your terminal, so you can decide it as branch manager.{% if real_flags %} Flags: {{ real_flags|join(', ') }}.{% endif %}</span></div>
+  <form method="post" action="/jobs/{{ j.id }}/review" class="row">{{ csrf() }}
+    <button name="action" value="approve" class="btn primary">Approve &amp; pay</button><button name="action" value="reject" class="btn danger">Reject</button>
+  </form></div>
 </div>{% endif %}
 
 {% if fin %}

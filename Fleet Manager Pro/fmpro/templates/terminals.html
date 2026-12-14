@@ -3,21 +3,40 @@
 {% block title %}Terminals{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>🏢 Regional terminals</h1><p>Branch yards in the cities you work most. Each has parking slots, a monthly rent ({{ per_slot|money }} a slot) and a branch manager. Loads that start or end at a terminal's city earn a {{ pct|round(1) }}% terminal bonus.{% if not on %} Terminals are off in Settings.{% endif %}</p></div>
+  <div><h1>🏢 Regional terminals</h1><p>Branch yards in the cities you work most. Each has parking slots, a monthly rent ({{ per_slot|money }} a slot) and a branch manager. Loads that start or end at a terminal's city earn a {{ pct|round(1) }}% terminal bonus. A branch manager can approve or reject the jobs and expense claims of the drivers based at their terminal.{% if not on %} Terminals are off in Settings.{% endif %}</p></div>
 </div>
+{% if waiting.jobs or waiting.claims %}<div class="card accent" id="branch-waiting" style="margin-bottom:16px"><h2>Waiting for you as branch manager</h2>
+  {% for j in waiting.jobs %}<div class="between small" style="padding:3px 0"><span>Job #{{ j.id }} · {{ j.driver }} · {{ j.source_city }} → {{ j.destination_city }}</span><a class="btn sm" href="/jobs/{{ j.id }}">Review</a></div>{% endfor %}
+  {% for c in waiting.claims %}<div class="between small" style="padding:3px 0"><span>Expense claim · {{ c.display_name }} · {{ c.amount|money(2) }} {{ c.category }}</span><a class="btn sm" href="/expense-claims">Decide</a></div>{% endfor %}
+</div>{% endif %}
+{% if standings|length >= 2 %}<div class="card" id="branch-standings" style="margin-bottom:16px"><div class="card-head"><h2>🏆 Branch standings</h2><span class="right small muted">{{ month }}</span></div>
+  <p class="small muted">Terminals that reach their targets rank first, then by net result. At the end of the month the leader, if it's on target, is the branch of the month and its drivers who delivered get {{ win_xp }} XP.</p>
+  <div class="table-wrap"><table><thead><tr><th>#</th><th>Terminal</th><th class="num">Loads</th><th>Targets</th><th class="num">Net</th></tr></thead><tbody>
+  {% for t in standings %}<tr class="standing" data-id="{{ t.id }}"><td>{{ t.rank }}</td><td><b>{{ t.name }}</b></td><td class="num">{{ t.pnl.loads }}</td>
+    <td class="small">{% if t.target_loads or t.target_net %}{% if t.target_loads %}{{ t.pnl.loads }} / {{ t.target_loads }} loads{% endif %}{% if t.target_loads and t.target_net %} · {% endif %}{% if t.target_net %}{% if t.see_money %}{{ t.pnl.net|money }} / {{ t.target_net|money }} net{% else %}net target{% endif %}{% endif %} {% if t.met %}<span class="badge ok">on target</span>{% else %}<span class="badge warn">not yet</span>{% endif %}{% else %}<span class="muted">none</span>{% endif %}</td>
+    <td class="num">{% if t.see_money %}<b class="{{ 'ok' if t.pnl.net >= 0 else 'bad' }}">{{ t.pnl.net|money }}</b>{% else %}<span class="muted">—</span>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% if winners %}<p class="small" style="margin-top:8px">Past winners: {% for w in winners %}<b>{{ w.name or 'closed terminal' }}</b> ({{ w.label }}){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+</div>{% endif %}
 <div class="card flush" id="terminal-list" style="margin-bottom:16px"><div class="card-head pad"><h2>{{ month }}</h2></div>
   <div class="table-wrap"><table><thead><tr><th>Terminal</th><th>City</th><th>Manager</th><th class="num">Slots</th><th class="num">Drivers</th><th class="num">Loads</th><th class="num">Revenue</th><th class="num">Load profit</th><th class="num">Bonus</th><th class="num">Rent</th><th class="num">Net</th></tr></thead><tbody>
   {% for t in terminals %}<tr class="terminal" data-id="{{ t.id }}">
     <td><b>{{ t.name }}</b> <span class="small muted">{{ t.game|upper }}</span></td><td>{{ t.city }}{% if t.region %} <span class="small muted">{{ t.region }}</span>{% endif %}</td>
     <td>{{ t.manager or '—' }}</td><td class="num">{{ t.used }} / {{ t.slots }}</td><td class="num">{{ t.drivers }}</td>
-    <td class="num">{{ t.pnl.loads }}</td><td class="num">{{ t.pnl.revenue|money }}</td><td class="num">{{ t.pnl.profit|money }}</td>
+    <td class="num">{{ t.pnl.loads }}</td>
+    {% if t.see_money %}<td class="num">{{ t.pnl.revenue|money }}</td><td class="num">{{ t.pnl.profit|money }}</td>
     <td class="num">{{ t.pnl.bonus|money }}</td><td class="num">−{{ t.pnl.rent|money }}</td>
-    <td class="num"><b class="{{ 'ok' if t.pnl.net >= 0 else 'bad' }}">{{ t.pnl.net|money }}</b></td></tr>
+    <td class="num"><b class="{{ 'ok' if t.pnl.net >= 0 else 'bad' }}">{{ t.pnl.net|money }}</b></td>
+    {% else %}<td class="num muted" colspan="5">—</td>{% endif %}</tr>
+  {% if t.garage %}<tr class="garage-row"><td colspan="11" class="small">🔧 Garage: trucks based here spend {{ garage.pct|round(0)|int }}% less time in the repair shop and use {{ garage.parts|round(0)|int }}% fewer parts kits{% if t.see_money %} · upkeep {{ garage.upkeep|money }} a month (in the rent){% endif %}{% if t.pnl.garage_hours %} · <b>{{ t.pnl.garage_hours }} shop hours saved</b> this month{% endif %}{% if t.pnl.garage_kits %} · <b>{{ t.pnl.garage_kits }} parts kits saved</b>{% endif %}</td></tr>{% endif %}
   {% if can('admin') %}<tr><td colspan="11"><form method="post" action="/terminals/{{ t.id }}/edit" class="inline-form" style="display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center">{{ csrf() }}
     <input name="name" value="{{ t.name }}" maxlength="60" aria-label="Name" style="width:180px">
     <input name="slots" type="number" min="{{ smin }}" max="{{ smax }}" value="{{ t.slots }}" aria-label="Slots" style="width:80px">
     <select name="manager_id" aria-label="Manager"><option value="0">No manager</option>{% for m in members %}<option value="{{ m.id }}" {{ 'selected' if m.id == t.manager_id }}>{{ m.display_name }}</option>{% endfor %}</select>
+    <label class="small">Target loads <input name="target_loads" type="number" min="0" max="10000" value="{{ t.target_loads or 0 }}" style="width:80px"></label>
+    <label class="small">Target net <input name="target_net" type="number" min="0" step="100" value="{{ t.target_net or 0 }}" style="width:110px"></label>
     <button class="btn sm">Save</button></form>
+    {% if not t.garage %}<form method="post" action="/terminals/{{ t.id }}/garage" style="display:inline">{{ csrf() }}<button class="btn sm" data-confirm="Build a garage at {{ t.name }} for {{ garage.fee|money }}? Its upkeep of {{ garage.upkeep|money }} a month is added to the rent.">Add garage</button></form>{% endif %}
     <form method="post" action="/terminals/{{ t.id }}/close" style="display:inline">{{ csrf() }}<button class="btn sm danger" data-confirm="Close {{ t.name }}? Its trucks and drivers lose their home terminal. Rent already paid isn't returned.">Close</button></form>
     <span class="small muted">Rent {{ t.rent|money }} a month</span></td></tr>{% endif %}
   {% else %}<tr><td colspan="11" class="muted">No terminals yet.{% if can('admin') %} Open one below.{% endif %}</td></tr>{% endfor %}
@@ -47,6 +66,13 @@
   <div class="field"><label>Terminal</label><select name="terminal_id"><option value="0">None</option>{% for x in terminals %}<option value="{{ x.id }}">{{ x.name }}</option>{% endfor %}</select></div></div>
   <button class="btn sm">Set driver's terminal</button></form>
   <p class="small muted">A truck needs a free slot. A load counts for its truck's terminal, or its driver's when the truck has none.</p>
+</div>
+<div class="card" id="terminal-transfer"><h2>Transfer a truck</h2>
+  <form method="post" action="/terminals/transfer">{{ csrf() }}
+  <div class="fields"><div class="field"><label>Truck</label><select name="truck_id">{% for t in trucks if t.terminal_id %}<option value="{{ t.id }}">{{ t.brand }} {{ t.model }}{% if t.plate %} ({{ t.plate }}){% endif %}{% for x in terminals if x.id == t.terminal_id %} · {{ x.name }}{% endfor %}</option>{% endfor %}</select></div>
+  <div class="field"><label>Move to</label><select name="terminal_id">{% for x in terminals %}<option value="{{ x.id }}" {{ 'disabled' if x.used >= x.slots }}>{{ x.name }} ({{ x.slots - x.used }} free)</option>{% endfor %}</select></div></div>
+  <button class="btn sm">Transfer truck</button></form>
+  <p class="small muted">Moving a truck to another terminal's free slot costs {{ transfer_cost|money }} in the same region, double between regions. Both branch managers are told.</p>
 </div>
 </div>
 {% endif %}

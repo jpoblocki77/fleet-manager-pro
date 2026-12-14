@@ -46,7 +46,10 @@ def submit(uid, category, amount, note):
                     created_at=time.time())
     from . import economy, growth
     cur = db.setting("currency", "$")
-    for a in growth.admins():
+    from . import terminals
+    branch = db.val("""SELECT t.manager_id FROM users u JOIN terminals t ON t.id=u.terminal_id
+                       WHERE u.id=? AND t.status='open'""", (uid,)) if terminals.on() else None
+    for a in set(growth.admins()) | ({branch} if branch else set()):
         if a != uid:
             db.notify(a, f"Expense claim from {economy.user_name(uid)}: {cur}{amount:,.2f} ({category}).",
                       "/expense-claims", "info")
@@ -84,11 +87,16 @@ def decide(cid, approve, by, reason=""):
 def page():
     me = user()
     mine = db.q("SELECT * FROM expense_claims WHERE user_id=? ORDER BY created_at DESC LIMIT 50", (me["id"],))
-    pending = []
+    pending, branch = [], False
     if perms.has("expense_claims"):
         pending = db.q("""SELECT c.*, u.display_name FROM expense_claims c JOIN users u ON u.id=c.user_id
                           WHERE c.status='pending' ORDER BY c.created_at""")
-    return render_template("expense_claims.html", mine=mine, pending=pending, categories=CATEGORIES, me=me)
+    else:
+        from . import terminals          # a branch manager sees their own drivers' claims
+        pending = terminals.waiting_for(me["id"])["claims"] if terminals.on() else []
+        branch = bool(terminals.on() and terminals.managed_by(me["id"]))
+    return render_template("expense_claims.html", mine=mine, pending=pending, categories=CATEGORIES, me=me,
+                           branch=branch)
 
 
 @bp.route("/expense-claims", methods=["POST"])

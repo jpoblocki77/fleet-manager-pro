@@ -216,9 +216,11 @@ def main():
     new_posts = [("/terminals/new", {"game": "ats", "city": "Evil", "slots": "4"}),
                  (f"/terminals/{tn_}/edit", {"name": "Hacked", "slots": "5"}), (f"/terminals/{tn_}/close", {}),
                  ("/terminals/assign", {"kind": "driver", "id": str(drv_id), "terminal_id": str(tn_)}),
+                 (f"/terminals/{tn_}/garage", {}), ("/terminals/transfer", {"truck_id": str(tk_), "terminal_id": str(tn_)}),
                  (f"/tenders/{td_}/bid", {"rate": "2"}), (f"/tenders/{td_}/withdraw", {}),
-                 ("/shop/hire", {"name": "Evil"}), (f"/shop/mechanics/{mc_}/fire", {}), ("/shop/parts", {"qty": "5"}),
-                 ("/shop/send", {"truck_id": str(tk_)}), (f"/shop/{rq_}/cancel", {})]
+                 ("/shop/hire", {"cand": "1"}), (f"/shop/mechanics/{mc_}/fire", {}), (f"/shop/mechanics/{mc_}/train", {}), ("/shop/parts", {"qty": "5"}),
+                 ("/shop/send", {"truck_id": str(tk_)}), (f"/shop/{rq_}/cancel", {}),
+                 ("/dispatch/scan-mods", {})]
     led_ = db.val("SELECT COUNT(*) FROM ledger")
     bad = [u for u, d in new_posts if drv.post(u, d).status_code != 403]
     check(not bad, f"driver refused on the terminal, tender and shop actions ({bad or 'all 403'})")
@@ -230,7 +232,8 @@ def main():
           and db.val("SELECT COUNT(*) FROM terminals") == 1 and not db.val("SELECT COUNT(*) FROM tender_bids")
           and db.val("SELECT COUNT(*) FROM mechanics WHERE fired_at IS NULL") == 1
           and db.val("SELECT status FROM repair_queue WHERE id=?", (rq_,)) == "queued"
-          and db.val("SELECT COUNT(*) FROM ledger") == led_ and db.val("SELECT terminal_id FROM users WHERE id=?", (drv_id,)) is None,
+          and db.val("SELECT COUNT(*) FROM ledger") == led_ and db.val("SELECT terminal_id FROM users WHERE id=?", (drv_id,)) is None
+          and not db.val("SELECT garage FROM terminals WHERE id=?", (tn_,)) and db.val("SELECT terminal_id FROM trucks WHERE id=?", (tk_,)) is None,
           "nothing changed by the refused requests")
     for u in ("/terminals", "/tenders", "/shop", "/weather", "/market"):
         check(drv.get(u).status_code == 200 and Browser(app).get(u).status_code in (302, 401), f"{u} opens for members only")
