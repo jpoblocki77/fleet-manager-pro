@@ -219,6 +219,9 @@ GUIDES = {
         "This member's profile: recent jobs, favourite cargo, top destinations, achievements and records.",
         "Remote telemetry gives a token so this driver can send live data from their own PC (New token makes a fresh one).",
         "Edit profile, change password, and (for Managers) change role or fire the member at the bottom of the page.",
+        ("owner", "Delete their records (Owner only, near the bottom): deletes just this one player's loads, expenses, fuel, money lines, "
+                  "logs and XP. Nobody else's records are touched, the account stays, and one adjustment line keeps the company balance the same. "
+                  "The Drivers page has the same button for the loads kept as Former driver."),
         "Recovery codes (your own profile): one-time codes that let you set a new password from the sign-in page if you forget it. "
         "The Dashboard reminds the Owner and Managers until they've made some.",
         "Your username is shown at the top of your profile (@username). Forgot it? A recovery or reset code finds your account.",

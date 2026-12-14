@@ -125,6 +125,63 @@ def purge_member(uid):
     return u["display_name"]
 
 
+# one player's driving and money records, deleted by "Delete their records" (the account itself stays)
+RECORDS = [("expense_claims", "user_id"), ("fuel_fills", "user_id"), ("fuel_alert_sent", "user_id"),
+           ("empty_driving", "user_id"), ("hos_logs", "user_id"), ("hos_violations", "user_id"), ("dvirs", "user_id"),
+           ("inspections", "user_id"), ("licence_points", "user_id"), ("accident_reports", "user_id"),
+           ("cargo_claims", "user_id"), ("city_visits", "user_id"), ("play_sessions", "user_id"), ("rest_saves", "user_id"),
+           ("nl_estimates", "user_id"), ("perdiem_days", "user_id"), ("perdiem_weeks", "user_id"), ("tax_paid", "user_id"),
+           ("household_bills", "user_id"), ("personal_loans", "user_id"), ("pto_used", "user_id"), ("perk_paid", "user_id"),
+           ("retire_paid", "user_id"), ("profit_share_lines", "user_id"), ("weather_pay", "user_id"),
+           ("user_milestones", "user_id"), ("user_achievements", "user_id"), ("season_awards", "user_id"),
+           ("ledger", "user_id"), ("ledger", "driver_id")]
+# kept, just no longer linked to them: truck services they logged, map roads they drove
+RECORDS_UNLINK = [("maintenance", "user_id"), ("road_points", "user_id")]
+
+
+def delete_records(uid, by=None):
+    """Delete ONE player's loads, expenses, fuel, logs, pay and other money lines (not their account, messages or
+    settings), and reset their XP. Loads still being driven are left alone. The company account doesn't move: one
+    "adjustment" line puts back whatever the deleted lines had added or taken away. Returns a summary dict or None."""
+    from . import economy
+    u = db.one("SELECT * FROM users WHERE id=?", (uid,))
+    if not u:
+        return None
+    before = economy.balance()
+    c = db.conn()
+    with c:
+        tables = _tables(c)
+        jobs = [r[0] for r in c.execute("SELECT id FROM jobs WHERE user_id=? AND status!='in_progress'", (uid,))]
+        lines = c.execute("SELECT COUNT(*) FROM ledger WHERE user_id=? OR driver_id=?", (uid, uid)).fetchone()[0] \
+            if "driver_id" in _columns(c, "ledger") else c.execute("SELECT COUNT(*) FROM ledger WHERE user_id=?", (uid,)).fetchone()[0]
+        for i in range(0, len(jobs), 500):                      # everything tied to those loads
+            part = jobs[i:i + 500]
+            marks = ",".join("?" * len(part))
+            for t in tables:
+                if t == "jobs":
+                    continue
+                info = {r[1]: r[3] or r[5] for r in c.execute(f"PRAGMA table_info({t})")}  # NOT NULL or part of the key
+                if "job_id" not in info:
+                    continue
+                if t == "ledger" or info["job_id"]:
+                    c.execute(f"DELETE FROM {t} WHERE job_id IN ({marks})", tuple(part))  # nosec B608  # table/column names come from the schema; every value is a ? parameter
+                else:
+                    c.execute(f"UPDATE {t} SET job_id=NULL WHERE job_id IN ({marks})", tuple(part))  # nosec B608  # table/column names come from the schema; every value is a ? parameter
+            c.execute(f"DELETE FROM jobs WHERE id IN ({marks})", tuple(part))  # nosec B608  # fixed text; every value is a ? parameter
+        for t, col in RECORDS:
+            if t in tables and col in _columns(c, t):
+                c.execute(f"DELETE FROM {t} WHERE {col}=?", (uid,))  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
+        for t, col in RECORDS_UNLINK:
+            if t in tables and col in _columns(c, t):
+                c.execute(f"UPDATE {t} SET {col}=NULL WHERE {col}=?", (uid,))  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
+        c.execute("UPDATE users SET xp=0 WHERE id=?", (uid,))
+    diff = round(before - economy.balance(), 2)
+    if diff:
+        db.insert("ledger", account="company", category="adjustment", amount=diff,
+                  description=f"Deleted {u['display_name']}'s records (company balance kept)", created_at=time.time())
+    return {"name": u["display_name"], "loads": len(jobs), "lines": lines, "adjustment": diff}
+
+
 def former_members():
     return db.q("SELECT id, display_name FROM users WHERE status='removed' AND username!=? AND role!='owner'", (FORMER_USERNAME,))
 
@@ -229,3 +286,23 @@ def purge_former():
     db.audit(user()["id"], "former members deleted", f"{n} member(s)")
     flash(f"Deleted {n} former member(s). Their deliveries and pay stay in the books as \"Former driver\".", "success")
     return redirect(url_for("pages.drivers"))
+
+
+@bp.route("/drivers/<int:uid>/delete-records", methods=["POST"])
+@login_required(role="admin")
+def records_delete(uid):
+    """The Owner deletes ONE player's loads, expenses and other records (typed name to confirm). Never everyone."""
+    me = user()
+    if me["role"] != "owner":
+        abort(403)
+    p = db.one("SELECT * FROM users WHERE id=?", (uid,)) or abort(404)
+    back = url_for("pages.drivers") if p["username"] == FORMER_USERNAME else url_for("pages.driver_profile", uid=uid)
+    if request.form.get("confirm", "").strip().lower() != (p["display_name"] or "").strip().lower():
+        flash(f"Type {p['display_name']} exactly to confirm deleting their records.", "error")
+        return redirect(back)
+    r = delete_records(uid)
+    db.audit(me["id"], "player records deleted",
+             f"member #{uid}: {r['loads']} load(s), {r['lines']} money line(s), adjustment {r['adjustment']:.2f}")
+    flash(f"Deleted {r['name']}'s records: {r['loads']} load(s) and {r['lines']} money line(s), with their fuel, logs, "
+          "expenses and XP. The company balance is unchanged. Their account is kept.", "success")
+    return redirect(back)

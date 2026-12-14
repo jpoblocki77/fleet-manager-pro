@@ -3411,6 +3411,63 @@ def main():
           db.val("SELECT COUNT(*) FROM jobs WHERE user_id=?", (former,)) == 2, "older removed members can be deleted too")
     check(c.get(f"/jobs/{fjob}").status_code == 200, "a fired driver's job still opens in the logbook")
 
+    # Deleting ONE player's records (loads, expenses, money lines), company balance kept
+    from fmpro.auth import create_user as _cu_dr
+    dra = _cu_dr("wipeme", "Wendy Wipe", "wipepw123", role="driver")
+    drb = _cu_dr("keepme", "Kevin Keep", "keeppw123", role="driver")
+    wj1 = db.insert("jobs", user_id=dra, status="delivered", revenue=5000, driven_km=600, started_at=now_, finished_at=now_)
+    wj2 = db.insert("jobs", user_id=dra, status="in_progress", started_at=now_)
+    kj = db.insert("jobs", user_id=drb, status="delivered", revenue=7000, driven_km=900, started_at=now_, finished_at=now_)
+    db.insert("ledger", category="revenue", amount=5000, description="Load W", user_id=dra, job_id=wj1, created_at=now_)
+    db.insert("ledger", category="driver pay", amount=-900, description="Pay Wendy", user_id=dra, created_at=now_)
+    db.insert("ledger", account="wages", category="pay", amount=900, description="Wendy wages", user_id=dra, created_at=now_)
+    db.insert("ledger", category="revenue", amount=7000, description="Load K", user_id=drb, job_id=kj, created_at=now_)
+    db.insert("expense_claims", user_id=dra, category="tolls", amount=120, created_at=now_)
+    db.insert("fuel_fills", user_id=dra, job_id=wj1, t=now_, kind="diesel", litres=300, price=1.5, cost=450)
+    db.insert("fuel_fills", user_id=drb, job_id=kj, t=now_, kind="diesel", litres=200, price=1.5, cost=300)
+    db.insert("messages", from_id=dra, to_id=rid, body="keep me", created_at=now_)
+    db.ex("UPDATE users SET xp=777 WHERE id IN (?,?)", (dra, drb))
+    from fmpro import economy as _ec_dr
+    bal0, kled = _ec_dr.balance(), db.val("SELECT COUNT(*) FROM ledger WHERE user_id=?", (drb,))
+    wp = c.get(f"/drivers/{dra}").get_data(as_text=True)
+    check(f"/drivers/{dra}/delete-records" in wp and "Delete Wendy Wipe&#39;s records" in wp, "owner sees Delete their records on a profile")
+    post(f"/drivers/{dra}/delete-records", {"confirm": "Kevin Keep"})
+    check(db.val("SELECT COUNT(*) FROM jobs WHERE user_id=?", (dra,)) == 2, "deleting records needs that player's own name typed")
+    r = post(f"/drivers/{dra}/delete-records", {"confirm": "wendy wipe"})
+    check(r.status_code == 302, "delete records goes back to the profile")
+    check(db.val("SELECT COUNT(*) FROM jobs WHERE user_id=?", (dra,)) == 1 and db.val("SELECT COUNT(*) FROM jobs WHERE id=?", (wj2,)) == 1,
+          "their delivered loads are deleted, a load still being driven is kept")
+    check(db.val("SELECT COUNT(*) FROM ledger WHERE user_id=?", (dra,)) == 0 and db.val("SELECT COUNT(*) FROM fuel_fills WHERE user_id=?", (dra,)) == 0
+          and db.val("SELECT COUNT(*) FROM expense_claims WHERE user_id=?", (dra,)) == 0, "their money lines, fuel and expenses are deleted")
+    check(_ec_dr.balance() == bal0 and db.val("SELECT COUNT(*) FROM ledger WHERE category='adjustment' AND description LIKE 'Deleted Wendy Wipe%'") == 1,
+          "company balance unchanged: one adjustment line makes up the difference")
+    check(db.val("SELECT COUNT(*) FROM jobs WHERE id=?", (kj,)) == 1 and db.val("SELECT COUNT(*) FROM ledger WHERE user_id=?", (drb,)) == kled
+          and db.val("SELECT COUNT(*) FROM fuel_fills WHERE user_id=?", (drb,)) == 1 and db.val("SELECT xp FROM users WHERE id=?", (drb,)) == 777,
+          "only that one player is touched: everyone else's loads, pay, fuel and XP stay")
+    check(db.val("SELECT COUNT(*) FROM users WHERE id=?", (dra,)) == 1 and db.val("SELECT xp FROM users WHERE id=?", (dra,)) == 0
+          and db.val("SELECT COUNT(*) FROM messages WHERE from_id=?", (dra,)) == 1, "their account and messages stay, their XP is reset")
+    check(db.val("SELECT COUNT(*) FROM audit_log WHERE action='player records deleted'") == 1, "deleting records goes in the audit log")
+    dp = c.get("/drivers").get_data(as_text=True)
+    check(f"/drivers/{former}/delete-records" in dp and "Delete Former driver's 2 load(s)" in dp, "owner can delete the loads kept as Former driver")
+    bal1 = _ec_dr.balance()
+    post(f"/drivers/{former}/delete-records", {"confirm": "Former driver"})
+    check(db.val("SELECT COUNT(*) FROM jobs WHERE user_id=?", (former,)) == 0 and db.val("SELECT COUNT(*) FROM ledger WHERE user_id=?", (former,)) == 0
+          and _ec_dr.balance() == bal1, "Former driver's loads and pay deleted, company balance kept")
+    check(c.get(f"/jobs/{wj1}").status_code == 404 and c.get("/finance").status_code == 200 and c.get(f"/drivers/{dra}").status_code == 200,
+          "pages still open after deleting a player's records")
+    db.ex("UPDATE users SET role='admin' WHERE id=?", (drb,))
+    ac = c.application.test_client()
+    with ac.session_transaction() as s_:
+        s_["uid"] = drb
+        s_["csrf"] = "t-dr"
+    r = ac.post(f"/drivers/{dra}/delete-records", data={"confirm": "Wendy Wipe", "csrf": "t-dr"})
+    check(r.status_code in (302, 403) and db.val("SELECT COUNT(*) FROM jobs WHERE user_id=?", (dra,)) == 1
+          and "delete-records" not in ac.get(f"/drivers/{dra}").get_data(as_text=True), "only the Owner can delete a player's records")
+    db.ex("DELETE FROM jobs WHERE id=?", (wj2,))
+    for u_ in (dra, drb):                                   # later checks count the company's members
+        __import__("fmpro.cleanup", fromlist=["x"]).purge_member(u_)
+    __import__("fmpro.cleanup", fromlist=["x"]).delete_records(former)
+
     # Leaving the company (a member, from their own profile)
     from fmpro.auth import create_user as _cu_lv
     lvid = _cu_lv("leaver", "Lena Leaver", "leavepw123", role="driver")

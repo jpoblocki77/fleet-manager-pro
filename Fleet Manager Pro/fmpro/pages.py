@@ -1465,7 +1465,9 @@ def drivers():
     if oo_sort:                              # who'd gain most as an owner-operator first; those who are one, last
         rows.sort(key=lambda r: (not r["oo"] or bool(r["oo"]["own"]), -(r["oo"]["best"]["diff"] if r["oo"] else 0)))
     former = db.val("SELECT COUNT(*) FROM users WHERE status='removed' AND role!='owner' AND username!='former-drivers'", default=0)
-    return render_template("drivers.html", rows=rows, divisions=db.q("SELECT * FROM divisions ORDER BY name"), former=former,
+    former_driver = db.one("""SELECT u.id, u.display_name, COUNT(j.id) n FROM users u JOIN jobs j ON j.user_id=u.id
+                              WHERE u.username='former-drivers' GROUP BY u.id""")
+    return render_template("drivers.html", rows=rows, divisions=db.q("SELECT * FROM divisions ORDER BY name"), former=former, former_driver=former_driver,
                            oo_days=_oo_days(), oo_sort=oo_sort)
 
 
