@@ -305,6 +305,45 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
     </ol></details>
 </div>
 
+{% if dlogin %}<div class="card" id="discord-login" style="max-width:820px;margin-top:16px">
+  <div class="card-head"><h2>Sign in with Discord</h2>
+    <span class="right badge {{ 'ok' if dlogin.enabled else '' }}" id="dlogin-status">{{ 'on' if dlogin.enabled else 'off' }}</span></div>
+  <p class="small muted" style="margin:0 0 10px">Adds a <b>Sign in with Discord</b> button to the sign-in page. Each member links their own Discord account once on
+    <b>My Profile</b>; nobody can sign up through Discord, and passwords keep working. Fleet Manager Pro only asks Discord for the account number
+    and username.{% if dlogin.enabled %} {{ dlogin.linked }} member{{ '' if dlogin.linked == 1 else 's' }} linked so far.{% endif %}</p>
+  {% if dlogin.missing %}<div class="flash error" style="margin:0 0 10px">This address, <code>{{ dlogin.here }}</code>, isn't in your app's redirect list in the
+    Developer Portal yet, so Discord will refuse sign-ins started here. Add it on the app's <b>OAuth2</b> page.</div>{% endif %}
+  {% if can('owner') %}
+  <form method="post" action="/settings/discord-login">{{ csrf() }}
+    <div class="fields">
+      <div class="field"><label>Client ID</label><input name="client_id" value="{{ dlogin.client_id }}" inputmode="numeric" maxlength="24" autocomplete="off" spellcheck="false"
+        placeholder="The long number on the app's OAuth2 page"></div>
+      <div class="field"><label>Client Secret</label><input name="client_secret" type="password" autocomplete="off" spellcheck="false" maxlength="80"
+        placeholder="{{ 'Saved. Paste a new secret only to replace it' if dlogin.has_secret else 'OAuth2 page > Reset Secret' }}"></div>
+    </div>
+    <div class="hint" style="margin:-4px 0 8px">The secret is kept in the company's data on this PC and never shown again. It is not the bot token.</div>
+    <label class="check"><input type="checkbox" name="discord_login_on" value="1" {{ 'checked' if dlogin.on }}> Show Sign in with Discord on the sign-in page</label>
+    <div class="row" style="gap:8px;margin-top:10px"><button class="btn primary">Save</button></div>
+  </form>
+  {% if dlogin.has_secret %}<form method="post" action="/settings/discord-login" style="margin-top:8px">{{ csrf() }}<input type="hidden" name="remove" value="1">
+    <button class="btn ghost sm" data-confirm="Turn off Sign in with Discord and remove the Client Secret? Members sign in with their passwords.">Turn off and remove the secret</button></form>{% endif %}
+  {% else %}<p class="small muted">Only the Owner can set this up.</p>{% endif %}
+  <h3 style="margin-top:14px">Redirects to add in the Developer Portal</h3>
+  <p class="small muted" style="margin:0 0 6px">Discord only sends people back to addresses on your app's list. Add each address members use to reach Fleet Manager Pro:</p>
+  {% for u in dlogin.uris %}<div class="row" style="gap:8px;margin:4px 0"><input class="dlogin-uri" value="{{ u }}" readonly style="flex:1" aria-label="Redirect address">
+    <button type="button" class="btn sm dlogin-copy">Copy</button></div>{% endfor %}
+  <script>document.querySelectorAll(".dlogin-copy").forEach(function(b){b.addEventListener("click",function(){var i=b.parentNode.querySelector("input");i.select();(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.resolve(document.execCommand("copy"))).then(function(){b.textContent="Copied";});});});</script>
+  <details style="margin-top:12px"><summary><b>How to set it up (3 minutes)</b></summary>
+    <ol class="small" style="line-height:1.7;padding-left:18px">
+      <li>Open <b>discord.com/developers/applications</b> and pick your app. The one you made for the bot is fine.</li>
+      <li>Open <b>OAuth2</b>. Copy the <b>Client ID</b>, then press <b>Reset Secret</b> and copy the <b>Client Secret</b>. Paste both above.</li>
+      <li>Under <b>Redirects</b> press <b>Add Redirect</b> and paste each address listed above (use the Copy buttons), then press <b>Save Changes</b> in Discord.</li>
+      <li>Tick <b>Show Sign in with Discord</b> and press <b>Save</b> here.</li>
+      <li>Members open <b>My Profile</b> and press <b>Link Discord</b> once. After that the button on the sign-in page signs them in.</li>
+    </ol></details>
+</div>
+{% endif %}
+
 {% set chat_label = {'online': 'answering', 'connecting': 'connecting…', 'waiting': 'waiting', 'error': 'not connected', 'off': 'off'} %}
 <div class="card" id="stream-chat" style="max-width:820px;margin-top:16px">
   <div class="card-head"><h2>Stream chat commands</h2>

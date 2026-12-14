@@ -225,6 +225,9 @@ GUIDES = {
         "Recovery codes (your own profile): one-time codes that let you set a new password from the sign-in page if you forget it. "
         "The Dashboard reminds the Owner and Managers until they've made some.",
         "Your username is shown at the top of your profile (@username). Forgot it? A recovery or reset code finds your account.",
+        "Sign in with Discord (your own profile, once the Owner turns it on): press Link Discord once, then the Sign in with Discord "
+        "button on the sign-in page signs you in. Your password keeps working, and Unlink Discord removes the link.",
+        ("owner", "The Owner can unlink a member's Discord account from that member's profile."),
         ("admin", "Forgotten password? Make a reset code and send it to them: they choose the new password themselves."),
         "Records shows the clean run: loads in a row with under 1% cargo damage and no fines, now and the best ever.",
         "A trainee's profile shows Promotion to Driver: loads delivered against the rules in Settings, Recruitment tab.",
@@ -336,6 +339,8 @@ GUIDES = {
         ("admin", "The Roles tab adds your own roles (Senior Driver, Night Dispatcher...): a name, a colour and a pay rate on top of a built-in level, which decides what they can do."),
         ("owner", "Only the Owner can add or hand out a role on the Manager level."),
         ("owner", "Under the permission grid, Quick fill sets a whole role's column at once: a Driver, Dispatcher or Manager preset, or the same ticks as another role."),
+        ("owner", "Integrations tab, Sign in with Discord: paste your Discord app's Client ID and Client Secret, add the listed redirect addresses "
+                  "in the Developer Portal (Copy buttons), then tick Show Sign in with Discord. Members link their own Discord on My Profile."),
     ],
     "updates": [
         "New versions come from the Fleet Manager server. Press Check for updates to look now.",

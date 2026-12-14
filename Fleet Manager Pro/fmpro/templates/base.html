@@ -131,6 +131,7 @@
       {% if title %}</details>{% endif %}
       {% endif %}{% endfor %}
     </nav>
+    <a class="discord-side" href="{{ DISCORD_URL }}" target="_blank" rel="noopener">{{ icon('chat') }}<span>Join our Discord</span></a>
     <div class="side-foot">{{ APP_NAME }} {{ VERSION }}<br><span class="copyright">{{ COPYRIGHT }}</span> · <a href="/licence-agreement">Licence agreement</a></div>
   </aside>
   <div class="side-scrim" aria-hidden="true"></div>
@@ -151,6 +152,7 @@
       </label>
       {% if UPDATE and UPDATE.available %}{% if can('admin') %}<a class="update-chip" href="/updates" title="Fleet Manager Pro {{ UPDATE.version }} is available - open Updates">{{ icon('download') }}<span>Update available</span></a>
       {% else %}<span class="update-chip" title="Fleet Manager Pro {{ UPDATE.version }} is available - ask your Owner or a Manager to install it">{{ icon('download') }}<span>Update available</span></span>{% endif %}{% endif %}
+      <a class="discord-chip" id="discord-chip" href="{{ DISCORD_URL }}" target="_blank" rel="noopener" title="Join the Fleet Manager Pro Discord: help, news and other VTCs">{{ icon('chat') }}<span>Join our Discord</span></a>
       <button class="btn ghost sm" onclick="FMP.toggleTheme()" title="Light / dark">{{ icon('sun') }}</button>
       <span class="rel">
         <button class="btn ghost sm bell" id="bell" title="Notifications">{{ icon('bell') }}<span class="pill" style="display:none">0</span></button>

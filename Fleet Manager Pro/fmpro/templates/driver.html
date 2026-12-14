@@ -175,6 +175,11 @@
     {% if can_token and not is_self %}<form class="card" id="reset-code" method="post" action="/drivers/{{ p.id }}/reset-code">{{ csrf() }}<h2>Forgotten password?</h2>
       <p class="small muted">Make a one-time reset code for {{ p.display_name }} and send it to them. They press <b>Forgot your password?</b> on the sign-in page and choose a new password themselves. It works once, for 24 hours.</p>
       <button class="btn">Make a reset code</button></form>{% endif %}
+    {% if (is_self and (discord_login_on() or p.discord_id)) or (me.role == 'owner' and not is_self and p.discord_id) %}<div class="card" id="discord-link"><h2>Sign in with Discord</h2>
+      {% if p.discord_id %}<p class="small muted">{{ 'Your' if is_self else p.display_name ~ "'s" }} Discord account is linked{% if p.discord %} ({{ p.discord }}){% endif %}: the <b>Sign in with Discord</b> button on the sign-in page signs {{ 'you' if is_self else 'them' }} in. The password still works too.</p>
+      <form method="post" action="/drivers/{{ p.id }}/discord-unlink">{{ csrf() }}<button class="btn" data-confirm="Unlink Discord? {{ 'You' if is_self else p.display_name }} can still sign in with a password.">Unlink Discord</button></form>
+      {% else %}<p class="small muted">Link your Discord account once, then sign in with the <b>Sign in with Discord</b> button. Fleet Manager Pro only learns your Discord account number and username: never your email, servers or messages. Your password keeps working.</p>
+      <form method="post" action="/account/discord/link">{{ csrf() }}<button class="btn primary">Link Discord</button></form>{% endif %}</div>{% endif %}
     {% if is_self and p.role != 'owner' %}<form class="card" id="leave" method="post" action="/account/leave">{{ csrf() }}<h2>Leave the company</h2>
       <p class="small muted">Leaving is for good. Your account is deleted, with your messages, notifications, achievements, hours-of-service logs, inspections and event sign-ups. Your deliveries and pay stay in the company's books as "Former driver". If you send your game from your own PC, that connection stops and its window closes by itself. The owner is told you left.</p>
       <div class="field"><label>Your password, to confirm</label><input name="password" type="password" required autocomplete="current-password"></div>

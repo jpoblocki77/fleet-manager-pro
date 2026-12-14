@@ -435,6 +435,8 @@ def init(path):
     from . import budget, seasons, trips, rivals, terminals, tenders, shop, weather, market
     for m in (budget, seasons, trips, rivals, terminals, tenders, shop, weather, market):
         m.init()
+    from . import discord_login                          # 2.2.03: Sign in with Discord (users.discord_id)
+    discord_login.init()
     if setting("repair_cost_lowered") != "1":            # 0.02: 180 per 1% wear made repairs cost far too much
         if setting("repair_cost_per_pct") == "180":
             set_setting("repair_cost_per_pct", "40")

@@ -13,6 +13,13 @@
   <p class="small muted" style="margin:2px 0 10px">Keep me signed in skips this page for 90 days (each visit starts the 90 days again). Leave it off on a shared PC: then signing in lasts until the browser is closed.</p>
   <button class="btn primary" style="width:100%">Sign in</button>
 </form>
+{% if discord_login_on() %}<p class="small muted" style="margin:10px 0 6px;text-align:center">or</p>
+<a class="btn" id="discord-login" style="width:100%;text-align:center;display:block" href="/login/discord{{ '?next=' ~ (request.args.get('next')|urlencode) if request.args.get('next') }}">Sign in with Discord</a>
+<p class="small muted" style="margin:6px 0 0;text-align:center">For members who linked Discord on My Profile.</p>
+<script>document.getElementById('discord-login').addEventListener('click', function () {
+  var k = document.querySelector('input[name=keep]');
+  if (k && k.checked) this.href += (this.href.indexOf('?') < 0 ? '?' : '&') + 'keep=1';
+});</script>{% endif %}
 <p class="small" style="margin:10px 0 0;text-align:center"><a href="/forgot" id="forgot-link">Forgot your password?</a> ·
   <a href="/forgot#username-help">Forgot your username?</a></p>
 <div class="stripe" style="margin:20px 0 12px"></div>

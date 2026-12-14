@@ -3468,6 +3468,147 @@ def main():
         __import__("fmpro.cleanup", fromlist=["x"]).purge_member(u_)
     __import__("fmpro.cleanup", fromlist=["x"]).delete_records(former)
 
+    # Sign in with Discord (2.2.03): link-only, state + PKCE, Discord's answers faked (never the real Discord)
+    print("Sign in with Discord")
+    from fmpro import discord_login as _dl
+    from fmpro.auth import create_user as _cu_dl
+    import urllib.parse as _up
+    dla = _cu_dl("dlinker", "Dana Link", "dlinkpw123", role="driver")
+    dlb = _cu_dl("dother", "Omar Other", "dotherpw123", role="driver")
+    _fake = {"id": "112233445566778899", "username": "dana_d", "token_status": 200, "calls": []}
+
+    def _fake_http(method, url, data=None, headers=None, timeout=12):
+        _fake["calls"].append((method, url, dict(data or {}), dict(headers or {})))
+        if url.endswith("/oauth2/token"):
+            return (_fake["token_status"], {"access_token": "fake-access", "token_type": "Bearer"} if _fake["token_status"] == 200
+                    else {"error": "invalid_client"})
+        if url.endswith("/users/@me"):
+            return 200, {"id": _fake["id"], "username": _fake["username"]}
+        if url.endswith("/oauth2/token/revoke"):
+            return 200, None
+        if url.endswith("/oauth2/applications/@me"):
+            return 200, {"id": "998877665544332211", "redirect_uris": ["http://localhost/login/discord/callback"]}
+        raise AssertionError("unexpected Discord call " + url)
+    _real_http, _dl.http = _dl.http, _fake_http
+    try:
+        check("discord-login" not in app.test_client().get("/login").get_data(as_text=True),
+              "no Sign in with Discord button until the Owner sets it up")
+        check(app.test_client().get("/login/discord").status_code == 302 and
+              "/login" in app.test_client().get("/login/discord").headers["Location"], "the Discord sign-in is off until set up")
+        sp_ = c.get("/settings?tab=integrations").get_data(as_text=True)
+        check('id="discord-login"' in sp_ and "/login/discord/callback" in sp_ and "dlogin-copy" in sp_,
+              "Settings > Integrations has the Sign in with Discord card with redirect addresses to copy")
+        post("/settings/discord-login", {"client_id": "not a number", "client_secret": "S" * 32, "discord_login_on": "1"})
+        check(not _dl.enabled() and not _dl.secret(), "a bad Client ID is refused")
+        r = post("/settings/discord-login", {"client_id": "998877665544332211", "client_secret": "SuperSecretValue_123-abcdEFGH",
+                                             "discord_login_on": "1"})
+        check(r.status_code == 302 and _dl.enabled(), "the Owner saves the Client ID and secret and turns it on")
+        sp_ = c.get("/settings?tab=integrations").get_data(as_text=True)
+        check("SuperSecretValue_123" not in sp_ and "Saved. Paste a new secret" in sp_, "the Client Secret is never shown again on a page")
+        check("discord-login" in app.test_client().get("/login").get_data(as_text=True), "the sign-in page shows Sign in with Discord")
+        # a driver can't change the setup
+        dc_ = app.test_client()
+        with dc_.session_transaction() as s_:
+            s_["uid"] = dla
+            s_["csrf"] = "t-dl"
+            s_["pv"] = db.val("SELECT password_hash FROM users WHERE id=?", (dla,))[-16:]
+        r = dc_.post("/settings/discord-login", data={"remove": "1", "csrf": "t-dl"})
+        check(r.status_code in (302, 403) and _dl.enabled(), "only the Owner can change Sign in with Discord")
+
+        def _go(cl, start, start_data=None, state=None, code="abc123"):
+            """Start the round trip on cl, then come back from 'Discord' with the state it was sent (or another)."""
+            r_ = cl.post(start, data=start_data) if start_data is not None else cl.get(start)
+            loc = r_.headers.get("Location", "")
+            q = dict(_up.parse_qsl(_up.urlsplit(loc).query))
+            return q, cl.get("/login/discord/callback?" + _up.urlencode({"code": code, "state": state or q.get("state", "")}))
+
+        # linking needs CSRF
+        r = dc_.post("/account/discord/link", data={})
+        check(r.status_code == 400, "Link Discord needs the security token (CSRF)")
+        q, r = _go(dc_, "/account/discord/link", {"csrf": "t-dl"})
+        check(q.get("scope") == "identify" and q.get("code_challenge_method") == "S256" and q.get("client_id") == "998877665544332211"
+              and q.get("redirect_uri", "").endswith("/login/discord/callback") and len(q.get("state", "")) > 20,
+              "the link goes to Discord with scope identify only, a state and a PKCE challenge")
+        check(db.val("SELECT discord_id FROM users WHERE id=?", (dla,)) == "112233445566778899", "linking stores the Discord account number")
+        tok_call = [x for x in _fake["calls"] if x[1].endswith("/oauth2/token")][-1]
+        check(tok_call[2].get("code_verifier") and tok_call[3].get("Authorization", "").startswith("Basic "),
+              "the code is exchanged on the server with the PKCE verifier and the client secret")
+        check(db.val("SELECT discord FROM users WHERE id=?", (dla,)) == "dana_d", "an empty Discord username field is filled in from Discord")
+        check(db.val("SELECT COUNT(*) FROM audit_log WHERE action='discord linked'") >= 1, "linking goes in the audit log")
+        # one Discord account per member
+        oc_ = app.test_client()
+        with oc_.session_transaction() as s_:
+            s_["uid"] = dlb
+            s_["csrf"] = "t-do"
+            s_["pv"] = db.val("SELECT password_hash FROM users WHERE id=?", (dlb,))[-16:]
+        _go(oc_, "/account/discord/link", {"csrf": "t-do"})
+        check(db.val("SELECT discord_id FROM users WHERE id=?", (dlb,)) is None, "a Discord account linked to one member can't be linked to another")
+        # signing in
+        anon_ = app.test_client()
+        q, r = _go(anon_, "/login/discord")
+        check(r.status_code == 302 and "/login" not in r.headers.get("Location", ""), "Sign in with Discord signs the linked member in")
+        with anon_.session_transaction() as s_:
+            check(s_.get("uid") == dla, "the session belongs to the linked member")
+        check(db.val("SELECT COUNT(*) FROM audit_log WHERE action='login (discord)' AND user_id=?", (dla,)) == 1, "a Discord sign-in is audited")
+        # a wrong or missing state is refused
+        bad_ = app.test_client()
+        q, r = _go(bad_, "/login/discord", state="forged-state-value-1234567890")
+        with bad_.session_transaction() as s_:
+            check(not s_.get("uid"), "a wrong state is refused (no sign-in)")
+        r = app.test_client().get("/login/discord/callback?code=abc&state=xyz")
+        check(r.status_code == 302 and "/login" in r.headers["Location"], "a callback that never started here is refused")
+        # an unlinked Discord account is refused with a message
+        _fake["id"] = "998877665544332200"
+        un_ = app.test_client()
+        q, r = _go(un_, "/login/discord")
+        with un_.session_transaction() as s_:
+            check(not s_.get("uid") and "isn&#39;t linked to anyone" in r.get_data(as_text=True),
+                  "an unlinked Discord account can't sign in and is told to link it on My Profile")
+        _fake["id"] = "112233445566778899"
+        # a bad secret is reported, not a crash
+        _fake["token_status"] = 401
+        q, r = _go(app.test_client(), "/login/discord")
+        check(r.status_code == 200 and "Client Secret" in r.get_data(as_text=True), "a refused Client Secret is explained on the sign-in page")
+        _fake["token_status"] = 200
+        # a removed member is refused
+        db.ex("UPDATE users SET status='removed' WHERE id=?", (dla,))
+        rm_ = app.test_client()
+        q, r = _go(rm_, "/login/discord")
+        with rm_.session_transaction() as s_:
+            check(not s_.get("uid"), "a removed (fired) member can't sign in with Discord")
+        db.ex("UPDATE users SET status='active' WHERE id=?", (dla,))
+        # profile card and unlinking
+        pp_ = dc_.get("/profile").get_data(as_text=True)
+        check('id="discord-link"' in pp_ and "Unlink Discord" in pp_, "My Profile shows the linked Discord with Unlink")
+        r = dc_.post(f"/drivers/{dla}/discord-unlink", data={})
+        check(r.status_code == 400 and db.val("SELECT discord_id FROM users WHERE id=?", (dla,)), "Unlink needs the security token (CSRF)")
+        r = oc_.post(f"/drivers/{dla}/discord-unlink", data={"csrf": "t-do"})
+        check(r.status_code == 403 and db.val("SELECT discord_id FROM users WHERE id=?", (dla,)), "a member can't unlink someone else")
+        check("Unlink Discord" in c.get(f"/drivers/{dla}").get_data(as_text=True), "the Owner sees Unlink on a linked member's profile")
+        post(f"/drivers/{dla}/discord-unlink")
+        check(db.val("SELECT discord_id FROM users WHERE id=?", (dla,)) is None, "the Owner can unlink a member's Discord")
+        q, r = _go(dc_, "/account/discord/link", {"csrf": "t-dl"})
+        r = dc_.post(f"/drivers/{dla}/discord-unlink", data={"csrf": "t-dl"})
+        check(db.val("SELECT discord_id FROM users WHERE id=?", (dla,)) is None, "a member can unlink their own Discord")
+        # passwords keep working
+        pw_ = app.test_client()
+        pw_.get("/login")
+        with pw_.session_transaction() as s_:
+            pt_ = s_.get("csrf")
+        r = pw_.post("/login", data={"username": "dlinker", "password": "dlinkpw123", "csrf": pt_})
+        check(r.status_code == 302 and "/login" not in r.headers.get("Location", ""), "the password sign-in still works")
+        check(not any("discord.com" in x[1] and not x[1].startswith("https://discord.com/api/v10/") for x in _fake["calls"]),
+              "only the Discord API is called")
+        post("/settings/discord-login", {"remove": "1"})
+        check(not _dl.enabled() and not _dl.secret() and "discord-login" not in app.test_client().get("/login").get_data(as_text=True),
+              "turning it off removes the secret and the button")
+    finally:
+        _dl.http = _real_http
+    for u_ in (dla, dlb):
+        __import__("fmpro.cleanup", fromlist=["x"]).purge_member(u_)
+    check("discord-chip" in c.get("/").get_data(as_text=True) and "discord-join" in app.test_client().get("/login").get_data(as_text=True),
+          "Join our Discord is always in view: the top bar, and a button on the sign-in page")
+
     # Leaving the company (a member, from their own profile)
     from fmpro.auth import create_user as _cu_lv
     lvid = _cu_lv("leaver", "Lena Leaver", "leavepw123", role="driver")

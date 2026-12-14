@@ -2539,11 +2539,21 @@ def settings():
                            autostart=_autostart_view() if tab == "autostart" and can("owner") else None,
                            about={"company_id": online_id.company_id(), "server": licensing.server_url()},
                            bot=_bot_view() if tab == "integrations" else None,
+                           dlogin=_dlogin_view() if tab == "integrations" else None,
                            chat=_chat_view() if tab == "integrations" else None,
                            status=HUB.local_status, plugin=plugin_status(),
                            frames=HUB.sampler.frames if HUB.sampler else 0,
                            audit=db.q("""SELECT a.*, u.display_name FROM audit_log a LEFT JOIN users u ON u.id=a.user_id
                                          ORDER BY a.created_at DESC LIMIT 50"""))
+
+
+def _dlogin_view():
+    from . import discord_login
+    try:
+        return discord_login.view()
+    except Exception:
+        logging.getLogger(__name__).exception("discord login view")
+        return None
 
 
 def _bot_view():

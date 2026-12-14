@@ -143,6 +143,8 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     app.register_blueprint(move.bp)
     from . import discord_bot, stream_chat
     app.register_blueprint(discord_bot.bp)
+    from . import discord_login
+    app.register_blueprint(discord_login.bp)
     app.register_blueprint(stream_chat.bp)
     from . import brokers, invoices, pwa, retirement
     app.register_blueprint(invoices.bp)
