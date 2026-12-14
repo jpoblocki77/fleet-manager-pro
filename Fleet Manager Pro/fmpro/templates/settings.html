@@ -482,6 +482,28 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
   <div class="fields"><div class="field"><label>Hazard pay at the worst weather (%)</label><input name="hazard_pay_pct" type="number" min="0" max="50" value="{{ S.hazard_pay_pct }}"><div class="hint">Of the load's pay; milder weather pays part of it.</div></div>
   <div class="field"><label>Hazard XP per load</label><input name="hazard_xp" type="number" min="0" max="10000" value="{{ S.hazard_xp }}"></div></div>
   {{ check('market_on', 'Freight market rates', "Each region's demand moves week to week. Busy regions pay more on the job board, Next Load, the trip planner and the budget.") }}</div>
+  <div id="safety-rules" style="margin:6px 0 14px"><b>Driving scorecard, roadside events and safety rating</b>
+  {{ check('scorecard_on', 'Driving scorecard', "Hard braking, speeding, sharp turns and collisions are caught on each trip and give every delivery a driving score.") }}
+  <div class="fields"><div class="field"><label>Safe-trip bonus ({{ S.currency or '$' }})</label><input name="safe_trip_bonus" type="number" min="0" step="10" value="{{ S.safe_trip_bonus }}"><div class="hint">Paid into the driver's bank account for a load that scores at least the minimum. 0 = none.</div></div>
+  <div class="field"><label>Safe-trip minimum score</label><input name="safe_trip_min" type="number" min="50" max="100" value="{{ S.safe_trip_min }}"></div></div>
+  {{ check('roadside_on', 'Roadside events', "Weigh stations, breakdowns of badly worn trucks and cargo theft at long stops happen on real trips, and they set the company's safety rating.") }}
+  <div class="fields"><div class="field"><label>Weigh station check (% of trips)</label><input name="weigh_chance_pct" type="number" min="0" max="100" value="{{ S.weigh_chance_pct }}"></div>
+  <div class="field"><label>Breakdowns start at wear (%)</label><input name="breakdown_wear_pct" type="number" min="0" max="100" value="{{ S.breakdown_wear_pct }}"></div>
+  <div class="field"><label>Breakdown chance for a worn truck (%)</label><input name="breakdown_chance_pct" type="number" min="0" max="100" value="{{ S.breakdown_chance_pct }}"></div>
+  <div class="field"><label>Tow and roadside repair ({{ S.currency or '$' }})</label><input name="tow_cost" type="number" min="0" step="50" value="{{ S.tow_cost }}"></div></div>
+  <div class="fields"><div class="field"><label>A stop counts as long after (minutes)</label><input name="theft_stop_min" type="number" min="1" max="600" value="{{ S.theft_stop_min }}"></div>
+  <div class="field"><label>Cargo theft chance at a long stop (%)</label><input name="theft_chance_pct" type="number" min="0" max="100" value="{{ S.theft_chance_pct }}"></div>
+  <div class="field"><label>Cargo lost to a theft (% of its value)</label><input name="theft_loss_pct" type="number" min="0" max="100" value="{{ S.theft_loss_pct }}"></div></div>
+  {{ check('safety_pay_on', 'The safety rating changes load pay', "Satisfactory earns a little more from shippers; Conditional and Unsatisfactory earn less.") }}
+  <div class="fields"><div class="field"><label>Satisfactory: more pay (%)</label><input name="safety_pay_good_pct" type="number" min="0" max="25" step="0.5" value="{{ S.safety_pay_good_pct }}"></div>
+  <div class="field"><label>Conditional: less pay (%)</label><input name="safety_pay_cond_pct" type="number" min="0" max="25" step="0.5" value="{{ S.safety_pay_cond_pct }}"></div>
+  <div class="field"><label>Unsatisfactory: less pay (%)</label><input name="safety_pay_bad_pct" type="number" min="0" max="25" step="0.5" value="{{ S.safety_pay_bad_pct }}"></div></div></div>
+  <div id="corporate-rules" style="margin:6px 0 14px"><b>Mergers, shares and the newsletter</b>
+  {{ check('mergers_on', 'Mergers and acquisitions', "Buy rival companies with friendly or hostile bids; when the company is out of money, rivals may offer to buy trucks. Needs rival companies on.") }}
+  {{ check('shares_on', 'Shares and stock options', "Once big enough the company can go public; a weekly share price, driver stock options and dividends per share.") }}
+  {{ check('newsletter_on', 'Weekly company newsletter', "Written every Monday about the week before; a Manager adds a note and publishes it.") }}
+  {{ check('newsletter_discord', 'Post the newsletter to Discord', "A short version without any money goes to the company's Discord webhook when an issue is published.") }}
+  <div class="fields"><div class="field"><label>Publish a draft by itself after (hours)</label><input name="newsletter_hold_h" type="number" min="0" max="336" value="{{ S.newsletter_hold_h }}"></div></div></div>
   <div id="newcomer-rules" style="margin:6px 0 14px"><b>New members, handbook and accidents</b>
   {{ check('handbook_block', 'Members must sign the company handbook before using the app', "Until they sign the newest version, members only see the handbook, their profile and notices. Off: they just get a reminder banner. Write the handbook on the Company Handbook page.") }}
   <div class="fields"><div class="field"><label>Welcome checklist XP</label><input name="welcome_xp" type="number" min="0" max="100000" value="{{ S.welcome_xp }}"><div class="hint">Paid once when a new member finishes the checklist on their dashboard. 0 = none.</div></div>

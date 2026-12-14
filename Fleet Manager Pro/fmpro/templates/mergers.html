@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Mergers{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>🤝 Mergers &amp; acquisitions</h1><p>Buy a rival that is still trading. Due diligence shows its hidden problems before you bid; a friendly bid at or above the asking price is accepted, and a hostile bid ({{ (premium * 100)|int }}% of its value) always works. Its trucks join your fleet and its share of the market ends.{% if not on %} Rivals or mergers are off in Settings.{% endif %}</p></div>
+</div>
+{% for o in offers if o.status == 'pending' %}
+<div class="card" style="margin-bottom:16px" id="offer-{{ o.id }}"><h2>📨 {{ o.name or 'A rival' }} wants to buy {{ o.truck_rows|length }} trucks for {{ o.amount|money }}</h2>
+  <p class="small">{% for t in o.truck_rows %}{{ t.brand }} {{ t.model }}{% if t.plate %} ({{ t.plate }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}. The offer lapses {{ o.expires_at|ago }}.</p>
+  {% if can('owner') %}<form method="post" action="/mergers/offers/{{ o.id }}" style="display:inline">{{ csrf() }}<input type="hidden" name="decision" value="accept"><button class="btn sm primary" data-confirm="Sell these trucks for {{ o.amount|money }}?">Accept</button></form>
+  <form method="post" action="/mergers/offers/{{ o.id }}" style="display:inline">{{ csrf() }}<input type="hidden" name="decision" value="decline"><button class="btn sm">Decline</button></form>{% else %}<span class="small muted">The Owner decides.</span>{% endif %}
+</div>
+{% endfor %}
+<div class="card flush" style="margin-bottom:16px"><div class="card-head pad"><h2>Rivals you can buy</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Company</th><th>Home</th><th class="num">Trucks</th><th class="num">Share</th><th class="num">Value</th><th class="num">Asking</th><th>Due diligence</th><th></th></tr></thead><tbody>
+  {% for r in rows %}<tr class="target" data-id="{{ r.id }}">
+    <td><b>{{ r.name }}</b> <span class="small muted">{{ r.game|upper }}</span></td><td>{{ r.home }}</td>
+    <td class="num">{{ r.fleet }}</td><td class="num">{{ (r.share * 100)|round(1) }}%</td>
+    <td class="num">{{ r.value|money }}</td><td class="num">{{ r.ask|money }}</td>
+    <td>{% if r.dd %}{% if r.problems %}<ul class="small" style="margin:0;padding-left:16px">{% for p in r.problems %}<li>{{ p[1] }}: {{ p[2]|money }}</li>{% endfor %}</ul>{% else %}<span class="badge ok">Clean</span>{% endif %}
+        {% elif can('owner') %}<form method="post" action="/mergers/{{ r.id }}/diligence">{{ csrf() }}<button class="btn sm" data-confirm="Pay {{ r.dd_fee|money }} to look into {{ r.name }}?">Look into it · {{ r.dd_fee|money }}</button></form>
+        {% else %}<span class="muted small">Not looked into</span>{% endif %}</td>
+    <td>{% if can('owner') %}
+      {% if r.cooling %}<span class="small muted">Turned you down; talks again in {{ (r.cooling / DAY)|round(0, 'ceil')|int }} days</span><br>{% else %}
+      <form method="post" action="/mergers/{{ r.id }}/bid" style="display:inline">{{ csrf() }}<input type="hidden" name="kind" value="friendly"><input type="number" name="amount" min="1" step="100" value="{{ r.ask|int }}" style="width:110px" aria-label="Bid amount"> <button class="btn sm primary" data-confirm="Bid for {{ r.name }}? On top of the price: {{ r.integration|money }} to bring {{ r.trucks }} trucks into the fleet{% if not r.dd %}, plus any hidden costs (you haven't looked into it){% elif r.hidden %}, plus {{ r.hidden|money }} in hidden costs{% endif %}.">Bid</button></form>{% endif %}
+      <form method="post" action="/mergers/{{ r.id }}/bid" style="display:inline">{{ csrf() }}<input type="hidden" name="kind" value="hostile"><button class="btn sm danger" data-confirm="Hostile takeover of {{ r.name }} for {{ r.hostile|money }}, plus {{ r.integration|money }} integration{% if not r.dd %} and any hidden costs{% elif r.hidden %} and {{ r.hidden|money }} hidden costs{% endif %}?">Hostile · {{ r.hostile|money }}</button></form>
+    {% endif %}</td></tr>
+  {% else %}<tr><td colspan="8" class="empty">No rival is trading right now.</td></tr>{% endfor %}</tbody></table></div>
+</div>
+{% if deals %}<div class="card flush"><div class="card-head pad"><h2>Bids</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>When</th><th>Rival</th><th>Kind</th><th class="num">Amount</th><th>Result</th></tr></thead><tbody>
+  {% for d in deals %}<tr><td>{{ d.created_at|ago }}</td><td>{{ d.name or '—' }}</td><td>{{ d.kind|capitalize }}</td><td class="num">{{ d.amount|money }}</td><td><span class="badge {{ 'ok' if d.result == 'accepted' else 'warn' }}">{{ d.result|capitalize }}</span></td></tr>{% endfor %}
+  </tbody></table></div></div>{% endif %}
+<p class="small muted">Company balance: {{ balance|money }}. While the company is in the red, a rival may offer to buy a few of your trucks at {{ 70 }}% of what a dealer pays.</p>
+{% endblock %}

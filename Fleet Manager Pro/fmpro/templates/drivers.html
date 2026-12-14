@@ -15,6 +15,7 @@
     <div class="row">{{ avatar(r.display_name, r.color, 'lg') }}
       <div style="flex:1;min-width:0"><div class="between"><b style="font-size:16px">{{ r.display_name }}</b>{% if r.online %}<span class="badge ok">● driving</span>{% endif %}</div>
         <div class="role">{% if role_color(r) %}<span class="role-chip" style="--rc:{{ role_color(r) }}">{{ role_label(r) }}</span>{% else %}{{ role_label(r) }}{% endif %}{% if r.division %} · <span style="color:{{ r.division_color }}">{{ r.division }}</span>{% endif %}</div>
+        {% if r.terminal or r.garage %}<div class="small muted home-base">{% if r.terminal %}🏢 {{ r.terminal }}{% endif %}{% if r.terminal and r.garage %} · {% endif %}{% if r.garage %}🏠 {{ r.garage }}{% endif %}</div>{% endif %}
         <div class="small muted">{{ r.prog.rank.name }} · Level {{ r.prog.level }}{% if r.status != 'active' %} · {{ r.status|replace('_',' ') }}{% endif %}{% if r.role == 'trainee' and r.promo_ready_at %} <span class="badge ok promo-ready">🎓 Ready for promotion</span>{% endif %}</div>
         <div class="bar" style="margin-top:6px"><i style="width:{{ r.prog.pct }}%"></i></div></div></div>
     <div class="grid g3" style="margin-top:12px;gap:8px;text-align:center">

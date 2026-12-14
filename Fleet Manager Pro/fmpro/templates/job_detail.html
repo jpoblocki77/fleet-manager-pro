@@ -94,9 +94,20 @@
       <span class="small" id="rp-info"></span>
     </div>
     {% else %}<p class="muted">No GPS trail for this job{% if j.source == 'manual' %} (logged manually){% endif %}.</p>{% endif %}
+    <div class="card-head" id="coaching" style="margin-top:16px"><h3>Driving moments</h3>
+      <span class="right small muted">{% for k, (ic, label) in sc.KINDS.items() %}{{ ic }} {{ sc.counts[k] }} {{ label|lower }}{{ ' · ' if not loop.last }}{% endfor %}{% if sc.score is not none %} · drive score <b>{{ sc.score }}</b>{% endif %} · <a href="/scorecard{{ '' if j.user_id == current_user().id else '/' ~ j.user_id }}">scorecard</a></span></div>
+    {% if sc.moments %}<ul class="feed" id="moments">{% for m in sc.moments[:50] %}
+      <li data-moment="{{ m.id }}"><span class="ic">{{ sc.KINDS[m.kind][0] }}</span><div><b>{{ sc.KINDS[m.kind][1] }}</b> <span class="muted">{{ m.detail }}</span><div class="small faint">{{ m.t|dt('%H:%M:%S') }}</div></div></li>{% endfor %}
+      {% if sc.moments|length > 50 %}<li class="small muted">and {{ sc.moments|length - 50 }} more on the replay</li>{% endif %}</ul>
+    {% else %}<p class="muted small">No harsh braking, speeding, collisions or long idles recorded on this load.</p>{% endif %}
+    {% if sc.comments %}<ul class="feed" id="comments">{% for c in sc.comments %}<li><span class="ic">💬</span><div><b>{{ c.display_name }}</b> <span>{{ c.note }}</span><div class="small faint">{{ c.created_at|ago }}</div></div></li>{% endfor %}</ul>{% endif %}
+    {% if can('dispatcher') %}<form method="post" action="/jobs/{{ j.id }}/comment" class="row" style="gap:8px;margin-top:8px">{{ csrf() }}
+      {% if sc.moments %}<select name="moment" aria-label="About which moment"><option value="">The whole trip</option>{% for m in sc.moments[:50] %}<option value="{{ m.id }}">{{ sc.KINDS[m.kind][1] }} {{ m.t|dt('%H:%M:%S') }}</option>{% endfor %}</select>{% endif %}
+      <input name="note" maxlength="280" placeholder="Coaching note for {{ j.display_name }}" aria-label="Coaching note" style="flex:1" required>
+      <button class="btn sm">Comment</button></form>{% endif %}
     <h3 style="margin-top:16px">Timeline</h3>
     <ul class="feed">{% for e in events %}
-      <li><span class="ic">{{ {'started':'🚚','delivered':'✅','cancelled':'❌','fine':'🚨','toll':'🛣️','ferry':'⛴️','train':'🚆','refuel':'⛽','adblue':'💧','lost':'⚠️','abandoned':'⛔'}.get(e.kind, '•') }}</span>
+      <li><span class="ic">{{ {'started':'🚚','delivered':'✅','cancelled':'❌','fine':'🚨','toll':'🛣️','ferry':'⛴️','train':'🚆','refuel':'⛽','adblue':'💧','lost':'⚠️','abandoned':'⛔','inspection':'🚔','weigh':'⚖️','theft':'🦹','breakdown':'🔧'}.get(e.kind, '•') }}</span>
         <div><b style="text-transform:capitalize">{{ e.kind }}</b> <span class="muted">{{ e.detail }}</span><div class="small faint">{{ e.created_at|dt('%b %d %H:%M:%S') }}</div></div>
         {% if e.amount and money %}<span class="right" style="margin-left:auto">{{ e.amount|money }}</span>{% endif %}</li>
     {% else %}<li class="muted">No events recorded.</li>{% endfor %}</ul>
@@ -167,12 +178,14 @@ document.querySelectorAll("#episode .ep-box").forEach((box) => {
 </script>
 <script>
 const pts = {{ points|tojson }};
-const evs = ({{ events|tojson }}).filter((e) => e.x != null && e.z != null && e.kind !== "started" && e.kind !== "delivered");
+const evs = ({{ events|tojson }}).filter((e) => e.x != null && e.z != null && e.kind !== "started" && e.kind !== "delivered")
+  .concat(({{ sc.moments|tojson }}).filter((m) => m.x != null && m.z != null).map((m) => ({ kind: m.kind, x: m.x, z: m.z, created_at: m.t, moment: true })));
 const c = document.getElementById("trail");
 if (c && pts.length > 1) {
   const m = FMP.WorldMap(c);
   const dest = {{ (j.destination_city or "")|tojson }};
-  const ICON = { fine: "🚨", toll: "🛣️", ferry: "⛴️", train: "🚆", refuel: "⛽", adblue: "💧", inspection: "🚔" };
+  const ICON = { fine: "🚨", toll: "🛣️", ferry: "⛴️", train: "🚆", refuel: "⛽", adblue: "💧", inspection: "🚔",
+                 harsh_brake: "🛑", speeding: "⚡", collision: "💥", idle: "⏸️", weigh: "⚖️", theft: "🦹", breakdown: "🔧" };
   const imp = document.body.dataset.units === "imperial";
   const t0 = pts[0].t, t1 = pts[pts.length - 1].t, span = Math.max(1, t1 - t0);
   const pos = document.getElementById("rp-pos"), info = document.getElementById("rp-info"), btn = document.getElementById("rp-play");
@@ -188,8 +201,8 @@ if (c && pts.length > 1) {
   function show(frac) {
     const t = t0 + span * frac, p = at(t);
     const done = pts.slice(0, p.i).concat([{ x: p.x, z: p.z }]);
-    const marks = evs.filter((e) => e.created_at <= t).map((e, k) => ({ id: 100 + k, x: e.x, z: e.z, color: "#f0b429",
-      label: (ICON[e.kind] || "•") + " " + e.kind }));
+    const marks = evs.filter((e) => e.created_at <= t).map((e, k) => ({ id: 100 + k, x: e.x, z: e.z, color: e.moment ? "#e23552" : "#f0b429",
+      label: (ICON[e.kind] || "•") + " " + e.kind.replace("_", " ") }));
     const truck = { id: 1, x: p.x, z: p.z, heading: p.heading, color: "#4d8fe0",
       label: frac >= 1 ? dest : (imp ? Math.round(p.speed * 0.621371) + " mph" : Math.round(p.speed) + " km/h") };
     m.set([{ color: "rgba(255,255,255,.18)", points: pts }, { color: "#e23552", points: done }], marks.concat([truck]));

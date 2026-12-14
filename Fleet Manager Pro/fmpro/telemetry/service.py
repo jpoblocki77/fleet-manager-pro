@@ -421,6 +421,11 @@ class JobTracker:
                                         compliance.RULE_TEXT["DEFECT-OOS"], fine=db.setting_f("oos_fine", 1500),
                                         job_id=self.job_id, game=g)
         self.inspect_at = compliance.plan_inspection()
+        try:
+            from .. import roadside
+            roadside.plan(self, v)              # weigh station, theft and breakdown odds for this load
+        except Exception:  # noqa: BLE001
+            jlog.exception("driver #%s: roadside planning failed", self.user_id)
 
     def _pretrip_missed(self, gm, g):
         compliance.record_violation(self.user_id, "DVIR-PRE", f"job{self.job_id}", gm,
@@ -512,6 +517,12 @@ class JobTracker:
             db.ex("INSERT INTO job_points(job_id, t, x, z, speed) VALUES (?,?,?,?,?)",
                   (self.job_id, now, x, z, round(kmh, 1)))
             self.last_pt, self.last_pt_t = (x, z), now
+        try:                                    # 2.2.07: driving moments for the scorecard, roadside events
+            from .. import roadside, scorecard
+            scorecard.watch(self, v, now, getattr(self, "_tol", 5.0))
+            roadside.watch(self, v, now, a)
+        except Exception:  # noqa: BLE001  # a scorecard or roadside failure must never stop a load being tracked
+            jlog.exception("driver #%s: scorecard / roadside check failed", self.user_id)
 
     def _events(self, v):
         now = time.time()
@@ -888,6 +899,13 @@ class LocalSampler(threading.Thread):
                                      ("rivals", rivals.process), ("terminals", terminals.process),
                                      ("tenders", tenders.process), ("repair shop", shop.process),
                                      ("weather", weather.process), ("market", market.process)):
+                        try:
+                            fn()
+                        except Exception:  # noqa: BLE001  # never stop the tracker over it
+                            logging.getLogger(__name__).exception(name)
+                    from .. import mergers, newsletter, roadside, shares
+                    for name, fn in (("safety rating", roadside.process), ("rival offers", mergers.process),
+                                     ("share price", shares.process), ("newsletter", newsletter.process)):
                         try:
                             fn()
                         except Exception:  # noqa: BLE001  # never stop the tracker over it

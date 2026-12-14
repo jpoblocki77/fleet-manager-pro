@@ -666,8 +666,12 @@ def job_detail(jid):
     from . import terminals
     branch_review = (j["status"] == "pending_review" and not perms.has("job_review")
                      and terminals.manages_job(user()["id"], j))
+    from . import scorecard
+    sc = {"moments": scorecard.moments(jid), "comments": scorecard.comments(jid), "KINDS": scorecard.KINDS}
+    sc["counts"] = {k: sum(1 for m in sc["moments"] if m["kind"] == k) for k in scorecard.KINDS}
+    sc["score"] = scorecard.drive_score(j, sc["counts"]) if j["status"] == "delivered" else None
     return render_template("job_detail.html", j=j, events=events, points=points, fin=fin, episode=ep,
-                           branch_review=branch_review)
+                           branch_review=branch_review, sc=sc)
 
 
 @bp.route("/jobs/episode-settings", methods=["POST"])
@@ -789,6 +793,9 @@ def job_review(jid):
         db.ex("DELETE FROM job_points WHERE job_id=?", (jid,))
         db.ex("DELETE FROM job_events WHERE job_id=?", (jid,))
         db.ex("UPDATE ledger SET job_id=NULL WHERE job_id=?", (jid,))
+        for t_ in ("drive_moments", "drive_comments", "safe_trip_paid", "safety_paid"):   # 2.2.07: an id SQLite reuses starts clean
+            db.ex(f"DELETE FROM {t_} WHERE job_id=?", (jid,))  # nosec B608  # table names are fixed in the code
+        db.ex("UPDATE roadside_events SET job_id=NULL WHERE job_id=?", (jid,))   # kept: they count for the safety rating
         db.ex("UPDATE contracts SET job_id=NULL WHERE job_id=?", (jid,))
         db.ex("DELETE FROM jobs WHERE id=?", (jid,))
         db.audit(user()["id"], "delete job", f"#{jid}")
@@ -1104,7 +1111,8 @@ def fleet():
     tleases = {r["trailer_id"]: r["id"] for r in db.q("SELECT id, trailer_id FROM trailer_leases WHERE status IN ('active','matured')")}
     for tr in trailers:
         tr["lease_id"] = tleases.get(tr["id"])
-    garages = db.q("""SELECT g.*, (SELECT COUNT(*) FROM trucks WHERE garage_id=g.id AND status NOT IN ('sold','returned')) used
+    garages = db.q("""SELECT g.*, (SELECT COUNT(*) FROM trucks WHERE garage_id=g.id AND status NOT IN ('sold','returned')) used,
+                      (SELECT COUNT(*) FROM users WHERE garage_id=g.id AND status!='removed') drivers
                       FROM garages g WHERE 1=1""" + game_sql("g.game")[0] + """ ORDER BY city""", game_sql()[1])  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
     maint = db.q("""SELECT m.*, t.brand, t.model, t.plate, u.display_name FROM maintenance m
                     LEFT JOIN trucks t ON t.id=m.truck_id LEFT JOIN users u ON u.id=m.user_id
@@ -1534,6 +1542,8 @@ def fuel_tax_file():
 @login_required
 def drivers():
     rows = db.q(f"""SELECT u.*, d.name division, d.color division_color,
+                   (SELECT name FROM terminals WHERE id=u.terminal_id AND status='open') terminal,
+                   (SELECT city FROM garages WHERE id=u.garage_id) garage,
                    (SELECT COUNT(*) FROM jobs WHERE user_id=u.id AND status='delivered'{game_sql()[0]}) jobs,
                    (SELECT COALESCE(SUM(driven_km),0) FROM jobs WHERE user_id=u.id AND status='delivered'{game_sql()[0]}) km
                    FROM users u LEFT JOIN divisions d ON d.id=u.division_id WHERE u.status!='removed'
@@ -1561,7 +1571,10 @@ def drivers():
 @bp.route("/drivers/<int:uid>")
 @login_required
 def driver_profile(uid):
-    p = db.one("""SELECT u.*, d.name division FROM users u LEFT JOIN divisions d ON d.id=u.division_id
+    from . import terminals
+    p = db.one("""SELECT u.*, d.name division, tm.name terminal, tm.city terminal_city, g.city garage, g.game garage_game
+                  FROM users u LEFT JOIN divisions d ON d.id=u.division_id
+                  LEFT JOIN terminals tm ON tm.id=u.terminal_id AND tm.status='open' LEFT JOIN garages g ON g.id=u.garage_id
                   WHERE u.id=? AND u.status!='removed'""", (uid,))
     if not p:
         abort(404)
@@ -1591,6 +1604,8 @@ def driver_profile(uid):
                            pending=bank.pending(uid) if private else 0, can_token=can_token,
                            agent_line=agent_line, agent_where=agent_where,
                            divisions=db.q("SELECT * FROM divisions ORDER BY name"), live=HUB.get(uid),
+                           home_terminals=terminals.open_terminals() if db.setting("terminals_on", "1") != "0" else [],
+                           home_garages=db.q("SELECT id, city, game FROM garages ORDER BY game, city"),
                            recovery_left=_recovery_left(uid) if uid == user()["id"] else None,
                            oo_cmp=_oo_compare(uid, _oo_days()) if private or can("dispatcher") else None,
                            oo_days=_oo_days(), streak=streaks.runs(uid), oo_contract=_oo_contract(uid), **_promo_ctx(uid), **_mentor_ctx(uid),
@@ -1666,6 +1681,16 @@ def driver_edit(uid):
         if st in ("active", "on_leave", "inactive"):
             cols["status"] = st
         cols["division_id"] = opt_id("division_id", "divisions")
+        if "garage_id" in request.form:                 # 2.2.07: home garage
+            cols["garage_id"] = opt_id("garage_id", "garages")
+        if "terminal_id" in request.form:               # 2.2.07: home terminal, same rules as the Terminals page
+            tid = request.form.get("terminal_id", "")
+            tid = int(tid) if tid.isdigit() else 0
+            if tid != (p.get("terminal_id") or 0):
+                from . import terminals
+                ok, msg = terminals.assign("driver", uid, tid, me["id"])
+                if not ok:
+                    flash(msg, "error")
         rate = request.form.get("pay_per_km", "").strip()
         if not rate:
             cols["pay_per_km"] = None
@@ -2506,7 +2531,7 @@ SETTING_FIELDS = {
     "maint_price_inspection": ("num", (0, 1e6)), "maint_price_upgrade": ("num", (0, 1e6)), "maint_price_wash": ("num", (0, 1e6)),
     "dvir_repair_per_defect": ("num", (0, 1e6)),
     "auto_create_trucks": ("bool", None), "auto_charge_repairs": ("bool", None),
-    "personal_loans": ("bool", None), "bank_opening": ("num", (0, 1e6)), "drivers_pay_fines": ("bool", None), "household_bills": ("bool", None), "household_scale": ("num", (0, 10)), "household_home_bonus": ("num", (0, 10000)), "owner_operators": ("bool", None), "oo_share": ("num", (40, 95)), "oo_apply": ("bool", None), "dotm_on": ("bool", None), "dotm_days": ("num", (1, 15)), "dotm_xp": ("num", (0, 100000)), "budget_alerts_on": ("bool", None), "seasons_on": ("bool", None), "season_xp": ("num", (0, 100000)), "season_bonus": ("num", (0, 1e7)), "trips_on": ("bool", None), "rivals_on": ("bool", None), "rivals_count": ("num", (3, 5)), "terminals_on": ("bool", None), "terminal_rent_per_slot": ("num", (0, 100000)), "terminal_open_fee": ("num", (0, 1e7)), "terminal_bonus_pct": ("num", (0, 50)), "terminal_garage_fee": ("num", (0, 1e7)), "terminal_garage_upkeep": ("num", (0, 1e6)), "terminal_garage_pct": ("num", (0, 90)), "terminal_garage_parts_pct": ("num", (0, 50)), "terminal_transfer_cost": ("num", (0, 1e6)), "terminal_win_xp": ("num", (0, 100000)), "tenders_on": ("bool", None), "tender_base_rate": ("num", (0.1, 20)), "tender_penalty": ("num", (0, 1e6)), "shop_on": ("bool", None), "mechanic_wage": ("num", (0, 100000)), "mechanic_train_cost": ("num", (0, 1e6)), "mechanic_train_days": ("num", (0.5, 30)), "shop_parts_price": ("num", (0, 10000)), "shop_bulk1_qty": ("num", (0, 5000)), "shop_bulk1_pct": ("num", (0, 75)), "shop_bulk2_qty": ("num", (0, 5000)), "shop_bulk2_pct": ("num", (0, 75)), "shop_bulk3_qty": ("num", (0, 5000)), "shop_bulk3_pct": ("num", (0, 75)), "weather_on": ("bool", None), "hazard_pay_pct": ("num", (0, 50)), "hazard_xp": ("num", (0, 10000)), "market_on": ("bool", None), "handbook_block": ("bool", None), "handbook_remind_days": ("num", (0, 60)), "accident_safety": ("bool", None), "accident_charge_pct": ("num", (0, 100)), "welcome_xp": ("num", (0, 100000)), "accident_damage_pct": ("num", (0, 100)), "referral_on": ("bool", None), "referral_loads": ("num", (1, 1000)), "referral_xp": ("num", (0, 100000)), "referral_cash": ("num", (0, 1e7)), "profit_share_on": ("bool", None), "profit_share_pct": ("num", (0, 50)), "profit_share_split": ("choice", ("loads", "revenue", "equal")), "oo_contract_weeks": ("num", (0, 520)), "promote_on": ("bool", None), "mentor_xp": ("num", (0, 10000)), "promote_loads": ("num", (1, 1000)), "promote_damage_free": ("bool", None), "promote_max_points": ("num", (0, 12)), "oo_insurance": ("num", (0, 10000)), "income_tax_pct": ("num", (0, 60)), "company_tax_pct": ("num", (0, 60)), "truck_insurance_weekly": ("num", (0, 10000)), "per_diem": ("num", (0, 10000)), "invoice_terms": ("choice", ("0", "7", "15", "30", "60")), "invoice_factor_pct": ("num", (0, 20)), "retire_match_pct": ("num", (0, 200)), "retire_match_cap": ("num", (0, 15)), "retire_return": ("num", (0, 15)), "retire_vest_weeks": ("num", (0, 260)), "retire_free_years": ("num", (0, 50)), "fuel_card_limit": ("num", (0, 1e7)), "warranty_pct": ("num", (0, 50)), "warranty_months": ("num", (1, 120)), "overtime_hours": ("num", (0, 168)), "overtime_pct": ("num", (0, 200)), "cargo_claim_pct": ("num", (0, 100)), "cargo_claim_x": ("num", (0, 10)), "cargo_claim_driver_pct": ("num", (0, 100)), "pto_hours": ("num", (0, 1000)), "pto_day_pay": ("num", (0, 100000)), "inspection_due_days": ("num", (0, 3650)), "inspection_overdue_fine": ("num", (0, 100000)), "fuel_bonus": ("num", (0, 100000)), "fuel_bonus_min_km": ("num", (1, 10000)), "brokers_on": ("bool", None), "growth_on": ("bool", None), "reserve_target": ("num", (0, 1e8)), "pwa_on": ("bool", None), "push_on": ("bool", None), "push_contact": ("str", 120), "savings_apr": ("num", (0, 20)), "savings_credit_min": ("num", (0, 1e7)), "require_manual_approval": ("bool", None), "agent_jobs_need_approval": ("bool", None), "telemetry_mode": ("choice", ("auto", "demo", "off")),
+    "personal_loans": ("bool", None), "bank_opening": ("num", (0, 1e6)), "drivers_pay_fines": ("bool", None), "household_bills": ("bool", None), "household_scale": ("num", (0, 10)), "household_home_bonus": ("num", (0, 10000)), "owner_operators": ("bool", None), "oo_share": ("num", (40, 95)), "oo_apply": ("bool", None), "dotm_on": ("bool", None), "dotm_days": ("num", (1, 15)), "dotm_xp": ("num", (0, 100000)), "budget_alerts_on": ("bool", None), "seasons_on": ("bool", None), "season_xp": ("num", (0, 100000)), "season_bonus": ("num", (0, 1e7)), "trips_on": ("bool", None), "rivals_on": ("bool", None), "rivals_count": ("num", (3, 5)), "terminals_on": ("bool", None), "terminal_rent_per_slot": ("num", (0, 100000)), "terminal_open_fee": ("num", (0, 1e7)), "terminal_bonus_pct": ("num", (0, 50)), "terminal_garage_fee": ("num", (0, 1e7)), "terminal_garage_upkeep": ("num", (0, 1e6)), "terminal_garage_pct": ("num", (0, 90)), "terminal_garage_parts_pct": ("num", (0, 50)), "terminal_transfer_cost": ("num", (0, 1e6)), "terminal_win_xp": ("num", (0, 100000)), "tenders_on": ("bool", None), "tender_base_rate": ("num", (0.1, 20)), "tender_penalty": ("num", (0, 1e6)), "shop_on": ("bool", None), "mechanic_wage": ("num", (0, 100000)), "mechanic_train_cost": ("num", (0, 1e6)), "mechanic_train_days": ("num", (0.5, 30)), "shop_parts_price": ("num", (0, 10000)), "shop_bulk1_qty": ("num", (0, 5000)), "shop_bulk1_pct": ("num", (0, 75)), "shop_bulk2_qty": ("num", (0, 5000)), "shop_bulk2_pct": ("num", (0, 75)), "shop_bulk3_qty": ("num", (0, 5000)), "shop_bulk3_pct": ("num", (0, 75)), "weather_on": ("bool", None), "hazard_pay_pct": ("num", (0, 50)), "hazard_xp": ("num", (0, 10000)), "market_on": ("bool", None), "scorecard_on": ("bool", None), "safe_trip_bonus": ("num", (0, 1e6)), "safe_trip_min": ("num", (50, 100)), "roadside_on": ("bool", None), "weigh_chance_pct": ("num", (0, 100)), "breakdown_wear_pct": ("num", (0, 100)), "breakdown_chance_pct": ("num", (0, 100)), "theft_stop_min": ("num", (1, 600)), "theft_chance_pct": ("num", (0, 100)), "theft_loss_pct": ("num", (0, 100)), "tow_cost": ("num", (0, 1e6)), "safety_pay_on": ("bool", None), "safety_pay_good_pct": ("num", (0, 25)), "safety_pay_cond_pct": ("num", (0, 25)), "safety_pay_bad_pct": ("num", (0, 25)), "mergers_on": ("bool", None), "shares_on": ("bool", None), "newsletter_on": ("bool", None), "newsletter_discord": ("bool", None), "newsletter_hold_h": ("num", (0, 336)), "handbook_block": ("bool", None), "handbook_remind_days": ("num", (0, 60)), "accident_safety": ("bool", None), "accident_charge_pct": ("num", (0, 100)), "welcome_xp": ("num", (0, 100000)), "accident_damage_pct": ("num", (0, 100)), "referral_on": ("bool", None), "referral_loads": ("num", (1, 1000)), "referral_xp": ("num", (0, 100000)), "referral_cash": ("num", (0, 1e7)), "profit_share_on": ("bool", None), "profit_share_pct": ("num", (0, 50)), "profit_share_split": ("choice", ("loads", "revenue", "equal")), "oo_contract_weeks": ("num", (0, 520)), "promote_on": ("bool", None), "mentor_xp": ("num", (0, 10000)), "promote_loads": ("num", (1, 1000)), "promote_damage_free": ("bool", None), "promote_max_points": ("num", (0, 12)), "oo_insurance": ("num", (0, 10000)), "income_tax_pct": ("num", (0, 60)), "company_tax_pct": ("num", (0, 60)), "truck_insurance_weekly": ("num", (0, 10000)), "per_diem": ("num", (0, 10000)), "invoice_terms": ("choice", ("0", "7", "15", "30", "60")), "invoice_factor_pct": ("num", (0, 20)), "retire_match_pct": ("num", (0, 200)), "retire_match_cap": ("num", (0, 15)), "retire_return": ("num", (0, 15)), "retire_vest_weeks": ("num", (0, 260)), "retire_free_years": ("num", (0, 50)), "fuel_card_limit": ("num", (0, 1e7)), "warranty_pct": ("num", (0, 50)), "warranty_months": ("num", (1, 120)), "overtime_hours": ("num", (0, 168)), "overtime_pct": ("num", (0, 200)), "cargo_claim_pct": ("num", (0, 100)), "cargo_claim_x": ("num", (0, 10)), "cargo_claim_driver_pct": ("num", (0, 100)), "pto_hours": ("num", (0, 1000)), "pto_day_pay": ("num", (0, 100000)), "inspection_due_days": ("num", (0, 3650)), "inspection_overdue_fine": ("num", (0, 100000)), "fuel_bonus": ("num", (0, 100000)), "fuel_bonus_min_km": ("num", (1, 10000)), "brokers_on": ("bool", None), "growth_on": ("bool", None), "reserve_target": ("num", (0, 1e8)), "pwa_on": ("bool", None), "push_on": ("bool", None), "push_contact": ("str", 120), "savings_apr": ("num", (0, 20)), "savings_credit_min": ("num", (0, 1e7)), "require_manual_approval": ("bool", None), "agent_jobs_need_approval": ("bool", None), "telemetry_mode": ("choice", ("auto", "demo", "off")),
     "discord_webhook": ("url", 300), "webhook_on_delivery": ("bool", None), "webhook_on_event": ("bool", None), "webhook_on_achievement": ("bool", None),
     "webhook_applications": ("url", 300), "webhook_on_application": ("bool", None),
     "weekly_recap": ("bool", None), "weekly_recap_day": ("choice", ("0", "1", "2", "3", "4", "5", "6")),

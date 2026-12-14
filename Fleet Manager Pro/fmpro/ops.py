@@ -589,6 +589,8 @@ def clear_demo_jobs():
             out["ledger"] = c.execute(f"DELETE FROM ledger WHERE job_id IN ({marks})", ids).rowcount  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
             c.execute(f"DELETE FROM job_events WHERE job_id IN ({marks})", ids)  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
             c.execute(f"DELETE FROM job_points WHERE job_id IN ({marks})", ids)  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
+            for t_ in ("drive_moments", "drive_comments", "safe_trip_paid", "safety_paid", "roadside_events"):  # 2.2.07
+                c.execute(f"DELETE FROM {t_} WHERE job_id IN ({marks})", ids)  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
             c.execute(f"UPDATE contracts SET job_id=NULL, status=CASE WHEN status='completed' THEN 'open' ELSE status END, "  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
                       f"completed_at=NULL WHERE job_id IN ({marks})", ids)
             c.execute(f"UPDATE inspections SET job_id=NULL WHERE job_id IN ({marks})", ids)  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
@@ -706,6 +708,7 @@ def garage_delete(gid):
     trailers = db.val("SELECT COUNT(*) FROM trailers WHERE garage_id=?", (gid,), 0)
     db.ex("UPDATE trucks SET garage_id=NULL WHERE garage_id=?", (gid,))
     db.ex("UPDATE trailers SET garage_id=NULL WHERE garage_id=?", (gid,))
+    db.ex("UPDATE users SET garage_id=NULL WHERE garage_id=?", (gid,))   # drivers based there lose their home garage
     db.ex("DELETE FROM garages WHERE id=?", (gid,))
     price = _num("sale_price", 0, 1e8) or 0
     if price:

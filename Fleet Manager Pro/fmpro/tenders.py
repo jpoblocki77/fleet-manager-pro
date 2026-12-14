@@ -9,7 +9,7 @@ import time
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from . import db
-from .auth import login_required, user
+from .auth import game_sql, login_required, user
 
 bp = Blueprint("tenders", __name__)
 
@@ -284,8 +284,9 @@ def _per_unit():
 def page():
     unit, per = _per_unit()
     now = time.time()
-    rows = db.q("SELECT * FROM tenders ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'active' THEN 1 ELSE 2 END, "
-                "COALESCE(closes_at, 0) DESC LIMIT 60")
+    gw, ga = game_sql()     # ATS only / ETS2 only in the top bar shows just that game's lanes
+    rows = db.q("SELECT * FROM tenders WHERE 1=1" + gw + " ORDER BY CASE status WHEN 'open' THEN 0 "  # nosec B608  # game_sql() is a fixed fragment
+                "WHEN 'active' THEN 1 ELSE 2 END, COALESCE(closes_at, 0) DESC LIMIT 60", ga)
     for t in rows:
         t["mine"] = db.val("SELECT rate FROM tender_bids WHERE tender_id=? AND bidder=?", (t["id"], US))
         t["bidders"] = db.val("SELECT COUNT(*) FROM tender_bids WHERE tender_id=?", (t["id"],), 0)

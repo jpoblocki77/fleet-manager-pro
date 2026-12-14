@@ -6340,6 +6340,18 @@ def main():
         _td40 = _tnd.post_tender("ats", _n40, __import__("random").Random(40))
         _tt40 = db.one("SELECT * FROM tenders WHERE id=?", (_td40,))
         check(_tt40["status"] == "open" and _tt40["loads"] >= 4, "a shipper puts a lane out to tender")
+        _te40 = db.insert("tenders", game="ets2", shipper="Eurotest GmbH", from_city="Zzberlin", to_city="Zzparis", km=1050.0,
+                          loads=4, weeks=4, est_rate=1.0, status="open", created_at=_n40, closes_at=_n40 + 86400)
+        _gp40 = db.val("SELECT game_pref FROM users WHERE username='boss'")
+        try:
+            db.ex("UPDATE users SET game_pref='ats' WHERE username='boss'")
+            _tp40 = c.get("/tenders").get_data(as_text=True)
+            check("Zzberlin" not in _tp40 and _tt40["from_city"] in _tp40, "with ATS only picked, Tenders shows no ETS2 lanes")
+            db.ex("UPDATE users SET game_pref='both' WHERE username='boss'")
+            check("Zzberlin" in c.get("/tenders").get_data(as_text=True), "with Both picked, it shows every game's lanes")
+        finally:
+            db.ex("UPDATE users SET game_pref=? WHERE username='boss'", (_gp40,))
+            db.ex("DELETE FROM tenders WHERE id=?", (_te40,))
         _per40 = _tnd._per_unit()[1]
         check(_d40c.p(f"/tenders/{_td40}/bid", {"rate": str(_tt40["est_rate"] * _per40)}).status_code == 403,
               "a driver can't bid")
@@ -6965,7 +6977,8 @@ def main():
     economy.settle_job(bj)
     pay = db.val("SELECT driver_pay FROM jobs WHERE id=?", (bj,))
     check(pay > 0 and bank.pending(bu) == pay and bank.balance(bu) == 3000, f"pay for a load ({pay}) waits for payday")
-    check(abs(economy.balance() - (co + 5000 - pay)) < 0.01, "the company account has already paid it: the two accounts are separate")
+    sr_ = db.val("SELECT COALESCE(SUM(amount),0) FROM ledger WHERE job_id=? AND category='safety rating'", (bj,)) or 0   # 2.2.07
+    check(abs(economy.balance() - (co + 5000 - pay + sr_)) < 0.01, "the company account has already paid it: the two accounts are separate")
     fri = bank.next_payday()
     db.ex("UPDATE ledger SET created_at=? WHERE account='wages' AND job_id=?", (fri - 60, bj))
     bank.process(fri - 1)
@@ -11202,6 +11215,316 @@ def main():
           and loc_[1]["options"][0]["choices"][0]["name_localizations"]["de"] == "Strecke" and "name_localizations" not in loc_[0],
           "the Discord bot answers in the company's language; its commands carry German and Polish descriptions")
     db.set_setting("language", lang_was_)
+
+    print("2.2.07: scorecard, roadside events and safety rating, mergers, shares, newsletter, driver home base")
+    import time as _t7
+    from fmpro import scorecard as _sc7, roadside as _rs7, mergers as _mg7, shares as _sh7, newsletter as _nl7
+    from fmpro import economy as _e7, rivals as _rv7, auth as _au7
+    _keys7 = ("scorecard_on", "safe_trip_bonus", "safe_trip_min", "roadside_on", "safety_pay_on", "safety_rating",
+              "safety_rating_day", "mergers_on", "rivals_on", "shares_on", "shares_ipo_at", "shares_ipo_price",
+              "newsletter_on", "newsletter_discord", "newsletter_hold_h", "discord_webhook", "webhook_on_event",
+              "webhook_on_achievement")
+    _was7 = {k_: db.setting(k_) for k_ in _keys7}
+    _max7 = {t_: db.val(f"SELECT COALESCE(MAX(id),0) FROM {t_}", (), 0) for t_ in ("jobs", "ledger", "trucks", "rivals")}  # nosec B608
+    _rivals7 = db.q("SELECT id, status, ended_at, fleet, cash FROM rivals")
+    _hooks7 = []
+    _real_hook7 = _e7.webhook
+    _e7.webhook = lambda kind_, text_: _hooks7.append((kind_, text_))
+    try:
+        _now7 = _t7.time()
+        _d7 = _au7.create_user("sc7_drv", "Scott Seven", "sevendriverpw12", "driver")
+        _d7c = _signin("sc7_drv", "sevendriverpw12")
+
+        print("  Driving scorecard")
+        db.set_setting("safe_trip_bonus", "0")
+        _j7 = db.insert("jobs", user_id=_d7, game="ats", source="manual", status="active", cargo="Logs", source_city="Reno",
+                        destination_city="Elko", income=4000, revenue=4000, planned_km=100, started_at=_now7 - 600)
+        db.ex("DELETE FROM drive_moments WHERE job_id=?", (_j7,))   # the test DB reuses deleted ids
+        _tr7 = types.SimpleNamespace(job_id=_j7, user_id=_d7)
+        _base7 = {"x": 1.0, "z": 2.0, "cargo_damage": 0.0, "wear_engine": 0.0, "speed_limit_kmh": 90}
+        _sc7.watch(_tr7, dict(_base7, speed_kmh=80), _now7)
+        _sc7.watch(_tr7, dict(_base7, speed_kmh=50), _now7 + 1)                       # 30 km/h lost in a second
+        _sc7.watch(_tr7, dict(_base7, speed_kmh=110), _now7 + 20)                     # 20 over a 90 zone
+        _sc7.watch(_tr7, dict(_base7, speed_kmh=112), _now7 + 21)                     # still the same stretch: once
+        _sc7.watch(_tr7, dict(_base7, speed_kmh=110, cargo_damage=0.02), _now7 + 22)  # a bump
+        _c7 = _sc7.counts(_j7)
+        check(_c7 == {"harsh_brake": 1, "speeding": 1, "collision": 1, "idle": 0},
+              f"telemetry frames become one harsh brake, one speeding stretch and one collision ({_c7})")
+        _sc7.watch(_tr7, dict(_base7, speed_kmh=0), _now7 + 30)
+        _sc7.watch(_tr7, dict(_base7, speed_kmh=0), _now7 + 30 + _sc7.IDLE_S + 1)
+        check(_sc7.counts(_j7)["idle"] == 1, "stopped ten minutes with the engine running: idling")
+        _sc7.watch(_tr7, dict(_base7, speed_kmh=0, ferry=True), _now7 + 2000)
+        check(sum(_sc7.counts(_j7).values()) == 4, "nothing more on a ferry")
+        check(_sc7.drive_score({"id": _j7, "driven_km": 100, "score": None}) == 100 - (4 + 3 + 12 + 1)
+              and _sc7.drive_score({"id": _j7, "driven_km": 100, "score": 60}) == round((60 + 80) / 2),
+              "the drive score takes points off per 100 km and averages with the load's own score")
+        check(_sc7.grade(95) == "A" and _sc7.grade(59) == "F" and _sc7.grade(None) == "—", "scores get a letter grade")
+        db.ex("UPDATE jobs SET status='delivered', driven_km=100, finished_at=? WHERE id=?", (_now7, _j7))
+        _jp7 = c.get(f"/jobs/{_j7}").get_data(as_text=True)
+        check("Harsh braking" in _jp7 and "Speeding" in _jp7, "the trip page lists the moments for the replay")
+        check(post(f"/jobs/{_j7}/comment", {"note": "Ease off <b>before</b> the ramp"}).status_code == 302
+              and db.val("SELECT note FROM drive_comments WHERE job_id=?", (_j7,)) == "Ease off <b>before</b> the ramp"
+              and db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '%commented on your trip%'", (_d7,)) == 1,
+              "a dispatcher's coaching comment is saved and the driver is told")
+        check("<b>before</b>" not in c.get(f"/jobs/{_j7}").get_data(as_text=True), "the comment is escaped on the page")
+        _d7c.get("/")
+        _rc7 = _d7c.p(f"/jobs/{_j7}/comment", {"note": "x"})
+        check(_rc7.status_code == 403, f"a driver can't add coaching comments ({_rc7.status_code} {_rc7.headers.get('Location')})")
+        check(_d7c.get("/scorecard").status_code == 200 and _d7c.get(f"/scorecard/{owner_id}").status_code == 403
+              and c.get(f"/scorecard/{_d7}").status_code == 200, "drivers see their own scorecard; managers see anyone's")
+        check(_sc7.summary(_d7, now=_now7 + 1)["loads"] == 1, "the scorecard counts the delivered load")
+        db.set_setting("safe_trip_bonus", "500")
+        db.set_setting("safe_trip_min", "90")
+        check(_sc7.on_delivery(db.one("SELECT * FROM jobs WHERE id=?", (_j7,))) == 0, "no safe-trip bonus below the bar")
+        _j7b = db.insert("jobs", user_id=_d7, game="ats", source="manual", status="delivered", cargo="Hay", source_city="Reno",
+                         destination_city="Elko", income=4000, revenue=4000, driven_km=300, started_at=_now7 - 50,
+                         finished_at=_now7)
+        _e7.settle_job(_j7b)
+        check(db.val("SELECT amount FROM safe_trip_paid WHERE job_id=?", (_j7b,)) == 500
+              and db.val("SELECT SUM(amount) FROM ledger WHERE job_id=? AND account='wages' AND description LIKE 'Safe-trip%'",
+                         (_j7b,)) == 500
+              and db.val("SELECT SUM(amount) FROM ledger WHERE job_id=? AND category='safe trip bonus'", (_j7b,)) == -500,
+              "a clean load pays the safe-trip bonus: into the driver's wages, out of the company")
+        check(_sc7.on_delivery(db.one("SELECT * FROM jobs WHERE id=?", (_j7b,))) == 0, "the bonus is paid once per load")
+        db.set_setting("safe_trip_bonus", "0")
+
+        print("  Roadside events and the safety rating")
+        _fb7 = db.val("SELECT COALESCE(SUM(fines),0) FROM jobs WHERE id=?", (_j7b,))
+        _rs7.weigh(_d7, {"game": "ats", "cargo_mass": 10000}, _j7b)
+        _ev7 = db.one("SELECT * FROM roadside_events WHERE job_id=? ORDER BY id DESC", (_j7b,))
+        check(_ev7 and _ev7["result"] == "passed" and _ev7["amount"] == 0, "a legal load passes the scale")
+        _rs7.weigh(_d7, {"game": "ats", "cargo_mass": _rs7.overweight_limit("ats") + 5000}, _j7b)
+        _ev7 = db.one("SELECT * FROM roadside_events WHERE job_id=? ORDER BY id DESC", (_j7b,))
+        check(_ev7["result"] == "overweight" and _ev7["amount"] > 0
+              and db.val("SELECT fines FROM jobs WHERE id=?", (_j7b,)) > _fb7, "an overweight load is fined on the load")
+        _rs7.weigh(_d7, {"game": "ats", "cargo_mass": _rs7.overweight_limit("ats") + 5000, "special_job": True}, _j7b)
+        check(db.one("SELECT result FROM roadside_events WHERE job_id=? ORDER BY id DESC", (_j7b,))["result"] == "passed",
+              "a special transport (with its permit) isn't fined")
+        _b7 = _e7.balance()
+        _rs7.breakdown(_d7, {"game": "ats", "wear_engine": 0.4}, _j7b)
+        check(round(_b7 - _e7.balance(), 2) == round(db.setting_f("tow_cost", 1200), 2)
+              and "engine" in db.one("SELECT detail FROM roadside_events WHERE kind='breakdown' ORDER BY id DESC")["detail"],
+              "a breakdown costs the tow and names the worst part")
+        _b7 = _e7.balance()
+        _rs7.theft(_d7, {"game": "ats", "job_income": 8000}, _j7b)
+        _th7 = db.one("SELECT * FROM roadside_events WHERE kind='theft' ORDER BY id DESC")
+        check(_th7 and _th7["amount"] + _th7["covered"] == round(8000 * db.setting_f("theft_loss_pct", 25) / 100, 2)
+              and round(_b7 - _e7.balance(), 2) == round(_th7["amount"], 2),
+              "cargo theft costs a share of the load, less what insurance covers")
+        check(any(k_ == "event" and "weigh station" in t_ for k_, t_ in _hooks7), "roadside events go to Discord as events")
+        _rt7 = _rs7.rating()
+        check(_rt7["key"] in _rs7.RATINGS and _rt7["loads"] >= 2 and any(p_[0].startswith("Overweight") and p_[1] >= 1
+                                                                       for p_ in _rt7["parts"]),
+              f"the safety rating counts the last 90 days ({_rt7['label']}, {_rt7['measure']})")
+        check(_rs7.rating(now=_now7 + 200 * 86400)["key"] == "none", "with no recent loads there is no rating")
+        check(_rs7.pay_pct("satisfactory") == 2 and _rs7.pay_pct("unsatisfactory") == -5 and _rs7.pay_pct("none") == 0,
+              "Satisfactory pays 2% more, Unsatisfactory 5% less, unrated nothing")
+        db.set_setting("safety_rating_day", "")
+        db.set_setting("safety_rating", "made-up")
+        _n7 = db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '%safety rating is now%'", (owner_id,))
+        _rs7.process(_now7)
+        check(db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '%safety rating is now%'", (owner_id,)) == _n7 + 1
+              and _rs7.process(_now7) is None, "the Owner is told when the rating changes, checked once a day")
+        check(c.get("/safety").status_code == 200 and _d7c.get("/safety").status_code == 200, "the Safety Rating page opens")
+        db.set_setting("roadside_on", "0")
+        _rs7.plan(types.SimpleNamespace(job_id=_j7b, truck_id=None, user_id=_d7), {})
+        check(_rs7.on_delivery(db.one("SELECT * FROM jobs WHERE id=?", (_j7b,))) == 0, "with roadside events off nothing is paid")
+        db.set_setting("roadside_on", "1")
+
+        print("  Rival buyouts")
+        db.set_setting("rivals_on", "1")
+        db.set_setting("mergers_on", "1")
+        _rv7.seed("ats")
+        _r7 = db.one("SELECT * FROM rivals WHERE game='ats' AND status='active' ORDER BY id LIMIT 1")
+        check(_r7 is not None, "there is a rival to look at")
+        check(_mg7.valuation(_r7) >= 10000 and _mg7.asking(_r7) > _mg7.valuation(_r7)
+              and _mg7.hostile_price(_r7) == round(_mg7.valuation(_r7) * _mg7.HOSTILE_PREMIUM, -2)
+              and _mg7.problems(_r7) == _mg7.problems(_r7), "a rival has a value, an asking price above it, and fixed hidden problems")
+        check(_d7c.get("/mergers").status_code == 403 and c.get("/mergers").status_code == 200, "the Mergers page is for managers")
+        check(_d7c.p(f"/mergers/{_r7['id']}/bid", {"amount": "1"}).status_code == 403, "a driver can't bid")
+        _e7.post("capital", 5e7, "test money for a buyout")
+        _b7 = _e7.balance()
+        post(f"/mergers/{_r7['id']}/diligence")
+        check(_mg7.dd_done(_r7["id"]) and round(_b7 - _e7.balance(), 2) == _mg7.dd_fee(_r7), "due diligence costs its fee")
+        check(not _mg7.due_diligence(_r7["id"], owner_id)[0], "and is done once")
+        check(not _mg7.bid(_r7["id"], owner_id, "abc")[0], "a bid needs an amount")
+        _low7 = _mg7.bid(_r7["id"], owner_id, _mg7.asking(_r7) - 1000)
+        check(not _low7[0] and "turned down" in _low7[1] and _mg7.cooling(_r7["id"]) > 0, "a low bid is turned down")
+        check("turned you down recently" in _mg7.bid(_r7["id"], owner_id, _mg7.asking(_r7))[1],
+              "and the rival won't talk for a week")
+        _tr7n = db.val("SELECT COUNT(*) FROM trucks", (), 0)
+        _b7 = _e7.balance()
+        _ok7 = _mg7.bid(_r7["id"], owner_id, None, hostile=True)
+        _n7t = min(_mg7.ACQ_TRUCKS_MAX, max(1, _r7["fleet"]))
+        check(_ok7[0] and db.val("SELECT status FROM rivals WHERE id=?", (_r7["id"],)) == "bought"
+              and db.val("SELECT COUNT(*) FROM trucks", (), 0) == _tr7n + _n7t
+              and round(_b7 - _e7.balance(), 2) == round(_mg7.hostile_price(_r7) + _mg7.hidden_cost(_r7)
+                                                         + _mg7.integration_cost(_r7), 2),
+              "a hostile takeover pays the premium, the hidden costs and the integration, and brings the trucks over")
+        check(not _mg7.bid(_r7["id"], owner_id, None, hostile=True)[0], "a bought rival can't be bought again")
+        check(any(k_ == "achievement" and "took over" in t_ for k_, t_ in _hooks7), "the takeover is announced")
+        _e7.post("capital", -(_e7.balance() + 1000), "test: in the red")
+        db.ex("DELETE FROM rival_offers WHERE created_at>=?", (_now7 - 5,))
+        db.ex("INSERT INTO trucks(brand, model, game, status, purchase_price, odometer, created_at) VALUES "
+              "('Kenworth','W900','ats','active',150000,1000,?)", (_now7,))
+        _rb7 = db.insert("rivals", game="ats", name="Offer Freight", home="Reno", fleet=6, cash=1e9, created_at=_now7)
+        _o7 = _mg7.make_offer(_now7)
+        check(_o7 and db.val("SELECT status FROM rival_offers WHERE id=?", (_o7,)) == "pending"
+              and _mg7.make_offer(_now7) is None, "in the red, a rival offers to buy some trucks (one offer at a time)")
+        check(not _mg7.decide_offer(_o7, owner_id, True, now=_now7 + 8 * 86400)[0]
+              and db.val("SELECT status FROM rival_offers WHERE id=?", (_o7,)) == "expired", "an old offer lapses")
+        db.ex("DELETE FROM rival_offers WHERE created_at>=?", (_now7 - 5,))
+        _o7 = _mg7.make_offer(_now7)
+        _ids7 = json.loads(db.val("SELECT trucks FROM rival_offers WHERE id=?", (_o7,)))
+        _b7 = _e7.balance()
+        post(f"/mergers/offers/{_o7}", {"decision": "accept"})
+        check(db.val("SELECT status FROM rival_offers WHERE id=?", (_o7,)) == "accepted"
+              and all(db.val("SELECT status FROM trucks WHERE id=?", (i_,)) == "sold" for i_ in _ids7)
+              and _e7.balance() > _b7, "accepting the offer sells those trucks for the money")
+        check(not _mg7.decide_offer(_o7, owner_id, True)[0], "an offer is decided once")
+
+        print("  IPO and shares")
+        db.set_setting("shares_on", "1")
+        db.set_setting("shares_ipo_at", "")
+        check(not _sh7.public() and not _sh7.grant(owner_id, _d7, 100)[0], "no options before the IPO")
+        _e7.post("capital", 1e7, "test money for the IPO")
+        _ck7, _ok7 = _sh7.eligibility()
+        _loads7 = db.val("SELECT COUNT(*) FROM jobs WHERE status='delivered'", (), 0)
+        check(_ok7 == (_loads7 >= _sh7.IPO_MIN_LOADS and _sh7.book_value() >= _sh7.IPO_MIN_BOOK), "the IPO checks add up")
+        _real_elig7 = _sh7.eligibility
+        _sh7.eligibility = lambda: ([], True)
+        try:
+            check(_d7c.p("/shares/ipo").status_code == 403, "only the Owner takes the company public")
+            _b7 = _e7.balance()
+            post("/shares/ipo")
+            _p7 = db.setting_f("shares_ipo_price", 0)
+            check(_sh7.public() and _p7 > 0 and round(_e7.balance() - _b7, 2) == round(_p7 * _sh7.SHARES * _sh7.FLOAT, 2),
+                  f"the IPO sells 20% of the shares and the money comes in (at {_p7})")
+            check(not _sh7.ipo(owner_id)[0], "and happens once")
+        finally:
+            _sh7.eligibility = _real_elig7
+        check(not _sh7.grant(owner_id, _d7, 0)[0] and not _sh7.grant(owner_id, _d7, _sh7.OPTION_MAX + 1)[0]
+              and not _sh7.grant(owner_id, 999999, 10)[0], "a grant needs 1 to 20,000 shares for an active member")
+        check(_d7c.p("/shares/options", {"user_id": str(_d7), "shares": "1000"}).status_code == 403, "a driver can't grant options")
+        post("/shares/options", {"user_id": str(_d7), "shares": "1000"})
+        _op7 = db.one("SELECT * FROM share_options WHERE user_id=?", (_d7,))
+        check(_op7 and _op7["shares"] == 1000 and _op7["status"] == "granted", "the Owner grants options")
+        check(not _sh7.exercise(_op7["id"], _d7)[0], "they can't be used before they vest")
+        check(not _sh7.exercise(_op7["id"], owner_id, now=_now7 + 100 * 86400)[0], "nor by anyone else")
+        db.ex("INSERT OR REPLACE INTO share_prices(week, price, book, growth, safety, created_at) VALUES ('9999-W01',?,0,1,1,?)",
+              (_op7["strike"] + 2, _now7 + 10 ** 6))
+        _w7 = db.val("SELECT COALESCE(SUM(amount),0) FROM ledger WHERE account='driver' AND user_id=?", (_d7,))
+        _x7 = _sh7.exercise(_op7["id"], _d7, now=_now7 + 100 * 86400)
+        check(_x7[0] and round(db.val("SELECT COALESCE(SUM(amount),0) FROM ledger WHERE account='driver' AND user_id=?", (_d7,))
+                               - _w7, 2) == 2000.0, "once vested, the gain goes to the driver's bank account")
+        check(not _sh7.exercise(_op7["id"], _d7, now=_now7 + 100 * 86400)[0], "an option is exercised once")
+        db.ex("DELETE FROM share_prices WHERE week='9999-W01'")
+        db.ex("DELETE FROM share_quarters WHERE quarter='2001-Q1'")
+        db.ex("INSERT INTO share_quarters(quarter, profit, eps, price, created_at) VALUES ('2001-Q1', 1000, 0.001, 1, ?)", (_now7,))
+        check(not _sh7.declare("2001-Q1", owner_id, "0")[0] and not _sh7.declare("2099-Q1", owner_id, "0.01")[0],
+              "a dividend needs an amount and a recorded quarter")
+        _b7 = _e7.balance()
+        post("/shares/dividend", {"quarter": "2001-Q1", "per_share": "0.01"})
+        check(db.val("SELECT dividend FROM share_quarters WHERE quarter='2001-Q1'") == 0.01
+              and round(_b7 - _e7.balance(), 2) == 10000.0, "a dividend pays the whole company's shares from the company")
+        check(not _sh7.declare("2001-Q1", owner_id, "0.01")[0], "once per quarter")
+        check(c.get("/shares").status_code == 200 and _d7c.get("/shares").status_code == 200
+              and "Grant options" not in _d7c.get("/shares").get_data(as_text=True), "the Shares page opens; drivers see only theirs")
+        db.ex("DELETE FROM share_quarters WHERE quarter='2001-Q1'")
+        db.ex("DELETE FROM share_options WHERE user_id=?", (_d7,))
+
+        print("  Weekly newsletter")
+        db.set_setting("newsletter_on", "1")
+        db.set_setting("newsletter_discord", "1")
+        db.set_setting("newsletter_hold_h", "48")
+        db.ex("DELETE FROM newsletter_issues WHERE created_at>=?", (_now7 - 5,))
+        _nw7 = _now7 + 7 * 86400              # next week: this week's loads are last week's news
+        _i7 = _nl7.draft(_nw7)
+        _bd7 = json.loads(db.val("SELECT body FROM newsletter_issues WHERE id=?", (_i7,)))
+        check(_i7 and _nl7.draft(_nw7) is None and _bd7["loads"] >= 2
+              and any(t_["display_name"] == "Scott Seven" for t_ in _bd7["top"]),
+              "last week's issue is drafted once, with its loads and top drivers")
+        check(_d7c.get(f"/newsletter/{_i7}").status_code == 404 and c.get(f"/newsletter/{_i7}").status_code == 200,
+              "a draft is only for managers")
+        check(_d7c.p(f"/newsletter/{_i7}/note", {"note": "hi"}).status_code == 403, "drivers can't edit it")
+        post(f"/newsletter/{_i7}/note", {"note": "Great week <script>x</script>", "publish": "1"})
+        check(db.val("SELECT status FROM newsletter_issues WHERE id=?", (_i7,)) == "published"
+              and db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '%newsletter for%is out%'", (_d7,)) == 1
+              and any(k_ == "newsletter" and "loads delivered" in t_ for k_, t_ in _hooks7),
+              "publishing tells every member and posts the summary to Discord")
+        _pv7 = _d7c.get(f"/newsletter/{_i7}").get_data(as_text=True)
+        check("Great week" in _pv7 and "<script>x</script>" not in _pv7, "members read it; the note is escaped")
+        check(not _nl7.publish(_i7)[0], "it is published once")
+        db.ex("DELETE FROM newsletter_issues WHERE created_at>=?", (_now7 - 5,))
+        _i7 = _nl7.process(_nw7)
+        _nl7.process(_nw7 + 49 * 3600)
+        check(db.val("SELECT status FROM newsletter_issues WHERE id=?", (_i7,)) == "published",
+              "a draft nobody touched goes out on its own after the hold")
+        db.ex("DELETE FROM newsletter_issues WHERE created_at>=?", (_now7 - 5,))
+
+        print("  A driver's home terminal and garage")
+        _g7 = db.insert("garages", city="Tulsa", game="ats", size="small", slots=3, upkeep_per_week=0, purchase_price=0,
+                        created_at=_now7)
+        _prof7 = c.get(f"/drivers/{_d7}").get_data(as_text=True)
+        check('name="garage_id"' in _prof7 and 'name="terminal_id"' not in _d7c.get(f"/drivers/{_d7}").get_data(as_text=True),
+              "managers get the home garage and terminal pickers on a profile; the driver doesn't")
+        post(f"/drivers/{_d7}/edit", {"display_name": "Scott Seven", "role": "driver", "status": "active",
+                                     "garage_id": str(_g7)})
+        check(db.val("SELECT garage_id FROM users WHERE id=?", (_d7,)) == _g7, "a manager sets the driver's home garage")
+        check("Home garage: Tulsa" in c.get(f"/drivers/{_d7}").get_data(as_text=True)
+              and "🏠 Tulsa" in c.get("/drivers").get_data(as_text=True)
+              and "1 driver based here" in c.get("/fleet").get_data(as_text=True),
+              "it shows on the profile, the Drivers page and the garage on the Fleet page")
+        post(f"/drivers/{_d7}/edit", {"display_name": "Scott Seven", "role": "driver", "status": "active", "garage_id": "999999"})
+        check(db.val("SELECT garage_id FROM users WHERE id=?", (_d7,)) is None, "an unknown garage clears it")
+        _tm7 = db.one("SELECT id, name FROM terminals WHERE status='open' ORDER BY id LIMIT 1") if db.val(
+            "SELECT 1 FROM sqlite_master WHERE name='terminals'") else None
+        if _tm7:
+            post(f"/drivers/{_d7}/edit", {"display_name": "Scott Seven", "role": "driver", "status": "active",
+                                         "terminal_id": str(_tm7["id"])})
+            check(db.val("SELECT terminal_id FROM users WHERE id=?", (_d7,)) == _tm7["id"]
+                  and f"Home terminal: <a href=\"/terminals\">{_tm7['name']}" in c.get(f"/drivers/{_d7}").get_data(as_text=True),
+                  "a manager sets the home terminal from the profile")
+            post(f"/drivers/{_d7}/edit", {"display_name": "Scott Seven", "role": "driver", "status": "active", "terminal_id": "0"})
+            check(not db.val("SELECT terminal_id FROM users WHERE id=?", (_d7,)), "and takes it away")
+        db.ex("UPDATE users SET garage_id=? WHERE id=?", (_g7, _d7))
+        post(f"/fleet/garage/{_g7}/delete")
+        if not db.val("SELECT 1 FROM garages WHERE id=?", (_g7,)):
+            check(db.val("SELECT garage_id FROM users WHERE id=?", (_d7,)) is None, "deleting a garage clears its drivers' home garage")
+        else:
+            db.ex("UPDATE users SET garage_id=NULL WHERE id=?", (_d7,))
+            db.ex("DELETE FROM garages WHERE id=?", (_g7,))
+        check(_d7c.p(f"/drivers/{_d7}/edit", {"display_name": "Scott", "garage_id": "1"}).status_code in (302, 403)
+              and db.val("SELECT garage_id FROM users WHERE id=?", (_d7,)) is None, "a driver can't set their own home garage")
+
+        print("  Nav and settings")
+        _nav7 = c.get("/").get_data(as_text=True)
+        check(all(h_ in _nav7 for h_ in ('href="/scorecard"', 'href="/safety"', 'href="/mergers"', 'href="/shares"',
+                                          'href="/newsletter"')), "the menu has the new pages")
+        check('href="/mergers"' not in _d7c.get("/").get_data(as_text=True), "drivers don't see Mergers in the menu")
+        _st7 = c.get("/settings?tab=recruitment").get_data(as_text=True)
+        check('id="safety-rules"' in _st7 and 'id="corporate-rules"' in _st7, "Settings has the new sections")
+        post("/settings", {"section": "recruitment", "safe_trip_min": "500"})
+        check(db.setting_f("safe_trip_min", 90) <= 100, "a setting out of range is not stored")
+        check(all(isinstance(t_, str) for _k, t_ in _hooks7), "webhook posts are text")
+    finally:
+        _e7.webhook = _real_hook7
+        for k_, v_ in _was7.items():
+            if v_ is None:
+                db.ex("DELETE FROM settings WHERE key=?", (k_,))
+            else:
+                db.set_setting(k_, v_)
+        db.ex("DELETE FROM ledger WHERE id>?", (_max7["ledger"],))
+        db.ex("DELETE FROM trucks WHERE id>?", (_max7["trucks"],))
+        db.ex("DELETE FROM rivals WHERE id>?", (_max7["rivals"],))
+        for r_ in _rivals7:
+            db.update("rivals", r_["id"], status=r_["status"], ended_at=r_["ended_at"], fleet=r_["fleet"], cash=r_["cash"])
+        for t_ in ("drive_moments", "drive_comments", "safe_trip_paid", "safety_paid", "roadside_events", "job_events"):
+            db.ex(f"DELETE FROM {t_} WHERE job_id>?", (_max7["jobs"],))  # nosec B608
+        db.ex("DELETE FROM jobs WHERE id>?", (_max7["jobs"],))
+        for t_ in ("rival_offers", "rival_bids", "rival_dd", "share_prices", "newsletter_issues"):
+            db.ex(f"DELETE FROM {t_} WHERE created_at>=?", (_now7 - 5,))  # nosec B608
+        db.ex("UPDATE users SET status='removed' WHERE username='sc7_drv'")
 
     print("Year in Review report")
     from fmpro import reports as _rep

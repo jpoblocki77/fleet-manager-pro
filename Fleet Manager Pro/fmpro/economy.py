@@ -230,6 +230,12 @@ def settle_job(job_id):
         rivals.on_delivery(job)                          # takes market share back from a rival in that region
     except Exception:  # noqa: BLE001
         logging.getLogger(__name__).exception("rival share update failed for job #%s", job_id)
+    for name in ("scorecard", "roadside"):                # 2.2.07: safe-trip bonus, safety-rating pay
+        try:
+            import importlib
+            importlib.import_module(f"{__package__}.{name}").on_delivery(job)
+        except Exception:  # noqa: BLE001
+            logging.getLogger(__name__).exception("%s delivery hook failed for job #%s", name, job_id)
     if job["truck_id"]:
         db.ex("UPDATE trucks SET odometer = MAX(odometer, ?) WHERE id=?", (job["odo_end"] or 0, job["truck_id"]))
         try:

@@ -23,7 +23,7 @@ from .auth import current_units, login_required, user
 bp = Blueprint("reports", __name__)
 DAY = 86400
 KM_PER_MI = 1.609344
-NOT_PROFIT = ("capital", "loan", "receivable")                 # money in that isn't earned
+NOT_PROFIT = ("capital", "loan", "receivable", "share issue")                # money in that isn't earned
 TRANSFERS = ("investment", "reserve", "reserve cover")          # company money moved to its own accounts and back
 KM = "COALESCE(NULLIF(driven_km, 0), planned_km, 0)"
 TRUCK_COSTS = ("repairs", "maintenance", "tyres")  # what your own trucks cost that a quick job's truck doesn't

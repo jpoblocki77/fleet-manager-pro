@@ -41,7 +41,7 @@
   <div class="card flush"><div class="card-head" style="padding:16px 18px 0"><h2>Garages</h2></div>
   <div class="table-wrap"><table><thead><tr><th>City</th><th>Size</th><th>Trucks</th><th class="num">Bought for</th><th class="num">Upkeep / wk</th>{% if can('admin') %}<th></th>{% endif %}</tr></thead><tbody>
   {% for g in garages %}<tr><td><b>{{ g.city }}</b> <span class="small faint">{{ g.game|upper }}</span>{% if g.notes %}<div class="small faint">{{ g.notes }}</div>{% endif %}</td><td>{{ g.size|title }}</td>
-    <td><div class="bar navy" style="max-width:120px"><i style="width:{{ (g.used / g.slots * 100) if g.slots else 0 }}%"></i></div><span class="small faint">{{ g.used }} / {{ g.slots }}</span></td>
+    <td><div class="bar navy" style="max-width:120px"><i style="width:{{ (g.used / g.slots * 100) if g.slots else 0 }}%"></i></div><span class="small faint">{{ g.used }} / {{ g.slots }}</span>{% if g.drivers %}<div class="small faint">{{ g.drivers }} driver{{ 's' if g.drivers != 1 }} based here</div>{% endif %}</td>
     <td class="num">{{ g.purchase_price|money }}</td>
     <td class="num">{{ g.upkeep_per_week|money }}</td>
     {% if can('admin') %}<td class="num" style="white-space:nowrap">

@@ -181,6 +181,9 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     for m in (budget, seasons, trips, rivals, terminals, tenders, shop, weather, market):
         app.register_blueprint(m.bp)
     app.jinja_env.globals.update(shop=shop, weather=weather, market=market)
+    from . import scorecard, roadside, mergers, shares, newsletter  # 2.2.07
+    for m in (scorecard, roadside, mergers, shares, newsletter):
+        app.register_blueprint(m.bp)
     from . import compliance_views
     from . import calview
     app.jinja_env.globals.update(game_calendar=compliance_views.game_calendar, schedule_calendar=calview.schedule)

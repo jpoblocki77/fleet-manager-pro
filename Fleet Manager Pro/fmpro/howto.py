@@ -226,6 +226,7 @@ GUIDES = {
         "This member's profile: recent jobs, favourite cargo, top destinations, achievements and records.",
         "Remote telemetry gives a token so this driver can send live data from their own PC (New token makes a fresh one).",
         "Edit profile, change password, and (for Managers) change role or fire the member at the bottom of the page.",
+        ("admin", "Under Management, give the member a home terminal and a home garage; both show on their profile and the Drivers page."),
         ("owner", "Delete their records (Owner only, near the bottom): deletes just this one player's loads, expenses, fuel, money lines, "
                   "logs and XP. Nobody else's records are touched, the account stays, and one adjustment line keeps the company balance the same. "
                   "The Drivers page has the same button for the loads kept as Former driver."),
@@ -421,6 +422,33 @@ GUIDES = {
         "Each region's freight demand moves every week with the season and how much the company hauls there.",
         "Busy regions pay more. The job board, Best Next Load, the trip planner and the budget all use these rates.",
         "Best lanes this week lists the routes into the busiest regions.",
+    ],
+    # 2.2.07
+    "scorecard": [
+        "Each delivery gets a driving score out of 100 from the moments telemetry caught: hard braking, speeding, sharp turns and collisions.",
+        "The graph shows your score by day; open a load to replay the trip with each moment marked on the map.",
+        ("dispatcher", "Pick a driver to see their scorecard and leave coaching notes on their loads."),
+        ("admin", "Set a safe-trip bonus in Settings: a load that scores at or above the minimum pays it into the driver's bank account."),
+    ],
+    "safety": [
+        "Roadside events happen on real trips: weigh stations, breakdowns when a truck is badly worn, and cargo theft at long stops.",
+        "The company's safety rating comes from those events and your drivers' scores: Satisfactory, Conditional or Unsatisfactory.",
+        "A good rating earns better pay from shippers; a poor one costs some. Keep trucks repaired and stops short to stay safe.",
+    ],
+    "mergers": [
+        "Buy a rival company: pay for due diligence to see its hidden problems, then make a friendly offer at or above its asking price.",
+        "A hostile bid costs more but can't be turned down. Each problem found adds a cost after the deal; integration costs per truck too.",
+        "When your company runs out of money, a rival may offer to buy some of your trucks. Accept or decline before the offer runs out.",
+    ],
+    "shares": [
+        "Once the company is big enough the Owner can hold an IPO: outside investors buy part of the company and the money comes in.",
+        "The share price is worked out every week from the book value, recent profit growth and the safety rating.",
+        "Stock options let a driver share in the growth: once they vest, exercise them to get the gain paid into your bank account.",
+        ("owner", "Each quarter's earnings come in on their own; pay a dividend per share if the company can afford it."),
+    ],
+    "newsletter": [
+        "Every Monday a newsletter is written about the week before: loads, top drivers, the safest driver, achievements and new members.",
+        ("admin", "Add a note and publish it, or it goes out by itself after the hold time in Settings. The money section is for Managers only."),
     ],
 }
 
