@@ -1,0 +1,13 @@
+- Rivals: with ATS only or ETS2 only picked, the Rivals page shows just that game's rival companies
+
+- Buyouts: rival buyout targets, offers and deals follow the game filter
+
+- Fuel contracts: only the picked game's fuel card and contracts are shown
+
+- Driving scorecard: your and your team's scorecards count only the picked game's loads
+
+- Insights: drop-offs, fuel economy, truck costs, pay trends and damage cards follow the game filter
+
+- Accident reports: the list of loads to report on shows only the picked game's loads
+
+- Customer contracts: offers, active and past contracts, recent loads and reputation follow the game filter
