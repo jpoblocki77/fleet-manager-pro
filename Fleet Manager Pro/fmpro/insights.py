@@ -15,20 +15,20 @@ import zipfile
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, send_file, url_for
 
-from . import VERSION, db
-from .auth import current_units, game_sql, login_required, user
+from . import VERSION, db, units
+from .auth import game_sql, login_required, user
 
 bp = Blueprint("insights", __name__)
 log = logging.getLogger("fmpro.system")
 DAY = 86400
-KM_PER_MI = 1.609344
+KM_PER_MI = units.KM_PER_MI
 PERIODS = {"30d": ("30 days", 30), "90d": ("90 days", 90), "year": ("12 months", 365), "all": ("All time", None)}
 STARTED = time.time()
 
 
 def _per_unit():
     """(label, km per unit) for 'per mile' / 'per km' figures in the viewer's units."""
-    return ("mi", KM_PER_MI) if current_units() == "imperial" else ("km", 1.0)
+    return units.per_unit()
 
 
 def _since(period):

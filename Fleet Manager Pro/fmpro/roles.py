@@ -19,6 +19,7 @@ import time
 from flask import Blueprint, abort, flash, g, redirect, request, url_for
 
 from . import db, perms
+from . import units as U
 from .auth import DEFAULT_ROLE_LABELS, ROLE_LABELS, ROLES, can, login_required, user
 
 log = logging.getLogger(__name__)
@@ -167,8 +168,8 @@ def _pay(rate, units, old_pay):
     if pay != pay or not 0 <= pay <= 1000:
         return None, "Pay must be between 0 and 1000."
     if units == "imperial":                                   # typed per mile; stored per km
-        shown = round(old_pay * 1.609344, 2) if old_pay is not None else None
-        pay = old_pay if shown is not None and abs(pay - shown) < 1e-9 else pay / 1.609344
+        shown = round(U.rate_val(old_pay, "imperial"), 2) if old_pay is not None else None
+        pay = old_pay if shown is not None and abs(pay - shown) < 1e-9 else U.rate_from(pay, "imperial")
     return min(100.0, pay), None
 
 

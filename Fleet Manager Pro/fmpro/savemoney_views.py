@@ -38,7 +38,8 @@ def page():
                            adj=adj, linked={x["user_id"]: x for x in st if x["account"] == "driver"},
                            remind_at=db.setting_f("fees_remind_at", 1000),
                            fees_auto=db.setting("fees_received_auto", "1") == "1",
-                           fees_paid_auto=db.setting("fees_paid_auto", "1") == "1", auto_min=savemoney.AUTO_MIN)
+                           fees_paid_auto=db.setting("fees_paid_auto", "1") == "1",
+                           balance_sync=db.setting("save_balance_sync", "1") == "1", auto_min=savemoney.AUTO_MIN)
 
 
 @bp.route("/savegame/company", methods=["POST"])
@@ -154,7 +155,13 @@ def fees_auto():
     """Turn a slot written by itself at every game save on or off: which=paid the Fees paid slot (once fees reach the
     reminder amount), otherwise the Fees Received slot."""
     on = request.form.get("on") == "1"
-    if request.form.get("which") == "paid":
+    if request.form.get("which") == "balance":
+        db.set_setting("save_balance_sync", "1" if on else "0")
+        db.audit(user()["id"], "save game", "balance matching " + ("on" if on else "off"))
+        flash("The account's balance is matched to the save game again at every game save." if on else
+              "The account's balance is no longer matched to the save game. The Fees paid and Fees Received saves "
+              "still work.", "success")
+    elif request.form.get("which") == "paid":
         db.set_setting("fees_paid_auto", "1" if on else "0")
         flash(f"At every game save, the slot \"{savemoney.FEES_TITLE}\" is written by itself once fees reach the "
               "reminder amount." if on else

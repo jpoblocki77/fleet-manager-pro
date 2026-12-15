@@ -7,7 +7,7 @@ Each member can keep a channel name and a few extra tags of their own (settings 
 import json
 import re
 
-from . import db
+from . import db, units
 
 GAME_SHORT = {"ats": "ATS", "ets2": "ETS2"}
 GAME_LONG = {"ats": "American Truck Simulator", "ets2": "Euro Truck Simulator 2"}
@@ -42,13 +42,11 @@ def save(uid, d):
 
 # ------------------------------------------------------------------------------------------------ wording
 def _mass(kg, imperial):
-    kg = float(kg or 0)
-    return f"{kg * 2.20462:,.0f} lb" if imperial else f"{kg / 1000:,.1f} t"
+    return units.mass(kg, "imperial" if imperial else "metric")
 
 
 def _dist(km, imperial):
-    km = float(km or 0)
-    return f"{km * 0.621371:,.0f} mi" if imperial else f"{km:,.0f} km"
+    return units.dist(km, "imperial" if imperial else "metric")
 
 
 def _money(v, currency):

@@ -826,9 +826,13 @@ def sync(link, force=False):
         cur = db.setting("currency", "$") or "$"
         pend = db.one("SELECT * FROM save_fee_slots WHERE key=? AND status='pending' AND created_at>? "
                       "ORDER BY id DESC LIMIT 1", (key, start))
+        matching = db.setting("save_balance_sync", "1") == "1"
+        # with balance matching off the account isn't kept equal to the save, so the slot is told by the bank of the
+        # save it was written from instead: a save from the slot has about the fees less (or the earnings more)
+        moved = diff if matching or not pend else round(money["balance"] - (pend["bank_before"] or 0), 2)
         if (pend and s["mtime"] > pend["created_at"] and (money["game_time"] or 0) >= (pend["game_time"] or 0)
-                and ((pend["amount"] > 0 and diff <= -pend["amount"] / 2)
-                     or (pend["amount"] < 0 and diff >= -pend["amount"] / 2))):
+                and ((pend["amount"] > 0 and moved <= -pend["amount"] / 2)
+                     or (pend["amount"] < 0 and moved >= -pend["amount"] / 2))):
             # the bank is lower (or higher) by about the fees: this save comes from the Fees paid (Settle up) slot
             db.ex("UPDATE save_fee_slots SET status='paid', settled_at=? WHERE id=?", (s["mtime"], pend["id"]))
             keep, diff = round(keep + pend["amount"], 2), round(diff + pend["amount"], 2)
@@ -845,7 +849,7 @@ def sync(link, force=False):
             recycle_leftovers(link)
         except Exception:                                     # never stops the matching
             log.exception("save money: retrying the Recycle Bin failed")
-        if abs(diff) >= 0.005:
+        if abs(diff) >= 0.005 and matching:                  # off: fee saves only, no matching
             if not db.val("SELECT 1 FROM ledger WHERE category=? LIMIT 1", (CATEGORY,)):
                 try:
                     from .ops import backup_database

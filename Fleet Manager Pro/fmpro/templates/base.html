@@ -17,7 +17,7 @@
 {% if THEME_CSS %}<style id="company-colours">{{ THEME_CSS }}</style>{% endif %}
 {% block head %}{% endblock %}
 </head>
-<body data-units="{{ current_units() }}" data-currency="{{ S.currency }}">
+<body data-units="{{ current_units() }}" data-unitk="{{ U.js()|tojson|forceescape }}" data-currency="{{ S.currency }}">
 {% set u = current_user() %}
 {% set ep = request.endpoint or '' %}
 <div class="shell">

@@ -238,6 +238,7 @@ DEFAULT_SETTINGS = {
     "fluid_alerts": "1",                # 1 = notify the driver and managers when fuel or AdBlue runs low
     "fees_remind_at": "1000",           # Dashboard: remind the Owner when fees not in the game's bank reach this (0 = never)
     "fees_received_auto": "1",          # savemoney.auto_settle: write the Fees Received slot at every save when owed
+    "save_balance_sync": "1",           # savemoney.sync: 0 = stop matching the balance to the save (fee saves still work)
     "fees_paid_auto": "1",              # savemoney.auto_settle: write the Fees paid slot at every save once fees reach fees_remind_at
     "auto_update": "1",                 # 1 = install verified updates by themselves when nobody is driving. On for
                                         # new companies (2.0.10); existing ones keep the value they already had
@@ -452,6 +453,8 @@ def init(path):
         m.init()
     from . import discord_login                          # 2.2.03: Sign in with Discord (users.discord_id)
     discord_login.init()
+    from . import settings_tools                         # 2.2.10: the settings change history
+    settings_tools.init()
     if setting("repair_cost_lowered") != "1":            # 0.02: 180 per 1% wear made repairs cost far too much
         if setting("repair_cost_per_pct") == "180":
             set_setting("repair_cost_per_pct", "40")

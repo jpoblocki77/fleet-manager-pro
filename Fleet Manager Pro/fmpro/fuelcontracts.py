@@ -14,7 +14,7 @@ import time
 
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
-from . import db, growth
+from . import db, growth, units
 from .auth import game_scope, game_sql, login_required, user
 
 bp = Blueprint("fuelcontracts", __name__)
@@ -24,7 +24,7 @@ DAYS = 60
 DISCOUNT = 0.08
 MIN_L, MAX_L = 500, 100000
 MIN_GAL, MAX_GAL = 150, 26000             # ATS contracts are bought in US gallons (about the same range)
-L_PER_GAL = 3.785411784
+L_PER_GAL = units.L_PER_GAL
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS fuel_contracts (

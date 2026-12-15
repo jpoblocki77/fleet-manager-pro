@@ -18,11 +18,19 @@
   FMP.units = document.body?.dataset.units || "imperial";
   FMP.cur = document.body?.dataset.currency || "$";
   FMP.imp = () => FMP.units === "imperial";
-  FMP.speed = (kmh) => (FMP.imp() ? kmh * 0.621371 : kmh);
+  // one set of conversion numbers, the same as fmpro/units.py (the page passes them in data-unitk)
+  FMP.K = Object.assign({ KM_PER_MI: 1.609344, L_PER_GAL: 3.785411784, LB_PER_KG: 2.2046226218, L100_MPG: 235.214583 },
+    (() => { try { return JSON.parse(document.body?.dataset.unitk || "{}"); } catch (e) { return {}; } })());
+  FMP.distVal = (km) => (FMP.imp() ? km / FMP.K.KM_PER_MI : Number(km));
+  FMP.rateVal = (perKm) => (FMP.imp() ? perKm * FMP.K.KM_PER_MI : Number(perKm));       // money per km -> per mi/km
+  FMP.priceVal = (perL) => (FMP.imp() ? perL * FMP.K.L_PER_GAL : Number(perL));          // money per litre -> per gal/L
+  FMP.econ = (l100, d = 1) => (!(l100 > 0) ? "—" : FMP.imp() ? (FMP.K.L100_MPG / l100).toFixed(d) + " mpg" : Number(l100).toFixed(d) + " L/100 km");
+  FMP.speed = (kmh) => (FMP.imp() ? kmh / FMP.K.KM_PER_MI : kmh);
   FMP.speedU = () => (FMP.imp() ? "mph" : "km/h");
-  FMP.dist = (km, d = 0) => (FMP.imp() ? (km * 0.621371).toFixed(d) + " mi" : Number(km).toFixed(d) + " km");
-  FMP.mass = (kg) => (FMP.imp() ? Math.round(kg * 2.20462).toLocaleString() + " lb" : (kg / 1000).toFixed(1) + " t");
-  FMP.liq = (l, d = 0) => (FMP.imp() ? (l * 0.264172).toFixed(d) + " gal" : Number(l).toFixed(d) + " L");
+  FMP.speedTxt = (kmh) => Math.round(FMP.speed(kmh)) + " " + FMP.speedU();
+  FMP.dist = (km, d = 0) => FMP.distVal(km).toFixed(d) + (FMP.imp() ? " mi" : " km");
+  FMP.mass = (kg) => (FMP.imp() ? Math.round(kg * FMP.K.LB_PER_KG).toLocaleString() + " lb" : (kg / 1000).toFixed(1) + " t");
+  FMP.liq = (l, d = 0) => (FMP.imp() ? (l / FMP.K.L_PER_GAL).toFixed(d) + " gal" : Number(l).toFixed(d) + " L");
   FMP.money = (v) => (v < 0 ? "-" : "") + FMP.cur + Math.abs(Math.round(v)).toLocaleString();
   FMP.pres = (psi) => (FMP.imp() ? Math.round(psi) + " psi" : (psi * 0.0689476).toFixed(1) + " bar");
   FMP.temp = (c) => (FMP.imp() ? Math.round(c * 9 / 5 + 32) + "°F" : Math.round(c) + "°C");
@@ -423,7 +431,7 @@
           const [sx, sy0] = toScreen(r.p[0], r.p[1]), sy = sy0 + 16 * dpr;
           if (sx < -40 || sy < -20 || sx > W + 40 || sy > H + 20) return;
           const f = hi > lo ? (p - lo) / (hi - lo) : 0.5;
-          const txt = FMP.cur + (FMP.imp() ? p / 0.264172 : p).toFixed(2);
+          const txt = FMP.cur + FMP.priceVal(p).toFixed(2);
           const w = ctx.measureText(txt).width + 10 * dpr, h = 16 * dpr;
           ctx.fillStyle = `hsl(${Math.round(125 * (1 - f))},62%,36%)`;
           ctx.beginPath(); ctx.roundRect ? ctx.roundRect(sx - w / 2, sy - h / 2, w, h, 8 * dpr) : ctx.rect(sx - w / 2, sy - h / 2, w, h); ctx.fill();

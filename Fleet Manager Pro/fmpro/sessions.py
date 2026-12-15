@@ -7,13 +7,13 @@ import time
 
 from flask import Blueprint, abort, render_template, request
 
-from . import db
+from . import db, units
 from .auth import can, login_required, user
 
 bp = Blueprint("sessions", __name__)
 GAP = 30 * 60                      # seconds without the game: the session ended
 MIN_LEN = 5 * 60                   # shorter, with nothing delivered: not shown
-KM_PER_MI = 1.609344
+KM_PER_MI = units.KM_PER_MI
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS play_sessions (
     id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, game TEXT DEFAULT '', start REAL NOT NULL, end REAL NOT NULL);
@@ -84,7 +84,8 @@ def listing(uid, limit=20):
 def summary(uid, s):
     jobs = s["jobs"]
     imp = _imperial(uid)
-    unit, per = ("mi", KM_PER_MI) if imp else ("km", 1.0)
+    us = "imperial" if imp else "metric"
+    unit, per = units.per_unit(us)
     cur = db.setting("currency", "$") or "$"
     km = sum((j["driven_km"] or j["planned_km"] or 0) for j in jobs)
     rev = sum(j["revenue"] or 0 for j in jobs)
@@ -106,7 +107,7 @@ def summary(uid, s):
         lines.append(f"{len(jobs)} load{'s' if len(jobs) != 1 else ''}, {km / per:,.0f} {unit}, {mins // 60}h {mins % 60:02d}m behind the wheel")
         for i, j in enumerate(jobs, 1):
             mass = j["cargo_mass"] or 0
-            m = f"{mass * 2.20462:,.0f} lb" if imp else f"{mass / 1000:,.1f} t"
+            m = units.mass(mass, us)
             lines.append(f"  {i}. {j['cargo'] or 'Cargo'}{' (' + m + ')' if mass else ''}: {j['source_city']} → {j['destination_city']}, "
                          f"{cur}{(j['revenue'] or 0):,.0f}" + (f", {(j['cargo_damage'] or 0) * 100:.1f}% damage" if (j["cargo_damage"] or 0) >= 0.005 else ""))
         lines.append(f"Earned {cur}{rev:,.0f} · profit {cur}{profit:,.0f}" + (f" · fuel {cur}{fuel:,.0f}" if fuel else "")

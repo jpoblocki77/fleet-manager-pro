@@ -3,12 +3,13 @@ what each truck costs over time (with "losing money" and "repairs rising" flags)
 import time
 
 from . import db
+from . import units
 
 DAY = 86400
 DAMAGED = 0.005                    # 0.5% cargo damage or more counts as a damaged load
 KM = "COALESCE(NULLIF(j.driven_km, 0), j.planned_km, 0)"
 WHEN = "COALESCE(j.finished_at, j.started_at)"
-L100_TO_MPG = 235.215
+L100_TO_MPG = units.L100_MPG
 # Driving with no load, per truck per day (recorded by the tracker since 2.1.0: kilometres and the fuel it burned)
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS empty_driving (
@@ -271,7 +272,7 @@ def fuel_economy(since=0):
         l100 = r["litres"] / r["km"] * 100
         if not 5 < l100 < 200:                    # nonsense from a broken load
             continue
-        out.append(dict(r, l100=l100, mpg=235.215 / l100, cost_per_km=(r["cost"] or 0) / r["km"]))
+        out.append(dict(r, l100=l100, mpg=units.mpg(l100), cost_per_km=(r["cost"] or 0) / r["km"]))
     out.sort(key=lambda r: r["l100"])
     fleet = (sum(r["litres"] for r in out) / sum(r["km"] for r in out) * 100) if out else None
     return {"trucks": out, "fleet_l100": fleet}

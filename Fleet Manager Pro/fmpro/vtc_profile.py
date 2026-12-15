@@ -9,7 +9,7 @@ import urllib.parse
 
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
-from . import db
+from . import db, units
 from .auth import current_units, login_required, user
 
 bp = Blueprint("vtc", __name__)
@@ -107,7 +107,7 @@ def from_form(f):
     if len(p["languages"]) > MAX_LANGS:
         problems.append(f"Choose at most {MAX_LANGS} languages.")
     km = whole("month", 250_000)
-    p["asks"] = {"age": whole("age", 99), "km_month": round(km * 1.609344) if f.get("units") == "imperial" else km,
+    p["asks"] = {"age": whole("age", 99), "km_month": round(units.km_from(km, "imperial")) if f.get("units") == "imperial" else km,
                  "mic": f.get("mic") == "1", "dlc": clean_text(f.get("dlc"), LIMITS["dlc"]),
                  "trial": clean_text(f.get("trial"), LIMITS["trial"]), "text": clean_text(f.get("asks_text"), LIMITS["text"], True)}
     p["offers"] = [x for x in (clean_text(o, LIMITS["offer"]) for o in f.getlist("offer")) if x][:MAX_OFFERS]

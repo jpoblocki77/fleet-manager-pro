@@ -7,7 +7,7 @@ import json
 import secrets
 import time
 
-from . import bank, cdl, db, economy
+from . import bank, cdl, db, economy, units
 
 _rng = secrets.SystemRandom()   # game dice; the OS generator, not the predictable random module
 
@@ -485,7 +485,7 @@ def inspect(uid, v, job_id=None, truck_id=None, level=None):
         limit = 25000 if game == "ets2" else 20400   # kg of cargo before a standard rig goes over 40 t / 80,000 lb
         if v.get("cargo_mass", 0) > limit and not v.get("special_job"):
             over = v["cargo_mass"] - limit
-            add("WEIGHT", f"Overweight by about {over * 2.20462:,.0f} lb ({over / 1000:.1f} t) without a permit",
+            add("WEIGHT", f"Overweight by about {units.mass(over, game)} without a permit",
                 "violation", round(500 + over * 0.1))
         if v.get("cargo_damage", 0) > 0.05:
             add("SECURE", f"Load securement: cargo damaged {v['cargo_damage'] * 100:.0f}%", "warning", 0)

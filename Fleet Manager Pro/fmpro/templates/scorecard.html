@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-head">
   <div><h1>🎯 Driving Scorecard{% if not own %}: {{ who.display_name }}{% endif %}</h1>
-    <p>The last 30 days of delivered loads. Each load's drive score is half the load's own score and half its driving moments (harsh braking, speeding, collisions, long idles) per 100 km. Open a load to replay it with the moments on the map.{% if bonus > 0 %} A load with a drive score of {{ bonus_min|int }} or more earns a {{ bonus|money }} safe-trip bonus.{% endif %}</p></div>
+    <p>The last 30 days of delivered loads. Each load's drive score is half the load's own score and half its driving moments (harsh braking, speeding, collisions, long idles) per 100 {{ 'mi' if current_units() == 'imperial' else 'km' }}. Open a load to replay it with the moments on the map.{% if bonus > 0 %} A load with a drive score of {{ bonus_min|int }} or more earns a {{ bonus|money }} safe-trip bonus.{% endif %}</p></div>
 </div>
 <div class="grid g4" style="margin-bottom:16px" id="sc-stats">
   {{ stat('Drive score', (s.score ~ ' / 100') if s.score is not none else '—', 'grade ' ~ grade(s.score)) }}
@@ -22,7 +22,7 @@
   </div>
   <div class="card"><h2>Moments</h2><dl class="kv">
     {% for k, (ic, label) in KINDS.items() %}<dt>{{ ic }} {{ label }}</dt><dd>{{ s.totals[k] }}</dd>{% endfor %}
-  </dl><p class="small muted" style="margin-top:8px">Fewer moments per 100 km means a higher score.</p></div>
+  </dl><p class="small muted" style="margin-top:8px">Fewer moments per 100 {{ 'mi' if current_units() == 'imperial' else 'km' }} means a higher score.</p></div>
 </div>
 <div class="card flush" id="sc-loads" style="margin-top:16px"><div class="card-head pad"><h2>Loads</h2></div>
   <div class="table-wrap"><table><thead><tr><th>Load</th><th>Route</th><th class="num">🛑</th><th class="num">⚡</th><th class="num">💥</th><th class="num">⏸️</th><th class="num">Drive score</th></tr></thead><tbody>

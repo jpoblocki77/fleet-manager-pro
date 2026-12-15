@@ -199,9 +199,29 @@ def patched_bank(text, values):
     return text[:end] + "\n\n" + block + "\n" + text[end:]
 
 
+def game_version(game, game_dirs_=()):
+    """The installed game's version as "1.62" (from its exe's version resource), or None. Read-only."""
+    exe = {"ats": "amtrucks.exe", "ets2": "eurotrucks2.exe"}[game]
+    for d in game_dirs_:
+        p = os.path.join(d, "bin", "win_x64", exe)
+        try:
+            with open(p, "rb") as f:
+                raw = f.read()
+        except OSError:
+            continue
+        at = raw.find(b"\xbd\x04\xef\xfe\x00\x00\x01\x00")    # VS_FIXEDFILEINFO: signature, then struct version 1.0
+        while 0 <= at <= len(raw) - 16:
+            ms = struct.unpack_from("<I", raw, at + 8)[0]                  # dwFileVersionMS: major << 16 | minor
+            if 0 < ms >> 16 < 100:
+                return f"{ms >> 16}.{ms & 0xFFFF}"
+            at = raw.find(b"\xbd\x04\xef\xfe\x00\x00\x01\x00", at + 1)
+    return None
+
+
 def build_mod(game, ded, share, adjust, company="", game_dirs_=None):
     """The mod's .scs (a zip) as bytes, and the values it sets."""
-    text, _src = original_bank(game, game_dirs(game) if game_dirs_ is None else game_dirs_)
+    dirs = game_dirs(game) if game_dirs_ is None else game_dirs_
+    text, _src = original_bank(game, dirs)
     values = insurance_values(ded, share, adjust, original_values(text))
     bank = patched_bank(text, values)
     what = (f"Repairs: deductible {ded:,}, your share {share * 100:g}% of the bill. "
@@ -210,7 +230,9 @@ def build_mod(game, ded, share, adjust, company="", game_dirs_=None):
     name = ("Insurance - " + (company or "Fleet Manager Pro")).replace('"', "'").replace("\\", "")[:60]
     manifest = ("SiiNunit\n{\nmod_package : .package_name\n{\n\tpackage_version: \"" + time.strftime("%Y.%m.%d") + "\"\n"
                 f"\tdisplay_name: \"{name}\"\n\tauthor: \"Fleet Manager Pro\"\n\tcategory[]: \"other\"\n"
-                "\tdescription_file: \"description.txt\"\n}\n}\n")
+                "\tdescription_file: \"description.txt\"\n"
+                + (f"\tcompatible_versions[]: \"{ver}.*\"\n" if (ver := game_version(game, dirs)) else "")
+                + "}\n}\n")
     desc = (f"{name}\n\n{what}\n\nMade by Fleet Manager Pro. It replaces def/bank_data.sii, so it applies to every "
             "profile of this game while it is enabled.\n")
     buf = io.BytesIO()

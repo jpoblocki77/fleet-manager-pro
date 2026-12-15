@@ -354,13 +354,19 @@ def plan_cargo_job(save, src, dst, with_cargo, km, urgency, game="ats", game_dir
     player = _fields(pm.group(2))
     if any(player.get(k, "null") != "null" for k in ("current_job", "selected_job", "current_bus_job", "current_car_job")):
         raise SaveError("This save already has a job running. Deliver or cancel it in the game, save, and send again.")
-    names = [player.get("my_trailer"), player.get("assigned_trailer")]
-    names += re.findall(r"^ trailers\[\d+\]: (\S+?)\r?$", pm.group(2), re.M)
-    trailer = next((n for n in names if n and n != "null" and _unit(t, n)), None)
-    if not trailer:
+    hooked = [player.get("my_trailer"), player.get("assigned_trailer")]
+    listed = re.findall(r"^ trailers\[\d+\]: (\S+?)\r?$", pm.group(2), re.M)
+    found = {n: _fields(_unit(t, n)[1]) for n in dict.fromkeys(hooked + listed) if n and n != "null" and _unit(t, n)}
+    if not found:
         raise SaveError("Cargo Market jobs go on your own trailer, and this save has none. "
                         "Buy a trailer, or send the contract to the freight market.")
-    tr = _fields(_unit(t, trailer)[1])
+    # the trailer you're hooked to; else one of your own (the list can also hold a company trailer from an
+    # earlier job, is_private: false, still marked with its cargo), an empty one first
+    trailer = next((n for n in hooked if n in found), None)
+    if not trailer:
+        own = [n for n in found if found[n].get("is_private") != "false"] or list(found)
+        trailer = next((n for n in own if found[n].get("cargo_mass", "0") == "0"), own[0])
+    tr = found[trailer]
     if tr.get("cargo_mass", "0") != "0":
         raise SaveError("Your trailer still has cargo on it in this save. Unload it, save, and send again.")
     tdef = _unit(t, tr.get("trailer_definition", ""))

@@ -3,7 +3,7 @@
 {% block title %}Fuel Contracts{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>Fuel Contracts</h1><p>Buy diesel ahead at a locked price, {{ discount }}% under today's average pump price. Company fill-ups in that game draw on the contract until it runs out or {{ days }} days pass; fuel left over then is lost, so buy what the fleet burns. ATS contracts are in US gallons, ETS2 ones in litres.</p></div>
+  <div><h1>Fuel Contracts</h1><p>Buy diesel ahead at a locked price, {{ discount }}% under today's average pump price. Company fill-ups in that game draw on the contract until it runs out or {{ days }} days pass; fuel left over then is lost, so buy what the fleet burns.{% if games|length > 1 %} ATS contracts are in US gallons, ETS2 ones in litres.{% endif %}</p></div>
   <div class="actions"><a class="btn" href="/fuel">{{ icon('fuel') }}Fuel &amp; AdBlue</a></div>
 </div>
 {% if not on %}<div class="flash info">Company growth spending is off (Settings → Economy).</div>{% endif %}

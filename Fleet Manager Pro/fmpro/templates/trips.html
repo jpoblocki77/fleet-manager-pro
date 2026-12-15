@@ -43,7 +43,7 @@
     });
   })();
   </script>
-  <p class="small muted">Pick a contract or type the cities. Blank pay is estimated from what that cargo has paid per {{ 'mile' if current_units() == 'mi' else 'km' }}; the deadline is hours from the start.</p>
+  <p class="small muted">Pick a contract or type the cities. Blank pay is estimated from what that cargo has paid per {{ 'mile' if current_units() == 'imperial' else 'km' }}; the deadline is hours from the start.</p>
   <div class="actions"><button class="btn sm" name="action" value="preview">Work it out</button><button class="btn sm primary" name="action" value="save">Save trip</button></div>
 </form>
 {% endif %}

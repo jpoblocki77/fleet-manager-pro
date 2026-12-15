@@ -63,12 +63,12 @@
 <div class="card" id="fuel-alerts" style="margin-top:16px">
   <div class="card-head"><h2>Diesel price alerts</h2></div>
   <p class="small muted" style="margin:0 0 8px">Get a notice when you drive into a state or country whose diesel is at or under your price. Leave it empty to turn the alert off.</p>
-  <div class="grid g2">{% for g, gname, gal in (('ats', 'American Truck Simulator', true), ('ets2', 'Euro Truck Simulator 2', false)) %}
+  <div class="grid g2">{% for g, gname, gal in (('ats', 'American Truck Simulator', true), ('ets2', 'Euro Truck Simulator 2', false)) if not game_scope() or game_scope() == g %}
     <form method="post" action="/fuel/alert">{{ csrf() }}<input type="hidden" name="game" value="{{ g }}">
       <div class="field"><label>{{ gname }}: alert at or under ({{ S.currency }}/{{ 'gal' if gal else 'L' }})</label>
-        <input name="price" type="number" step="0.01" min="0" value="{{ '%.2f'|format(fa[g] * (3.785411784 if gal else 1)) if fa.get(g) else '' }}"></div>
+        <input name="price" type="number" step="0.01" min="0" value="{{ '%.2f'|format(U.price_val(fa[g], ('imperial' if gal else 'metric'))) if fa.get(g) else '' }}"></div>
       <button class="btn sm">Save</button>
-      <div class="small muted" style="margin-top:6px">Cheapest: {% for s, pr in fuelalerts.cheapest(g, 3) %}{{ s }} {{ (pr * (3.785411784 if gal else 1))|money(2) }}{{ ', ' if not loop.last }}{% endfor %}</div>
+      <div class="small muted" style="margin-top:6px">Cheapest: {% for s, pr in fuelalerts.cheapest(g, 3) %}{{ s }} {{ U.price_val(pr, ('imperial' if gal else 'metric'))|money(2) }}{{ ', ' if not loop.last }}{% endfor %}</div>
     </form>{% endfor %}</div>
 </div>
 {% endblock %}

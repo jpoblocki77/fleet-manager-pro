@@ -46,7 +46,10 @@ def check(job, now=None):
     from . import bank, economy
     route = f"{job.get('source_city')} → {job.get('destination_city')}"
     economy.post("fuel bonus", -bonus, f"Fuel-efficiency bonus job #{job['id']}", job_id=job["id"])
-    bank.earn(job["user_id"], bonus, f"Fuel-efficiency bonus for {route} ({mine:.1f} vs fleet {avg:.1f} L/100 km)",
+    from . import units                              # mpg for ATS, L/100 km for ETS2
+    g_ = job.get("game") or "ats"
+    how = f"{units.economy_val(mine, g_):.1f} vs fleet {units.economy(avg, g_)}"
+    bank.earn(job["user_id"], bonus, f"Fuel-efficiency bonus for {route} ({how})",
               job["id"])
     db.notify(job["user_id"], f"⛽ Fuel-efficiency bonus: {db.setting('currency', '$')}{bonus:,.2f} for job #{job['id']}"
               " (better than the fleet average).", f"/jobs/{job['id']}", "success")

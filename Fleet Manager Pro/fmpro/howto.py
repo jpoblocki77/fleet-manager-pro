@@ -470,7 +470,16 @@ def guide():
                 out.append(text)
         else:
             out.append(step)
+    from . import units
     from .i18n import tr
+    word = "mile" if units.imp() else "km"          # the steps are written for both games; show the viewer's unit
+    try:
+        from .nextload import short_km
+        short = short_km()[1]                         # the company's own limit, in the viewer's units
+    except Exception:                                 # noqa: BLE001  the step still reads fine with the usual limit
+        short = "500 mi" if word == "mile" else "800 km"
+    out = [s.replace("per mile (or km)", f"per {word}").replace("per mile", f"per {word}")
+           .replace("500 mi (800 km)", short) for s in out]
     return [tr(s) for s in out] or None
 
 

@@ -54,7 +54,7 @@
   const kv = (rows) => rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
 
   const cents = (v) => FMP.cur + Number(v || 0).toLocaleString([], { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const perUnit = (p) => cents(imp ? p * 3.785411784 : p) + (imp ? "/gal" : "/L");
+  const perUnit = (p) => cents(FMP.priceVal(p)) + (imp ? "/gal" : "/L");
   // the price where the truck is now, and what filling this tank to the top would cost
   function priceRows(prices, price, room, isFuel) {
     if (!prices) return [];
@@ -74,7 +74,7 @@
       $("#fl-fuel-badge").innerHTML = badge(v.fuel_warning, v.fuel_pct, v.fuel_warning_factor);
       $("#fl-ad-badge").innerHTML = badge(v.adblue_warning, v.adblue_pct, v.adblue_warning_factor);
       const per100 = (v.fuel_avg_consumption || 0) * 100;
-      const cons = imp ? (per100 > 0 ? fixed(235.215 / per100, 1) + " mpg" : "—") : (per100 > 0 ? fixed(per100, 1) + " L/100 km" : "—");
+      const cons = FMP.econ(per100);
       const hrs = v.speed_kmh > 5 && v.fuel_range > 0 ? v.fuel_range / v.speed_kmh : 0;
       $("#fl-fuel-kv").innerHTML = kv([["In the tank", FMP.liq(v.fuel)], ["Tank size", FMP.liq(v.fuel_capacity)],
         ["Range", v.fuel_range > 0 ? FMP.dist(v.fuel_range) : "—"], ["Average use", cons],

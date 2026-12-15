@@ -19,8 +19,8 @@ import time
 
 from flask import Blueprint, render_template
 
-from . import db
-from .auth import login_required
+from . import db, units
+from .auth import game_sql, login_required
 
 bp = Blueprint("roadside", __name__)
 _rng = secrets.SystemRandom()
@@ -151,14 +151,14 @@ def weigh(uid, v, job_id=None, truck_id=None):
         over = mass - limit
         fine = training.cut_fine(uid, round(500 + over * 0.1))
         result = "overweight"
-        detail = f"overweight by {over / 1000:.1f} t ({over * 2.20462:,.0f} lb) with no permit"
+        detail = f"overweight by {units.mass(over, game or 'ats')} with no permit"
         if fine:
             bank.fine(uid, "weigh station fine", fine, "Weigh station: overweight load", job_id)
             if job_id:
                 db.ex("UPDATE jobs SET fines = fines + ? WHERE id=?", (fine, job_id))
     else:
         result = "passed"
-        detail = f"passed the scale ({mass / 1000:.1f} t of cargo)"
+        detail = f"passed the scale ({units.mass(mass, game or 'ats')} of cargo)"
     return _record("weigh", uid, job_id, truck_id, v, result, fine, 0, detail)
 
 
@@ -276,7 +276,8 @@ def process(now=None):
 @login_required
 def page():
     r = rating()
-    events = db.q("""SELECT e.*, u.display_name FROM roadside_events e LEFT JOIN users u ON u.id=e.user_id
-                     ORDER BY e.created_at DESC LIMIT 50""")
+    cond, gargs = game_sql("e.game")                # ATS only / ETS2 only in the top bar: just that game's stops
+    events = db.q(f"""SELECT e.*, u.display_name FROM roadside_events e LEFT JOIN users u ON u.id=e.user_id
+                      WHERE 1=1{cond} ORDER BY e.created_at DESC LIMIT 50""", gargs)
     return render_template("safety.html", r=r, events=events, KINDS=KINDS, pay=pay_pct, RATINGS=RATINGS,
                            window=WINDOW_DAYS, min_loads=MIN_LOADS, cond=CONDITIONAL_AT, bad=UNSATISFACTORY_AT)

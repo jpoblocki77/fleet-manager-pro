@@ -110,10 +110,10 @@
   {% else %}<tr><td colspan="8" class="empty">No truck has loads or repairs in the last 6 months.</td></tr>{% endfor %}</tbody></table></div></div>
 
 <div class="grid g2">
-  <div class="card flush"><div class="card-head pad"><h2>Fuel economy</h2><span class="right small muted">{% if econ.fleet_l100 %}fleet {{ ('%.1f mpg'|format(235.215 / econ.fleet_l100)) if unit == 'mi' else ('%.1f L/100 km'|format(econ.fleet_l100)) }}{% endif %}</span></div>
+  <div class="card flush"><div class="card-head pad"><h2>Fuel economy</h2><span class="right small muted">{% if econ.fleet_l100 %}fleet {{ U.economy(econ.fleet_l100, ('imperial' if unit == 'mi' else 'metric')) }}{% endif %}</span></div>
     <div class="table-wrap"><table><thead><tr><th>Truck</th><th class="num">Loads</th><th class="num">{{ 'mpg' if unit == 'mi' else 'L/100 km' }}</th><th class="num">Fuel per {{ unit }}</th></tr></thead><tbody>
     {% for t in econ.trucks %}<tr><td><a href="/fleet/truck/{{ t.id }}">{{ t.brand }} {{ t.model }}</a> <span class="small faint">{{ t.plate }}</span></td><td class="num">{{ t.loads }}</td>
-      <td class="num"><b>{{ '%.1f'|format(t.mpg if unit == 'mi' else t.l100) }}</b></td><td class="num">{{ rate(t.cost_per_km * (1.609344 if unit == 'mi' else 1)) }}</td></tr>
+      <td class="num"><b>{{ '%.1f'|format(t.mpg if unit == 'mi' else t.l100) }}</b></td><td class="num">{{ rate(U.rate_val(t.cost_per_km, ('imperial' if unit == 'mi' else 'metric'))) }}</td></tr>
     {% else %}<tr><td colspan="4" class="empty">No loads with fuel figures in this period.</td></tr>{% endfor %}</tbody></table></div></div>
   <div class="card"><div class="card-head"><h2>Cargo damage &amp; fines</h2></div>
     {% set tt = dmg.total %}
@@ -136,7 +136,7 @@
       <td class="num {{ 'neg' if (b.vs_base or 0) > 0.5 }}">{% if loop.first %}<span class="faint">base</span>{% else %}{{ '%+.0f'|format(b.vs_base or 0) }}%{% endif %}</td></tr>
     {% else %}<tr><td colspan="6" class="empty">No delivered loads with fuel figures in this period.</td></tr>{% endfor %}</tbody></table></div>
     <p class="small muted pad" style="margin:0">{% if fuelw.has_empty %}Empty is measured by the tracker while you drive with no cargo (the Empty row shows distance instead of loads).{% else %}An Empty row appears once the tracker has seen you drive with no cargo: it records that from this version on.{% endif %}
-      Fuel per {{ unit }} uses what you paid for diesel{% if fuelw.price %} ({{ (fuelw.price * (3.78541 if unit == 'mi' else 1))|money(2) }} per {{ 'gallon' if unit == 'mi' else 'litre' }} on average){% endif %}.</p>
+      Fuel per {{ unit }} uses what you paid for diesel{% if fuelw.price %} ({{ U.price_val(fuelw.price, ('imperial' if unit == 'mi' else 'metric'))|money(2) }} per {{ 'gallon' if unit == 'mi' else 'litre' }} on average){% endif %}.</p>
   </div>
   <div class="card"><div class="card-head"><h2>What weight costs in fuel</h2></div>
     <div id="chart-fuelw" style="height:240px"></div>

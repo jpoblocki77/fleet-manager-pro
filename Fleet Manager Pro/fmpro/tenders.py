@@ -8,7 +8,7 @@ import time
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
-from . import db
+from . import db, units
 from .auth import game_sql, login_required, user
 
 bp = Blueprint("tenders", __name__)
@@ -121,7 +121,8 @@ def bid(tid, rate_per_km, uid, now=None):
         return False, "That rate is too far from the shipper's estimate to be taken seriously."
     db.ex("INSERT OR REPLACE INTO tender_bids(tender_id, bidder, rate, created_at) VALUES (?,?,?,?)",
           (tid, US, round(rate, 4), now))
-    db.audit(uid, "tender bid", f"Tender #{tid} ({t['shipper']}): {rate:.3f}/km")
+    db.audit(uid, "tender bid", f"Tender #{tid} ({t['shipper']}): "
+             + f"{units.rate_val(rate, t['game']):.3f}/{units.dist_unit(t['game'])}")
     return True, f"Bid placed. Bidding closes in {max(1, round((t['closes_at'] - now) / 3600))} hours."
 
 

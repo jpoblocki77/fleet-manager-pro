@@ -5,7 +5,7 @@ so the overlay window only has to draw text. Settings are kept per driver in the
 """
 import json
 
-from . import db
+from . import db, units
 
 # key: (label, group, kind)   kind decides the formatting; "hos.*" keys come from the logbook, the rest from telemetry
 FIELDS = {
@@ -109,7 +109,8 @@ def value(key, v, hud, imperial, currency="$"):
     hos = (hud or {}).get("hos") or {}
     raw = hos.get(key[4:]) if key.startswith("hos.") else v.get(key)
     on_job = bool(v.get("on_job"))
-    dist = (lambda km, d=0: f"{_num(km) * 0.621371:,.{d}f} mi" if imperial else f"{_num(km):,.{d}f} km")
+    us = "imperial" if imperial else "metric"
+    dist = (lambda km, d=0: units.dist(_num(km), us, d))
     if kind == "speed":
         if key == "speed_limit_kmh" and _num(raw) < 1:
             return "—", ""
@@ -129,7 +130,7 @@ def value(key, v, hud, imperial, currency="$"):
     if kind == "onoff":
         return ("On" if raw else "Off"), ""
     if kind == "mass":
-        return (f"{_num(raw) * 2.20462:,.0f} lb" if imperial else f"{_num(raw) / 1000:,.1f} t") if on_job else "—", ""
+        return units.mass(_num(raw), us) if on_job else "—", ""
     if kind == "route":
         return (f"{v.get('source_city') or '?'} → {v.get('destination_city') or '?'}" if on_job else "Free roam"), ""
     if kind == "money":
@@ -142,7 +143,7 @@ def value(key, v, hud, imperial, currency="$"):
         be, rate = v.get("break_even_km"), v.get("job_rate_km")
         if not isinstance(be, (int, float)):
             return "—", ""
-        per, unit = (1.609344, "mi") if imperial else (1.0, "km")
+        unit, per = units.per_unit(us)
         text = f"{currency}{be * per:,.2f}/{unit}"
         if not on_job or not isinstance(rate, (int, float)):
             return text, ""
@@ -163,12 +164,12 @@ def value(key, v, hud, imperial, currency="$"):
     if kind == "pct1":
         return f"{_num(raw):.1f}%", ("warn" if _num(raw) > 10 else "")
     if kind == "liq":
-        return (f"{_num(raw) * 0.264172:,.0f} gal" if imperial else f"{_num(raw):,.0f} L"), ""
+        return units.vol(_num(raw), us), ""
     if kind == "economy":
         lkm = _num(raw)                                       # litres per km
         if lkm <= 0:
             return "—", ""
-        return (f"{1 / (lkm * 0.264172 / 0.621371):.1f} mpg" if imperial else f"{lkm * 100:.1f} L/100km"), ""
+        return units.economy(lkm * 100, us), ""
     if kind == "truck":
         return f"{v.get('truck_brand') or ''} {v.get('truck_name') or ''}".strip() or "—", ""
     if kind == "temp":

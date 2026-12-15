@@ -5,7 +5,7 @@ import datetime as _dt
 import logging
 import time
 
-from . import db
+from . import db, units
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS user_milestones (
@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS user_milestones (
 LOADS = (100, 250, 500, 1000)
 DIST = (10_000, 50_000, 100_000, 250_000)          # in the company's units (mi or km)
 REVENUE = (1_000_000, 5_000_000)
-MI = 1.609344
+MI = units.KM_PER_MI
 
 
 def init():

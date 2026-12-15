@@ -6,7 +6,7 @@ import threading
 import time
 import urllib.request
 
-from . import db
+from . import db, units
 
 # ------------------------------------------------------------------ levels & ranks
 RANKS = [  # (min level, name, colour)
@@ -245,7 +245,8 @@ def settle_job(job_id):
             import logging
             logging.getLogger(__name__).exception("service reminder check failed")
     webhook("delivery", f"**{user_name(job['user_id'])}** delivered **{job['cargo']}** "
-                        f"{route} — {km:.0f} km, {cur}{revenue:,.0f}, score {score}")
+                        f"{route} — " + units.dist(km, job["game"] or "ats")
+                        + f", {cur}{revenue:,.0f}, score {score}")
 
 
 def _version():

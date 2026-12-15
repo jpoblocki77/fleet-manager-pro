@@ -41,14 +41,14 @@
     if (!box) return;
     if (!a) { box.style.display = "none"; return; }
     const p = a.parts, perU = FMP.imp() ? " per mi" : " per km";
-    const per = a.per_km == null ? "" : ` · ${FMP.money(FMP.imp() ? a.per_km * 1.609344 : a.per_km)}${perU}`;
+    const per = a.per_km == null ? "" : ` · ${FMP.money(FMP.rateVal(a.per_km))}${perU}`;
     const cost = [["driver pay", p.pay], ["fuel", p.fuel], ["tolls", p.tolls], ["fines", p.fines], ["cargo damage", p.damage]]
       .filter(([, x]) => x >= 0.5).map(([k, x]) => `${k} ${FMP.money(x)}`).join(" · ");
     const f = a.fuel;
     const ftext = f.state === "ok" ? `Enough fuel: ${FMP.dist(f.range_km)} of range for ${FMP.dist(f.left_km)}.`
       : f.state === "tight" ? `Just enough fuel (${FMP.dist(f.range_km)} of range for ${FMP.dist(f.left_km)}): refuel to be safe.`
       : `Not enough fuel: about ${FMP.liq(f.short_l)} more needed to get there.`;
-    const unitP = (x) => FMP.cur + (FMP.imp() ? x / 0.264172 : x).toFixed(2) + (FMP.imp() ? "/gal" : "/L");
+    const unitP = (x) => FMP.cur + FMP.priceVal(x).toFixed(2) + (FMP.imp() ? "/gal" : "/L");
     const s0 = a.stops && a.stops[0];
     const stopTxt = s0 ? `Cheapest diesel on the way: <b>${esc(s0.place)}</b> (${esc(s0.city)}) ${unitP(s0.price)}` +
       (a.full_tank_saving ? `, about ${FMP.money(a.full_tank_saving)} less for a full tank than ${unitP(a.fuel_price)} here.` : ".") : "";
@@ -109,7 +109,7 @@
     // fluids
     $("#v-fluids").innerHTML = pctBar("Fuel " + FMP.liq(v.fuel), v.fuel_pct / 100, v.fuel_warning ? "" : "navy") +
       pctBar("AdBlue " + FMP.liq(v.adblue), v.adblue_pct / 100, v.adblue_warning ? "" : "navy") +
-      kv([["Range", FMP.dist(v.fuel_range)], ["Avg consumption", imp ? fixed(235.215 / Math.max(0.01, v.fuel_avg_consumption * 100), 1) + " mpg" : fixed(v.fuel_avg_consumption * 100, 1) + " L/100km"],
+      kv([["Range", FMP.dist(v.fuel_range)], ["Avg consumption", FMP.econ(Math.max(0.01, v.fuel_avg_consumption * 100))],
         ["Air pressure", FMP.pres(v.air_pressure)], ["Brake temp", FMP.temp(v.brake_temperature)], ["Oil pressure", FMP.pres(v.oil_pressure)],
         ["Oil temp", FMP.temp(v.oil_temperature)], ["Water temp", FMP.temp(v.water_temperature)], ["Battery", fixed(v.battery_voltage, 1) + " V"]]);
     // damage

@@ -12,6 +12,8 @@ or skipping time (sleeping, ferries, loading a save) ends the test at once; belo
 """
 import math
 
+from . import units
+
 LENGTH = 120            # in-game minutes for the whole test
 PREP_LIMIT = 60         # parts 1 and 2 must be done by then
 MIN_MOVING = 30         # in-game minutes on the move in the road part
@@ -202,7 +204,7 @@ def _road(st, v, prev, dt, diff, now, tol):
         if a["over_s"] >= 10:
             a["over_s"] = 0
             far = over > 20
-            by = f"{over / 1.609344:.0f} mph" if st["game"] == "ats" else f"{over:.0f} km/h"
+            by = units.speed(over, st["game"] or "ats")
             _take(st, f"Speeding ({by} over)", 4 if far else 2)
             if st["stage"] == "failed":
                 return

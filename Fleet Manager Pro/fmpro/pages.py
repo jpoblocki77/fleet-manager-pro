@@ -10,7 +10,7 @@ import time
 
 from flask import Blueprint, current_app, abort, flash, make_response, redirect, render_template, request, url_for
 
-from . import RES, bank, db, economy, fleetplus, licensing, online_id, perms, streaks, timeoff, updater
+from . import RES, bank, db, economy, fleetplus, licensing, online_id, perms, streaks, timeoff, updater, units
 from .auth import PASSWORD_RULE, game_scope, game_sql, can, create_user, login_required, role_level, units_for, user, valid_password
 from .telemetry import layout
 from .telemetry.reader import field_count
@@ -37,7 +37,7 @@ def txt(name, maxlen=200, src=None):
     return str((src or request.form).get(name, "")).strip()[:maxlen]
 
 
-KM_PER_MI, L_PER_GAL, KG_PER_LB = 1.609344, 3.785411784, 0.45359237
+KM_PER_MI, L_PER_GAL, KG_PER_LB = units.KM_PER_MI, units.L_PER_GAL, units.KG_PER_LB
 
 
 def unit_num(name, kind, lo=0.0, hi=1e12, default=0.0):
@@ -957,12 +957,11 @@ def dispatch_to_game(cid):
     if c["status"] == "open" and not can("dispatcher"):
         db.update("contracts", cid, status="assigned", assigned_user_id=u["id"])
     db.audit(u["id"], "contract sent to game", f"#{cid} -> {profile['name']}" + (" (Cargo Market)" if market == "cargo" else ""))
-    imp = units_for(c["game"]) == "imperial"         # the contract's game: ATS in miles and pounds, ETS2 metric
-    dist = f"{r['km'] * 0.621371:,.0f} mi" if imp else f"{r['km']:,} km"
+    dist = units.dist(r['km'], c["game"])            # the contract's game: ATS in miles and pounds, ETS2 metric
     if market == "cargo":
         body = (r.get("body") or "your").replace("_", " ")
         kg = r.get("kg")
-        weight = (f"{kg * 2.20462:,.0f} lb" if imp else f"{kg / 1000:,.1f} t") if kg else None
+        weight = units.mass(kg, c["game"]) if kg else None
         flash(f"Contract #{cid} is in {c['game'].upper()} profile \"{profile['name']}\" as the save \"{title}\". "
               f"In the game: Load game, pick that save. The Cargo Market job is already running with the cargo loaded "
               f"on your own trailer: {r['units']} units of {r['cargo'].replace('_', ' ')}"
@@ -2505,6 +2504,8 @@ UNIT_SETTINGS = {
     "speeding_tolerance_kmh": (1 / KM_PER_MI, 1, "Speeding tolerance (mph)", "Speeding tolerance (km/h)"),
     "nl_short_km": (1 / KM_PER_MI, 0, "Short load limit (mi)", "Short load limit (km)"),
     "fuel_bonus_min_km": (1 / KM_PER_MI, 0, "Fuel bonus: shortest load (mi)", "Fuel bonus: shortest load (km)"),
+    "tender_base_rate": (KM_PER_MI, 3, "Tender rate when there's no history (per mile)",
+                         "Tender rate when there's no history (per km)"),
 }
 
 
@@ -2592,11 +2593,15 @@ def theme_preview():
 @bp.route("/settings", methods=["GET", "POST"])
 @login_required(role="admin")
 def settings():
+    from . import settings_tools
     if request.method == "POST":
         section = request.form.get("section", "")
+        before = db.all_settings()                         # for the change history (Settings > Changes & backup)
         recap_was = db.setting("weekly_recap", "0")
         for key, (kind, arg) in SETTING_FIELDS.items():
             if f"has_{key}" not in request.form and key not in request.form:
+                continue
+            if key == "units" and section != "company":   # other tabs post units only to say what they're typed in
                 continue
             if kind == "bool":
                 db.set_setting(key, "1" if request.form.get(key) == "1" else "0")
@@ -2636,6 +2641,7 @@ def settings():
         if section == "company" and request.form.get("theme_reset") == "1":
             db.set_setting("theme_navy", "")
             db.set_setting("theme_accent", "")
+        settings_tools.record(user()["id"], before)
         db.audit(user()["id"], "settings", section)
         flash("Settings saved.", "success")
         return redirect(url_for("pages.settings", tab=section or None))
@@ -2646,6 +2652,7 @@ def settings():
     from .ops import CLEAR_CONFIRM, DISSOLVE_CONFIRM, data_counts, dissolved
     from .auth import current_units
     return render_template("settings.html", tab=tab, drivers=users_list(), uf=unit_settings_view(current_units()),
+                           st=settings_tools.view(tab),
                            data_counts=data_counts() if tab == "data" else None, clear_confirm=CLEAR_CONFIRM, dissolve_confirm=DISSOLVE_CONFIRM,
                            dissolved=dissolved(), game_start=_game_start_view() if tab == "telemetry" else None,
                            autostart=_autostart_view() if tab == "autostart" and can("owner") else None,

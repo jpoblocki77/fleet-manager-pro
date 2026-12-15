@@ -137,6 +137,8 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     app.register_blueprint(cdl_views.bp)
     from . import nextload
     app.register_blueprint(nextload.bp)
+    from . import settings_tools                     # Settings search, reset, export / import, change history
+    app.register_blueprint(settings_tools.bp)
     from . import customers
     app.register_blueprint(customers.bp)
     from . import move
@@ -247,35 +249,49 @@ def _logging_hooks(app):
 
 def _filters(app):
     from . import db, economy
+    import functools
+    from jinja2 import pass_context
 
-    from .auth import current_units
+    def _live(name):
+        """Jinja works out a filter on a fixed value ({{ 1000000|dist }}, {{ 5000|money }}) once, when the template is
+        compiled, and keeps that text for every viewer, so the first viewer's units, currency or time zone would stick.
+        A filter that takes the context is always run at render time. The plain function stays callable from Python."""
+        def register(f):
+            @pass_context
+            @functools.wraps(f)
+            def run(_ctx, *a, **k):
+                return f(*a, **k)
+            app.add_template_filter(run, name)
+            return f
+        return register
 
-    def units():
-        return current_units()
 
-    @app.template_filter("money")
+    @_live("money")
     def money(v, decimals=0):
         v = float(v or 0)
         cur = db.setting("currency", "$")
         s = f"{abs(v):,.{decimals}f}"
         return f"-{cur}{s}" if v < 0 else f"{cur}{s}"
 
-    @app.template_filter("dist")
-    def dist(km, decimals=0):
-        km = float(km or 0)
-        if units() == "imperial":
-            return f"{km * 0.621371:,.{decimals}f} mi"
-        return f"{km:,.{decimals}f} km"
+    from . import units as U
 
-    @app.template_filter("speed")
-    def speed(kmh):
-        kmh = float(kmh or 0)
-        return f"{kmh * 0.621371:.0f} mph" if units() == "imperial" else f"{kmh:.0f} km/h"
+    @_live("dist")
+    def dist(km, decimals=0, game=None):
+        return U.dist(km, game, decimals)
 
-    @app.template_filter("mass")
-    def mass(kg):
-        kg = float(kg or 0)
-        return f"{kg * 2.20462:,.0f} lb" if units() == "imperial" else f"{kg / 1000:,.1f} t"
+    @_live("speed")
+    def speed(kmh, game=None):
+        return U.speed(kmh, game)
+
+    @_live("mass")
+    def mass(kg, game=None):
+        return U.mass(kg, game)
+
+    @_live("economy")
+    def economy_f(l100, game=None, decimals=1):
+        return U.economy(l100, game, decimals)
+
+    app.jinja_env.globals["U"] = U           # U.rate_val(per_km), U.dist_unit(), U.price_val(per_litre) ...
 
     def ach_value(a, v):
         """An achievement number in the viewer's units: distance (mi / km), weight (lb / t), money or a count."""
@@ -288,11 +304,11 @@ def _filters(app):
             return money(v)
         return f"{int(v or 0):,}"
 
-    @app.template_filter("ach_desc")
+    @_live("ach_desc")
     def ach_desc(a):
         return a["description"].replace("{need}", ach_value(a, a["need"]))
 
-    @app.template_filter("ach_progress")
+    @_live("ach_progress")
     def ach_progress(a):
         return f"{ach_value(a, a['current'])} / {ach_value(a, a['need'])}"
 
@@ -301,20 +317,17 @@ def _filters(app):
         from .whatsnew import items
         return items(notes)
 
-    @app.template_filter("liquid")
-    def liquid(litres, decimals=0):
-        litres = float(litres or 0)
-        if units() == "imperial":
-            return f"{litres * 0.264172:,.{decimals}f} gal"
-        return f"{litres:,.{decimals}f} L"
+    @_live("liquid")
+    def liquid(litres, decimals=0, game=None):
+        return U.vol(litres, game, decimals)
 
-    @app.template_filter("dt")
+    @_live("dt")
     def dt(ts, fmt="%b %d, %Y %H:%M"):
         if not ts:
             return "—"
         return _dt.datetime.fromtimestamp(float(ts)).strftime(fmt)
 
-    @app.template_filter("ago")
+    @_live("ago")
     def ago(ts):
         if not ts:
             return "never"

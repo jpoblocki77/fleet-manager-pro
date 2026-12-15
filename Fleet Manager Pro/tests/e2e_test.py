@@ -1124,6 +1124,14 @@ def main():
     refused(cm_txt.replace(" data[1]: 0", " data[1]: 2"), "already has a job running", "a save with a Cargo Market job taken is refused")
     refused(cm_txt.replace(" trailers[0]: _nameless.t.1", " trailers[0]: null"), "on your own trailer", "a save without an own trailer is refused")
     refused(cm_txt.replace(" cargo_mass: 0", " cargo_mass: &4686c180"), "still has cargo on it", "a loaded trailer is refused")
+    # a company trailer from an earlier job listed first, still marked loaded: the job goes on your own empty one
+    co_tr_ = cm_txt.replace(" trailers: 1" + NL + " trailers[0]: _nameless.t.1",
+                            " trailers: 2" + NL + " trailers[0]: _nameless.t.0" + NL + " trailers[1]: _nameless.t.1").replace(
+        "trailer : _nameless.t.1 {", NL.join(["trailer : _nameless.t.0 {", " trailer_definition: _nameless.td.1",
+                                              " cargo_mass: 17000", " is_private: false", " accessories: 0", "}", "",
+                                              "trailer : _nameless.t.1 {"]))
+    check(savegame.plan_offer(savegame.Save(co_tr_), "ats", con, cl, cxy["ats"], "cargo")["trailer"] == "_nameless.t.1",
+          "a loaded company trailer in the list doesn't block the job: it goes on your own empty trailer")
     refused(cm_txt.replace(" registry: _nameless.r.1", ""), "isn't the one Fleet Manager Pro knows", "an unknown save layout is refused")
     del fake_map[("vp_epw_sit", "denver")]
     refused(cm_txt, "unloads trailers (a mod company?)", "a delivery company the map doesn't know is refused")
@@ -7778,6 +7786,142 @@ def main():
     finally:
         db.ex("UPDATE users SET game_pref=? WHERE username='boss'", (gpf_,))
         db.ex("DELETE FROM fuel_contracts WHERE id=?", (fce_,))
+    # ATS only in the top bar: Settings and other pages show miles, not km
+    gpf_ = db.val("SELECT game_pref FROM users WHERE username='boss'")
+    tbr_, cu_ = db.setting("tender_base_rate"), db.setting("units")
+    try:
+        db.set_setting("tender_base_rate", "1.8")
+        db.ex("UPDATE users SET game_pref='ats' WHERE username='boss'")
+        rp_ = c.get("/settings?tab=recruitment").get_data(as_text=True)
+        check("no history (per mile)" in rp_ and 'value="2.897"' in rp_,
+              "with ATS only picked, the tender rate setting is shown per mile")
+        post("/settings", {"section": "recruitment", "units": "imperial", "tender_base_rate": "3.2187"})
+        check(abs(db.setting_f("tender_base_rate") - 2.0) < 0.001, "a tender rate typed per mile is saved per km")
+        db.set_setting("units", "metric")
+        post("/settings", {"section": "economy", "units": "imperial", "adblue_price": "4.00"})
+        check(db.setting("units") == "metric", "saving the Economy tab leaves the company's units setting alone")
+        for pg_ in ("/scorecard", "/finance/fuel-tax", "/fuel", "/trips"):
+            t_ = c.get(pg_).get_data(as_text=True)
+            check("L/100 km" not in t_ and "per 100 km" not in t_ and "has paid per km" not in t_,
+                  f"with ATS only picked, {pg_} shows no km or L/100 km")
+        check("Euro Truck Simulator 2: alert" not in c.get("/fuel").get_data(as_text=True),
+              "with ATS only picked, the Fuel page has no ETS2 price alert")
+        db.ex("UPDATE users SET game_pref='ets2' WHERE username='boss'")
+        check("no history (per km)" in c.get("/settings?tab=recruitment").get_data(as_text=True),
+              "with ETS2 only picked, the tender rate setting is shown per km")
+    finally:
+        db.ex("UPDATE users SET game_pref=? WHERE username='boss'", (gpf_,))
+        db.set_setting("tender_base_rate", tbr_ or "1.8")
+        db.set_setting("units", cu_ or "imperial")
+    print("Settings: search, reset to default, export / import without secrets, change history with Undo")
+    import io as io_st_
+    from fmpro import settings_tools as st_
+    fp_was_ = db.setting("fuel_price")
+    hook_was_ = db.setting("discord_webhook")
+    cn_was_ = db.setting("company_name")
+    ws_was_ = db.setting("wear_soon_pct")
+    try:
+        with app.app_context():
+            idx_ = st_.search_index()
+        check(any(e_.get("key") == "fuel_price" for e_ in idx_) and all(e_.get("tab") for e_ in idx_),
+              f"the settings search knows every field and its tab ({len(idx_)} fields)")
+        st_page_ = c.get("/settings?tab=company").get_data(as_text=True)
+        check("Diesel price per gallon" in st_page_ or "Diesel price per litre" in st_page_,
+              "a setting labelled in the viewer's units is searchable by that label")
+        page_ = c.get("/settings?tab=economy").get_data(as_text=True)
+        check('id="set-search"' in page_, "the Settings page has a search box")
+        post("/settings", {"section": "economy", "fuel_price": "3.33"})
+        check("fuel_price" in st_.changed_keys(), "a setting changed from the default is marked changed")
+        h_ = db.one("SELECT * FROM settings_history WHERE key='fuel_price' ORDER BY id DESC LIMIT 1")
+        check(h_ and h_["new"] == "3.33" and h_["user_id"], "saving a setting records it in the change history")
+        check("3.33" in c.get("/settings?tab=history").get_data(as_text=True), "the change history shows the change")
+        r_ = post("/settings/reset", {"key": "fuel_price", "section": "economy"})
+        check(r_.status_code == 302 and st_._same(db.setting("fuel_price"), db.DEFAULT_SETTINGS["fuel_price"]),
+              "Reset puts one setting back to the default")
+        post(f"/settings/history/{h_['id']}/undo")
+        check(db.setting("fuel_price") == fp_was_ if h_["old"] is not None else True,
+              "Undo puts the setting back to the value before that change")
+        post("/settings", {"section": "economy", "fuel_price": "4.44", "adblue_price": "2.22"})
+        post("/settings/reset", {"key": ["fuel_price", "adblue_price"], "section": "economy"})
+        check("fuel_price" not in st_.changed_keys() and "adblue_price" not in st_.changed_keys(),
+              "Reset this tab puts every changed setting on it back to the default")
+        check(c.post("/settings/reset", data={"key": "fuel_price"}).status_code == 400, "Reset needs the CSRF token")
+        db.set_setting("discord_webhook", "https://discord.example/api/webhooks/1/secret-bit")
+        r_ = c.get("/settings/export")
+        ex_ = json.loads(r_.get_data(as_text=True))
+        check(r_.status_code == 200 and "attachment" in r_.headers.get("Content-Disposition", "")
+              and ex_.get("kind") == "settings" and "fuel_price" in ex_["settings"],
+              "Export downloads the settings as a file")
+        check(not any(st_.secret(k_) for k_ in ex_["settings"]) and "secret-bit" not in r_.get_data(as_text=True),
+              "Export leaves out webhooks, tokens and other secrets")
+        imp_ = {"app": "Fleet Manager Pro", "kind": "settings",
+                "settings": {"fuel_price": "5.55", "discord_webhook": "https://evil.example/x", "nope_key": "1",
+                             "wear_soon_pct": "9999", "company_name": "<b>Imported</b>"}}
+        r_ = post("/settings/import", {"file": (io_st_.BytesIO(json.dumps(imp_).encode()), "s.json")},
+                  content_type="multipart/form-data")
+        check(r_.status_code == 302 and db.setting("fuel_price") == "5.55", "Import sets the settings in the file")
+        check(db.setting("discord_webhook") == "https://discord.example/api/webhooks/1/secret-bit",
+              "Import never changes a secret such as the Discord webhook")
+        check(db.setting("wear_soon_pct") != "9999" and db.setting("nope_key") is None,
+              "Import leaves out unknown settings and values out of range")
+        check(db.one("SELECT 1 FROM settings_history WHERE key='fuel_price' AND source='import'") is not None,
+              "an import is recorded in the change history")
+        r_ = post("/settings/import", {"file": (io_st_.BytesIO(b"not json"), "s.json")}, content_type="multipart/form-data")
+        check(r_.status_code == 302 and db.setting("fuel_price") == "5.55", "Import refuses a file that isn't a settings file")
+        r_ = post("/settings/import", {"file": (io_st_.BytesIO(b"x" * (st_.MAX_IMPORT + 10)), "s.json")},
+                  content_type="multipart/form-data")
+        check(r_.status_code == 302 and db.setting("fuel_price") == "5.55", "Import refuses a file that's too big")
+        hs_ = c.get("/settings?tab=history").get_data(as_text=True)
+        check("evil.example" not in hs_ and "secret-bit" not in hs_, "the change history never shows a secret's value")
+        check(post("/settings/history/999999/undo").status_code == 404, "Undo of a change that isn't there is 404")
+    finally:
+        db.set_setting("fuel_price", fp_was_ if fp_was_ is not None else db.DEFAULT_SETTINGS.get("fuel_price", "1.5"))
+        db.set_setting("discord_webhook", hook_was_ or "")
+        db.set_setting("company_name", cn_was_)
+        db.set_setting("wear_soon_pct", ws_was_ if ws_was_ is not None else db.DEFAULT_SETTINGS["wear_soon_pct"])
+    # Every page, ATS only then ETS2 only: no units from the other game's system on the page
+    import html as html_mod_
+    gpf_ = db.val("SELECT game_pref FROM users WHERE username='boss'")
+    WRONG_ = {"ats": re.compile(r"\d\s?km\b|\bkm/h\b|L/100\s?km|\bper km\b|/km\b|\bkm\)|\bin km\b|\d\s?(?:litres?|L)\b(?!/)"),
+              "ets2": re.compile(r"\d\s?mi\b|\bmph\b|\bmpg\b|\d\s?gal\b|\bper mile\b|/mi\b|\bin miles\b|\d\s?lb\b|\bgallons?\b")}
+    # where both systems are shown on purpose (a dual hint, a unit picker, the other game's own record)
+    ALLOW_ = re.compile(r"\(\d[\d,.]*\s?(?:km|mi)\)|Imperial|Metric|km\s?/\s?mi|mi\s?/\s?km|miles or km|km or miles"
+                        r"|\b(?:ATS|ETS2)\)?:[^\n]{0,40}?\d[\d,.]*\s?(?:gal|L|lb|kg|mi|km)\b"   # a line labelled with its game
+                        r"|\d[\d,.]*\s?(?:mi|km)\s\(\d[\d,.]*\s?(?:km|mi)\)")                  # both systems: 621 mi (1,000 km)
+    skip_ = ("/logout", "/settings/export", "/backup", "/export", "/download", "/stream", "/events/stream", "/api/",
+             "/v1/", "/static", "/overlay", "/ics", ".ics", ".csv", ".json", ".xml", ".pdf", ".png", ".zip", "/sw.js",
+             "/manifest", "/push/", "/oauth", "/discord/login", "/shutdown", "/restart", "/update",
+             "/whats-new")                                  # the release notes describe both games
+    routes_ = sorted({r_.rule for r_ in app.url_map.iter_rules()
+                      if "GET" in r_.methods and not r_.arguments and not any(s_ in r_.rule for s_ in skip_)})
+    try:
+        for game_ in ("ats", "ets2"):
+            db.ex("UPDATE users SET game_pref=? WHERE username='boss'", (game_,))
+            bad_ = []
+            for rule_ in routes_:
+                try:
+                    r_ = c.get(rule_)
+                except Exception as e_:                      # noqa: BLE001  a page that breaks is a failure of its own
+                    bad_.append(f"{rule_}: {type(e_).__name__}")
+                    continue
+                if r_.status_code != 200 or "text/html" not in (r_.content_type or ""):
+                    continue
+                t_ = r_.get_data(as_text=True)
+                t_ = re.sub(r"(?is)<(script|style|template|select|textarea)\b.*?</\1>", " ", t_)
+                t_ = re.sub(r"(?s)<[^>]+>", " ", t_)
+                t_ = ALLOW_.sub(" ", html_mod_.unescape(t_))
+                hits_ = sorted({m_.group(0) for m_ in WRONG_[game_].finditer(t_)})
+                if hits_:
+                    seen_, ctx_ = set(), []
+                    for m_ in WRONG_[game_].finditer(t_):
+                        if m_.group(0) not in seen_ and len(ctx_) < 3:
+                            seen_.add(m_.group(0))
+                            ctx_.append(repr(" ".join(t_[max(0, m_.start() - 45): m_.end() + 15].split())))
+                    bad_.append(f"{rule_}: {', '.join(hits_[:4])} … {' ; '.join(ctx_)}")
+            check(not bad_, f"with {game_.upper()} only picked, {len(routes_)} pages show no "
+                            f"{'metric' if game_ == 'ats' else 'imperial'} units" + ("" if not bad_ else ": " + " | ".join(bad_[:12])))
+    finally:
+        db.ex("UPDATE users SET game_pref=? WHERE username='boss'", (gpf_,))
     # ATS only in the top bar hides ETS2 loads on the Scorecard, the accident report, Insights and Customer contracts
     gpf_ = db.val("SELECT game_pref FROM users WHERE username='boss'")
     bsid_ = db.val("SELECT id FROM users WHERE username='boss'")
@@ -8376,6 +8520,30 @@ def main():
           "a backup is saved before the first adjustment")
     check(_sm.sync(link_) is None and db.val("SELECT COUNT(*) FROM ledger WHERE category='save game'") == 1,
           "the same save is not read twice")
+    # 2.2.09: balance matching can be turned off while the Fees paid / Fees Received saves keep working
+    nadj0_ = db.val("SELECT COUNT(*) FROM ledger WHERE category='save game'")
+    post("/savegame/fees/auto", {"which": "balance", "on": "0"})
+    check(db.setting("save_balance_sync", "1") == "0" and "fee saves below still work" in c.get("/savegame").get_data(as_text=True),
+          "the Save game page turns balance matching off")
+    bq_dir_ = os.path.join(profA, "save", "quicksave")
+    sm_write(profA, "quicksave", 261000, 2.5)
+    r_bs_ = _sm.sync(link_, force=True)
+    check(r_bs_ and r_bs_["bank"] == 261000 and db.val("SELECT COUNT(*) FROM ledger WHERE category='save game'") == nadj0_,
+          "with balance matching off a new save books no adjustment")
+    fid_ = db.insert("save_fee_slots", key="company", amount=5000, bank_before=261000, game_time=0, source="quicksave",
+                     slot="fmp_test_none", status="pending", created_at=max(_tm.time() - 1, _sm.linked_at(link_) + 0.01))
+    sm_write(profA, "quicksave", 256500, -1)
+    _sm.sync(link_, force=True)
+    check(db.val("SELECT status FROM save_fee_slots WHERE id=?", (fid_,)) == "paid"
+          and db.val("SELECT COUNT(*) FROM ledger WHERE category='save game'") == nadj0_,
+          "with balance matching off a loaded Fees paid save is still recognised")
+    db.ex("DELETE FROM save_fee_slots WHERE id=?", (fid_,))
+    shutil.rmtree(bq_dir_, ignore_errors=True)
+    post("/savegame/fees/auto", {"which": "balance", "on": "1"})
+    _sm.sync(link_, force=True)
+    check(db.setting("save_balance_sync", "0") == "1"
+          and db.val("SELECT COUNT(*) FROM ledger WHERE category='save game'") == nadj0_,
+          "turning balance matching back on books nothing for the save it already matched")
     page_ = c.get("/savegame").get_data(as_text=True)
     check("What your save says" in page_ and "Tulsa" in page_ and "Dallas" in page_ and "Hired drivers" in page_
           and "Game loans" in page_, "the page shows the save's bank, game loans, hired drivers and garages")

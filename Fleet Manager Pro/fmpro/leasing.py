@@ -13,10 +13,10 @@ All distances are stored in km, money in the company currency.
 """
 import time
 
-from . import db, economy
+from . import db, economy, units
 
 WEEK = 7 * 86400
-KM_PER_MI = 1.609344
+KM_PER_MI = units.KM_PER_MI
 
 DEFAULT_PLANS = [  # name, weeks, km allowed, down %, APR %, residual %, excess $/km, early fee %
     ("Short Haul", 12, 25000 * KM_PER_MI, 5, 7.9, 75, 0.25 / KM_PER_MI, 40),
@@ -128,6 +128,12 @@ def _process(now=None):
                           f"/fleet/lease/{l['id']}", "warning")
 
 
+def _dist(km):
+    """A distance for a ledger line: the line is kept as written, and a truck isn't tied to one game, so it carries both
+    systems, the viewer's first (the company's outside a request): "621 mi (1,000 km)"."""
+    return f"{units.dist(km)} ({units.dist(km, 'ets2' if units.imp() else 'ats')})"
+
+
 def _finish(lease, action, user_id, new_plan=None, now=None):
     """End a lease: 'buyout', 'return' (also early), or 'renew' onto new_plan. Returns (cost, message)."""
     now = now or time.time()
@@ -148,14 +154,14 @@ def _finish(lease, action, user_id, new_plan=None, now=None):
             economy.post("lease early return", -fee, f"Lease #{lease['id']} early-termination fee - {label}")
         if st["excess_cost"]:
             economy.post("lease excess mileage", -st["excess_cost"],
-                         f"Lease #{lease['id']} {st['excess_km']:,.0f} km over the allotment - {label}")
+                         f"Lease #{lease['id']} {_dist(st['excess_km'])} over the allotment - {label}")
         cost = round(fee + st["excess_cost"], 2)
         db.update("trucks", lease["truck_id"], leased=0, status="returned", assigned_user_id=None, garage_id=None)
         msg = f"The {label} has gone back to the leasing company."
     elif action == "renew" and new_plan:
         if st["excess_cost"]:
             economy.post("lease excess mileage", -st["excess_cost"],
-                         f"Lease #{lease['id']} {st['excess_km']:,.0f} km over the allotment - {label}")
+                         f"Lease #{lease['id']} {_dist(st['excess_km'])} over the allotment - {label}")
         cost = st["excess_cost"]
         db.update("leases", lease["id"], status="renewed", ended_at=now, end_reason="renewed", end_cost=cost)
         new = start(lease["truck_id"], new_plan, lease["residual"], user_id, now)    # renewing leases the truck at its value now

@@ -65,7 +65,7 @@
   {% set imp = current_units() == 'imperial' %}
   <form method="post" action="/jobs/{{ j.id }}/finish" class="row" style="align-items:flex-end">{{ csrf() }}<input type="hidden" name="how" value="typed"><input type="hidden" name="units" value="{{ current_units() }}">
     <div class="field"><label>It paid</label><input name="revenue" type="number" step="1" min="0" required value="{{ (j.income or 0)|round|int }}"></div>
-    <div class="field"><label>Distance ({{ 'mi' if imp else 'km' }})</label><input name="driven_km" type="number" step="1" min="0" value="{{ ((j.driven_km or j.planned_km or 0) * (0.621371 if imp else 1))|round|int }}"></div>
+    <div class="field"><label>Distance ({{ 'mi' if imp else 'km' }})</label><input name="driven_km" type="number" step="1" min="0" value="{{ U.dist_val(j.driven_km or j.planned_km or 0, ('imperial' if imp else 'metric'))|round|int }}"></div>
     <button class="btn">Mark delivered</button>
   </form>
   {% if not can('admin') %}<p class="small muted">Typed in by hand, it's paid once a manager approves it.</p>{% endif %}
@@ -204,7 +204,7 @@ if (c && pts.length > 1) {
     const marks = evs.filter((e) => e.created_at <= t).map((e, k) => ({ id: 100 + k, x: e.x, z: e.z, color: e.moment ? "#e23552" : "#f0b429",
       label: (ICON[e.kind] || "•") + " " + e.kind.replace("_", " ") }));
     const truck = { id: 1, x: p.x, z: p.z, heading: p.heading, color: "#4d8fe0",
-      label: frac >= 1 ? dest : (imp ? Math.round(p.speed * 0.621371) + " mph" : Math.round(p.speed) + " km/h") };
+      label: frac >= 1 ? dest : FMP.speedTxt(p.speed) };
     m.set([{ color: "rgba(255,255,255,.18)", points: pts }, { color: "#e23552", points: done }], marks.concat([truck]));
     info.textContent = new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) +
       " · " + Math.round(frac * 100) + "% of the trip";

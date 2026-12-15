@@ -15,7 +15,7 @@
 {% for cat, m in get_flashed_messages(with_categories=true) if cat.startswith('ifta-') %}<div class="flash {{ cat[5:] }}" role="alert" style="margin-bottom:12px">{{ m }}</div>{% endfor %}
 <div class="grid g4" style="margin-bottom:16px">
   {{ stat('Distance', r.km|dist, r.loads ~ ' delivered load' ~ ('s' if r.loads != 1)) }}
-  {{ stat('Fuel used', r.used|liquid, 'fleet average ' ~ r.per_100 ~ ' L/100 km') }}
+  {{ stat('Fuel used', r.used|liquid, ('fleet average ' ~ U.economy(r.per_100)) if r.per_100 else 'no fuel logged') }}
   {{ stat('Fuel bought', r.bought|liquid, 'at fuel stops') }}
   {{ stat('Owed' if r.net >= 0 else 'Refund', (r.net if r.net >= 0 else -r.net)|money(2), ('filed' if r.filed else 'Q' ~ r.quarter ~ ' ' ~ r.year)) }}
 </div>

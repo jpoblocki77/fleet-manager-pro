@@ -15,10 +15,10 @@ import logging
 import math
 import time
 
-from . import db
+from . import db, units
 
 log = logging.getLogger("fmpro.finance")
-GALLON = 3.785411784
+GALLON = units.L_PER_GAL
 # US states: $ per gallon of diesel
 US_RATES = {"Arizona": .26, "Arkansas": .285, "California": .97, "Colorado": .325, "Idaho": .33, "Illinois": .74,
             "Iowa": .325, "Kansas": .26, "Louisiana": .20, "Missouri": .295, "Montana": .2975, "Nebraska": .30,
@@ -164,7 +164,8 @@ def file_quarter(game, year, q, uid):
                   filed_at=time.time(), filed_by=uid)
         if abs(r["net"]) >= 0.01:
             economy.post("fuel tax", -r["net"], f"IFTA Q{q} {year}: " + ("owed" if r["net"] > 0 else "refund"))
-        db.audit(uid, "ifta return", f"Q{q} {year}: {r['km']:.0f} km, net {r['net']:.2f}")
+        db.audit(uid, "ifta return", f"Q{q} {year}: "
+                 + units.dist(r['km'], game) + f", net {r['net']:.2f}")
     if r["net"] >= 0.01:
         return True, f"Q{q} {year} is filed: {cur}{r['net']:,.2f} fuel tax paid."
     if r["net"] <= -0.01:

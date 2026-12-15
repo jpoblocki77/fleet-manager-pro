@@ -57,6 +57,12 @@ def _add(tr, kind, v, now, speed, detail=""):
           (tr.job_id, tr.user_id, kind, now, v.get("x"), v.get("z"), round(speed, 1), detail[:120]))
 
 
+def _spd(v, kmh, unit=True):
+    """A speed in the game's own units: mph in ATS, km/h in ETS2."""
+    from . import units
+    return units.speed(kmh, v.get("game") or "ats", unit)
+
+
 def watch(tr, v, now, tol=5.0):
     """Called on every telemetry frame of a load. Keeps its own small state on the tracker."""
     if not tr.job_id or not on():
@@ -75,7 +81,7 @@ def watch(tr, v, now, tol=5.0):
         if 0 < dt <= 1.5:
             drop = (prev[1] - kmh) / dt
             if prev[1] > 25 and drop > BRAKE_KMH_PER_S:
-                _add(tr, "harsh_brake", v, now, prev[1], f"{prev[1]:.0f} → {kmh:.0f} km/h")
+                _add(tr, "harsh_brake", v, now, prev[1], f"{_spd(v, prev[1])} → {_spd(v, kmh)}")
         if dt <= 5 and (dmg - prev[2] > 0.004 or wear - prev[3] > 0.004):
             what = "cargo" if dmg - prev[2] > 0.004 else "truck"
             _add(tr, "collision", v, now, kmh, f"{what} damage +{max(dmg - prev[2], wear - prev[3]) * 100:.1f}%")
@@ -83,7 +89,7 @@ def watch(tr, v, now, tol=5.0):
     limit = v.get("speed_limit_kmh") or 0
     over = limit > 1 and kmh > limit + tol
     if over and not st.get("over"):
-        _add(tr, "speeding", v, now, kmh, f"{kmh:.0f} in a {limit:.0f} km/h zone")
+        _add(tr, "speeding", v, now, kmh, f"{_spd(v, kmh, False)} in a {_spd(v, limit)} zone")
     st["over"] = over
     # idling: stopped on the load with the engine running, not on a ferry or train
     if kmh < 1 and v.get("engine_enabled", True) and not (v.get("ferry") or v.get("train")):

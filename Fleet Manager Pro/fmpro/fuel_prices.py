@@ -15,7 +15,7 @@ import re
 import time
 import unicodedata
 
-from . import RES, db, economy
+from . import RES, db, economy, units
 
 log = logging.getLogger("fmpro.fluids")
 FAR = 14_000                        # game metres: further than this from any known city, the state isn't guessed
@@ -164,11 +164,11 @@ def book(uid, kind, litres, game, x, z, job_id=None, from_pct=None, to_pct=None)
     before = card_spent(uid, now) if card_limit() else 0.0
     db.insert("fuel_fills", user_id=uid, t=now, game=game, kind=kind, litres=litres, price=price, cost=cost, place=place,
               from_pct=from_pct, to_pct=to_pct, job_id=job_id)
-    amount = f"{litres:.0f} L" if kind == "fuel" else f"{litres:.1f} L"
+    amount = units.vol(litres, game, 0 if kind == "fuel" else 1)        # in the game's own units: gal for ATS, L for ETS2
     detail = f"{amount}{', ' + place if place else ''}"
     db.insert("job_events", job_id=job_id, user_id=uid, kind="refuel" if kind == "fuel" else "adblue", amount=cost,
               detail=detail, x=x, z=z, created_at=now)
-    text = f"{'Refuel' if kind == 'fuel' else 'AdBlue'}: {detail} ({economy.user_name(uid)})"
+    text = f"{'Refuel' if kind == 'fuel' else 'AdBlue'} {(game or 'ats').upper()}: {detail} ({economy.user_name(uid)})"
     from . import owneroperator
     if owneroperator.active(uid):          # an owner-operator buys their own fuel
         economy.post(kind, -cost, text + " - own truck", account="driver", user_id=uid, job_id=job_id)

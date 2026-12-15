@@ -17,12 +17,12 @@ from xml.sax.saxutils import escape  # nosec B406  # writes the Excel file's XML
 
 from flask import Blueprint, Response, abort, flash, redirect, render_template, request, url_for
 
-from . import db, economy
-from .auth import current_units, login_required, user
+from . import db, economy, units
+from .auth import login_required, user
 
 bp = Blueprint("reports", __name__)
 DAY = 86400
-KM_PER_MI = 1.609344
+KM_PER_MI = units.KM_PER_MI
 NOT_PROFIT = ("capital", "loan", "receivable", "share issue")                # money in that isn't earned
 TRANSFERS = ("investment", "reserve", "reserve cover")          # company money moved to its own accounts and back
 KM = "COALESCE(NULLIF(driven_km, 0), planned_km, 0)"
@@ -58,11 +58,9 @@ def next_month(key):
 
 # ------------------------------------------------------------------------------------------------ numbers
 def _units():
-    try:
-        imp = current_units() == "imperial"
-    except RuntimeError:                         # outside a request (tray, background)
-        imp = (db.setting("units", "imperial") or "imperial") == "imperial"
-    return ("mi", KM_PER_MI) if imp else ("km", 1.0)
+    """('mi', km per mile) or ('km', 1.0): the viewer's units, or the company's outside a request."""
+    from . import units
+    return units.per_unit()
 
 
 def money_txt(v, decimals=0):

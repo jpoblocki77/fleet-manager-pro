@@ -7,7 +7,7 @@ import time
 
 from flask import Blueprint, Response, abort, jsonify, request
 
-from . import db
+from . import db, units
 from flask import g
 
 from .auth import can, current_units, game_scope, login_required, units_for, user
@@ -303,7 +303,7 @@ def _codriver_say(v, hud, imperial):
     def num(x):
         return x if isinstance(x, (int, float)) and math.isfinite(x) else None
     lim = num(v.get("speed_limit_kmh"))
-    limit = round(lim * 0.621371 / 5) * 5 if lim and imperial else (round(lim) if lim else None)
+    limit = round(lim / units.KM_PER_MI / 5) * 5 if lim and imperial else (round(lim) if lim else None)
     if limit is not None and limit < 5:
         limit = None
     fuel, dmg = num(v.get("fuel_pct")), num(v.get("cargo_damage"))

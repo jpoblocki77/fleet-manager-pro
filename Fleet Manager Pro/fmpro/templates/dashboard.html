@@ -314,7 +314,7 @@ const daily = {{ daily|tojson }};
 FMP.chart(document.getElementById("chart-daily"), {
   labels: daily.map(d => d.d.slice(5)),
   series: [{ name: "Revenue", color: ACCENT, values: daily.map(d => d.revenue || 0) },
-           { name: "Distance", color: "#4d8fe0", type: "line", values: daily.map(d => (d.km || 0) * (FMP.imp() ? 0.621371 : 1)) }]
+           { name: "Distance", color: "#4d8fe0", type: "line", values: daily.map(d => FMP.distVal(d.km || 0)) }]
 });
 function mini() {
   FMP.get("/api/live").then(d => {

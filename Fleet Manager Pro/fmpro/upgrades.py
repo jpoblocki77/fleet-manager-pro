@@ -20,7 +20,7 @@ import time
 
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
-from . import db, growth
+from . import db, growth, units
 from .auth import login_required, user
 
 bp = Blueprint("upgrades", __name__)
@@ -141,7 +141,7 @@ def on_fill(uid, kind, litres, price, cost, game, now=None, job_id=None):
         record_saving(source, s, now, truck_id, uid)
     if total >= 0.01:
         names = ", ".join(SOURCES[s] for s in cuts)
-        growth.post("fuel savings", total, f"Fuel savings ({names}): {litres:.0f} L", now, job_id=job_id)
+        growth.post("fuel savings", total, f"Fuel savings ({names}) {(game or 'ats').upper()}: {units.vol(litres, game)}", now, job_id=job_id)
     return round(total, 2)
 
 

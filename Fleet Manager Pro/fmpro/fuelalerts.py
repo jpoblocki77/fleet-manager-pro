@@ -9,11 +9,11 @@ import time
 
 from flask import Blueprint, flash, redirect, request
 
-from . import db, fuel_prices
+from . import db, fuel_prices, units
 from .auth import login_required, units_for, user
 
 bp = Blueprint("fuelalerts", __name__)
-L_PER_GAL = 3.785411784
+L_PER_GAL = units.L_PER_GAL
 CHECK_S = 60
 COOLDOWN_S = 6 * 3600
 GAMES = ("ats", "ets2")

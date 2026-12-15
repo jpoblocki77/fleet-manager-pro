@@ -1,0 +1,102 @@
+{# Settings tools: the search box over every tab, "changed" markers with Reset, and the per-tab reset #}
+<div class="set-tools" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 14px">
+  <div style="position:relative;flex:1;min-width:240px;max-width:460px">
+    <input id="set-search" type="search" placeholder="Search all settings…" autocomplete="off" aria-label="Search all settings"
+           aria-controls="set-results" style="width:100%">
+    <div id="set-results" class="card" role="listbox" hidden
+         style="position:absolute;z-index:30;left:0;right:0;top:calc(100% + 4px);max-height:340px;overflow:auto;padding:4px"></div>
+  </div>
+  {% if st.changed_here %}
+  <form method="post" action="{{ url_for('settings_tools.reset') }}" id="set-reset-tab"
+        onsubmit="return confirm('Put the {{ st.changed_here|length }} changed setting(s) on this tab back to the defaults? You can undo it from Changes & backup.')">
+    {{ csrf() }}<input type="hidden" name="section" value="{{ tab }}">
+    {% for k in st.changed_here %}<input type="hidden" name="key" value="{{ k }}">{% endfor %}
+    <button class="btn ghost small" type="submit">Reset this tab to defaults ({{ st.changed_here|length }})</button>
+  </form>
+  {% endif %}
+  <span class="small muted">{{ st.changed|length }} setting{{ 's' if st.changed|length != 1 }} changed from the defaults</span>
+</div>
+<form method="post" action="{{ url_for('settings_tools.reset') }}" id="set-reset-one" hidden>{{ csrf() }}
+  <input type="hidden" name="section" value="{{ tab }}"><input type="hidden" name="key" id="set-reset-key"></form>
+<script>
+(function () {
+  var IDX = {{ st.index|tojson }}, CHANGED = {{ st.changed|tojson }}, DEF = {{ st.defaults|tojson }}, TAB = {{ tab|tojson }};
+  var NAMES = {{ st.tab_names|tojson }};
+  var box = document.getElementById("set-search"), out = document.getElementById("set-results"), pick = -1, hits = [];
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]; }); }
+  function go(it) {
+    var hash = it.key ? "#set-" + it.key : "#set-h-" + encodeURIComponent(it.label);
+    if (it.tab === TAB) { location.hash = hash; focusHash(); out.hidden = true; return; }
+    location.href = "?tab=" + encodeURIComponent(it.tab) + hash;
+  }
+  function show() {
+    var q = box.value.trim().toLowerCase();
+    if (q.length < 2) { out.hidden = true; return; }
+    var words = q.split(/\s+/);
+    hits = IDX.filter(function (it) {
+      var t = (it.label + " " + it.key.replace(/_/g, " ") + " " + (NAMES[it.tab] || "")).toLowerCase();
+      return words.every(function (w) { return t.indexOf(w) >= 0; });
+    }).slice(0, 25);
+    pick = hits.length ? 0 : -1;
+    out.innerHTML = hits.length ? hits.map(function (it, i) {
+      return '<div class="set-hit" role="option" data-i="' + i + '" style="padding:7px 9px;border-radius:6px;cursor:pointer' +
+             (i === pick ? ';background:var(--line)' : '') + '">' + esc(it.label) +
+             ' <span class="faint small">· ' + esc(NAMES[it.tab] || it.tab) + (CHANGED.indexOf(it.key) >= 0 ? ' · changed' : '') + '</span></div>';
+    }).join("") : '<div class="muted small" style="padding:8px">No setting matches “' + esc(box.value) + '”.</div>';
+    out.hidden = false;
+  }
+  box.addEventListener("input", show);
+  box.addEventListener("keydown", function (e) {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault(); if (!hits.length) return;
+      pick = (pick + (e.key === "ArrowDown" ? 1 : hits.length - 1)) % hits.length;
+      out.querySelectorAll(".set-hit").forEach(function (d, i) { d.style.background = i === pick ? "var(--line)" : ""; });
+    } else if (e.key === "Enter" && pick >= 0) { e.preventDefault(); go(hits[pick]); }
+    else if (e.key === "Escape") { out.hidden = true; }
+  });
+  out.addEventListener("mousedown", function (e) { var d = e.target.closest(".set-hit"); if (d) { e.preventDefault(); go(hits[+d.dataset.i]); } });
+  document.addEventListener("click", function (e) { if (!e.target.closest(".set-tools")) out.hidden = true; });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || "")) { e.preventDefault(); box.focus(); }
+  });
+
+  function fieldFor(key) {
+    var el = document.querySelector('main [name="' + key + '"]:not([type=hidden])') || document.querySelector('main [name="' + key + '"]');
+    return el && (el.closest(".field") || el.closest("label") || el.closest("tr") || el.parentNode);
+  }
+  function focusHash() {
+    var h = decodeURIComponent(location.hash || ""), el = null;
+    if (h.indexOf("#set-h-") === 0) {
+      var want = h.slice(7).toLowerCase();
+      document.querySelectorAll("main h2, main h3").forEach(function (x) { if (!el && x.textContent.trim().toLowerCase().indexOf(want) === 0) el = x; });
+    } else if (h.indexOf("#set-") === 0) { el = fieldFor(h.slice(5)); }
+    if (!el) return;
+    el.scrollIntoView({block: "center"});
+    el.style.transition = "box-shadow .3s"; el.style.boxShadow = "0 0 0 2px var(--accent, #c8102e)"; el.style.borderRadius = "8px";
+    setTimeout(function () { el.style.boxShadow = ""; }, 2600);
+    var inp = el.querySelector("input:not([type=hidden]),select,textarea"); if (inp) inp.focus({preventScroll: true});
+  }
+  window.addEventListener("hashchange", focusHash);
+  if (location.hash.indexOf("#set-") === 0) setTimeout(focusHash, 60);
+
+  // the "changed" marker and its Reset, beside each changed setting shown on this tab
+  CHANGED.forEach(function (key) {
+    var wrap = fieldFor(key); if (!wrap || wrap.querySelector(".set-changed")) return;
+    var where = wrap.querySelector("label") || wrap;
+    var b = document.createElement("span");
+    b.className = "set-changed badge"; b.style.cssText = "margin-left:6px;font-size:10px;cursor:default;vertical-align:middle";
+    b.title = DEF[key] !== undefined ? "Default: " + (DEF[key] === "1" ? "on" : DEF[key] === "0" ? "off" : DEF[key] || "(empty)") : "Changed from the default";
+    b.textContent = "changed";
+    var r = document.createElement("button");
+    r.type = "button"; r.className = "linkish small"; r.textContent = "reset";
+    r.style.cssText = "margin-left:6px;background:none;border:0;padding:0;color:var(--muted, #9aa);text-decoration:underline;cursor:pointer;font-size:11px";
+    r.addEventListener("click", function (e) {
+      e.preventDefault(); e.stopPropagation();
+      if (!confirm("Put this setting back to the default? Anything else you changed on this tab and haven't saved will be lost.")) return;
+      document.getElementById("set-reset-key").value = key; document.getElementById("set-reset-one").submit();
+    });
+    if (where.tagName === "LABEL" && where.querySelector("input[type=checkbox]")) { where.parentNode.insertBefore(r, where.nextSibling); where.parentNode.insertBefore(b, r); }
+    else { where.appendChild(b); where.appendChild(r); }
+  });
+})();
+</script>

@@ -159,7 +159,8 @@ def main():
                    "/fleet/truck/1/sell", "/events/1/manage", "/events/1/edit", "/leasing/new", "/leasing/plans/save",
                    "/leasing/plans/1/toggle", "/fleet/lease/1/end", f"/drivers/{mgr_id}/fire",
                    "/fleet/truck/1/delete", "/fleet/trailer/1/delete", "/fleet/clear-sold", "/drivers/purge-former",
-                   "/settings/update", "/settings/stop", "/settings/new-company", "/settings/game-start", "/settings/autostart", "/telemetry/restart", "/savegame/company", "/savegame/driver", "/reports/post", "/reports/goals", "/settings/tray-notify", "/cdl/issue-all", f"/cdl/driver/{boss_id}"]
+                   "/settings/update", "/settings/stop", "/settings/new-company", "/settings/game-start", "/settings/autostart", "/telemetry/restart", "/savegame/company", "/savegame/driver", "/reports/post", "/reports/goals", "/settings/tray-notify", "/cdl/issue-all", f"/cdl/driver/{boss_id}",
+                   "/settings/reset", "/settings/import", "/settings/history/1/undo"]
     bad = [u for u in admin_posts if drv.post(u, {"title": "x", "body": "y", "amount": "999", "plan": "standard",
                                                   "username": "evil", "password": "evilpw12", "brand": "a", "model": "b",
                                                   "city": "c", "name": "n", "destination_city": "d", "action": "delete",
@@ -174,7 +175,7 @@ def main():
     check(db.val("SELECT balance FROM personal_loans WHERE id=?", (bl,)) == 500, "a driver can't touch someone else's loan")
     db.ex("DELETE FROM personal_loans WHERE id=?", (bl,))
     for u in (f"/bank?driver={boss_id}", "/settings", "/recruitment", "/api/export/ledger.csv", "/api/telemetry/raw",
-              "/reports/2026-01/statement"):
+              "/reports/2026-01/statement", "/settings/export"):
         check(drv.get(u).status_code == 403, f"driver can't open {u}")
     check((db.val("SELECT COUNT(*) FROM ledger"), db.val("SELECT COUNT(*) FROM users")) == before, "nothing changed by refused requests")
 
