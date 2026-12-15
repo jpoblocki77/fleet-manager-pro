@@ -24,7 +24,7 @@ import time
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
 from . import db, perms
-from .auth import login_required, user
+from .auth import game_sql, login_required, user
 
 log = logging.getLogger(__name__)
 bp = Blueprint("customers", __name__)
@@ -361,7 +361,10 @@ def bonus_for(deals, from_company, to_company, cargo):
 def page():
     if perms.has("loads"):
         make_offers()
-    deals = db.q("SELECT * FROM customer_deals WHERE status IN ('offer','active') ORDER BY status='offer', id")
+    gw, ga = game_sql()                # ATS only / ETS2 only in the top bar: just that game's customers
+    dw, _ = game_sql("d.game")
+    deals = db.q("SELECT * FROM customer_deals WHERE status IN ('offer','active')" + gw + " ORDER BY status='offer', id",
+                 ga)  # nosec B608  # game_sql() is a fixed fragment
     now = time.time()
     for d in deals:
         if d["status"] == "active":
@@ -373,13 +376,15 @@ def page():
     table = reps()
     for d in deals:
         d["rep"] = rep_of(table, d["game"], d["company"]) or tier(REP_START)
-    rep_rows = db.q("SELECT * FROM customer_rep ORDER BY score DESC, loads DESC, company COLLATE NOCASE LIMIT 50")
+    rep_rows = db.q("SELECT * FROM customer_rep WHERE 1=1" + gw +
+                    " ORDER BY score DESC, loads DESC, company COLLATE NOCASE LIMIT 50", ga)  # nosec B608
     for r in rep_rows:
         r["tier"] = tier(r["score"])
-    past = db.q("SELECT * FROM customer_deals WHERE status IN ('done','ended') ORDER BY ended_at DESC LIMIT 20")
+    past = db.q("SELECT * FROM customer_deals WHERE status IN ('done','ended')" + gw + " ORDER BY ended_at DESC LIMIT 20",
+                ga)  # nosec B608
     loads = db.q("""SELECT l.*, j.source_city, j.destination_city, j.cargo, j.finished_at, d.company FROM customer_loads l
-                    JOIN jobs j ON j.id=l.job_id JOIN customer_deals d ON d.id=l.deal_id
-                    ORDER BY l.created_at DESC LIMIT 20""")
+                    JOIN jobs j ON j.id=l.job_id JOIN customer_deals d ON d.id=l.deal_id WHERE 1=1""" + dw +
+                " ORDER BY l.created_at DESC LIMIT 20", ga)  # nosec B608
     return render_template("customers.html", deals=deals, past=past, loads=loads, now=now, sides=SIDES, renew_max=RENEW_MAX,
                            clean=CLEAN_DAMAGE, max_active=MAX_ACTIVE,
                            reps=rep_rows)

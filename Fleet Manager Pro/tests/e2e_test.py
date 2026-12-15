@@ -6352,6 +6352,21 @@ def main():
         finally:
             db.ex("UPDATE users SET game_pref=? WHERE username='boss'", (_gp40,))
             db.ex("DELETE FROM tenders WHERE id=?", (_te40,))
+        _ra40 = db.insert("rivals", game="ats", name="Zzats Haulers", home="Zzwest", fleet=5, cash=1e6, share=0.1,
+                          status="active", created_at=_n40)
+        _re40 = db.insert("rivals", game="ets2", name="Zzeuro Spedition", home="Zzeast", fleet=5, cash=1e6, share=0.1,
+                          status="active", created_at=_n40)
+        try:
+            db.ex("UPDATE users SET game_pref='ats' WHERE username='boss'")
+            for _pg40 in ("/rivals", "/mergers"):
+                _rp40 = c.get(_pg40).get_data(as_text=True)
+                check("Zzats Haulers" in _rp40 and "Zzeuro Spedition" not in _rp40,
+                      f"with ATS only picked, {_pg40} shows no ETS2 companies")
+            db.ex("UPDATE users SET game_pref='both' WHERE username='boss'")
+            check("Zzeuro Spedition" in c.get("/rivals").get_data(as_text=True), "with Both picked, Rivals shows both games")
+        finally:
+            db.ex("UPDATE users SET game_pref=? WHERE username='boss'", (_gp40,))
+            db.ex("DELETE FROM rivals WHERE id IN (?, ?)", (_ra40, _re40))
         _per40 = _tnd._per_unit()[1]
         check(_d40c.p(f"/tenders/{_td40}/bid", {"rate": str(_tt40["est_rate"] * _per40)}).status_code == 403,
               "a driver can't bid")
@@ -7749,6 +7764,45 @@ def main():
     for pg_ in ("/training", "/marketing", "/upgrades", "/fuel-contracts", "/perks", "/investments"):
         r_ = c.get(pg_)
         check(r_.status_code == 200, f"{pg_} opens")
+    gpf_ = db.val("SELECT game_pref FROM users WHERE username='boss'")
+    fce_ = db.insert("fuel_contracts", game="ets2", litres=777, price=1.0, pump=1.1, cost=777, created_at=now_,
+                     ends_at=now_ + 86400, status="open")
+    try:
+        db.ex("UPDATE users SET game_pref='ats' WHERE username='boss'")
+        fcp_ = c.get("/fuel-contracts").get_data(as_text=True)
+        check("<h2>ATS</h2>" in fcp_ and "<h2>ETS2</h2>" not in fcp_ and "777 L" not in fcp_,
+              "with ATS only picked, Fuel contracts shows no ETS2 card or contracts")
+        db.ex("UPDATE users SET game_pref='both' WHERE username='boss'")
+        fcp_ = c.get("/fuel-contracts").get_data(as_text=True)
+        check("<h2>ETS2</h2>" in fcp_ and "777 L" in fcp_, "with Both picked, Fuel contracts shows both games")
+    finally:
+        db.ex("UPDATE users SET game_pref=? WHERE username='boss'", (gpf_,))
+        db.ex("DELETE FROM fuel_contracts WHERE id=?", (fce_,))
+    # ATS only in the top bar hides ETS2 loads on the Scorecard, the accident report, Insights and Customer contracts
+    gpf_ = db.val("SELECT game_pref FROM users WHERE username='boss'")
+    bsid_ = db.val("SELECT id FROM users WHERE username='boss'")
+    trk_ = db.val("SELECT id FROM trucks ORDER BY id LIMIT 1")
+    gj_ = [db.insert("jobs", user_id=bsid_, game="ets2", source="telemetry", status="delivered", cargo="Glass",
+                     source_city=a_, destination_city=b_, truck_id=trk_, odo_start=o_, odo_end=o_ + 300,
+                     started_at=now_ - 7200 + i_ * 3000, finished_at=now_ - 6000 + i_ * 3000, driven_km=300, revenue=900)
+           for i_, (a_, b_, o_) in enumerate((("Zzeurostart", "Zzeurodrop", 900000), ("Zzeuropick", "Zzeuroend", 900500)))]
+    gd_ = db.insert("customer_deals", game="ets2", company="Zzeuro Kunde", loads_per_week=1, weeks=4, bonus_pct=10,
+                    penalty=100, status="offer", offered_at=now_, created_at=now_)
+    db.ex("INSERT OR REPLACE INTO customer_rep(game, company, score, updated_at) VALUES ('ets2', 'Zzeuro Rep', 60, ?)", (now_,))
+    try:
+        db.ex("UPDATE users SET game_pref='ats' WHERE username='boss'")
+        for pg_ in ("/scorecard", "/accidents/new", "/insights?period=all", "/customers"):
+            t_ = c.get(pg_).get_data(as_text=True)
+            check("Zzeuro" not in t_, f"with ATS only picked, {pg_} shows no ETS2 loads or customers")
+        db.ex("UPDATE users SET game_pref='both' WHERE username='boss'")
+        for pg_, mk_ in (("/scorecard", "Zzeurostart"), ("/accidents/new", "Zzeurostart"), ("/customers", "Zzeuro Kunde"),
+                         ("/customers", "Zzeuro Rep")):
+            check(mk_ in c.get(pg_).get_data(as_text=True), f"with Both picked, {pg_} shows {mk_}")
+    finally:
+        db.ex("UPDATE users SET game_pref=? WHERE username='boss'", (gpf_,))
+        db.ex(f"DELETE FROM jobs WHERE id IN ({','.join('?' * len(gj_))})", tuple(gj_))  # nosec B608
+        db.ex("DELETE FROM customer_deals WHERE id=?", (gd_,))
+        db.ex("DELETE FROM customer_rep WHERE company='Zzeuro Rep'")
     tp_ = c.get("/training").get_data(as_text=True)
     check('id="training-courses"' in tp_ and "Trainee Tess" in tp_, "the Training page lists the drivers")
     r_ = post("/training/enroll", {"user_id": str(nb_), "course": "eco"}, follow_redirects=True)

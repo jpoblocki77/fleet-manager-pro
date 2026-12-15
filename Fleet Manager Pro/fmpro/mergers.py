@@ -19,7 +19,7 @@ import time
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from . import db
-from .auth import login_required, user
+from .auth import game_sql, login_required, user
 
 bp = Blueprint("mergers", __name__)
 
@@ -272,19 +272,21 @@ def process(now=None):
 def page():
     from . import economy
     rows = []
-    for r in db.q("SELECT * FROM rivals WHERE status='active' ORDER BY game, share DESC"):
+    gw, ga = game_sql()      # ATS only / ETS2 only in the top bar shows just that game's rivals
+    rg, _ = game_sql("r.game")
+    for r in db.q("SELECT * FROM rivals WHERE status='active'" + gw + " ORDER BY game, share DESC", ga):  # nosec B608  # game_sql() is a fixed fragment
         seen = dd_done(r["id"])
         rows.append(dict(r, value=valuation(r), ask=asking(r), hostile=hostile_price(r), dd=seen, dd_fee=dd_fee(r),
                          problems=problems(r) if seen else None, hidden=hidden_cost(r) if seen else None,
                          integration=integration_cost(r), cooling=cooling(r["id"]),
                          trucks=min(ACQ_TRUCKS_MAX, max(1, r["fleet"]))))
-    offers = db.q("""SELECT o.*, r.name FROM rival_offers o LEFT JOIN rivals r ON r.id=o.rival_id
-                     ORDER BY o.created_at DESC LIMIT 10""")
+    offers = db.q("""SELECT o.*, r.name FROM rival_offers o LEFT JOIN rivals r ON r.id=o.rival_id WHERE 1=1"""  # nosec B608
+                  + rg + " ORDER BY o.created_at DESC LIMIT 10", ga)
     for o in offers:
         ids = [int(i) for i in json.loads(o["trucks"] or "[]")]
         o["truck_rows"] = [t for i in ids for t in db.q("SELECT id, brand, model, plate FROM trucks WHERE id=?", (i,))]
-    deals = db.q("""SELECT b.*, r.name FROM rival_bids b LEFT JOIN rivals r ON r.id=b.rival_id
-                    ORDER BY b.created_at DESC LIMIT 20""")
+    deals = db.q("""SELECT b.*, r.name FROM rival_bids b LEFT JOIN rivals r ON r.id=b.rival_id WHERE 1=1"""  # nosec B608
+                 + rg + " ORDER BY b.created_at DESC LIMIT 20", ga)
     return render_template("mergers.html", rows=rows, offers=offers, deals=deals, balance=economy.balance(),
                            on=on(), premium=HOSTILE_PREMIUM, now=time.time(), DAY=DAY)
 

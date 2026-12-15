@@ -10,7 +10,7 @@ import time
 from flask import Blueprint, abort, flash, redirect, render_template, url_for
 
 from . import db
-from .auth import login_required, user
+from .auth import game_scope, login_required, user
 
 bp = Blueprint("rivals", __name__)
 
@@ -252,7 +252,8 @@ def history(rid, weeks=12):
 @login_required
 def page():
     games = {}
-    for g in ("ats", "ets2"):
+    scope = game_scope()     # ATS only / ETS2 only in the top bar shows just that game's rivals
+    for g in ((scope,) if scope else ("ats", "ets2")):
         rows = db.q("SELECT * FROM rivals WHERE game=? AND status!='closed' ORDER BY status='active' DESC, share DESC",
                     (g,))
         for r in rows:

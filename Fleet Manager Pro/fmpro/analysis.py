@@ -37,6 +37,17 @@ def record_empty(user_id, truck_id, km, litres, now=None):
           (user_id, truck_id, day, round(km, 3), round(max(0.0, litres), 3)))
 
 
+def _g(column="j.game"):
+    """ATS only / ETS2 only in the top bar: a fixed SQL fragment keeping just that game's rows ("" for Both, or
+    outside a request). The value is one of two known words, never user text."""
+    try:
+        from .auth import game_scope
+        g = game_scope()
+    except RuntimeError:                     # no request (background work): every game
+        g = None
+    return f" AND {column}='{g}'" if g in ("ats", "ets2") else ""
+
+
 def _day(ts):
     return time.strftime("%Y-%m-%d", time.localtime(ts)) if ts else "0000-00-00"
 
@@ -50,7 +61,7 @@ def _fuel_price(since=0):
     r = db.one("SELECT SUM(cost) c, SUM(litres) l FROM fuel_fills WHERE kind='fuel' AND t >= ? AND litres > 0", (since,))
     if r and r["l"]:
         return r["c"] / r["l"]
-    r = db.one(f"SELECT SUM(j.fuel_cost) c, SUM(j.fuel_used) l FROM jobs j WHERE j.fuel_used > 0 AND j.fuel_cost > 0 AND {WHEN} >= ?",  # nosec B608
+    r = db.one(f"SELECT SUM(j.fuel_cost) c, SUM(j.fuel_used) l FROM jobs j WHERE j.fuel_used > 0 AND j.fuel_cost > 0 AND {WHEN} >= ?{_g()}",  # nosec B608
                (since,))
     return (r["c"] / r["l"]) if r and r["l"] else None
 
@@ -59,7 +70,7 @@ def fuel_by_weight(since=0):
     """Fuel economy grouped by load weight, from empty up to heavy haul: what heavy loads really cost in fuel.
     Loaded bands come from delivered loads; Empty from the tracker's record of driving with no load."""
     rows = db.q(f"""SELECT j.cargo_mass mass, j.fuel_used litres, j.driven_km km, j.fuel_cost cost FROM jobs j
-                    WHERE j.status='delivered' AND {WHEN} >= ? AND j.fuel_used > 0 AND j.driven_km > 20""", (since,))  # nosec B608
+                    WHERE j.status='delivered' AND {WHEN} >= ?{_g()} AND j.fuel_used > 0 AND j.driven_km > 20""", (since,))  # nosec B608
     bands = [{"name": n, "lo": lo, "hi": hi, "loads": 0, "litres": 0.0, "km": 0.0, "cost": 0.0, "mass": 0.0, "empty": False}
              for n, lo, hi in WEIGHT_BANDS]
     for r in rows:
@@ -97,10 +108,10 @@ def fuel_by_weight(since=0):
 
 def _legs(since=0):
     """Empty drives: the odometer gap between one load's drop-off and the next load's pickup, same truck."""
-    rows = db.q("""SELECT j.id, j.truck_id, j.odo_start, j.odo_end, j.status, j.source_city, j.destination_city, j.started_at
-                   FROM jobs j WHERE j.truck_id IS NOT NULL AND j.odo_start IS NOT NULL
+    rows = db.q(f"""SELECT j.id, j.truck_id, j.odo_start, j.odo_end, j.status, j.source_city, j.destination_city, j.started_at
+                   FROM jobs j WHERE j.truck_id IS NOT NULL AND j.odo_start IS NOT NULL{_g()}
                    AND j.status IN ('delivered','pending_review','cancelled','abandoned') AND j.started_at >= ?
-                   ORDER BY j.truck_id, j.started_at""", (since - 60 * DAY if since else 0,))
+                   ORDER BY j.truck_id, j.started_at""", (since - 60 * DAY if since else 0,))  # nosec B608  # _g() is a fixed fragment
     legs, prev = [], None
     for r in rows:
         if prev and prev["truck_id"] == r["truck_id"] and prev["odo_end"] is not None and r["started_at"] >= since:
@@ -120,7 +131,7 @@ def empty_miles(since=0):
     loaded = {r["truck_id"]: r for r in db.q(
         f"""SELECT j.truck_id, COUNT(*) loads, SUM({KM}) km, SUM(j.fuel_used) litres,
             SUM(CASE WHEN j.fuel_used > 0 THEN j.driven_km END) fkm
-            FROM jobs j WHERE j.status='delivered' AND j.truck_id IS NOT NULL AND {WHEN} >= ? GROUP BY j.truck_id""", (since,))}  # nosec B608
+            FROM jobs j WHERE j.status='delivered' AND j.truck_id IS NOT NULL AND {WHEN} >= ?{_g()} GROUP BY j.truck_id""", (since,))}  # nosec B608
     measured = {r["truck_id"]: r for r in db.q(
         "SELECT truck_id, SUM(km) km, SUM(litres) litres FROM empty_driving WHERE day >= ? GROUP BY truck_id", (_day(since),))}
     upkeep = {r["truck_id"]: r["c"] or 0 for r in db.q(
@@ -184,7 +195,7 @@ def _window(a, b, group=""):
     sel = f"{group} g, " if group else ""
     grp = "GROUP BY g" if group else ""
     return db.q(f"""SELECT {sel}COUNT(*) loads, SUM(j.revenue) revenue, SUM({KM}) km FROM jobs j
-                    WHERE j.status='delivered' AND {WHEN} >= ? AND {WHEN} < ? AND {KM} > 0 {grp}""", (a, b))  # nosec B608  # fixed fragments
+                    WHERE j.status='delivered' AND {WHEN} >= ?{_g()} AND {WHEN} < ? AND {KM} > 0 {grp}""", (a, b))  # nosec B608  # fixed fragments
 
 
 def pay_trends(months=12, now=None):
@@ -196,7 +207,7 @@ def pay_trends(months=12, now=None):
     mk_sql = "COALESCE(NULLIF(j.market,''), 'other')"
     rows = db.q(f"""SELECT strftime('%Y-%m', {WHEN}, 'unixepoch', 'localtime') m, {mk_sql} market,
                     COUNT(*) loads, SUM(j.revenue) revenue, SUM({KM}) km FROM jobs j
-                    WHERE j.status='delivered' AND {WHEN} >= ? AND {KM} > 0 GROUP BY m, market""", (start,))  # nosec B608
+                    WHERE j.status='delivered' AND {WHEN} >= ?{_g()} AND {KM} > 0 GROUP BY m, market""", (start,))  # nosec B608
     cells, totals, weight = {}, {}, {}
     for r in rows:
         cells[(r["market"], r["m"])] = r
@@ -232,19 +243,19 @@ def damage_and_fines(since=0):
     """Where cargo damage and fines come from: by cargo, by driver and by offence."""
     cargo = db.q(f"""SELECT j.cargo name, COUNT(*) loads, SUM(CASE WHEN j.cargo_damage >= ? THEN 1 ELSE 0 END) damaged,
                      AVG(j.cargo_damage) avg_damage, COALESCE(SUM(CASE WHEN j.deduction_reason='cargo damage' THEN j.deduction END),0) lost
-                     FROM jobs j WHERE j.status='delivered' AND {WHEN} >= ? AND j.cargo!='' GROUP BY j.cargo
+                     FROM jobs j WHERE j.status='delivered' AND {WHEN} >= ?{_g()} AND j.cargo!='' GROUP BY j.cargo
                      HAVING damaged > 0 ORDER BY lost DESC, damaged DESC LIMIT 8""", (DAMAGED, since))  # nosec B608  # fixed SQL fragments
     drivers = db.q(f"""SELECT u.id, u.display_name name, COUNT(*) loads,
                        SUM(CASE WHEN j.cargo_damage >= ? THEN 1 ELSE 0 END) damaged, AVG(j.cargo_damage) avg_damage,
                        COALESCE(SUM(j.fines),0) fines, COALESCE(SUM(CASE WHEN j.fines > 0 THEN 1 ELSE 0 END),0) fined_loads
-                       FROM jobs j JOIN users u ON u.id=j.user_id WHERE j.status='delivered' AND {WHEN} >= ?
+                       FROM jobs j JOIN users u ON u.id=j.user_id WHERE j.status='delivered' AND {WHEN} >= ?{_g()}
                        GROUP BY u.id HAVING damaged > 0 OR fines > 0 ORDER BY fines + damaged DESC LIMIT 10""",  # nosec B608
                      (DAMAGED, since))
     offences = db.q("""SELECT e.detail name, COUNT(*) n, COALESCE(SUM(e.amount),0) total FROM job_events e
                        WHERE e.kind='fine' AND e.created_at >= ? GROUP BY e.detail ORDER BY total DESC LIMIT 8""", (since,))
     tot = db.one(f"""SELECT COUNT(*) loads, SUM(CASE WHEN j.cargo_damage >= ? THEN 1 ELSE 0 END) damaged,
                      COALESCE(SUM(CASE WHEN j.deduction_reason='cargo damage' THEN j.deduction END),0) lost,
-                     COALESCE(SUM(j.fines),0) fines FROM jobs j WHERE j.status='delivered' AND {WHEN} >= ?""",  # nosec B608
+                     COALESCE(SUM(j.fines),0) fines FROM jobs j WHERE j.status='delivered' AND {WHEN} >= ?{_g()}""",  # nosec B608
                  (DAMAGED, since))
     return {"cargo": cargo, "drivers": drivers, "offences": offences, "total": dict(tot) if tot else {}}
 
@@ -253,7 +264,7 @@ def fuel_economy(since=0):
     """Litres per 100 km (and US mpg) per truck, best first, from delivered loads with fuel and distance."""
     rows = db.q(f"""SELECT t.id, t.brand, t.model, t.plate, COUNT(*) loads, SUM(j.fuel_used) litres, SUM(j.driven_km) km,
                     SUM(j.fuel_cost) cost, AVG(j.cargo_mass) mass FROM jobs j JOIN trucks t ON t.id=j.truck_id
-                    WHERE j.status='delivered' AND {WHEN} >= ? AND j.fuel_used > 0 AND j.driven_km > 20
+                    WHERE j.status='delivered' AND {WHEN} >= ?{_g()} AND j.fuel_used > 0 AND j.driven_km > 20
                     GROUP BY t.id HAVING SUM(j.driven_km) > 50""", (since,))  # nosec B608
     out = []
     for r in rows:
@@ -286,10 +297,10 @@ def truck_costs(months=6, now=None):
     now = now or time.time()
     keys = _month_starts(months, now)
     start = keys[0][1]
-    trucks = db.q("SELECT id, brand, model, plate FROM trucks WHERE status='active' ORDER BY brand, model")
+    trucks = db.q(f"SELECT id, brand, model, plate FROM trucks WHERE status='active'{_g('game')} ORDER BY brand, model")  # nosec B608
     prof = {}
     for r in db.q(f"""SELECT j.truck_id t, strftime('%Y-%m', {WHEN}, 'unixepoch', 'localtime') m, SUM(j.profit) p, COUNT(*) n
-                      FROM jobs j WHERE j.status='delivered' AND j.truck_id IS NOT NULL AND {WHEN} >= ?
+                      FROM jobs j WHERE j.status='delivered' AND j.truck_id IS NOT NULL AND {WHEN} >= ?{_g()}
                       GROUP BY t, m""", (start,)):  # nosec B608
         prof[(r["t"], r["m"])] = (r["p"] or 0, r["n"])
     upkeep = {}
@@ -306,7 +317,7 @@ def truck_costs(months=6, now=None):
                            "upkeep": round(u, 2), "net": round(p - u, 2), "loads": n})
         if not any(s["loads"] or s["upkeep"] for s in series):
             continue
-        p90 = db.val(f"SELECT COALESCE(SUM(j.profit),0) FROM jobs j WHERE j.truck_id=? AND j.status='delivered' AND {WHEN} >= ?",  # nosec B608
+        p90 = db.val(f"SELECT COALESCE(SUM(j.profit),0) FROM jobs j WHERE j.truck_id=? AND j.status='delivered' AND {WHEN} >= ?{_g()}",  # nosec B608
                      (t["id"], now - 90 * DAY), 0)
         u90 = db.val("SELECT COALESCE(SUM(cost),0) FROM maintenance WHERE truck_id=? AND created_at >= ?", (t["id"], now - 90 * DAY), 0)
         u30 = db.val("SELECT COALESCE(SUM(cost),0) FROM maintenance WHERE truck_id=? AND created_at >= ?", (t["id"], now - 30 * DAY), 0)

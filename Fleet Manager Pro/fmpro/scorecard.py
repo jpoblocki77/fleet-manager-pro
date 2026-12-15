@@ -9,7 +9,7 @@ import time
 from flask import Blueprint, abort, flash, redirect, render_template, request
 
 from . import db
-from .auth import can, login_required, user
+from .auth import can, game_scope, login_required, user
 
 bp = Blueprint("scorecard", __name__)
 
@@ -117,11 +117,13 @@ def drive_score(job, c=None):
     return int(round(clean if own is None else (own + clean) / 2))
 
 
-def summary(uid, days=30, now=None):
+def summary(uid, days=30, now=None, game=None):
+    """game: 'ats' or 'ets2' to count only that game's loads (the page passes the top bar's choice), None for all."""
     now = now or time.time()
     since = now - days * 86400
-    jobs = db.q("SELECT * FROM jobs WHERE user_id=? AND status='delivered' AND finished_at>=? ORDER BY finished_at",
-                (uid, since))
+    gw, ga = (" AND game=?", (game,)) if game else ("", ())
+    jobs = db.q("SELECT * FROM jobs WHERE user_id=? AND status='delivered' AND finished_at>=?" + gw + " ORDER BY finished_at",
+                (uid, since) + ga)  # nosec B608  # gw is a fixed fragment
     rows, tot = [], {k: 0 for k in KINDS}
     for j in jobs:
         c = counts(j["id"])
@@ -179,11 +181,12 @@ def page(uid=None):
     who = db.one("SELECT id, display_name, color FROM users WHERE id=?", (uid,))
     if not who:
         abort(404)
-    s = summary(uid)
+    scope = game_scope()               # ATS only / ETS2 only in the top bar: just that game's loads
+    s = summary(uid, game=scope)
     team = []
     if can("dispatcher"):
         for u in db.q("SELECT id, display_name, color FROM users WHERE status='active' ORDER BY display_name"):
-            t = summary(u["id"])
+            t = summary(u["id"], game=scope)
             if t["loads"]:
                 team.append({"u": u, "score": t["score"], "loads": t["loads"], "totals": t["totals"]})
         team.sort(key=lambda r: -(r["score"] or 0))

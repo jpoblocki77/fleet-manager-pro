@@ -13,7 +13,7 @@ import time
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from . import db, perms
-from .auth import login_required, user
+from .auth import game_sql, login_required, user
 
 bp = Blueprint("accidents", __name__)
 
@@ -137,9 +137,10 @@ def page():
 @login_required
 def new():
     me = user()
+    gw, ga = game_sql()                # ATS only / ETS2 only in the top bar: just that game's loads to pick from
     jobs = db.q("SELECT id, source_city, destination_city, finished_at, truck_id, cargo_damage, truck_wear_start, "
-                "truck_wear_end FROM jobs WHERE user_id=? AND status IN ('delivered','pending_review') "
-                "ORDER BY finished_at DESC LIMIT 30", (me["id"],))
+                "truck_wear_end FROM jobs WHERE user_id=? AND status IN ('delivered','pending_review')" + gw +
+                " ORDER BY finished_at DESC LIMIT 30", (me["id"],) + ga)  # nosec B608  # game_sql() is a fixed fragment
     if request.method == "GET":
         try:
             pick = int(request.args.get("job", "0"))

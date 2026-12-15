@@ -15,7 +15,7 @@ import time
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
 from . import db, growth
-from .auth import login_required, user
+from .auth import game_scope, game_sql, login_required, user
 
 bp = Blueprint("fuelcontracts", __name__)
 log = logging.getLogger("fmpro.finance")
@@ -162,8 +162,9 @@ def page():
     now = time.time()
     expire(now)
     games = {g: {"pump": unit_price(g, pump_price(g)), "locked": unit_price(g, locked_price(g)), "left": left(g, now),
-                 "gal": gal(g)} for g in ("ats", "ets2")}
-    rows = db.q("SELECT * FROM fuel_contracts ORDER BY created_at DESC LIMIT 30")
+                 "gal": gal(g)} for g in ((game_scope(),) if game_scope() else ("ats", "ets2"))}  # top-bar game filter
+    gw, ga = game_sql()
+    rows = db.q("SELECT * FROM fuel_contracts WHERE 1=1" + gw + " ORDER BY created_at DESC LIMIT 30", ga)  # nosec B608  # game_sql() is a fixed fragment
     burn = {r["game"] or "ats": round(r["l"] or 0, 0) for r in
             db.q("SELECT game, SUM(litres) l FROM fuel_fills WHERE kind='fuel' AND t>? GROUP BY game", (now - 30 * DAY,))}
     return render_template("fuel_contracts.html", games=games, rows=rows, burn=burn, days=DAYS,
