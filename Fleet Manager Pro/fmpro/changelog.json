@@ -1,4 +1,23 @@
 {
+ "2.2.13": [
+  "Mod cargo on Dispatch: Scan for map mods also finds the cargo your cargo mods add (and mod cargo in your save's jobs) and lists it as Mod cargo in the New contract cargo list",
+  "Put into game with mod cargo: contracts with a mod cargo can be sent to the game like any other cargo",
+  "Fees Received save gets every earning: broker premiums, customer and contract bonuses, hazard pay, terminal bonuses, market premiums, fuel, insurance, warranty and holiday pay all go into the save in full, never with charges taken off first",
+  "Fees paid goes out on its own: the Save game page shows the money to put in and the fees to take out separately, each with its own button",
+  "Missed money added once: earnings from the 30 days before the save was linked go into the Fees Received save one time",
+  "Save sync: the save is no longer synced back; fees paid and fees received still are",
+  "Delete returned trucks: a Delete returned button on Fleet & Garages and Trucks, and a Delete button on each returned truck's row",
+  "Delete sold trucks: a Delete sold trucks button that clears only the sold ones, and a Delete button on each sold truck's row",
+  "Sell unused garages: a garage with no truck, trailer or driver based there shows Sell, and Sell unused sells them all for what they cost",
+  "Units everywhere: every page shows miles under ATS only and kilometres under ETS2 only, including driver pay, fuel, leasing and how-to tips",
+  "ATS only / ETS2 only everywhere: Rivals, buyouts, fuel contracts, scorecards, Insights, accident reports, customer contracts, Marketing and hired drivers' trucks show only the picked game",
+  "Settings search: find any setting by name, in your own units",
+  "Settings changes: changed settings are marked, each with a Reset to default",
+  "Settings export and import: copy your settings to another company; secrets like webhooks and passwords are never included",
+  "Settings history: see who changed what and when, with Undo",
+  "Cargo Market send fix: a loaded company trailer left in your save no longer blocks the job; it goes on your own empty trailer",
+  "Insurance mods: marked compatible with your installed game version so the game no longer shows them as outdated"
+ ],
  "2.2.08": [
   "Driving scorecard and trip replay: every delivered load gets a 0-100 drive score for harsh braking, speeding and bumps, with a replay of the trip's key moments, dispatcher coaching notes and an optional safe-trip bonus",
   "Roadside events: weigh-station checks, breakdowns that need a tow and cargo theft on long stops can happen on the road, each with its own costs",
