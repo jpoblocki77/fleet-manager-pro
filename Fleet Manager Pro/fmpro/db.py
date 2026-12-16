@@ -368,7 +368,9 @@ def init(path):
                              # 1.4.4: a simulated rest (minutes) - a zero-length marker line the HOS clocks count as rest
                              ("hos_logs", "sim_rest", "INTEGER DEFAULT 0"),
                              # 2.1.13: a loaded Fees paid / Fees Received slot moved to the Recycle Bin (savemoney.py)
-                             ("save_fee_slots", "recycled_at", "REAL")):
+                             ("save_fee_slots", "recycled_at", "REAL"),
+                             # 2.2.12: the part of a Fees Received slot that was money earned before the link (savemoney.py)
+                             ("save_fee_slots", "extra", "REAL DEFAULT 0")):
         if col not in {r[1] for r in c.execute(f"PRAGMA table_info({table})")}:
             c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
             if col == "game" and table in ("hos_logs", "hos_violations", "dvirs"):

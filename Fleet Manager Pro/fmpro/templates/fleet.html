@@ -14,7 +14,7 @@
 
 <div class="card flush" style="margin-bottom:16px"><div class="card-head" style="padding:16px 18px 0"><h2>Trucks</h2><span class="right badge">{{ trucks|rejectattr('status','in',['sold','returned'])|list|length }} active</span>
   {% set gone = (trucks|selectattr('status','in',['sold','returned'])|list|length) + (trailers|selectattr('status','in',['sold','returned'])|list|length) %}
-  {% if can('admin') and gone %}<form method="post" action="/fleet/clear-sold" style="margin-left:8px">{{ csrf() }}<button class="btn sm danger" title="Remove sold and returned trucks and trailers from the lists" data-confirm="Delete {{ gone }} sold / returned truck(s) and trailer(s) from the lists for good? Their jobs, maintenance and ledger lines stay. This can't be undone.">Delete sold ({{ gone }})</button></form>{% endif %}</div>
+  {% if can('admin') and gone %}<form method="post" action="/fleet/clear-sold" style="margin-left:8px">{{ csrf() }}<button class="btn sm danger" title="Remove sold and returned trucks and trailers from the lists" data-confirm="Delete {{ gone }} sold / returned truck(s) and trailer(s) from the lists for good? Their jobs, maintenance and ledger lines stay. This can't be undone.">Delete sold &amp; returned ({{ gone }})</button></form>{% endif %}{% set sld = trucks|selectattr('status','equalto','sold')|list|length %}{% if can('admin') and sld %}<form method="post" action="/fleet/clear-sold" style="margin-left:8px">{{ csrf() }}<input type="hidden" name="only" value="sold"><button class="btn sm danger" title="Remove only the sold trucks from the lists" data-confirm="Delete {{ sld }} sold truck(s) from the lists for good? Their jobs, maintenance and ledger lines stay. This can't be undone.">Delete sold trucks ({{ sld }})</button></form>{% endif %}{% set ret = trucks|selectattr('status','equalto','returned')|list|length %}{% if can('admin') and ret %}<form method="post" action="/fleet/clear-sold" style="margin-left:8px">{{ csrf() }}<input type="hidden" name="only" value="returned"><button class="btn sm danger" title="Remove only the trucks handed back (leases ended, quick jobs) from the lists" data-confirm="Delete {{ ret }} returned truck(s) from the lists for good? Their jobs, maintenance and ledger lines stay. This can't be undone.">Delete returned ({{ ret }})</button></form>{% endif %}</div>
 <div class="table-wrap"><table>
   <thead><tr><th>Truck</th><th>Plate</th><th>Driver</th><th>Garage</th><th class="num">Odometer</th><th>Condition</th><th class="num">Jobs</th>{% if can('dispatcher') %}<th class="num" title="What a dealer pays for it today">Value</th>{% endif %}<th>Status</th>{% if can('admin') %}<th></th>{% endif %}</tr></thead>
   <tbody>{% for t in trucks %}
@@ -26,7 +26,7 @@
     <td style="min-width:140px"><div class="bar {{ 'ok' if t.wear_max < 0.03 else 'warn' if t.wear_max < 0.1 else '' }}"><i style="width:{{ [100 - t.wear_max * 100, 2]|max }}%"></i></div>
       <div class="small faint">{{ (1 - t.wear_max)|pct }} {% if t.service_due %}<span class="badge warn">service due</span>{% endif %}{% set ai = annualinsp.status(t) %}{% if ai and ai.state == 'overdue' %} <span class="badge bad" title="Log an inspection in Fleet to clear it">inspection overdue</span>{% elif ai and ai.state == 'soon' %} <span class="badge warn" title="Annual inspection due {{ ai.due|dt('%b %d, %Y') }}">inspection due soon</span>{% endif %}</div></td>
     <td class="num">{{ t.jobs }}</td>{% if can('dispatcher') %}<td class="num">{{ t.value.offer|money if t.value else '—' }}</td>{% endif %}<td>{{ status(t.status) }}</td>
-    {% if can('admin') %}<td class="num">{% if t.status in ('sold', 'returned') %}{% elif t.quick_job %}<form method="post" action="/fleet/truck/{{ t.id }}/hand-back" style="display:inline">{{ csrf() }}<button class="btn sm" data-confirm="Hand {{ t.brand }} {{ t.model }} back to the game? It was lent for a quick job, so no money changes hands; it just leaves your fleet." title="Lent by the game for a quick job: it can't be sold">Hand back</button></form>{% elif t.leased %}<a class="btn sm" href="{{ '/fleet/lease/%d'|format(t.lease_id) if t.lease_id else '/fleet/truck/%d'|format(t.id) }}" title="A leased truck is bought out or returned from its lease">Lease</a>{% else %}<button type="button" class="btn sm danger" data-truck-sell="{{ t.id }}" data-name="{{ t.brand }} {{ t.model }}{{ ' (' ~ t.plate ~ ')' if t.plate }}" data-paid="{{ t.purchase_price|int }}" data-dealer="{{ t.new_price|int }}" data-wear="{{ '%.1f'|format(t.wear_max * 100) }}" data-offer="{{ (t.value.offer if t.value else 0)|int }}" data-repair="{{ (t.value.repair if t.value else 0)|int }}">Sell</button>{% endif %}</td>{% endif %}
+    {% if can('admin') %}<td class="num">{% if t.status in ('sold', 'returned') %}<form method="post" action="/fleet/truck/{{ t.id }}/delete" style="display:inline">{{ csrf() }}<button class="btn sm danger" data-confirm="Delete {{ t.brand }} {{ t.model }}{{ ' (' ~ t.plate ~ ')' if t.plate }} from the list for good? Its jobs, maintenance and ledger lines stay. This can't be undone.">Delete</button></form>{% elif t.quick_job %}<form method="post" action="/fleet/truck/{{ t.id }}/hand-back" style="display:inline">{{ csrf() }}<button class="btn sm" data-confirm="Hand {{ t.brand }} {{ t.model }} back to the game? It was lent for a quick job, so no money changes hands; it just leaves your fleet." title="Lent by the game for a quick job: it can't be sold">Hand back</button></form>{% elif t.leased %}<a class="btn sm" href="{{ '/fleet/lease/%d'|format(t.lease_id) if t.lease_id else '/fleet/truck/%d'|format(t.id) }}" title="A leased truck is bought out or returned from its lease">Lease</a>{% else %}<button type="button" class="btn sm danger" data-truck-sell="{{ t.id }}" data-name="{{ t.brand }} {{ t.model }}{{ ' (' ~ t.plate ~ ')' if t.plate }}" data-paid="{{ t.purchase_price|int }}" data-dealer="{{ t.new_price|int }}" data-wear="{{ '%.1f'|format(t.wear_max * 100) }}" data-offer="{{ (t.value.offer if t.value else 0)|int }}" data-repair="{{ (t.value.repair if t.value else 0)|int }}">Sell</button>{% endif %}</td>{% endif %}
   </tr>{% else %}<tr><td colspan="10" class="empty">No trucks yet — drive with telemetry and your truck appears here, or add one.</td></tr>{% endfor %}</tbody>
 </table></div></div>
 
@@ -38,7 +38,7 @@
   <p class="hint" style="padding:0 18px 14px">A day is idle when the truck wasn't on a load at any time that day. Its cost a day is what the company pays for it whether it drives or not: lease payment, insurance and its share of the garage upkeep. A company truck can't be rented out to someone else, so the choices are a driver, returning the lease or selling it.</p></div>{% endif %}
 
 <div class="grid g2">
-  <div class="card flush"><div class="card-head" style="padding:16px 18px 0"><h2>Garages</h2></div>
+  <div class="card flush"><div class="card-head" style="padding:16px 18px 0"><h2>Garages</h2>{% set idle_g = garages|selectattr('used','equalto',0)|selectattr('drivers','equalto',0)|selectattr('trailers_here','equalto',0)|list %}{% if can('admin') and idle_g %}<form method="post" action="/fleet/garages/sell-unused" class="right">{{ csrf() }}<button class="btn sm danger" title="Garages with no truck, trailer or driver based there" data-confirm="Sell {{ idle_g|length }} unused garage(s) ({{ idle_g|map(attribute='city')|join(', ') }}) for what they cost, {{ idle_g|sum(attribute='purchase_price')|money }} in all? Their weekly upkeep stops. This can't be undone.">Sell unused ({{ idle_g|length }})</button></form>{% endif %}</div>
   <div class="table-wrap"><table><thead><tr><th>City</th><th>Size</th><th>Trucks</th><th class="num">Bought for</th><th class="num">Upkeep / wk</th>{% if can('admin') %}<th></th>{% endif %}</tr></thead><tbody>
   {% for g in garages %}<tr><td><b>{{ g.city }}</b> <span class="small faint">{{ g.game|upper }}</span>{% if g.notes %}<div class="small faint">{{ g.notes }}</div>{% endif %}</td><td>{{ g.size|title }}</td>
     <td><div class="bar navy" style="max-width:120px"><i style="width:{{ (g.used / g.slots * 100) if g.slots else 0 }}%"></i></div><span class="small faint">{{ g.used }} / {{ g.slots }}</span>{% if g.drivers %}<div class="small faint">{{ g.drivers }} driver{{ 's' if g.drivers != 1 }} based here</div>{% endif %}</td>
@@ -46,7 +46,7 @@
     <td class="num">{{ g.upkeep_per_week|money }}</td>
     {% if can('admin') %}<td class="num" style="white-space:nowrap">
       <button type="button" class="btn sm" data-garage='{{ {"id": g.id, "game": g.game or "ats", "city": g.city, "city_id": g.city_id or "", "size": g.size, "upkeep": g.upkeep_per_week, "notes": g.notes or ""}|tojson|forceescape }}'>Edit</button>
-      <button type="button" class="btn sm danger" data-garage-del="{{ g.id }}" data-city="{{ g.city }}" data-used="{{ g.used }}" data-paid="{{ g.purchase_price|int }}" data-size="{{ g.size }}">Delete</button></td>{% endif %}</tr>
+      <button type="button" class="btn sm danger" data-garage-del="{{ g.id }}" data-city="{{ g.city }}" data-used="{{ g.used }}" data-paid="{{ g.purchase_price|int }}" data-size="{{ g.size }}" title="{{ 'Nothing uses this garage: sell it' if not (g.used or g.drivers or g.trailers_here) else 'Remove or sell this garage' }}">{{ 'Sell' if not (g.used or g.drivers or g.trailers_here) else 'Delete' }}</button></td>{% endif %}</tr>
   {% else %}<tr><td colspan="6" class="empty">No garages. Buying one gives your trucks a home base.</td></tr>{% endfor %}</tbody></table></div></div>
 
   <div class="card flush"><div class="card-head" style="padding:16px 18px 0"><h2>Trailers</h2></div>
@@ -158,7 +158,7 @@
   <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary" id="garage-submit">Buy garage</button></div></form></dialog>
 
 <dialog id="dlg-garage-del"><form method="post" id="garage-del-form">{{ csrf() }}
-  <div class="dhead"><h2>Delete garage in <span id="garage-del-city"></span></h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
+  <div class="dhead"><h2><span id="garage-del-verb">Delete</span> garage in <span id="garage-del-city"></span></h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
   <div class="dbody">
     <p class="muted" id="garage-del-used"></p>
     <table class="small" style="margin:6px 0 10px;max-width:420px"><tbody>
@@ -167,7 +167,7 @@
     <div class="field"><label>Sell for</label><input name="sale_price" id="garage-del-price" type="number" min="0" step="1000" value="0"></div>
     <p class="hint">Filled in with what the garage cost (a full refund). Change it, or enter 0 to just remove it. The amount is paid into the company account; weekly upkeep stops.</p>
   </div>
-  <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn danger">Delete garage</button></div></form></dialog>
+  <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn danger" id="garage-del-go">Delete garage</button></div></form></dialog>
 
 {% if perm('fleet') %}<dialog id="dlg-maint"><form method="post" action="/fleet/maintenance" id="maint-form">{{ csrf() }}
   <div class="dhead"><h2>Record maintenance</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
@@ -325,6 +325,8 @@
     const d = document.getElementById("garage-del-form");
     d.action = "/fleet/garage/" + b.dataset.garageDel + "/delete";
     document.getElementById("garage-del-city").textContent = b.dataset.city;
+    document.getElementById("garage-del-verb").textContent = b.textContent.trim();
+    document.getElementById("garage-del-go").textContent = b.textContent.trim() + " garage";
     document.getElementById("garage-del-paid").textContent = money(b.dataset.paid);
     document.getElementById("garage-del-size").textContent = b.dataset.size;
     document.getElementById("garage-del-std").textContent = money((SIZES[b.dataset.size] || [0, 0])[1]);

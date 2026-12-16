@@ -221,6 +221,12 @@ def trailer_delete(tid):
 @bp.route("/fleet/clear-sold", methods=["POST"])
 @login_required(role="admin")
 def clear_sold():
+    only = request.form.get("only")
+    if only in ("returned", "sold"):        # 2.2.12: just the trucks handed back (lease ended, quick job), or just the sold ones
+        n = delete_trucks([r["id"] for r in db.q("SELECT id FROM trucks WHERE status=?", (only,))])
+        db.audit(user()["id"], f"{only} trucks cleared", f"{n} truck(s)")
+        flash(f"Deleted {n} {only} truck(s) from the lists. Their jobs and ledger lines are kept.", "success")
+        return redirect(_back())
     trucks = delete_trucks([r["id"] for r in db.q("SELECT id FROM trucks WHERE status IN ('sold','returned')")])
     trailers = delete_trailers([r["id"] for r in db.q("SELECT id FROM trailers WHERE status IN ('sold','returned')")])
     db.audit(user()["id"], "sold items cleared", f"{trucks} truck(s), {trailers} trailer(s)")

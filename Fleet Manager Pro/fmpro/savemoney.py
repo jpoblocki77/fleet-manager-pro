@@ -66,7 +66,9 @@ KEPT = ("maintenance", "repairs", "compliance fine", "inspection fine", "licence
         # 2.2.07: scorecard, roadside, mergers and shares money the game never sees
         "safe trip bonus", "safety rating", "cargo theft", "tow and roadside repair", "due diligence",
         "rival acquisition", "acquisition hidden costs", "acquisition integration", "trucks sold to a rival",
-        "share issue", "shareholder dividend", "stock options")
+        "share issue", "shareholder dividend", "stock options",
+        # 2.2.12: money a load earns on top that the game never pays (they used to be undone at the next save)
+        "hazard pay", "terminal bonus", "market premium")
 # on a driver's own profile (not sharing the company's save), also kept: interest and growth Fleet Manager Pro pays into
 # their savings and retirement accounts, which count as part of the game's bank but the game never paid
 DRIVER_KEPT = ("savings interest", "retirement growth", "retirement match")
@@ -77,6 +79,14 @@ DRIVER_KEPT = ("savings interest", "retirement growth", "retirement match")
 SPENT = ("garage upkeep", "insurance", "corporate tax", "fuel tax")
 DRIVER_SPENT = ("income tax", "household")
 DRIVER_ACCOUNTS = "('driver','savings','retirement')"
+# 2.2.12: money Fleet Manager Pro earns (every line above that adds money: broker premiums, contract bonuses, hazard
+# pay, insurance paid back, a driver's holiday bonus...) is never netted against its fees: it goes into the Fees
+# Received slot in full, and the fees come out through the Fees paid slot on their own. Earnings of these kinds from
+# the BACKPAY_DAYS before the company's save was linked never reached the game's bank: they're put in once too.
+EARNED = ("broker premium", "contract bonus", "customer bonus", "hazard pay", "terminal bonus", "market premium",
+          "fuel savings", "fuel card", "fuel bonus", "safety rating", "safe trip bonus", "investment return",
+          "dividend", "cargo claim", "warranty", "shop repair credit")
+BACKPAY_DAYS = 30
 AUTO_MIN = 100      # the Fees Received slot is written by itself from this much (a smaller one could be mistaken)
 FEES_TITLE = "Fleet Manager Pro - Fees paid"     # the slot that takes those fees out of the game's bank
 SETTLE_TITLE = "Fleet Manager Pro Fees Received"  # the slot when Fleet Manager Pro owes the save money instead
@@ -523,6 +533,15 @@ def _cats(start, driver=False):
     return sql, (*old, start, *new, max(start, spend_from()))
 
 
+def perks_paid(uid, start, cutoff=None):
+    """Bonuses Fleet Manager Pro paid the driver (holiday, safety, sign-on) on a payday after start: kept on top of
+    their own save and put into it by the Fees Received slot (the payday itself isn't, the game pays the loads)."""
+    from .bank import last_payday
+    cut = last_payday(time.time() if cutoff is None else cutoff)
+    return round(db.val("SELECT SUM(amount) FROM perk_paid WHERE user_id=? AND created_at>? AND created_at<=?",
+                        (uid, start, cut), 0.0) or 0.0, 2)
+
+
 def manual_since(link, start, cutoff):
     """What was entered by hand, or charged by Fleet Manager Pro itself (maintenance, wear, its own fines), on the
     account after it was linked (up to cutoff): kept on top of the save. Fees already taken out of the save's bank
@@ -535,6 +554,7 @@ def manual_since(link, start, cutoff):
         cs, cp = _cats(start, driver=True)
         v = db.val(f"SELECT SUM(amount) FROM ledger WHERE account IN {DRIVER_ACCOUNTS} AND user_id=? AND (manual=1 OR {cs}) "  # nosec B608  # fixed text; every value is a ? parameter
                    "AND created_at>? AND created_at<=?", (link["user_id"], *cp, start, cutoff), 0.0)
+        v = (v or 0.0) + perks_paid(link["user_id"], start, cutoff)
     sh = shared_part(link)
     if sh:      # the driver sharing the save: all of My Bank is kept (loans, its fines...) except pay and the game's fines
         v = (v or 0.0) + (db.val(f"SELECT SUM(amount) FROM ledger WHERE account IN ('driver','savings','retirement') AND user_id=? AND category NOT IN "  # nosec B608  # fixed text; every value is a ? parameter
@@ -547,8 +567,61 @@ def manual_since(link, start, cutoff):
 def paid_into_save(link, start, cutoff=None):
     """What Fees paid slots that were loaded took out of the save's bank since the account was linked."""
     cutoff = time.time() + 1 if cutoff is None else cutoff
-    return round(db.val("SELECT SUM(amount) FROM save_fee_slots WHERE key=? AND status='paid' AND created_at>? "
-                        "AND settled_at<=?", (link["key"], start, cutoff), 0.0) or 0.0, 2)
+    return round(db.val("SELECT SUM(amount + COALESCE(extra,0)) FROM save_fee_slots WHERE key=? AND status='paid' "
+                        "AND created_at>? AND settled_at<=?", (link["key"], start, cutoff), 0.0) or 0.0, 2)
+
+
+def backpay(link):
+    """Money of the EARNED kinds made in the BACKPAY_DAYS before the company's save was linked: the link made the save
+    the truth, so it never reached the game's bank. Put into the save once; returns what's left."""
+    link = main_link(link)
+    if link["account"] != "company":
+        return 0.0
+    start = linked_at(link)
+    name = f"save_backpay_{link['key']}"
+    st, _, amt = (db.setting(name, "") or "").partition("|")
+    if st != f"{start:.3f}":
+        amt = db.val(f"SELECT SUM(amount) FROM ledger WHERE account='company' AND COALESCE(manual,0)=0 AND category IN "  # nosec B608  # fixed text; every value is a ? parameter
+                     f"({','.join('?' * len(EARNED))}) AND created_at>? AND created_at<=?",
+                     (*EARNED, start - BACKPAY_DAYS * 86400, start), 0.0) or 0.0
+        db.set_setting(name, f"{start:.3f}|{max(0.0, amt):.2f}")
+    done = db.val("SELECT SUM(extra) FROM save_fee_slots WHERE key=? AND status='paid' AND created_at>?",
+                  (link["key"], start), 0.0) or 0.0
+    return round(max(0.0, float(amt or 0) - done), 2)
+
+
+def earned_owed(link):
+    """Everything Fleet Manager Pro earned on the account since it was linked that the game's bank doesn't have yet
+    (with the money from before the link): what the Fees Received slot puts in, in full, whatever the fees."""
+    link = main_link(link)
+    start = linked_at(link)
+    if link["account"] == "company":
+        cs, cp = _cats(start)
+        e = db.val(f"SELECT SUM(amount) FROM ledger WHERE account='company' AND COALESCE(manual,0)=0 AND amount>0 AND {cs}",  # nosec B608  # fixed text; every value is a ? parameter
+                   cp, 0.0) or 0.0
+    else:
+        cs, cp = _cats(start, driver=True)
+        e = (db.val(f"SELECT SUM(amount) FROM ledger WHERE account IN {DRIVER_ACCOUNTS} AND user_id=? AND COALESCE(manual,0)=0 AND amount>0 AND {cs}",  # nosec B608  # fixed text; every value is a ? parameter
+                    (link["user_id"], *cp), 0.0) or 0.0) + perks_paid(link["user_id"], start)
+    sh = shared_part(link)
+    if sh:
+        cs, cp = _cats(max(start, sh[1]), driver=True)
+        e += db.val(f"SELECT SUM(amount) FROM ledger WHERE account='driver' AND user_id=? AND COALESCE(manual,0)=0 AND amount>0 AND {cs}",  # nosec B608  # fixed text; every value is a ? parameter
+                    (sh[0], *cp), 0.0) or 0.0
+    got = -(db.val("SELECT SUM(amount + COALESCE(extra,0)) FROM save_fee_slots WHERE key=? AND status='paid' "
+                   "AND amount<0 AND created_at>?", (link["key"], start), 0.0) or 0.0)
+    return round(max(0.0, e - got) + backpay(link), 2)
+
+
+def split(link):
+    """(receive, pay): what the Fees Received slot puts into the save (broker and contract money in full, plus any
+    other earnings left over after the fees) and what the Fees paid slot takes out (the fees, not netted with them)."""
+    net = fees_owed(link)
+    rec = earned_owed(link)
+    rest = round(net + rec, 2)              # the fees less the other earnings (fuel savings, investment returns...)
+    if rest <= 0:
+        return round(-net, 2), 0.0
+    return rec, rest
 
 
 def fees_owed(link):
@@ -565,18 +638,20 @@ def fees_owed(link):
         cs, cp = _cats(start, driver=True)
         v = db.val(f"SELECT SUM(amount) FROM ledger WHERE account IN {DRIVER_ACCOUNTS} AND user_id=? AND COALESCE(manual,0)=0 AND {cs}",  # nosec B608  # fixed text; every value is a ? parameter
                    (link["user_id"], *cp), 0.0)
+        v = (v or 0.0) + perks_paid(link["user_id"], start)
     sh = shared_part(link)
     if sh:
         cs, cp = _cats(max(start, sh[1]), driver=True)
         v = (v or 0.0) + (db.val(f"SELECT SUM(amount) FROM ledger WHERE account='driver' AND user_id=? AND COALESCE(manual,0)=0 AND {cs}",  # nosec B608  # fixed text; every value is a ? parameter
                                  (sh[0], *cp), 0.0) or 0.0)
-    return round(-(v or 0.0) - paid_into_save(link, start), 2)
+    return round(-(v or 0.0) - paid_into_save(link, start) - backpay(link), 2)
 
 
 def fee_state(link):
     """For the Save game page: {"owed", "pending" (a slot waiting to be loaded), "paid" (the last one loaded)}."""
     link = main_link(link)
-    return {"owed": fees_owed(link),
+    rec, pay = split(link)
+    return {"owed": fees_owed(link), "receive": rec, "pay": pay,
             "pending": db.one("SELECT * FROM save_fee_slots WHERE key=? AND status='pending' AND created_at>? "
                               "ORDER BY id DESC LIMIT 1", (link["key"], linked_at(link))),
             "paid": db.one("SELECT * FROM save_fee_slots WHERE key=? AND status='paid' ORDER BY id DESC LIMIT 1",
@@ -704,8 +779,10 @@ def reminders():
             p = f["pending"]
             out.append(row | {"kind": "waiting", "amount": p["amount"], "created_at": p["created_at"],
                               "title": FEES_TITLE if p["amount"] > 0 else SETTLE_TITLE})
-        elif at > 0 and f["owed"] >= at:
-            out.append(row | {"kind": "fees"})
+        elif not auto_in and f["receive"] >= AUTO_MIN:
+            out.append(row | {"kind": "earned", "owed": -f["receive"]})
+        elif at > 0 and f["pay"] >= at:
+            out.append(row | {"kind": "fees", "owed": f["pay"]})
         elif not auto_in and f["owed"] <= -AUTO_MIN:
             out.append(row | {"kind": "earned"})
     return out
@@ -727,12 +804,17 @@ def set_bank(text, delta):
     return text[:a] + str(before + int(delta)) + text[b:], before
 
 
-def pay_fees(link):
-    """Write the Fees paid slot: the newest save with what's owed taken out of the bank. Returns what was done; raises
-    SaveError with a message for the player when it can't be done."""
+def pay_fees(link, kind=None):
+    """Write the Fees Received slot (kind "receive": the newest save with what Fleet Manager Pro earned added to the
+    bank) or the Fees paid slot (kind "pay": the fees taken out). No kind: Fees Received first when there's money to
+    put in. Returns what was done; raises SaveError with a message for the player when it can't be done."""
     link = main_link(link)
     with lock:
-        amount = int(round(fees_owed(link)))         # below 0: Fleet Manager Pro owes the save (a broker's premiums)
+        rec, pay = split(link)
+        if kind is None:
+            kind = "receive" if rec >= 1 else "pay"
+        amount = -int(round(rec)) if kind == "receive" else int(round(pay))     # below 0: money goes into the save
+        extra = min(backpay(link), -amount) if amount < 0 else 0.0
         cur = db.setting("currency", "$") or "$"
         if abs(amount) < 1:
             raise savegame.SaveError("There is nothing to settle with the save: the game's bank already has it all.")
@@ -761,7 +843,7 @@ def pay_fees(link):
             pass                                              # only the Load menu's preview of the money
         _names.pop(folder, None)
         db.ex("UPDATE save_fee_slots SET status='replaced' WHERE key=? AND status='pending'", (link["key"],))
-        db.insert("save_fee_slots", key=link["key"], amount=amount, bank_before=before, game_time=after["game_time"],
+        db.insert("save_fee_slots", key=link["key"], amount=amount, extra=round(extra, 2), bank_before=before, game_time=after["game_time"],
                   source=s["name"], slot=os.path.basename(folder), status="pending", created_at=time.time())
         log.info("save money: %s fees %s%s written into slot %s (bank %s -> %s)", link["label"], cur, amount,
                  folder, before, before - amount)
@@ -835,7 +917,8 @@ def sync(link, force=False):
                      or (pend["amount"] < 0 and moved >= -pend["amount"] / 2))):
             # the bank is lower (or higher) by about the fees: this save comes from the Fees paid (Settle up) slot
             db.ex("UPDATE save_fee_slots SET status='paid', settled_at=? WHERE id=?", (s["mtime"], pend["id"]))
-            keep, diff = round(keep + pend["amount"], 2), round(diff + pend["amount"], 2)
+            part = pend["amount"] + (pend.get("extra") or 0)     # money from before the link stays in the account
+            keep, diff = round(keep + part, 2), round(diff + part, 2)
             log.info("save money: %s loaded the Fees paid slot (%s%s)", link["label"], cur, pend["amount"])
             gone = recycle_slot(link, pend)
             who = link["user_id"] or db.val("SELECT id FROM users WHERE role='owner' ORDER BY id LIMIT 1")
@@ -902,20 +985,18 @@ def auto_settle(link):
     its fees, by AUTO_MIN or more; Settings: fees_received_auto), the Fees paid slot when its charges come to AUTO_MIN or
     more (Settings: fees_paid_auto). Rewritten at every save, so loading it never
     loses play. Returns pay_fees' result, or None when nothing was written."""
-    owed = fees_owed(link)
-    if owed <= -AUTO_MIN:
-        if db.setting("fees_received_auto", "1") != "1":
-            return None
-        title = SETTLE_TITLE
+    rec, pay = split(link)
+    if rec >= AUTO_MIN and db.setting("fees_received_auto", "1") == "1":
+        kind, title = "receive", SETTLE_TITLE
+    elif pay >= AUTO_MIN and db.setting("fees_paid_auto", "1") == "1":
+        kind, title = "pay", FEES_TITLE
     else:
-        if db.setting("fees_paid_auto", "1") != "1" or owed < AUTO_MIN:
-            return None
-        title = FEES_TITLE
+        return None
     main = main_link(link)
     pend = db.one("SELECT amount FROM save_fee_slots WHERE key=? AND status='pending' AND created_at>? "
                   "ORDER BY id DESC LIMIT 1", (main["key"], linked_at(main)))
     try:
-        r = pay_fees(link)
+        r = pay_fees(link, kind)
     except (savegame.SaveError, OSError) as e:
         _errors[main["key"]] = f"Couldn't write the save \"{title}\": {e}"
         log.warning("save money: %s: %s slot not written: %s", link["label"], title, e)

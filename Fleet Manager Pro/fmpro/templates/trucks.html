@@ -4,14 +4,14 @@
 {% block content %}
 {% set active = trucks|rejectattr('status','in',['sold','returned'])|list %}
 <div class="page-head">
-  <div><h1>Trucks</h1><p>Every truck in one list: the company's trucks in both games, and your hired drivers' trucks from the save.</p></div>
+  <div><h1>Trucks</h1><p>Every truck in one list: the company's trucks in both games, and your hired drivers' trucks from the save (when it is for the game picked in Settings).</p></div>
   <div class="actions"><a class="btn" href="/fleet">Fleet &amp; Garages</a></div>
 </div>
 
 <div class="card flush"><div class="card-head" style="padding:16px 18px 0"><h2>All trucks</h2>
   <span class="right badge">{{ active|length + hired|length }} active</span>
   {% set gone = trucks|length - active|length %}
-  {% if can('admin') and gone %}<form method="post" action="/fleet/clear-sold" style="margin-left:8px">{{ csrf() }}<input type="hidden" name="back" value="trucks"><button class="btn sm danger" title="Remove every sold and returned truck (and sold trailer) from the lists" data-confirm="Delete all sold / returned trucks and trailers from the lists for good? Their jobs, maintenance and ledger lines stay. This can't be undone.">Delete sold &amp; returned ({{ gone }})</button></form>{% endif %}</div>
+  {% if can('admin') and gone %}<form method="post" action="/fleet/clear-sold" style="margin-left:8px">{{ csrf() }}<input type="hidden" name="back" value="trucks"><button class="btn sm danger" title="Remove every sold and returned truck (and sold trailer) from the lists" data-confirm="Delete all sold / returned trucks and trailers from the lists for good? Their jobs, maintenance and ledger lines stay. This can't be undone.">Delete sold &amp; returned ({{ gone }})</button></form>{% endif %}{% set sld = trucks|selectattr('status','equalto','sold')|list|length %}{% if can('admin') and sld %}<form method="post" action="/fleet/clear-sold" style="margin-left:8px">{{ csrf() }}<input type="hidden" name="back" value="trucks"><input type="hidden" name="only" value="sold"><button class="btn sm danger" title="Remove only the sold trucks from the lists" data-confirm="Delete {{ sld }} sold truck(s) from the lists for good? Their jobs, maintenance and ledger lines stay. This can't be undone.">Delete sold trucks ({{ sld }})</button></form>{% endif %}{% set ret = trucks|selectattr('status','equalto','returned')|list|length %}{% if can('admin') and ret %}<form method="post" action="/fleet/clear-sold" style="margin-left:8px">{{ csrf() }}<input type="hidden" name="back" value="trucks"><input type="hidden" name="only" value="returned"><button class="btn sm danger" title="Remove only the trucks handed back (leases ended, quick jobs) from the lists" data-confirm="Delete {{ ret }} returned truck(s) from the lists for good? Their jobs, maintenance and ledger lines stay. This can't be undone.">Delete returned ({{ ret }})</button></form>{% endif %}</div>
 <div class="table-wrap"><table>
   <thead><tr><th>Truck</th><th>Game</th><th>Plate</th><th>Driver</th><th>Garage</th><th class="num">Odometer</th><th>Condition</th><th class="num">Jobs</th><th>Status</th>{% if can('admin') %}<th></th>{% endif %}</tr></thead>
   <tbody>{% for t in trucks %}

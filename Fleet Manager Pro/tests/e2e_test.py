@@ -3499,6 +3499,65 @@ def main():
     r2 = post(f"/fleet/truck/{live_tid}/delete", {"back": "trucks"})
     check(r.headers["Location"].endswith("/fleet") and "evil" not in r.headers["Location"] and r2.status_code == 302 and db.val("SELECT COUNT(*) FROM trucks WHERE id=?", (live_tid,)) == 1,
           "a truck in service still can't be deleted, and back= can't send you elsewhere")
+    # 2.2.12: Delete returned clears only the returned trucks; each returned truck has its own Delete on Fleet & Garages
+    lst_ = db.val("SELECT status FROM trucks WHERE id=?", (ltid,))
+    db.update("trucks", ltid, status="sold")      # kept for the Delete sold checks below
+    ret_t = db.insert("trucks", brand="Gone", model="Back", plate="GONE2", status="returned", purchase_price=0, created_at=_ct.time())
+    keep_s = db.insert("trucks", brand="Gone", model="KeepSold", plate="GONE3", status="sold", purchase_price=0, created_at=_ct.time())
+    fpage_ = c.get("/fleet").get_data(as_text=True)
+    tpage_ = c.get("/trucks").get_data(as_text=True)
+    check(f"/fleet/truck/{ret_t}/delete" in fpage_ and 'name="only" value="returned"' in fpage_
+          and 'name="only" value="returned"' in tpage_ and "Delete returned (" in tpage_,
+          "Fleet & Garages and Trucks offer Delete for each returned truck and a Delete returned button")
+    r = post("/fleet/clear-sold", {"only": "returned", "back": "trucks"})
+    check(r.status_code == 302 and r.headers["Location"].endswith("/trucks")
+          and not db.val("SELECT COUNT(*) FROM trucks WHERE status='returned'")
+          and db.val("SELECT COUNT(*) FROM trucks WHERE id=?", (keep_s,)) == 1
+          and db.val("SELECT COUNT(*) FROM trucks WHERE id=?", (live_tid,)) == 1,
+          "Delete returned removes only the returned trucks, never sold or active ones")
+    db.update("trucks", ltid, status=lst_)
+    # 2.2.12: hired drivers' trucks follow ATS only / ETS2 only
+    import fmpro.pages as _pg, fmpro.savemoney as _sm
+    _ol, _od, _og = _sm.links, _sm.save_details, _pg.game_scope
+    _sm.links = lambda: [{"key": "company", "account": "company", "user_id": None, "game": "ets2", "profile": "x"}]
+    _sm.save_details = lambda link: {"trucks": [{"driver": "7", "worn": 50, "model": "HiredTruckX"}]}
+    with app.test_request_context():
+        from flask import g as _fg
+        _fg.user = db.one("SELECT * FROM users WHERE role='owner' LIMIT 1")
+        _pg.game_scope = lambda: "ats"
+        h_ats = _pg._hired_trucks()
+        _pg.game_scope = lambda: "ets2"
+        h_ets = _pg._hired_trucks()
+    _sm.links, _sm.save_details, _pg.game_scope = _ol, _od, _og
+    check(h_ats == [] and len(h_ets) == 1, "hired drivers' trucks from an ETS2 save are hidden with ATS only")
+    sold_o = db.insert("trucks", brand="Gone", model="SoldOnly", plate="GONE4", status="sold", purchase_price=0, created_at=_ct.time())
+    ret_o = db.insert("trucks", brand="Gone", model="RetKeep", plate="GONE5", status="returned", purchase_price=0, created_at=_ct.time())
+    check('name="only" value="sold"' in c.get("/trucks").get_data(as_text=True), "Trucks page offers Delete sold trucks")
+    post("/fleet/clear-sold", {"only": "sold"})
+    check(not db.val("SELECT COUNT(*) FROM trucks WHERE id IN (?,?)", (sold_o, keep_s))
+          and db.val("SELECT COUNT(*) FROM trucks WHERE id=?", (ret_o,)) == 1,
+          "Delete sold trucks removes only the sold ones")
+    db.ex("DELETE FROM trucks WHERE id=?", (ret_o,))
+    # 2.2.12: Sell unused garages: only garages with no truck, trailer or driver based there, each for what it cost
+    pins_ = [db.insert("trailers", name="Pin", garage_id=g_["id"], purchase_price=0, created_at=_ct.time())   # other garages stay
+             for g_ in db.q("SELECT id FROM garages")]
+    gu_ = db.insert("garages", game="ats", city="Idleville", size="small", purchase_price=120000, upkeep_per_week=0, created_at=_ct.time())
+    gb_ = db.insert("garages", game="ats", city="Busyville", size="small", purchase_price=90000, upkeep_per_week=0, created_at=_ct.time())
+    db.update("trucks", live_tid, garage_id=gb_)
+    gp_ = c.get("/fleet").get_data(as_text=True)
+    check("/fleet/garages/sell-unused" in gp_ and "Idleville" in gp_ and ">Sell</button>" in gp_ and "Sell unused (1)" in gp_,
+          "Fleet & Garages offers Sell for an unused garage and Sell unused")
+    r = post("/fleet/garages/sell-unused")
+    check(r.status_code == 302 and not db.val("SELECT COUNT(*) FROM garages WHERE id=?", (gu_,))
+          and db.val("SELECT COUNT(*) FROM garages WHERE id=?", (gb_,)) == 1
+          and db.val("SELECT COUNT(*) FROM ledger WHERE category='garage sale' AND description LIKE '%Idleville%' AND amount=120000") == 1,
+          "Sell unused sells the idle garage for what it cost and keeps the one a truck is based at")
+    for p_ in pins_:
+        db.ex("DELETE FROM trailers WHERE id=?", (p_,))
+    db.update("trucks", live_tid, garage_id=None)
+    db.ex("DELETE FROM garages WHERE id=?", (gb_,))
+    led_n = db.val("SELECT COUNT(*) FROM ledger")   # the garage sale above added a line
+    money0 = tot()
     sold_t = db.insert("trucks", brand="Old", model="Sold", plate="GONE1", status="sold", purchase_price=0, created_at=_ct.time())
     db.insert("ledger", category="truck sale", amount=500, description="Sold Old Sold", truck_id=sold_t, created_at=_ct.time())
     ed_uid_ = db.val("SELECT id FROM users WHERE role='owner' ORDER BY id LIMIT 1")
@@ -8612,6 +8671,17 @@ def main():
           "an expense entered by hand after linking is kept on top of the save's bank (253,000 - 500)")
     check(_sm.process(force=True) is not None and abs(_sm.account_balance(link_) - 252500) < 0.005,
           "matching the same save again doesn't count the hand entry twice")
+    # 2.2.12: money earned in the 30 days before the link is put into the save once (here: the earlier tests' earnings)
+    bp_ = _sm.backpay(link_)
+    check(bp_ > 0 and abs(_sm.split(link_)[0] - bp_) < 0.005 and abs(_sm.fees_owed(link_) + bp_) < 0.005,
+          "earnings from before the save was linked are owed to the save once, by the Fees Received slot")
+    bpp_ = _sm.fee_state(link_)["pending"]
+    check(bpp_ and bpp_["amount"] == -round(bp_) and abs(bpp_["extra"] - min(bp_, round(bp_))) < 0.01,
+          "and the game's next save wrote the Fees Received slot with it")
+    shutil.rmtree(os.path.join(profA, "save", bpp_["slot"]), ignore_errors=True)
+    db.ex("DELETE FROM save_fee_slots WHERE key=? AND amount<0", (link_["key"],))
+    db.set_setting(f"save_backpay_{link_['key']}", f"{_sm.linked_at(link_):.3f}|0.00")   # the rest starts from nothing
+    check(_sm.backpay(link_) == 0, "and none once that's settled")
     # 2.1.22: an expense entered by hand is never taken out of the game's own bank, only kept on top of it
     check(abs(_sm.fees_owed(link_)) < 0.005 and _sm.fee_state(link_)["pending"] is None,
           "an expense entered by hand isn't a fee to take out of the game's bank, and no Fees paid slot is written")
@@ -8843,6 +8913,18 @@ def main():
     check("fee-reminder" in dash_ and "Fleet Manager Pro earned isn't in the game's bank yet" in dash_ and "Put it in the save" in dash_,
           "turned off: the Dashboard offers to put what Fleet Manager Pro earned in the save")
     db.ex("DELETE FROM ledger WHERE id=?", (cb_,))
+    # 2.2.12: what the app earns goes into the save in full, never less its fees; the fees come out on their own
+    check(all(c_ in _sm.KEPT for c_ in ("hazard pay", "terminal bonus", "market premium")),
+          "hazard pay, terminal bonuses and market premiums stay on top of the save like broker premiums")
+    hz_ = db.insert("ledger", account="company", category="hazard pay", amount=800.0, description="hazard pay", created_at=_tm.time())
+    pn_ = db.insert("ledger", account="company", category="customer penalty", amount=-600.0, description="penalty", created_at=_tm.time())
+    fs_ = _sm.fee_state(link_)
+    check(abs(fs_["receive"] - 800) < 0.005 and abs(fs_["pay"] - 600) < 0.005 and abs(fs_["owed"] + 200) < 0.005,
+          "800 hazard pay and a 600 penalty: 800 goes into the Fees Received slot and 600 comes out, never netted to 200")
+    sp_ = c.get("/savegame").get_data(as_text=True)
+    check("Put it in the save" in sp_ and "Take them out of the save" in sp_ and 'name="kind" value="receive"' in sp_,
+          "the Save game page shows both, each with its own button")
+    db.ex("DELETE FROM ledger WHERE id IN (?,?)", (hz_, pn_))
     post("/savegame/fees/auto", {"on": "1"})
     check(db.setting("fees_received_auto") == "1", "and turned back on")
     _tm.sleep(0.01)

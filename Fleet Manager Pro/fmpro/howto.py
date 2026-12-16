@@ -117,7 +117,7 @@ GUIDES = {
         "Click a truck to see its condition, jobs and maintenance history; Record maintenance logs a repair or service.",
         ("admin", "Sell in a truck's or trailer's row sells it: the suggested price is 60% of what you paid, or of the "
                   "dealer price for a truck added by telemetry. A leased one shows Lease instead: buy it out first."),
-        "Sold trucks and trailers can be cleared from the list with Delete sold.",
+        "Sold trucks and trailers can be cleared from the list with Delete sold & returned; Delete sold trucks and Delete returned clear just one kind (returned: leases ended, quick jobs), and each one has its own Delete button. A garage with no truck, trailer or driver based there shows Sell, and Sell unused sells all of them for what they cost.",
         "A truck marked quick job was lent by the game for a quick job: it costs nothing to repair or maintain, can't be "
         "sold, and leaves the fleet by itself when the job ends (or press Hand back).",
     ],

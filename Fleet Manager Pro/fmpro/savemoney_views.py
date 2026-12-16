@@ -98,7 +98,8 @@ def fees():
     from .auth import safe_next
     back = redirect(safe_next(request.form.get("next"), url_for("saves.page") + ("" if key == "company" or link.get("shared") else "#drivers")))
     try:
-        r = savemoney.pay_fees(link)
+        kind = request.form.get("kind")
+        r = savemoney.pay_fees(link, kind if kind in ("receive", "pay") else None)
     except (savegame.SaveError, OSError) as e:
         flash(f"Couldn't write the save: {e}", "error")
         return back

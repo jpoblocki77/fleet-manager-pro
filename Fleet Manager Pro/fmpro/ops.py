@@ -698,6 +698,34 @@ def garage_options():
     return _GARAGES
 
 
+@bp.route("/fleet/garages/sell-unused", methods=["POST"])
+@login_required(role="admin")
+def garages_sell_unused():
+    """2.2.12: sell every garage (in the game picked in Settings) with no truck, trailer or driver based there, each for
+    what it cost, like the Sell dialog's own suggestion."""
+    w, a = game_sql("g.game")
+    rows = db.q("""SELECT g.* FROM garages g WHERE 1=1""" + w + """
+                   AND NOT EXISTS (SELECT 1 FROM trucks WHERE garage_id=g.id AND status NOT IN ('sold','returned'))
+                   AND NOT EXISTS (SELECT 1 FROM trailers WHERE garage_id=g.id AND status NOT IN ('sold','returned'))
+                   AND NOT EXISTS (SELECT 1 FROM users WHERE garage_id=g.id AND status!='removed')""", a)  # nosec B608  # fixed text; every value is a ? parameter
+    total = 0.0
+    for g in rows:
+        db.ex("UPDATE trucks SET garage_id=NULL WHERE garage_id=?", (g["id"],))     # sold / returned ones only
+        db.ex("UPDATE trailers SET garage_id=NULL WHERE garage_id=?", (g["id"],))
+        db.ex("UPDATE users SET garage_id=NULL WHERE garage_id=?", (g["id"],))      # removed members only
+        db.ex("DELETE FROM garages WHERE id=?", (g["id"],))
+        price = max(0.0, float(g["purchase_price"] or 0))
+        if price:
+            economy.post("garage sale", price, f"Sold the {g['size']} garage in {g['city']}")
+        total += price
+        db.audit(user()["id"], "garage sold", f"#{g['id']} {g['city']} ({g['game']}) unused, {price:.0f}")
+    if rows:
+        flash(f"Sold {len(rows)} unused garage(s) for {total:,.0f} in all. Their upkeep stops.", "success")
+    else:
+        flash("No garage is unused: each has a truck, trailer or driver based there.", "error")
+    return redirect(url_for("pages.fleet"))
+
+
 @bp.route("/fleet/garage/<int:gid>/delete", methods=["POST"])
 @login_required(role="admin")
 def garage_delete(gid):

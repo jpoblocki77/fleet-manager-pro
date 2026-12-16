@@ -188,12 +188,14 @@ def results(now=None):
 @login_required
 def page():
     now = time.time()
-    games = [g for g in ("ats", "ets2") if regions(g)] or ["ats", "ets2"]
+    from .auth import game_scope
+    scope = game_scope()                    # one game picked in Settings: only its regions and campaigns
+    games = [scope] if scope else ([g for g in ("ats", "ets2") if regions(g)] or ["ats", "ets2"])
     spons = db.q("SELECT * FROM sponsorships ORDER BY created_at DESC LIMIT 20")
     for s in spons:
         s["now_points"] = round(s["points"] * max(0.0, 1 - (now - s["created_at"]) / (FADE_DAYS * DAY)), 1)
     return render_template("marketing.html", levels=LEVELS, tiers=TIERS, games=games,
-                           regions={g: regions(g) for g in games}, campaigns=results(now), spons=spons,
+                           regions={g: regions(g) for g in games}, campaigns=[c for c in results(now) if c["game"] in games], spons=spons,
                            rep=reputation(now), bonus=round(rep_bonus(now) * 100, 1), now=now, on=on(),
                            fade=FADE_DAYS)
 

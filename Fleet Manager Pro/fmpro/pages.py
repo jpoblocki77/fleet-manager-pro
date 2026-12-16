@@ -280,6 +280,8 @@ def _hired_trucks():
     from . import savemoney
     try:
         link = next((x for x in savemoney.links() if x["account"] == "company"), None)
+        if link and game_scope() and link["game"] != game_scope():
+            return []                       # 2.2.12: the save is the other game's; ATS only / ETS2 only hides it
         d = savemoney.save_details(link) if link else None
     except Exception:  # noqa: BLE001  # the Fleet page never fails over the save
         return []
@@ -1114,7 +1116,8 @@ def fleet():
     for tr in trailers:
         tr["lease_id"] = tleases.get(tr["id"])
     garages = db.q("""SELECT g.*, (SELECT COUNT(*) FROM trucks WHERE garage_id=g.id AND status NOT IN ('sold','returned')) used,
-                      (SELECT COUNT(*) FROM users WHERE garage_id=g.id AND status!='removed') drivers
+                      (SELECT COUNT(*) FROM users WHERE garage_id=g.id AND status!='removed') drivers,
+                      (SELECT COUNT(*) FROM trailers WHERE garage_id=g.id AND status NOT IN ('sold','returned')) trailers_here
                       FROM garages g WHERE 1=1""" + game_sql("g.game")[0] + """ ORDER BY city""", game_sql()[1])  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
     maint = db.q("""SELECT m.*, t.brand, t.model, t.plate, u.display_name FROM maintenance m
                     LEFT JOIN trucks t ON t.id=m.truck_id LEFT JOIN users u ON u.id=m.user_id
