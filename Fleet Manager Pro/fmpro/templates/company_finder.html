@@ -85,9 +85,11 @@
   <div id="map-mods" class="small muted" style="margin-top:10px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap">
     <span>{% if mods_ %}Includes {{ mods_ }} map-mod depot{{ 's' if mods_ != 1 }}{% if cargo.ats.mods %} (ATS {{ cargo.ats.mods }}){% endif %}{% if cargo.ets2.mods %} (ETS2 {{ cargo.ets2.mods }}){% endif %}, also in the New contract lists.
       {% else %}Base game and DLC companies. Using a map mod? Scan your saves to add its companies and cities.{% endif %}
+      {% set mc_ = (cargo.ats.modcargo|length) + (cargo.ets2.modcargo|length) %}
+      {% if mc_ %}{{ mc_ }} mod cargo{% if cargo.ats.modcargo %} (ATS {{ cargo.ats.modcargo|length }}){% endif %}{% if cargo.ets2.modcargo %} (ETS2 {{ cargo.ets2.modcargo|length }}){% endif %} in the New contract cargo list.{% endif %}
       {% if not local and can('dispatcher') %}Scanning works from the PC where the game is installed.{% endif %}</span>
     {% if can('dispatcher') and local %}
-    <form method="post" action="/dispatch/scan-mods" style="margin:0">{{ csrf() }}<button class="btn" type="submit" title="Reads the newest save of each game on this PC, and the city and state names in the mods its profile has switched on. Scan again after adding or removing a map mod.">Scan for map mods</button></form>
+    <form method="post" action="/dispatch/scan-mods" style="margin:0">{{ csrf() }}<button class="btn" type="submit" title="Reads the newest save of each game on this PC, and the city, state and cargo names in the mods its profile has switched on. Scan again after adding or removing a map or cargo mod.">Scan for map mods</button></form>
     {% endif %}
   </div>
 </div>

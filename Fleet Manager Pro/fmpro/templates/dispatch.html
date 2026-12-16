@@ -21,6 +21,11 @@
     const og = document.createElement("optgroup"); og.label = "All " + game.value.toUpperCase() + " cargo (" + g.all.length + ")";
     g.all.forEach(([id, name]) => { if (!seen.has(name.toLowerCase())) og.appendChild(opt(id + "|" + name, name)); });
     pick.appendChild(og);
+    if ((g.modcargo || []).length) {
+      const om = document.createElement("optgroup"); om.label = "Mod cargo (" + g.modcargo.length + ")";
+      g.modcargo.forEach(([id, name]) => { if (!seen.has(name.toLowerCase())) om.appendChild(opt(id + "|" + name, name + " (mod)")); });
+      pick.appendChild(om);
+    }
     pick.appendChild(opt("__other", "Other (type the name)..."));
     other.style.display = "none"; other.required = false;
     document.querySelectorAll("select[data-city]").forEach((sel) => {

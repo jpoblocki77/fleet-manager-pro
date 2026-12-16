@@ -864,7 +864,9 @@ def main():
         os.utime(os.path.join(mm_slot, "game.sii"), (_fut, _fut))   # the newest save
     mm_save(["company : company.volatile.rfm_cement.monterrey_mx {", " permanent_data: company.permanent.rfm_cement",
              " job_offer: 0", "}", "", "company : company.volatile.gld_frm.monterrey_mx {", " job_offer: 0", "}", "",
-             "company : company.volatile.Evil.x {", "}", ""])
+             "company : company.volatile.Evil.x {", "}", "",
+             "job_offer_data : _nameless.9.9.1 {", " cargo: cargo.mystery_load", "}", "",
+             "job_offer_data : _nameless.9.9.2 {", " cargo: cargo.tractors", "}", ""])
     check('Scan for map mods' in c.get("/company-finder").get_data(as_text=True), "the game PC's dispatcher is offered the map-mod scan")
     # the profile's active mods: one in Documents\<game>\mod (a zip .scs) and one Steam Workshop item (a loose folder)
     import zipfile as _zf
@@ -878,10 +880,16 @@ def main():
                    ' name: "Nuevo Le\u00f3n"\n country_code: "NL"\n}\n')
         z.writestr("def/company/x.sui", 'company_permanent: company.permanent.gld_frm\n{\n name: "Wrong Name"\n}\n')
         z.writestr("map/evil.mbd", "not read")
+        z.writestr("def/cargo/cement_bags.sui", 'cargo_data: cargo.cement_bags\n{\n name: "@@cn_cement_bags@@"\n mass[]: 25\n}\n')
+        z.writestr("locale/en_us/local_module.sii", 'SiiNunit\n{\nlocalization_db : .localization\n{\n'
+                   ' key[]: "cn_cement_bags"\n val[]: "Cement Bags"\n}\n}\n')
     mm_steam = tempfile.mkdtemp(prefix="fmp-steam-")
     ws = os.path.join(mm_steam, "steamapps", "workshop", "content", "270880", str(0x1F), "universal", "def", "company")
     os.makedirs(ws)
     open(os.path.join(ws, "rfm.sui"), "w").write('company_permanent: company.permanent.rfm_cement\n{\n name: "RFM Cementos"\n}\n')
+    os.makedirs(os.path.join(os.path.dirname(ws), "cargo"))
+    open(os.path.join(os.path.dirname(ws), "cargo", "rebar.sui"), "w").write(
+        'cargo_data: cargo.rebar_mx\n{\n name: "Rebar (MX)"\n}\ncargo_data: cargo.tractors\n{\n name: "Not Tractors"\n}\n')
     open(os.path.join(prof, "profile.sii"), "w").write(
         'SiiNunit\n{\nuser_profile : _nameless.1 {\n active_mods: 4\n active_mods[0]: "mod_workshop_package.000000000000001F|Cement"\n'
         ' active_mods[1]: "Mexico_Map|Mexico"\n active_mods[2]: "../../evil|x"\n active_mods[3]: "Not_Installed|Gone"\n}\n}\n')
@@ -904,6 +912,16 @@ def main():
           and '["RFM Cementos", "Monterrey (map mod)", "Nuevo Le\\u00f3n"]' in page
           and '["Golden Meadows", "Monterrey (map mod)", "Nuevo Le\\u00f3n"]' in page,
           "the mod city, its state and its companies are rows in the Company & City Finder")
+    mc = {x["cargo_id"]: x["name"] for x in db.q("SELECT * FROM map_cargo WHERE game='ats'")}
+    check(mc == {"cement_bags": "Cement Bags", "rebar_mx": "Rebar (MX)", "mystery_load": "Mystery Load"},
+          f"mod cargo: names from the mod's def/cargo and locale files, a save-only cargo by its id, base cargo left out ({mc})")
+    check('"modcargo": [["cement_bags", "Cement Bags"], ["mystery_load", "Mystery Load"], ["rebar_mx", "Rebar (MX)"]]'
+          in c.get("/dispatch").get_data(as_text=True), "mod cargo is in the New contract cargo list")
+    check("3 mod cargo" in c.get("/company-finder").get_data(as_text=True), "the Company & City Finder counts the mod cargo")
+    post("/dispatch/new", {"title": "Bag run", "game": "ats", "destination_city_pick": "dodge_city|Dodge City",
+                           "cargo_pick": "cement_bags|Cement Bags"})
+    check(db.val("SELECT cargo_id FROM contracts WHERE title='Bag run'") == "cement_bags", "a contract can carry a mod cargo")
+    db.ex("DELETE FROM contracts WHERE title='Bag run'")
     from fmpro import mapmods as _mmp
     _nm = _mmp.package_paths("ats", prof, "../../evil", [mm_steam])
     check(_nm == [], "a mod name with .. in it is never looked up")
@@ -921,12 +939,14 @@ def main():
     _wl = _mm.for_save_writer("ats", savegame.load_static(_RES)[0])
     check(any(x["id"] == "rfm_cement" for x in _wl["companies"]["ats"]) and any(x["id"] == "monterrey_mx" for x in _wl["cities"]["ats"]),
           "Send to game knows the mod companies and cities")
+    check(any(x["id"] == "cement_bags" and x["name"] == "Cement Bags" for x in _wl["ats"]), "Send to game knows the mod cargo")
     post("/dispatch/scan-mods", {}, environ_base={"REMOTE_ADDR": "10.1.2.3"})
     check(db.val("SELECT COUNT(*) FROM map_depots") == 2, "a scan from another PC's browser is refused")
     mm_save([])
     post("/dispatch/scan-mods", {})
     check(db.val("SELECT COUNT(*) FROM map_depots") == 0 and "monterrey_mx" not in c.get("/dispatch").get_data(as_text=True),
           "a rescan without the mod drops its depots")
+    check(db.val("SELECT COUNT(*) FROM map_cargo WHERE game='ats'") == 2, "a rescan keeps only the mod cargo still active")
     shutil.rmtree(mm_slot)
     shutil.rmtree(mm_mod)
     shutil.rmtree(mm_steam)

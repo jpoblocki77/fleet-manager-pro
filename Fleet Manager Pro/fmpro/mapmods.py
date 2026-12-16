@@ -1,4 +1,5 @@
-"""Map-mod depots: companies and cities that a map mod adds (ProMods, Reforma, Sierra Nevada ...).
+"""Map-mod depots and mod cargo: companies and cities that a map mod adds (ProMods, Reforma, Sierra Nevada ...), and
+cargo that a cargo mod adds (read from its def/cargo files, English names from its locale/en_us files).
 
 The app's own lists (cargo_list.json) come from the base game and its DLC. A player's save names every company
 depot on the map they drive, mods included ("company : company.volatile.<company>.<city> {"), so a scan of the
@@ -22,8 +23,13 @@ CREATE TABLE IF NOT EXISTS map_depots (
     company TEXT DEFAULT '', city TEXT DEFAULT '', region TEXT DEFAULT '', found_at REAL,
     PRIMARY KEY (game, company_id, city_id)
 );
+CREATE TABLE IF NOT EXISTS map_cargo (
+    game TEXT NOT NULL, cargo_id TEXT NOT NULL, name TEXT DEFAULT '', found_at REAL,
+    PRIMARY KEY (game, cargo_id)
+);
 """
 _DEPOT_RX = re.compile(r"^company : company\.volatile\.([a-z0-9_]{1,40})\.([a-z0-9_]{1,40}) \{", re.M)
+_SAVE_CARGO_RX = re.compile(r"^\s*cargo: cargo\.([a-z0-9_]{1,40})\s*$", re.M)
 MAX_ROWS = 20000
 
 
@@ -42,7 +48,10 @@ _ACTIVE_RX = re.compile(r'^\s*active_mods\[\d+\]\s*:\s*"([^"|]*)', re.M)
 _CITY_DEF = re.compile(r"city_data\s*:\s*city\.(\w+)\s*\{(.*?)\}", re.S)
 _COUNTRY_DEF = re.compile(r"country_data\s*:\s*country\.data\.(\w+)\s*\{(.*?)\}", re.S)
 _COMPANY_DEF = re.compile(r"company_permanent\s*:\s*company\.permanent\.(\w+)\s*\{(.*?)\}", re.S)
-_KINDS = ("city", "country", "company")
+_CARGO_DEF = re.compile(r"cargo_data\s*:\s*cargo\.(\w+)\s*\{(.*?)\}", re.S)
+_LOCALE_PAIR = re.compile(r'key\[\]\s*:\s*"([^"]{1,80})"\s*val\[\]\s*:\s*"((?:[^"\\]|\\.){1,128})"')
+_KINDS = ("city", "country", "company", "cargo")
+LOCALE_DIR = "locale/en_us"             # a mod's English names for "@@key@@" (cargo names are often only there)
 MAX_FILES = 20000          # per mod
 MAX_FILE_BYTES = 2 << 20
 
@@ -53,27 +62,34 @@ def _field(body, key, quoted=True):
     return "" if v.startswith("@@") else v       # "@@key@@" is a locale key, not a name
 
 
-def _wanted(rel):
-    """def/city.x.sii, def/city/x.sui and the same for country and company (the files a map mod names things in)."""
+def _wanted(rel, kinds=_KINDS):
+    """def/city.x.sii, def/city/x.sui and the same for country, company and cargo (the files a mod names things
+    in), plus locale/en_us/*.sii for names a mod gives only as a "@@key@@" (when cargo is one of the kinds)."""
     parts = rel.lower().split("/")
+    if "cargo" in kinds and len(parts) == 3 and "/".join(parts[:2]) == LOCALE_DIR:
+        return parts[2].endswith((".sii", ".sui"))
     if parts[0] != "def":
         return False
     if len(parts) == 2:
-        return parts[1].endswith(".sii") and parts[1].split(".")[0] in _KINDS
-    return len(parts) == 3 and parts[1] in _KINDS and parts[2].endswith((".sui", ".sii"))
+        return parts[1].endswith(".sii") and parts[1].split(".")[0] in kinds
+    return len(parts) == 3 and parts[1] in kinds and parts[2].endswith((".sui", ".sii"))
 
 
-def _files(path):
+def _dirs(kinds):
+    return ["def"] + ["def/" + k for k in kinds] + ([LOCALE_DIR] if "cargo" in kinds else [])
+
+
+def _files(path, kinds=_KINDS):
     """The wanted files of one mod (a zip .scs, a HashFS .scs or an unpacked folder) as bytes."""
     if os.path.isdir(path):
         n = 0
-        for kind in ("",) + _KINDS:
-            d = os.path.join(path, "def", kind)
+        for rel_d in _dirs(kinds):
+            d = os.path.join(path, *rel_d.split("/"))
             if not os.path.isdir(d):
                 continue
             for f in sorted(os.listdir(d)):
                 full = os.path.join(d, f)
-                if n < MAX_FILES and os.path.isfile(full) and _wanted("/".join(x for x in ("def", kind, f) if x)) \
+                if n < MAX_FILES and os.path.isfile(full) and _wanted(rel_d + "/" + f, kinds) \
                         and os.path.getsize(full) <= MAX_FILE_BYTES:
                     n += 1
                     with open(full, "rb") as fh:
@@ -83,31 +99,37 @@ def _files(path):
         magic = fh.read(4)
     if magic == b"PK\x03\x04":
         with zipfile.ZipFile(path) as z:
-            infos = [i for i in z.infolist() if _wanted(i.filename) and i.file_size <= MAX_FILE_BYTES][:MAX_FILES]
+            infos = [i for i in z.infolist() if _wanted(i.filename, kinds) and i.file_size <= MAX_FILE_BYTES][:MAX_FILES]
             for i in infos:
                 yield z.read(i)
     elif magic == b"SCS#":
         from .mapspots import Archive
         a = Archive(path)
         n = 0
-        for kind in ("",) + _KINDS:
-            d = "/".join(x for x in ("def", kind) if x)
+        for d in _dirs(kinds):
             if not a.has(d):
                 continue
             for f in a.listdir(d):
                 rel = d + "/" + f
-                if n < MAX_FILES and not f.startswith("/") and _wanted(rel):
+                if n < MAX_FILES and not f.startswith("/") and _wanted(rel, kinds):
                     n += 1
                     data = a.read(rel)
                     if len(data) <= MAX_FILE_BYTES:
                         yield data
 
 
-def names_in(path, into=None):
-    """Add one mod's names to into = {"cities": {id: (name, country id)}, "countries": {id: name}, "companies": {id: name}}.
+def _empty():
+    return {"cities": {}, "countries": {}, "companies": {}, "cargo": {}, "locale": {}}
+
+
+def names_in(path, into=None, kinds=_KINDS):
+    """Add one mod's names to into = {"cities": {id: (name, country id)}, "countries": {id: name}, "companies": {id: name},
+    "cargo": {id: name or "@@key@@"}, "locale": {key: English text}}.
     A name already there is kept (the caller reads the highest-priority mod first)."""
-    out = into if into is not None else {"cities": {}, "countries": {}, "companies": {}}
-    for data in _files(path):
+    out = into if into is not None else _empty()
+    for k, v in _empty().items():
+        out.setdefault(k, v)
+    for data in _files(path, kinds):
         if data[:4] in (b"ScsC", b"BSII"):          # encrypted or binary: no names to read
             continue
         text = data.decode("utf-8", "replace")
@@ -120,7 +142,21 @@ def names_in(path, into=None):
         for coid, body in _COMPANY_DEF.findall(text):
             if _field(body, "name"):
                 out["companies"].setdefault(coid, _field(body, "name"))
+        for gid, body in _CARGO_DEF.findall(text):
+            m = re.search(r'(?m)^\s*name\s*:\s*"((?:[^"\\]|\\.)*)"', body)
+            raw = (m.group(1).strip() if m else "")[:80]
+            if raw and gid.lower() not in out["cargo"]:
+                out["cargo"][gid.lower()] = raw
+        for key, val in _LOCALE_PAIR.findall(text):
+            out["locale"].setdefault(key, val.strip()[:64])
     return out
+
+
+def cargo_name(raw, locale):
+    """A mod cargo's shown name: its own text, or the English text of its "@@key@@" ('' when the mod has none)."""
+    if raw.startswith("@@") and raw.endswith("@@"):
+        return (locale.get(raw[2:-2]) or "")[:64]
+    return raw[:64]
 
 
 def active_packages(profile_dir):
@@ -163,7 +199,7 @@ def package_paths(game, profile_dir, package, steam_libraries=()):
 
 def mod_names(game, profile_dir, steam_libraries=(), game_dirs=()):
     """Names from the profile's active mods, plus the base game's state/country names for cities a mod puts there."""
-    out = {"cities": {}, "countries": {}, "companies": {}}
+    out = _empty()
     try:
         pkgs = active_packages(profile_dir)
     except Exception:  # nosec B110  # no readable profile: no mod names, the scan still works
@@ -181,7 +217,7 @@ def mod_names(game, profile_dir, steam_libraries=(), game_dirs=()):
             continue
         for f in base:
             try:
-                for kid, name in names_in(os.path.join(gdir, f))["countries"].items():
+                for kid, name in names_in(os.path.join(gdir, f), kinds=("country",))["countries"].items():
                     out["countries"].setdefault(kid, name)
             except Exception:  # nosec B112
                 continue
@@ -203,7 +239,7 @@ def scan(game, save_path, base, names=None):
     """Read one save and store the depots the base lists don't have. base = the raw cargo_list.json dict,
     names = mod_names() (optional). Returns (new depots, mod cities, mod companies, cities named from the mods)."""
     from . import savegame
-    text = savegame.read_sii(save_path, binary=True, units={"company"})
+    text = savegame.read_sii(save_path, binary=True, units={"company", "job_offer_data"})
     found = depots_in(text)
     known = {(co, city) for city, cos in base.get("depots", {}).get(game, {}).items() for co in cos}
     co_names = {c["id"]: c["name"] for c in base.get("companies", {}).get(game, [])}
@@ -227,8 +263,33 @@ def scan(game, save_path, base, names=None):
     c.commit()
     db.set_setting(f"map_mods_scanned_{game}", str(int(now)))
     mod_cities = {x[1] for x in extra if x[1] not in city_names}
+    n_cargo = store_cargo(game, text, base, names)
     return (len(extra), len(mod_cities), len({x[0] for x in extra if x[0] not in co_names}),
-            len({cid for cid in mod_cities if mod_city.get(cid, ("",))[0]}))
+            len({cid for cid in mod_cities if mod_city.get(cid, ("",))[0]}), n_cargo)
+
+
+def store_cargo(game, text, base, names=None):
+    """Store the cargo the base list doesn't have: what the active mods define, and what the save's jobs carry
+    (a mod whose files can't be read still shows up there, by its id). A new scan replaces the list."""
+    known = {c["id"] for c in base.get(game, [])}
+    names = names or {}
+    locale = names.get("locale", {})
+    found = {g: cargo_name(raw, locale) for g, raw in names.get("cargo", {}).items()}
+    for g in _SAVE_CARGO_RX.findall(text or ""):
+        found.setdefault(g, "")
+    rows_ = [(game, g, name or nice(g), time.time()) for g, name in sorted(found.items())
+             if g not in known and re.fullmatch(r"[a-z0-9_]{1,40}", g)][:MAX_ROWS]
+    c = db.conn()
+    c.execute("DELETE FROM map_cargo WHERE game=?", (game,))
+    c.executemany("INSERT INTO map_cargo (game, cargo_id, name, found_at) VALUES (?,?,?,?)", rows_)
+    c.commit()
+    return len(rows_)
+
+
+def cargo_rows(game):
+    """[[cargo id, name]] of this game's mod cargo, for the Dispatch list."""
+    return [[r["cargo_id"], r["name"]] for r in
+            db.q("SELECT cargo_id, name FROM map_cargo WHERE game=? ORDER BY name COLLATE NOCASE", (game,))]
 
 
 def rows(game):
@@ -259,11 +320,16 @@ def merge(game, cities, companies, depots, base_city_ids):
 
 
 def for_save_writer(game, lists):
-    """Mod companies and cities added to the save writer's lists, so a contract to a mod depot can be sent to the game."""
+    """Mod companies, cities and cargo added to the save writer's lists, so a contract to a mod depot or with a mod
+    cargo can be sent to the game."""
     found = rows(game)
+    mod_cargo = cargo_rows(game)
+    lists = dict(lists)
+    if mod_cargo:
+        have = {c["id"] for c in lists.get(game, [])}
+        lists[game] = list(lists.get(game, [])) + [{"id": i, "name": n} for i, n in mod_cargo if i not in have]
     if not found:
         return lists
-    lists = dict(lists)
     cos = list(lists.get("companies", {}).get(game, []))
     have = {c["id"] for c in cos}
     cos += [{"id": r["company_id"], "name": r["company"]} for r in {r["company_id"]: r for r in found}.values()

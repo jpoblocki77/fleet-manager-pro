@@ -148,6 +148,7 @@ def cargo_options():
         cities, companies, depots = mapmods.merge(g, _CITIES[g], _COMPANIES[g], _DEPOTS[g],
                                                   {c[0] for c in _CITIES[g]})
         out[g] = {"hauled": [[h["cargo_id"] or "", h["cargo"]] for h in hauled], "all": _CARGO[g],
+                  "modcargo": mapmods.cargo_rows(g),
                   "cities": cities, "been": [r["name"] for r in been],
                   "visited": [r["name"] for r in seen], "companies": companies, "depots": depots,
                   "mods": db.val("SELECT COUNT(*) FROM map_depots WHERE game=?", (g,), 0),
@@ -866,7 +867,8 @@ def _is_local():
 @bp.route("/dispatch/scan-mods", methods=["POST"])
 @login_required
 def dispatch_scan_mods():
-    """Find the companies and cities map mods add, from the newest save of each game on this PC."""
+    """Find the companies and cities map mods add, and the cargo cargo mods add, from the newest save of each game
+    on this PC and the mods its profile has switched on."""
     from . import savegame, mapmods
     if not can("dispatcher"):
         abort(403)
@@ -892,12 +894,13 @@ def dispatch_scan_mods():
             libs, gdirs = [], []
         names = mapmods.mod_names(g, os.path.dirname(os.path.dirname(newest["dir"])), libs, gdirs)
         try:
-            n, cities, cos, named = mapmods.scan(g, os.path.join(newest["dir"], "game.sii"), _RAW_LISTS, names)
+            n, cities, cos, named, n_cargo = mapmods.scan(g, os.path.join(newest["dir"], "game.sii"), _RAW_LISTS, names)
         except (savegame.SaveError, OSError, ValueError) as e:
             said.append(f"{label}: couldn't read the save ({e})")
             continue
-        said.append(f"{label}: {n} map-mod depots ({cities} cities, {named} named from your mods; {cos} companies)" if n
-                    else f"{label}: no map-mod depots (base game and DLC only)")
+        said.append((f"{label}: {n} map-mod depots ({cities} cities, {named} named from your mods; {cos} companies)" if n
+                     else f"{label}: no map-mod depots (base game and DLC only)")
+                    + (f", {n_cargo} mod cargo" if n_cargo else ", no mod cargo"))
     if not said:
         flash("No saves found on this PC. Load your profile in the game and save once, then scan again.", "error")
     else:

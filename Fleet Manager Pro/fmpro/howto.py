@@ -67,7 +67,7 @@ GUIDES = {
         "The table lists every company depot in the game: one row per company and city.",
         "Type a company, a city, a state or a country in the box; pick ATS or ETS2 next to it.",
         "Click a company or city name in the table to show only that one. Click a column heading to sort by it.",
-        ("dispatcher", "Using a map mod? On the game PC press Scan for map mods: its companies and cities join this table and the New contract lists, with the real city, state and province names read from the mods switched on in your game profile (the mod files are only read)."),
+        ("dispatcher", "Using a map mod? On the game PC press Scan for map mods: its companies and cities join this table and the New contract lists, with the real city, state and province names read from the mods switched on in your game profile (the mod files are only read). Cargo mods are found by the same scan: their cargo joins the New contract cargo list as Mod cargo."),
     ],
     "job_new": [
         "Use this form for a delivery you drove without telemetry, for example on another PC.",
