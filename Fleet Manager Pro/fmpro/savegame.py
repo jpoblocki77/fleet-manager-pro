@@ -328,6 +328,38 @@ def _offer_body(trailer_definition):
     return None
 
 
+def own_trailer_kind(text):
+    """{"body", "def"} of the player's own trailer in the save (the one hooked first, else one they own) - what the
+    game's Cargo Market offers jobs for - or None when the save has no trailer of theirs."""
+    pm = re.search(r"^player : (\S+) \{\r?\n(.*?)\r?\n\}", text, re.S | re.M)
+    if not pm:
+        return None
+    player = _fields(pm.group(2))
+    names = [player.get("my_trailer"), player.get("assigned_trailer")]
+    names += re.findall(r"^ trailers\[\d+\]: (\S+?)\r?$", pm.group(2), re.M)
+    for n in dict.fromkeys(names):
+        u = n and n != "null" and _unit(text, n)
+        if not u:
+            continue
+        f = _fields(u[1])
+        if f.get("is_private") == "false":                         # a company trailer from an earlier job
+            continue
+        d = _unit(text, f.get("trailer_definition", ""))
+        if d:
+            df = _fields(d[1])
+            return {"body": df.get("body_type", ""), "def": df.get("source_name", "").strip('"')}
+    return None
+
+
+def fits_trailer(offer_def, kind):
+    """Whether a freight-market offer's trailer is the same kind as the player's own (kind: own_trailer_kind):
+    the same box body (dry van, reefer ...), else the same make and type (scs.flatbed, scs.lowboy ...)."""
+    mine = _offer_body(kind["def"])
+    if mine or _offer_body(offer_def):
+        return _offer_body(offer_def) == mine
+    return bool(offer_def) and offer_def.split(".")[1:3] == kind["def"].split(".")[1:3]
+
+
 def _job_registry(text):
     """(registry unit name, index of the job state in its data list, the state) - or raises SaveError."""
     eco = re.search(r"^economy : \S+ \{\r?\n(.*?)\r?\n\}", text, re.S | re.M)

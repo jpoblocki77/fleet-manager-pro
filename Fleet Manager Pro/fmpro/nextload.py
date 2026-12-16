@@ -59,6 +59,7 @@ HANDLING = 1.0                                 # hours to load and unload one jo
 PAIRS = 5                                      # two-load plans shown
 SHORT = {"mi": 500, "km": 800}                 # a short load's loaded drive is under this (in the user's unit)
 SHORT_ROWS = 5                                 # short loads shown
+CARGO_ROWS = 10                                # Cargo Market loads shown (jobs for your own trailer)
 FUEL_STEP_KM = 40                              # a route's diesel prices are looked up every this many km
 EST_WITHIN = 7 * 86400                         # a delivery counts against an estimate seen up to a week before it
 EST_KEEP = 60 * 86400                          # estimates nobody has seen for this long are let go
@@ -649,7 +650,7 @@ def compute(u, game, pdir="", pick="", limit=15, max_km=None, home="", fit=False
     if pick:
         here, how = pick.lower(), "chosen"
     home = (home or "").strip().lower()
-    out = {"rows": [], "pairs": [], "short": [], "short_label": short_km()[1], "err": None, "save": None, "here": here, "how": how,
+    out = {"rows": [], "pairs": [], "short": [], "cargo": [], "trailer": None, "short_label": short_km()[1], "err": None, "save": None, "here": here, "how": how,
            "skipped": {"unknown": 0, "too far": 0}, "rt": None, "profiles": profiles, "pdir": pdir, "home": home,
            "hos": hours_left(u["id"], game), "fit": False, "acc": None, "state": "", "state_err": False,
            "stay": in_state == STATE_STAY}
@@ -684,17 +685,22 @@ def compute(u, game, pdir="", pick="", limit=15, max_km=None, home="", fit=False
         if not short_only and any(r["loaded_km"] >= cap for r in rows):
             out["short"] = rank(game, offers, here, rt, limit=SHORT_ROWS, xy=xy, placed=placed, max_km=max_km,
                                 max_loaded=cap, home=home or None, fit_km=fit_km, states=states, stay=out["stay"])
+        kind = out["trailer"] = savegame.own_trailer_kind(text)
+        mine = [o for o in offers if kind and savegame.fits_trailer(o[0].get("trailer_definition", ""), kind)]
+        if mine and not short_only:                # Best Cargo Market loads: the jobs your own trailer can take
+            out["cargo"] = rank(game, mine, here, rt, limit=CARGO_ROWS, xy=xy, placed=placed, max_km=max_km,
+                                home=home or None, fit_km=fit_km, states=states, stay=out["stay"])
         at = None
         if fuel:
             from . import fuel_prices
             at = fuel_prices.finder(game)
-        for r in rows + out["short"]:
+        for r in rows + out["short"] + out["cargo"]:
             stops = [here if here and here != r["from_city"].lower() else None, r["from_city"].lower(), r["to_city"].lower()]
             r["route"] = _route(xy, stops + ([home] if home and r.get("home_km") else []))
             if fuel:
                 r["fuel"] = cheapest_diesel(game, xy, stops, at)
         if hos:
-            fit_hours(rows + out["short"], hos)
+            fit_hours(rows + out["short"] + out["cargo"], hos)
         if not home and not short_only:
             out["pairs"] = chain(game, offers, rows, rt, xy=xy, placed=placed, max_km=max_km,
                                  states=states if out["stay"] else None)
@@ -798,11 +804,11 @@ def _show(short_only):
                     home=home, fit=fit, fuel=True, in_state=only_state, short_only=short_only)
     else:
         here, how = where_am_i(game, u["id"])
-        d = {"rows": [], "pairs": [], "short": [], "short_label": short_km()[1], "err": LOCAL_ONLY, "save": None, "here": pick.lower() or here, "how": "chosen" if pick else how,
+        d = {"rows": [], "pairs": [], "short": [], "cargo": [], "trailer": None, "short_label": short_km()[1], "err": LOCAL_ONLY, "save": None, "here": pick.lower() or here, "how": "chosen" if pick else how,
              "skipped": {"unknown": 0, "too far": 0}, "rt": None, "profiles": [], "pdir": "", "home": home, "hos": None,
              "fit": False, "acc": None, "state": "", "state_err": False, "stay": False}
     from . import breakeven
-    be = breakeven.info(game) if d["rows"] or d["short"] else None      # loads below it lose the company money
+    be = breakeven.info(game) if d["rows"] or d["short"] or d["cargo"] else None      # loads below it lose the company money
     return render_template("next_load.html", game=game, games=games, cities=cities, unit=unit, per=per, max_dist=max_dist, be=be,
                            local=_is_local(), alert_on=db.setting("nl_alert", "1") == "1", great=round((GREAT - 1) * 100),
                            home_bad=home_bad, fit_asked=fit, only_state=only_state, calib_on=db.setting("nl_calibrate", "0") == "1",

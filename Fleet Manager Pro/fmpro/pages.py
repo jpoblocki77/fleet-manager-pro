@@ -2944,10 +2944,25 @@ def _autostart_view():
     state = "this" if autostart.is_on(data, reg) else ("other" if owner == "other" else "")
     cfg = autostart.load(data)
     chosen = cfg["games"] if state == "this" else list(autostart.GAME_EXES)
+    from . import connectfiles
     return {"state": state, "local": _from_this_pc(), "open": cfg["open"], "when": cfg["when"],
+            "connect_on": connectfiles.is_on(), "connect_files": [os.path.basename(f) for f in connectfiles.found()],
             "watching": state == "this" and (reg is not None or autostart.watcher_running()),
             "other": autostart.data_dir_of(autostart.read_entry(reg)) if state == "other" else "",
             "games": [{"game": g, "name": name, "on": g in chosen} for g, (name, _s, _id) in gamestart.GAMES.items()]}
+
+
+@bp.route("/settings/connect-files", methods=["POST"])
+@login_required(role="owner")
+def connect_files_save():
+    """Run the driver connection files when Fleet Manager Pro starts: on (default) or off."""
+    from . import connectfiles
+    on = request.form.get("on") == "1"
+    db.set_setting(connectfiles.KEY, "1" if on else "0")
+    db.audit(user()["id"], "settings", f"connection files at start {'on' if on else 'off'}")
+    flash("Connection files will run when Fleet Manager Pro starts." if on
+          else "Connection files won't run when Fleet Manager Pro starts.", "ok")
+    return redirect(url_for("pages.settings", tab="autostart"))
 
 
 @bp.route("/settings/autostart", methods=["POST"])

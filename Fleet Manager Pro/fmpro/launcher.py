@@ -109,6 +109,10 @@ def main():
     app.config["AUTOSTART_PORT"] = a.port                  # what the watcher checks and starts (LAN copies too)
     app.config["AUTOSTART_ARGS"] = (["--lan"] + (["--insecure-http"] if a.insecure_http else [])) if a.lan else []
     threading.Thread(target=autostart.ensure, args=(app,), daemon=True, name="autostart").start()
+    from fmpro import connectfiles
+    with app.app_context():
+        for f in connectfiles.run_all():
+            print(f"  Started {f}")
     if not a.lan:
         app.config["PORT"] = a.port            # Let other PCs in and tablet access open their doors on this port
         from fmpro import network, tablet

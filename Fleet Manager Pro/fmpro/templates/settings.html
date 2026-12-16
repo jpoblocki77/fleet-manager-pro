@@ -738,6 +738,17 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
     start-up entry and the watcher ends. You can also see the entry in Task Manager, <b>Startup apps</b>.</p>
   {% if not A.local %}<p class="small neg">Auto start can only be turned on or off from a browser on the PC that runs Fleet Manager Pro.</p>{% endif %}
 </div>
+<div class="card" id="connect-files" style="max-width:820px;margin-top:16px">
+  <div class="card-head"><h2>Driver connection files</h2>
+    <span class="right">{% if A.connect_on %}<span class="badge ok">on</span>{% else %}<span class="badge">off</span>{% endif %}</span></div>
+  <p class="small muted">When Fleet Manager Pro starts, it runs every connection file (<b>Connect-to-…bat</b>) in its folder,
+    so your truck goes to each company you drive for without double-clicking them. Each opens minimised; the first sends
+    your truck and the others join it.</p>
+  <p class="small">{% if A.connect_files %}Found: {{ A.connect_files|join(', ') }}{% else %}<span class="muted">No connection files in the Fleet Manager Pro folder yet. Your company sends you one from Drivers &gt; Connect.</span>{% endif %}</p>
+  <form method="post" action="/settings/connect-files">{{ csrf() }}
+    <input type="hidden" name="on" value="{{ '0' if A.connect_on else '1' }}">
+    <button class="btn{{ ' ghost' if A.connect_on }}">{{ 'Turn off' if A.connect_on else 'Turn on' }}</button></form>
+</div>
 
 {% elif tab == 'history' %}
 <div class="grid cols-2" style="align-items:start;max-width:1100px">

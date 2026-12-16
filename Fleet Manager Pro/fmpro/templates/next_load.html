@@ -82,6 +82,16 @@
   <thead><tr><th>#</th><th>Pickup</th><th>Delivery</th><th>Cargo</th><th class="num">Empty</th><th class="num">Loaded</th>
     <th class="num">Est. pay</th><th class="num">Est. profit</th><th class="num"{% if home %} title="The drive home after the delivery is counted too"{% endif %}>Profit / {{ unit }}{% if home %} <span class="faint">incl. home</span>{% endif %}</th><th class="num">Expires</th><th></th></tr></thead>
   <tbody>{% for r in rows %}{{ job_row(r, loop.index) }}{% endfor %}</tbody></table></div></div>
+{% if cargo %}
+<div class="card flush" id="nl-cargo" style="margin-top:16px"><div class="card-head" style="padding:12px 16px 0"><h2>Best Cargo Market loads</h2>
+  <span class="right small muted">for your own {{ (trailer.body or 'trailer')|replace('_', ' ') }} trailer</span></div>
+  <div class="table-wrap"><table id="cargo-loads">
+  <thead><tr><th>#</th><th>Pickup</th><th>Delivery</th><th>Cargo</th><th class="num">Empty</th><th class="num">Loaded</th>
+    <th class="num">Est. pay</th><th class="num">Est. profit</th><th class="num">Profit / {{ unit }}{% if home %} <span class="faint">incl. home</span>{% endif %}</th><th class="num">Expires</th><th></th></tr></thead>
+  <tbody>{% for r in cargo %}{{ job_row(r, loop.index) }}{% endfor %}</tbody></table></div>
+  <p class="small muted" style="margin:8px 16px 12px">Jobs on offer in your save that go on the kind of trailer you own. Hook up your
+    trailer and take them in the game's Cargo Market at the pickup company. The game's own Cargo Market list can differ a little.</p></div>
+{% endif %}
 {% if short %}
 <div class="card row" id="nl-short" style="gap:12px;align-items:center;margin-top:16px">
   <div style="flex:1"><b>Want a shorter trip?</b> <span class="small muted">The best of these with a loaded drive under {{ short_label }}:
