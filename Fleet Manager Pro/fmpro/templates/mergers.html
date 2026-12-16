@@ -5,6 +5,7 @@
 <div class="page-head">
   <div><h1>🤝 Mergers &amp; acquisitions</h1><p>Buy a rival that is still trading. Due diligence shows its hidden problems before you bid; a friendly bid at or above the asking price is accepted, and a hostile bid ({{ (premium * 100)|int }}% of its value) always works. Its trucks join your fleet and its share of the market ends.{% if not on %} Rivals or mergers are off in Settings.{% endif %}</p></div>
 </div>
+<div class="card" style="margin-bottom:16px"><h2>🏢 Buy a player's company</h2><p>Another Fleet Manager Pro company that is open to buyout offers can be bought whole: its members, trucks, trailers, garages and history join yours. <a class="btn" href="/buyout">Buy a player's company</a></p></div>
 {% for o in offers if o.status == 'pending' %}
 <div class="card" style="margin-bottom:16px" id="offer-{{ o.id }}"><h2>📨 {{ o.name or 'A rival' }} wants to buy {{ o.truck_rows|length }} trucks for {{ o.amount|money }}</h2>
   <p class="small">{% for t in o.truck_rows %}{{ t.brand }} {{ t.model }}{% if t.plate %} ({{ t.plate }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}. The offer lapses {{ o.expires_at|ago }}.</p>

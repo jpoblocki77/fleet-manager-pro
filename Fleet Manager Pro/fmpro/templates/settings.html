@@ -500,6 +500,7 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
   <div class="field"><label>Conditional: less pay (%)</label><input name="safety_pay_cond_pct" type="number" min="0" max="25" step="0.5" value="{{ S.safety_pay_cond_pct }}"></div>
   <div class="field"><label>Unsatisfactory: less pay (%)</label><input name="safety_pay_bad_pct" type="number" min="0" max="25" step="0.5" value="{{ S.safety_pay_bad_pct }}"></div></div></div>
   <div id="corporate-rules" style="margin:6px 0 14px"><b>Mergers, shares and the newsletter</b>
+  {{ check('buyout_open', 'Open to buyout offers', "List this company so another Fleet Manager Pro company can offer to buy it, at the value worked out on Mergers > Buy a player's company. You still accept or decline each offer.") }}
   {{ check('mergers_on', 'Mergers and acquisitions', "Buy rival companies with friendly or hostile bids; when the company is out of money, rivals may offer to buy trucks. Needs rival companies on.") }}
   {{ check('shares_on', 'Shares and stock options', "Once big enough the company can go public; a weekly share price, driver stock options and dividends per share.") }}
   {{ check('newsletter_on', 'Weekly company newsletter', "Written every Monday about the week before; a Manager adds a note and publishes it.") }}

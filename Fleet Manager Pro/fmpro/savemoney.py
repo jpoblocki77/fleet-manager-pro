@@ -735,15 +735,21 @@ RETRY_DAYS = 30
 
 def recycle_leftovers(link):
     """Loaded Fees paid / Fees Received slots that couldn't be moved when they were found loaded (the move failed, or
-    the file looked changed) are tried again, so none stays in the Load menu. A slot a waiting row uses is never
+    the file looked changed) are tried again, and slots a newer one replaced before they were loaded go too (loading
+    one later would pay the old amount again), so none stays in the Load menu. A slot a waiting row uses is never
     touched. Returns how many were moved."""
     key = main_link(link)["key"]
     busy = {r["slot"] for r in db.q("SELECT slot FROM save_fee_slots WHERE key=? AND status='pending'", (key,))}
     moved = 0
-    for row in db.q("SELECT * FROM save_fee_slots WHERE key=? AND status='paid' AND recycled_at IS NULL "
-                    "AND slot IS NOT NULL AND created_at>? ORDER BY id", (key, time.time() - RETRY_DAYS * 86400)):
-        if row["slot"] not in busy and recycle_slot(link, row):
+    for row in db.q("SELECT * FROM save_fee_slots WHERE key=? AND status IN ('paid','replaced') AND recycled_at IS NULL "
+                    "AND slot IS NOT NULL AND created_at>? ORDER BY id DESC", (key, time.time() - RETRY_DAYS * 86400)):
+        if row["slot"] in busy:
+            continue
+        busy.add(row["slot"])                                # the newest row for a slot is the one its file holds
+        if recycle_slot(link, row):
             moved += 1
+            db.ex("UPDATE save_fee_slots SET recycled_at=? WHERE key=? AND slot=? AND recycled_at IS NULL "
+                  "AND status IN ('paid','replaced') AND id<?", (time.time(), key, row["slot"], row["id"]))
     return moved
 
 
@@ -847,6 +853,10 @@ def pay_fees(link, kind=None):
                   source=s["name"], slot=os.path.basename(folder), status="pending", created_at=time.time())
         log.info("save money: %s fees %s%s written into slot %s (bank %s -> %s)", link["label"], cur, amount,
                  folder, before, before - amount)
+        try:
+            recycle_leftovers(link)                          # the slot this one replaced, if it was elsewhere
+        except Exception:
+            log.exception("save money: retrying the Recycle Bin failed")
         return {"amount": amount, "before": before, "after": before - amount, "source": s["name"],
                 "source_mtime": s["mtime"], "slot": folder}
 

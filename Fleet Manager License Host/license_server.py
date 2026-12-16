@@ -336,12 +336,22 @@ class Store:
                 CREATE INDEX IF NOT EXISTS ix_vtc_reports_code ON vtc_reports(code);
                 CREATE TABLE IF NOT EXISTS companies(cid TEXT PRIMARY KEY, secret TEXT NOT NULL, created TEXT,
                   last_seen TEXT, last_ip TEXT, from_key TEXT, revoked TEXT);
+                CREATE TABLE IF NOT EXISTS buyout_listing(cid TEXT PRIMARY KEY, company TEXT NOT NULL, price REAL NOT NULL,
+                  detail TEXT NOT NULL, updated TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS buyout_offers(id TEXT PRIMARY KEY, buyer TEXT NOT NULL, buyer_name TEXT,
+                  seller TEXT NOT NULL, seller_name TEXT, price REAL NOT NULL, buyer_pub TEXT NOT NULL,
+                  status TEXT NOT NULL, note TEXT DEFAULT '', created TEXT NOT NULL, expires TEXT NOT NULL, updated TEXT);
+                CREATE INDEX IF NOT EXISTS ix_buyout_buyer ON buyout_offers(buyer);
+                CREATE INDEX IF NOT EXISTS ix_buyout_seller ON buyout_offers(seller);
+                CREATE TABLE IF NOT EXISTS buyout_packages(offer_id TEXT PRIMARY KEY, blob BLOB NOT NULL, size INTEGER,
+                  created TEXT NOT NULL);
             """)
             self._never_reuse_application_ids()
             for table, col, decl in (("purchases", "revoked", "TEXT"), ("activations", "last_seen", "TEXT"),
                                      ("activations", "last_ip", "TEXT"), ("purchases", "resets", "INTEGER DEFAULT 0"),
                                      ("purchases", "last_reset", "TEXT"), ("purchases", "product", "TEXT"),
-                                     ("activations", "build", "TEXT"), ("recruit", "oo", "TEXT DEFAULT ''")):
+                                     ("activations", "build", "TEXT"), ("recruit", "oo", "TEXT DEFAULT ''"),
+                                     ("companies", "sold", "TEXT")):
                 cols = {r[1] for r in self.db.execute(f"PRAGMA table_info({table})")}
                 if col not in cols:
                     self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
@@ -525,6 +535,190 @@ class Store:
             return ""
         return json.dumps({"share": round(share), "weeks": weeks, "insurance": str(oo.get("insurance") or "")[:24]})
 
+    # ------------------------------------------------------------------ player buyouts (2.2.14)
+    BUYOUT_DAYS = 7                   # an offer (and its package) lapses after this
+    BUYOUT_OPEN_MAX = 3               # open offers one buyer may have at a time
+    BUYOUT_PACKAGE_MAX = 36 * 1024 * 1024
+    BUYOUT_LIVE_DAYS = 2              # a listing not synced for this long isn't offered on
+    BUYOUT_ID_RX = re.compile(r"^[a-f0-9]{24}$")
+
+    def _buyout_expire(self):
+        t = iso(now())
+        self.db.execute("UPDATE buyout_offers SET status='lapsed', updated=? WHERE status IN ('open','accepted','ready') "
+                        "AND expires<?", (t, t))
+        self.db.execute("DELETE FROM buyout_packages WHERE offer_id NOT IN "
+                        "(SELECT id FROM buyout_offers WHERE status='ready')")
+
+    @staticmethod
+    def _buyout_row(r, side):
+        return {"id": r["id"], "price": r["price"], "status": r["status"], "note": r["note"] or "",
+                "created": r["created"], "expires": r["expires"], "buyer": r["buyer"], "buyer_name": r["buyer_name"] or "",
+                "seller": r["seller"], "seller_name": r["seller_name"] or "",
+                **({"buyer_pub": r["buyer_pub"]} if side == "seller" else {})}
+
+    def buyout_sync(self, cid, listing):
+        """listing: {"company", "price", "detail"} while the company is open to offers, else None.
+        Returns the offers made to it, the offers it made, and whether it has been sold."""
+        with self.lock:
+            sold = self.db.execute("SELECT sold FROM companies WHERE cid=?", (cid,)).fetchone()
+            if listing and not (sold and sold["sold"]):
+                try:
+                    price = float(listing.get("price"))
+                except (TypeError, ValueError):
+                    raise LicenceError("bad_request", "The buyout price isn't a number.")
+                if not 0 < price < 1e12:
+                    raise LicenceError("bad_request", "The buyout price is out of range.")
+                detail = listing.get("detail") if isinstance(listing.get("detail"), dict) else {}
+                clean = {}
+                for k in ("trucks", "trailers", "garages", "cash", "loans", "members", "truck_count"):
+                    try:
+                        clean[k] = round(float(detail.get(k) or 0), 2)
+                    except (TypeError, ValueError):
+                        clean[k] = 0
+                clean["games"] = [g for g in (detail.get("games") or []) if g in ("ats", "ets2")][:2]
+                clean["currency"] = vtc_text(detail.get("currency"), 4)
+                name = vtc_text(listing.get("company"), 64) or "A company"
+                self.db.execute("INSERT INTO buyout_listing(cid, company, price, detail, updated) VALUES(?,?,?,?,?) "
+                                "ON CONFLICT(cid) DO UPDATE SET company=excluded.company, price=excluded.price, "
+                                "detail=excluded.detail, updated=excluded.updated",
+                                (cid, name, round(price, 2), json.dumps(clean), iso(now())))
+            else:
+                self.db.execute("DELETE FROM buyout_listing WHERE cid=?", (cid,))
+                self.db.execute("UPDATE buyout_offers SET status='withdrawn', updated=? WHERE seller=? AND status='open'",
+                                (iso(now()), cid))
+            self._buyout_expire()
+            inbox = [self._buyout_row(r, "seller") for r in self.db.execute(
+                "SELECT * FROM buyout_offers WHERE seller=? ORDER BY created DESC LIMIT 20", (cid,))]
+            mine = [self._buyout_row(r, "buyer") for r in
+                    self.db.execute("SELECT * FROM buyout_offers WHERE buyer=? ORDER BY created DESC LIMIT 20", (cid,))]
+            for o in inbox:
+                if o["status"] == "done":
+                    o["join"] = self._buyout_join(o["buyer"])
+            self.db.commit()
+        return {"inbox": inbox, "mine": mine, "sold": bool(sold and sold["sold"])}
+
+    def _buyout_join(self, cid):
+        r = self.db.execute("SELECT code FROM recruit WHERE key=?", (cid,)).fetchone()
+        return r["code"] if r else ""
+
+    def buyout_lookup(self, cid, target):
+        target = str(target or "").strip().upper()
+        if not CID_RX.match(target):
+            raise LicenceError("bad_request", "That isn't a company ID (it looks like FMC-XXXX-XXXX-XXXX-XXXX).")
+        if target == cid:
+            raise LicenceError("bad_request", "That's your own company.")
+        cutoff = iso(now() - dt.timedelta(days=self.BUYOUT_LIVE_DAYS))
+        with self.lock:
+            r = self.db.execute("SELECT b.* FROM buyout_listing b JOIN companies co ON co.cid=b.cid WHERE b.cid=? "
+                                "AND co.revoked IS NULL AND co.sold IS NULL AND b.updated>=?", (target, cutoff)).fetchone()
+        if not r:
+            raise LicenceError("not_listed", "That company isn't open to buyout offers right now.", 404)
+        return {"cid": r["cid"], "company": r["company"], "price": r["price"], "detail": json.loads(r["detail"]),
+                "updated": r["updated"]}
+
+    def buyout_offer(self, cid, target, buyer_name, pub):
+        if not isinstance(pub, str) or not re.fullmatch(r"[0-9a-f]{64}", pub):
+            raise LicenceError("bad_request", "The offer's key isn't valid.")
+        found = self.buyout_lookup(cid, target)
+        with self.lock:
+            self._buyout_expire()
+            if self.db.execute("SELECT 1 FROM buyout_offers WHERE buyer=? AND seller=? AND status IN ('open','accepted','ready')",
+                               (cid, found["cid"])).fetchone():
+                raise LicenceError("exists", "You already have an offer open for that company.", 409)
+            n = self.db.execute("SELECT COUNT(*) FROM buyout_offers WHERE buyer=? AND status IN ('open','accepted','ready')",
+                                (cid,)).fetchone()[0]
+            if n >= self.BUYOUT_OPEN_MAX:
+                raise LicenceError("busy", f"You can have at most {self.BUYOUT_OPEN_MAX} open buyout offers.", 429)
+            oid = secrets.token_hex(12)
+            t = now()
+            self.db.execute("INSERT INTO buyout_offers(id, buyer, buyer_name, seller, seller_name, price, buyer_pub, status, "
+                            "created, expires, updated) VALUES(?,?,?,?,?,?,?,'open',?,?,?)",
+                            (oid, cid, vtc_text(buyer_name, 64) or "A company", found["cid"], found["company"],
+                             found["price"], pub, iso(t), iso(t + dt.timedelta(days=self.BUYOUT_DAYS)), iso(t)))
+            self.db.commit()
+        return dict(found, offer_id=oid)
+
+    def _buyout_get(self, oid, cid, side, status):
+        if not isinstance(oid, str) or not self.BUYOUT_ID_RX.match(oid):
+            raise LicenceError("bad_request", "Unknown offer.", 404)
+        self._buyout_expire()
+        r = self.db.execute(f"SELECT * FROM buyout_offers WHERE id=? AND {side}=?", (oid, cid)).fetchone()  # nosec B608  # side is buyer/seller
+        if not r:
+            raise LicenceError("not_found", "Unknown offer.", 404)
+        if r["status"] not in status:
+            raise LicenceError("bad_state", f"That offer is {r['status']}.", 409)
+        return r
+
+    def buyout_answer(self, cid, oid, accept):
+        with self.lock:
+            self._buyout_get(oid, cid, "seller", ("open",))
+            if accept and self.db.execute("SELECT 1 FROM buyout_offers WHERE seller=? AND status IN ('accepted','ready')",
+                                          (cid,)).fetchone():
+                raise LicenceError("bad_state", "You've already accepted another offer.", 409)
+            self.db.execute("UPDATE buyout_offers SET status=?, updated=? WHERE id=?",
+                            ("accepted" if accept else "declined", iso(now()), oid))
+            if accept:
+                self.db.execute("UPDATE buyout_offers SET status='withdrawn', updated=? WHERE seller=? AND status='open'",
+                                (iso(now()), cid))
+                self.db.execute("DELETE FROM buyout_listing WHERE cid=?", (cid,))
+            self.db.commit()
+        return {"status": "accepted" if accept else "declined"}
+
+    def buyout_cancel(self, cid, oid, side):
+        """The buyer withdraws an offer the seller hasn't sent yet, or the seller backs out before uploading."""
+        with self.lock:
+            self._buyout_get(oid, cid, side, ("open", "accepted") if side == "buyer" else ("accepted",))
+            self.db.execute("UPDATE buyout_offers SET status='withdrawn', updated=? WHERE id=?", (iso(now()), oid))
+            self.db.commit()
+        return {"status": "withdrawn"}
+
+    def buyout_upload(self, cid, oid, data):
+        try:
+            blob = base64.b64decode(data if isinstance(data, str) else "", validate=True)
+        except ValueError:
+            raise LicenceError("bad_request", "The company package isn't valid.")
+        if not 64 <= len(blob) <= self.BUYOUT_PACKAGE_MAX or not blob.startswith(b"FMPB1"):
+            raise LicenceError("bad_request", "The company package is too large or isn't valid.", 413)
+        with self.lock:
+            self._buyout_get(oid, cid, "seller", ("accepted",))
+            self.db.execute("INSERT OR REPLACE INTO buyout_packages(offer_id, blob, size, created) VALUES(?,?,?,?)",
+                            (oid, sqlite3.Binary(blob), len(blob), iso(now())))
+            self.db.execute("UPDATE buyout_offers SET status='ready', updated=? WHERE id=?", (iso(now()), oid))
+            self.db.commit()
+        return {"status": "ready", "size": len(blob)}
+
+    def buyout_download(self, cid, oid):
+        with self.lock:
+            r = self._buyout_get(oid, cid, "buyer", ("ready",))
+            pk = self.db.execute("SELECT blob FROM buyout_packages WHERE offer_id=?", (oid,)).fetchone()
+        if not pk:
+            raise LicenceError("not_found", "The company package is gone.", 404)
+        return {"offer": self._buyout_row(r, "buyer"), "package": base64.b64encode(bytes(pk["blob"])).decode()}
+
+    def buyout_done(self, cid, oid, ok, note=""):
+        with self.lock:
+            r = self._buyout_get(oid, cid, "buyer", ("ready",))
+            t = iso(now())
+            self.db.execute("UPDATE buyout_offers SET status=?, note=?, updated=? WHERE id=?",
+                            ("done" if ok else "failed", vtc_text(note, 200), t, oid))
+            self.db.execute("DELETE FROM buyout_packages WHERE offer_id=?", (oid,))
+            if ok:
+                self.db.execute("UPDATE companies SET sold=? WHERE cid=?", (t, r["seller"]))
+                self.db.execute("DELETE FROM buyout_listing WHERE cid=?", (r["seller"],))
+                self.db.execute("UPDATE buyout_offers SET status='withdrawn', updated=? WHERE (seller=? OR buyer=?) "
+                                "AND status IN ('open','accepted') AND id<>?", (t, r["seller"], r["seller"], oid))
+                self._vtc_cache = None
+            self.db.commit()
+        return {"status": "done" if ok else "failed"}
+
+    def buyout_listed(self, cid):
+        """The listing shown on a VTC profile page, or None."""
+        cutoff = iso(now() - dt.timedelta(days=self.BUYOUT_LIVE_DAYS))
+        with self.lock:
+            r = self.db.execute("SELECT cid, price, detail FROM buyout_listing WHERE cid=? AND updated>=?",
+                                (cid, cutoff)).fetchone()
+        return dict(r) if r else None
+
     def recruit_sync(self, owner, company, intro, is_open, ack, profile=None, oo=None):
         """owner: the company ID or purchase key from company_owner(). oo: the owner-operator terms, or None (none)."""
         with self.lock:
@@ -596,10 +790,10 @@ class Store:
                 return hit[1]
             cutoff = iso(now() - dt.timedelta(days=self.VTC_STALE_DAYS))
             rows = self.db.execute(
-                "SELECT c.code, c.company, c.open, v.data, v.created, c.updated, l.stats, l.updated lb_updated "
+                "SELECT v.key, c.code, c.company, c.open, v.data, v.created, c.updated, l.stats, l.updated lb_updated "
                 "FROM vtc_profiles v JOIN recruit c ON c.key=v.key LEFT JOIN purchases p ON p.key=v.key LEFT JOIN companies co ON co.cid=v.key "
                 "LEFT JOIN leaderboard l ON l.key=v.key AND l.updated>=? "
-                "WHERE v.listed=1 AND v.hidden=0 AND (p.key IS NOT NULL OR co.cid IS NOT NULL) AND p.revoked IS NULL AND co.revoked IS NULL AND c.updated>=?", (cutoff, cutoff)).fetchall()
+                "WHERE v.listed=1 AND v.hidden=0 AND (p.key IS NOT NULL OR co.cid IS NOT NULL) AND p.revoked IS NULL AND co.revoked IS NULL AND co.sold IS NULL AND c.updated>=?", (cutoff, cutoff)).fetchall()
             out = []
             for r in rows:
                 d = json.loads(r["data"])
@@ -610,7 +804,7 @@ class Store:
                 month = ((stats or {}).get("month") or {}).get("all")
                 out.append(dict(d, code=r["code"], company=name, open=bool(r["open"]), created=r["created"] or "",
                                 updated=r["updated"] or "", stats=stats, month_km=month[0] if month else 0,
-                                _name=name.lower(), _tag=d["tag"].lower(),
+                                _name=name.lower(), _tag=d["tag"].lower(), _key=r["key"],
                                 _text=" ".join((name, d["tag"], d["motto"], d["about"])).lower()))
             self._vtc_cache = (t, out)
             return out
@@ -773,7 +967,7 @@ class Store:
         cutoff = iso(now() - dt.timedelta(days=self.LB_STALE_DAYS))
         with self.lock:
             rows = self.db.execute("SELECT l.pid, l.company, l.currency, l.stats, l.drivers, l.updated FROM leaderboard l "
-                                   "LEFT JOIN purchases p ON p.key=l.key LEFT JOIN companies co ON co.cid=l.key WHERE (p.key IS NOT NULL OR co.cid IS NOT NULL) AND p.revoked IS NULL AND co.revoked IS NULL AND l.updated>=? "
+                                   "LEFT JOIN purchases p ON p.key=l.key LEFT JOIN companies co ON co.cid=l.key WHERE (p.key IS NOT NULL OR co.cid IS NOT NULL) AND p.revoked IS NULL AND co.revoked IS NULL AND co.sold IS NULL AND l.updated>=? "
                                    "ORDER BY l.updated DESC LIMIT ?", (cutoff, self.LB_MAX)).fetchall()
         companies, drivers = [], {}
         for r in rows:
@@ -810,7 +1004,7 @@ class Store:
         if not re.fullmatch(r"[a-z2-9]{8}", code or ""):
             return None
         r = self.db.execute("SELECT r.company, r.intro, r.open, r.oo, v.data FROM recruit r LEFT JOIN purchases p ON p.key=r.key LEFT JOIN companies co ON co.cid=r.key "
-                            "LEFT JOIN vtc_profiles v ON v.key=r.key WHERE r.code=? AND (p.key IS NOT NULL OR co.cid IS NOT NULL) AND p.revoked IS NULL AND co.revoked IS NULL", (code,)).fetchone()
+                            "LEFT JOIN vtc_profiles v ON v.key=r.key WHERE r.code=? AND (p.key IS NOT NULL OR co.cid IS NOT NULL) AND p.revoked IS NULL AND co.revoked IS NULL AND co.sold IS NULL", (code,)).fetchone()
         if not r:
             return None
         d = dict(r)
@@ -1126,6 +1320,8 @@ class Server:
             return f"  build={body.get('build') or '-'} has={body.get('version')} offer={m.get('version') or 'none'}"
         if path in ("/v1/recruit", "/v1/leaderboard"):            # never the company secret
             return f"  company={body.get('company_id') or '-'} key={body.get('key') or '-'}"
+        if path.startswith("/v1/buyout/"):                         # never the secret, key or package
+            return f"  company={body.get('company_id') or '-'} offer={body.get('offer_id') or body.get('target') or '-'}"
         if path.startswith("/v1/admin/"):
             return f"  {path.rsplit('/', 1)[-1]} key={body.get('key') or '-'}"
         return ""
@@ -1412,6 +1608,14 @@ class Server:
         if asks or a["text"]:
             body += "<h2>What we ask for</h2>" + ("<ul>" + "".join(f"<li>{x}</li>" for x in asks) + "</ul>" if asks else "") + \
                 (f'<p class="wrap">{para(a["text"])}</p>' if a["text"] else "")
+        sale = self.store.buyout_listed(c.get("_key") or "")
+        if sale:
+            d = json.loads(sale["detail"])
+            cur = esc(d.get("currency") or "")
+            body += ('<h2>Open to buyout offers</h2><p>This company would sell to another Fleet Manager Pro company for '
+                     f'<b>{cur}{sale["price"]:,.0f}</b> (in-game money): {d.get("truck_count", 0):,.0f} trucks, '
+                     f'{d.get("members", 0):,.0f} members. To make an offer, open <b>Mergers &gt; Buy a player\'s company</b> '
+                     f'in Fleet Manager Pro and enter its company ID:</p><p><code>{esc(sale["cid"])}</code></p>')
         if c["offers"]:
             body += '<h2>What we offer</h2><ul class="wrap">' + "".join(f"<li>{esc(x)}</li>" for x in c["offers"]) + "</ul>"
         m = ((c["stats"] or {}).get("month") or {}).get("all")
@@ -1590,6 +1794,38 @@ class Server:
             return {"ok": True, "code": code, "apply_url": f"{self._base()}/apply/{code}", "applications": pending,
                     "profile_url": f"{self._base()}/vtc/{code}", "finder_url": f"{self._base()}/vtcs",
                     "profile": self.store.vtc_status(owner), "company_id": owner if CID_RX.match(owner) else None}
+        if path.startswith("/v1/buyout/"):
+            if body.get("product") != "Fleet Manager Pro":
+                raise LicenceError("bad_product", "Buyouts are a Fleet Manager Pro feature.")
+            if not str(body.get("company_id") or "").strip():
+                raise LicenceError("bad_company", "Buyouts need the company's server ID (update the app).")
+            me = self.store.company_owner(body, ip, body.get("product"))
+            act = path[len("/v1/buyout/"):]
+            st = self.store
+            if act == "sync":
+                listing = body.get("listing") if isinstance(body.get("listing"), dict) else None
+                r = st.buyout_sync(me, listing)
+                for o in r["inbox"]:
+                    if o.get("join"):
+                        o["join_url"] = f"{self._base()}/apply/{o['join']}"
+                return dict(r, ok=True)
+            if act == "lookup":
+                return dict(st.buyout_lookup(me, body.get("target")), ok=True)
+            if act == "offer":
+                return dict(st.buyout_offer(me, body.get("target"), body.get("company"), body.get("pub")), ok=True)
+            if act == "answer":
+                return dict(st.buyout_answer(me, body.get("offer_id"), body.get("accept") is True), ok=True)
+            if act == "cancel":
+                return dict(st.buyout_cancel(me, body.get("offer_id"), "seller" if body.get("as") == "seller" else "buyer"),
+                            ok=True)
+            if act == "upload":
+                return dict(st.buyout_upload(me, body.get("offer_id"), body.get("package")), ok=True)
+            if act == "download":
+                return dict(st.buyout_download(me, body.get("offer_id")), ok=True)
+            if act == "done":
+                return dict(st.buyout_done(me, body.get("offer_id"), body.get("ok") is True, str(body.get("note") or "")),
+                            ok=True)
+            raise LicenceError("not_found", "Unknown endpoint", 404)
         if path == "/v1/leaderboard":
             if body.get("product") != "Fleet Manager Pro":
                 raise LicenceError("bad_product", "The global leaderboard is a Fleet Manager Pro feature.")
@@ -1692,7 +1928,7 @@ class Server:
                         n = -1
                     if n < 0:
                         raise LicenceError("bad_request", "Bad Content-Length")
-                    if n > (64_000 if path == "/v1/recruit" else 10_000):     # a company profile in any alphabet fits
+                    if n > (64_000 if path == "/v1/recruit" else 50_000_000 if path == "/v1/buyout/upload" else 10_000):     # a company profile in any alphabet fits
                         raise LicenceError("bad_request", "Request too large", 413)
                     try:
                         body = json.loads(self.rfile.read(n) or b"{}") if n else {}

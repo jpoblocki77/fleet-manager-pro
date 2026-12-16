@@ -8847,6 +8847,21 @@ def main():
     check(_sm.fee_state(link_)["paid"]["id"] == prow_["id"] and os.path.isdir(tdir_),
           "a slot the player saved into with a different bank is theirs now: never moved")
     shutil.rmtree(tdir_)
+    # a Fees paid slot a Fees Received slot replaced before it was loaded goes at once (2.2.14): loading it later would
+    # take the old fees out again
+    _sme.post("maintenance", -200.0, "Service - truck #1 replaced slot")
+    _sm.pay_fees(link_, "pay")
+    old_ = _sm.fee_state(link_)["pending"]
+    odir_ = os.path.join(profA, "save", old_["slot"])
+    _sme.post("broker premium", 900.0, "Broker premium - replaced slot")
+    _sm.pay_fees(link_, "receive")
+    new_p_ = _sm.fee_state(link_)["pending"]
+    ndir_ = os.path.join(profA, "save", new_p_["slot"])
+    check(new_p_["id"] != old_["id"] and ndir_ != odir_ and os.path.isdir(ndir_) and not os.path.isdir(odir_)
+          and db.val("SELECT status FROM save_fee_slots WHERE id=?", (old_["id"],)) == "replaced"
+          and db.val("SELECT recycled_at FROM save_fee_slots WHERE id=?", (old_["id"],)),
+          "a fee slot replaced by a newer one before it was loaded goes to the Recycle Bin (the new one stays)")
+    shutil.rmtree(ndir_)
     db.ex("DELETE FROM ledger WHERE id>?", (_snap_led_,))
     db.ex("DELETE FROM save_fee_slots WHERE id>?", (_snap_fs_,))
     db.ex("DELETE FROM save_sync")

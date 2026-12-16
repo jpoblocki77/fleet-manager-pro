@@ -80,6 +80,8 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
         insights.start_auto_backup()           # a daily copy of the company database in data/backups
         from . import recruit
         recruit.start()
+        from . import buyout
+        buyout.start()
         from . import global_board
         global_board.start()
         from . import updater
@@ -186,6 +188,9 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     from . import scorecard, roadside, mergers, shares, newsletter  # 2.2.07
     for m in (scorecard, roadside, mergers, shares, newsletter):
         app.register_blueprint(m.bp)
+    from . import buyout                    # 2.2.14: buy another player's company
+    app.register_blueprint(buyout.bp)
+    buyout.install(app)
     from . import compliance_views
     from . import calview
     app.jinja_env.globals.update(game_calendar=compliance_views.game_calendar, schedule_calendar=calview.schedule)

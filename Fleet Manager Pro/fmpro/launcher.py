@@ -104,7 +104,7 @@ def main():
     app = create_app(a.data)
     url = f"http://127.0.0.1:{a.port}"
     print(f"\n  {APP_NAME} {VERSION}\n  Open {url}")
-    kw = dict(threads=12, ident=f"{APP_NAME}/{VERSION}")
+    kw = dict(threads=32, ident=f"{APP_NAME}/{VERSION}")
     from fmpro import autostart
     app.config["AUTOSTART_PORT"] = a.port                  # what the watcher checks and starts (LAN copies too)
     app.config["AUTOSTART_ARGS"] = (["--lan"] + (["--insecure-http"] if a.insecure_http else [])) if a.lan else []

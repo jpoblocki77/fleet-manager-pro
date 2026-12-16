@@ -1,0 +1,225 @@
+"""Buying another player's company (2.2.14): two throw-away companies and a throw-away licence server on this PC.
+
+    python tests/buyout_test.py
+"""
+import os
+import shutil
+import sqlite3
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from e2e_test import start_licence_server  # noqa: E402
+from fmpro import create_app, db, economy, online_id  # noqa: E402
+from fmpro import buyout, buyout_merge as bm  # noqa: E402
+
+FAILS = []
+
+
+def check(cond, msg):
+    print(("  ok   " if cond else "  FAIL ") + msg)
+    if not cond:
+        FAILS.append(msg)
+
+
+def open_company(folder):
+    db.close_all()
+    app = create_app(folder, start_telemetry=False, check_licence=False)
+    app.testing = True
+    return app
+
+
+def client(app):
+    c = app.test_client()
+
+    def post(url, data=None):
+        with c.session_transaction() as s:
+            tok = s.get("csrf")
+        if not tok:
+            c.get("/login")
+            with c.session_transaction() as s:
+                tok = s.get("csrf")
+        return c.post(url, data=dict(data or {}, csrf=tok))
+    return c, post
+
+
+def setup(app, name, tag):
+    c, post = client(app)
+    c.get("/agree")
+    post("/agree", {"agree": "1"})
+    c.get("/setup")
+    r = post("/setup", {"company_name": name, "company_tag": tag, "username": "boss", "display_name": f"{tag} Boss",
+                        "password": "secret12", "password2": "secret12", "units": "imperial", "currency": "$",
+                        "default_game": "ats", "starting_balance": "300000"})
+    assert r.status_code == 302 and db.setting("initialized") == "1", f"setup {name}"
+    for k in ("weather_on", "market_on"):
+        db.set_setting(k, "0")
+    return c, post
+
+
+def main():
+    buyout._bg = lambda fn, args: fn(*args)       # run the work at once, so the test sees each step finish
+    srv, lic_folder = start_licence_server()
+    fa, fb = tempfile.mkdtemp(prefix="fmp-buyer-"), tempfile.mkdtemp(prefix="fmp-seller-")
+    try:
+        print("Table map")
+        conn_ = sqlite3.connect(":memory:")
+        conn_.executescript(db.SCHEMA)
+        check(not bm.unmapped(conn_), f"every table is merged or skipped on purpose ({bm.unmapped(conn_)})")
+
+        print("Sealing")
+        priv, pub = bm.new_keypair()
+        blob = bm.seal(b"company bytes" * 100, pub, "a" * 24)
+        check(blob.startswith(bm.MAGIC) and b"company bytes" not in blob, "the package is sealed (the server can't read it)")
+        check(bm.unseal(blob, priv, "a" * 24) == b"company bytes" * 100, "the buyer's key opens it")
+        for bad, why in ((lambda: bm.unseal(blob, bm.new_keypair()[0], "a" * 24), "another key"),
+                         (lambda: bm.unseal(blob, priv, "b" * 24), "another offer"),
+                         (lambda: bm.unseal(blob[:-1] + bytes([blob[-1] ^ 1]), priv, "a" * 24), "a changed byte")):
+            try:
+                bad()
+                check(False, f"{why} can't open it")
+            except Exception:
+                check(True, f"{why} can't open it")
+
+        print("Seller lists its company")
+        sapp = open_company(fb)
+        sc, spost = setup(sapp, "Blue Ridge Haulers", "BRH")
+        now = __import__("time").time()
+        drv = db.insert("users", username="sam", display_name="Sam", password_hash="x", role="dispatcher",
+                        created_at=now)
+        for i in range(3):
+            db.insert("trucks", brand="Kenworth", model="W900", plate=f"BR{i}", purchase_price=150000,
+                      assigned_user_id=drv if i == 0 else None, created_at=now)
+        seller_cid = online_id.identity()["company_id"]
+        check(sc.get("/buyout").status_code == 200, "the buyout page opens")
+        spost("/settings", {"buyout_open": "1"})
+        db.set_setting("buyout_open", "1")
+        check(buyout.sync() is None, "the sync sends the listing")
+        price = bm.valuation()["price"]
+        row = srv.store.db.execute("SELECT price FROM buyout_listing WHERE cid=?", (seller_cid,)).fetchone()
+        check(row and abs(row["price"] - price) < 1, f"the server lists it at its value ({price:,.0f})")
+
+        print("Buyer offers")
+        bapp = open_company(fa)
+        bc, bpost = setup(bapp, "Crimson Line Freight", "CLF")
+        economy.post("capital", 5_000_000, "test money")
+        bal0 = economy.balance()
+        r = bpost("/buyout/lookup", {"target": "FMC-nope"})
+        check(r.status_code == 302, "a malformed company ID is refused")
+        r = bpost("/buyout/lookup", {"target": seller_cid.lower()})
+        page = r.get_data(as_text=True)
+        check(r.status_code == 200 and "Blue Ridge Haulers" in page and "Offer" in page, "the lookup shows the company and price")
+        r = bpost("/buyout/offer", {"target": seller_cid, "price": str(price)})
+        mine = buyout.mine()
+        check(r.status_code == 302 and len(mine) == 1 and mine[0]["status"] == "open", "the offer is made")
+        oid = mine[0]["id"]
+        check(len(db.setting(f"buyout_priv_{oid}", "")) == 64, "the buyer keeps its private key")
+        r = bpost("/buyout/offer", {"target": seller_cid, "price": str(price)})
+        check(len(buyout.mine()) == 1, "a second offer for the same company is refused")
+        own = online_id.identity()["company_id"]
+        bpost("/buyout/offer", {"target": own, "price": "1"})
+        check(len(buyout.mine()) == 1, "a company can't buy itself")
+
+        print("Seller answers")
+        sapp = open_company(fb)
+        sc, spost = client(sapp)
+        spost("/login", {"username": "boss", "password": "secret12"})
+        buyout.sync()
+        inbox = buyout.inbox()
+        check(len(inbox) == 1 and inbox[0]["buyer_name"] == "Crimson Line Freight", "the offer reaches the seller")
+        check(any("offers" in n["text"] for n in db.q("SELECT text FROM notifications")), "the Owner is told")
+        sc2, spost2 = client(sapp)
+        spost2("/login", {"username": "sam", "password": "nope"})
+        spost("/buyout/%s/answer" % oid, {"accept": "1", "confirm": "Wrong Name"})
+        check(buyout.state() == "", "accepting needs the company name typed")
+        before_settings = db.setting("company_tag")
+        spost("/buyout/%s/answer" % oid, {"accept": "1", "confirm": "blue ridge haulers"})
+        check(buyout.state() == "pending", "accepted: the sale is pending")
+        st = srv.store.db.execute("SELECT status FROM buyout_offers WHERE id=?", (oid,)).fetchone()["status"]
+        check(st == "ready", f"the sealed company is on the server ({st})")
+        pkg = srv.store.db.execute("SELECT blob FROM buyout_packages WHERE offer_id=?", (oid,)).fetchone()["blob"]
+        check(b"Blue Ridge" not in bytes(pkg) and b"SQLite format" not in bytes(pkg), "the server holds it sealed")
+        r = spost("/settings", {"company_tag": "ZZZ"})
+        check(r.status_code == 302 and db.setting("company_tag") == before_settings, "a pending sale locks the company")
+        check(sc.get("/buyout").status_code == 200 and "Sale pending" in sc.get("/").get_data(as_text=True)
+              or "sale of this company is pending" in sc.get("/").get_data(as_text=True), "and says so on every page")
+
+        print("Buyer receives it")
+        bapp = open_company(fa)
+        users0 = db.val("SELECT COUNT(*) FROM users")
+        trucks0 = db.val("SELECT COUNT(*) FROM trucks")
+        buyout.sync()
+        check(abs(economy.balance() - (bal0 - price)) < 0.01, f"the price is paid once ({bal0:,.0f} -> {economy.balance():,.0f})")
+        check(db.val("SELECT COUNT(*) FROM users") == users0 + 2, "its members join")
+        check(db.val("SELECT COUNT(*) FROM trucks") == trucks0 + 3, "its trucks join")
+        boss2 = db.one("SELECT * FROM users WHERE username='boss-2'")
+        check(boss2 and boss2["role"] == "driver", "its Owner arrives as a driver, renamed past the clash")
+        sam = db.one("SELECT * FROM users WHERE username='sam'")
+        check(sam and sam["role"] == "driver", "its managers arrive as drivers")
+        t = db.one("SELECT * FROM trucks WHERE plate='BR0'")
+        check(t and t["assigned_user_id"] == sam["id"], "links between rows follow the new ids")
+        check(db.val("PRAGMA foreign_key_check") is None, "no broken links")
+        check(not db.setting(f"buyout_priv_{oid}"), "the private key is thrown away")
+        check(os.path.isdir(os.path.join(fa, "data", "acquired")) or
+              os.path.isdir(os.path.join(os.path.dirname(db.DB_PATH), "acquired")), "the bought database is kept for reference")
+        st = srv.store.db.execute("SELECT status FROM buyout_offers WHERE id=?", (oid,)).fetchone()["status"]
+        check(st == "done", "the server hears it's done")
+        check(srv.store.db.execute("SELECT 1 FROM buyout_packages WHERE offer_id=?", (oid,)).fetchone() is None,
+              "the server deletes the package")
+        sold = srv.store.db.execute("SELECT sold FROM companies WHERE cid=?", (seller_cid,)).fetchone()
+        check(sold and sold["sold"], "the server marks the seller sold (hidden from the Finder)")
+        bal1 = economy.balance()
+        buyout.sync()
+        check(abs(economy.balance() - bal1) < 0.01, "a second sync doesn't pay again")
+
+        print("Seller is closed")
+        sapp = open_company(fb)
+        buyout.sync()
+        check(buyout.state() == "sold", "the seller's copy knows it was sold")
+        check(db.val("SELECT COUNT(*) FROM ledger WHERE amount=?", (round(price, 2),)) == 1, "the sale is booked once")
+        buyout.sync()
+        check(db.val("SELECT COUNT(*) FROM ledger WHERE amount=?", (round(price, 2),)) == 1, "and only once")
+        sc, spost = client(sapp)
+        spost("/login", {"username": "boss", "password": "secret12"})
+        check(sc.get("/").status_code == 200, "the Owner can still sign in")
+        r = spost("/settings", {"company_tag": "ZZZ"})
+        check(db.setting("company_tag") != "ZZZ", "the sold company stays read-only")
+        check(spost("/system/backup").status_code in (200, 302) and buyout.state() == "sold", "backups still work")
+
+        print("A failed purchase charges nothing")
+        bapp = open_company(fa)
+        bal = economy.balance()
+        n = db.val("SELECT COUNT(*) FROM users")
+        junk = os.path.join(fa, "junk.db")
+        with open(junk, "wb") as fh:
+            fh.write(b"not a database" * 100)
+        try:
+            bm.merge(junk, 1000, "Junk")
+            check(False, "a damaged company is refused")
+        except Exception:
+            check(True, "a damaged company is refused")
+        good = os.path.join(fa, "copy.db")
+        with open(good, "wb") as fh:
+            fh.write(bm.snapshot())
+        try:
+            bm.merge(good, bal + 1_000_000, "Too dear")
+            check(False, "a company the account can't cover is refused")
+        except Exception:
+            check(True, "a company the account can't cover is refused")
+        check(abs(economy.balance() - bal) < 0.01 and db.val("SELECT COUNT(*) FROM users") == n,
+              "nothing changed after either failure")
+    finally:
+        db.close_all()
+        shutil.rmtree(fa, ignore_errors=True)
+        shutil.rmtree(fb, ignore_errors=True)
+        srv.store.db.close()
+        shutil.rmtree(lic_folder, ignore_errors=True)
+    print()
+    print("FAILED: " + ", ".join(FAILS) if FAILS else "ALL PASSED")
+    sys.exit(1 if FAILS else 0)
+
+
+if __name__ == "__main__":
+    main()

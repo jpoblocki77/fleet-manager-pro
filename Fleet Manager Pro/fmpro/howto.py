@@ -439,6 +439,8 @@ GUIDES = {
         "Buy a rival company: pay for due diligence to see its hidden problems, then make a friendly offer at or above its asking price.",
         "A hostile bid costs more but can't be turned down. Each problem found adds a cost after the deal; integration costs per truck too.",
         "When your company runs out of money, a rival may offer to buy some of your trucks. Accept or decline before the offer runs out.",
+        "Buy another player's company on Mergers > Buy a player's company: type its company ID, then offer its listed value. Everyone and everything joins your company once their Owner accepts.",
+        "To sell yours, turn on Open to buyout offers in Settings. Only the Owner can accept, and the sold copy becomes read-only.",
     ],
     "shares": [
         "Once the company is big enough the Owner can hold an IPO: outside investors buy part of the company and the money comes in.",

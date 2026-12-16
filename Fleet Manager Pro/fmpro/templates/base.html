@@ -173,6 +173,7 @@
       <form method="post" action="/logout" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn ghost sm" title="Sign out">{{ icon('out') }}</button></form>
     </header>
     <main class="content">
+      {% if buyout_state %}<div class="flash warn">{% if buyout_state == 'sold' %}This company was sold to {{ buyout_sold_to or 'another company' }}; it's read-only now. <a href="/buyout">Details and the Join link</a>{% else %}A sale of this company is pending; it's read-only until it completes. <a href="/buyout">Details</a>{% endif %}</div>{% endif %}
       {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs if not cat.startswith(('loan-', 'oo-', 'tax-', 'sav-', 'ifta-', 'off-')) %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}{% endwith %}
       {% if u and request.endpoint and not request.endpoint.startswith('handbook.') %}{% set hb = handbook.needs_sign(u) %}{% if hb %}<div class="update-banner app-banner" role="status" id="handbook-banner">
         <span class="ub-tag">📘 Handbook</span><span class="ub-text"><b>Please read and sign the company handbook</b>{% if hb.note %} <span class="small muted">{{ hb.note }}</span>{% endif %}</span>
