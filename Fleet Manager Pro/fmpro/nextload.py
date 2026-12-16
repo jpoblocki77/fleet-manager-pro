@@ -687,9 +687,10 @@ def compute(u, game, pdir="", pick="", limit=15, max_km=None, home="", fit=False
                                 max_loaded=cap, home=home or None, fit_km=fit_km, states=states, stay=out["stay"])
         kind = out["trailer"] = savegame.own_trailer_kind(text)
         mine = [o for o in offers if kind and savegame.fits_trailer(o[0].get("trailer_definition", ""), kind)]
-        if mine and not short_only:                # Best Cargo Market loads: the jobs your own trailer can take
+        if mine:                                   # Cargo Market loads: the jobs your own trailer can take
             out["cargo"] = rank(game, mine, here, rt, limit=CARGO_ROWS, xy=xy, placed=placed, max_km=max_km,
-                                home=home or None, fit_km=fit_km, states=states, stay=out["stay"])
+                                max_loaded=cap if short_only else None, home=home or None, fit_km=fit_km,
+                                states=states, stay=out["stay"])   # the short page: only short ones
         at = None
         if fuel:
             from . import fuel_prices
