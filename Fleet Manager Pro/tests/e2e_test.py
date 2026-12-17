@@ -3855,6 +3855,18 @@ def main():
         with anon_.session_transaction() as s_:
             check(s_.get("uid") == dla, "the session belongs to the linked member")
         check(db.val("SELECT COUNT(*) FROM audit_log WHERE action='login (discord)' AND user_id=?", (dla,)) == 1, "a Discord sign-in is audited")
+        # an address missing from the Developer Portal's list is caught here, not with Discord's "Invalid OAuth2 redirect_uri"
+        _saved_portal = dict(_dl._portal)
+        _dl._portal.update(t=__import__("time").time(), v=["http://127.0.0.1:8760/login/discord/callback"])
+        r = app.test_client().get("/login/discord")
+        check(r.status_code == 302 and "discord.com" not in r.headers.get("Location", ""),
+              "a sign-in from an address not in the redirect list stays here with a message instead of going to Discord")
+        _dl._portal.update(_saved_portal)
+        db.set_setting("relay_on", "1")
+        with app.test_request_context("/settings", base_url="http://localhost:8760"):
+            check("http://127.0.0.1:8770/login/discord/callback" in _dl.suggested_uris(),
+                  "with join codes on, the join-code company window address is in the redirects to add")
+        db.set_setting("relay_on", "0")
         # a wrong or missing state is refused
         bad_ = app.test_client()
         q, r = _go(bad_, "/login/discord", state="forged-state-value-1234567890")

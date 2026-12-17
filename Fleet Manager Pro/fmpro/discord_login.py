@@ -42,6 +42,7 @@ CLIENT_ID_RX = re.compile(r"^\d{17,20}$")
 SECRET_RX = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 DISCORD_ID_RX = re.compile(r"^\d{15,22}$")
 CALLBACK = "/login/discord/callback"
+RELAY_PORTS = 3                    # company windows listed for join-code drivers (one per company they joined)
 MAX_AGE = 600                      # a sign-in started more than 10 minutes ago is refused
 
 
@@ -85,6 +86,12 @@ def suggested_uris():
         pub = (db.setting("public_address", "") or "").strip()
         if pub:
             out.append(f"https://{pub}:{port}{CALLBACK}")
+    try:
+        from . import relay
+        if relay.enabled():             # drivers who joined with a code use their own company window on 127.0.0.1:8770 up
+            out += [f"http://127.0.0.1:{p}{CALLBACK}" for p in range(relay.FIRST_PORT, relay.FIRST_PORT + RELAY_PORTS)]
+    except Exception:                          # nosec B110  # the list is only a help
+        pass
     here = redirect_uri()
     if here not in out:
         out.insert(0, here)
@@ -141,9 +148,15 @@ def who(code, verifier, uri):
 # ---- the sign-in and link round trip ----
 
 def _start(mode, uid=None, nxt="", keep=False):
+    uri = redirect_uri()
+    have = portal_uris()
+    if have is not None and uri not in have:     # Discord would only show "Invalid OAuth2 redirect_uri"
+        log.warning("Discord sign-in refused here: %s isn't in the app's redirect list", uri)
+        flash(f"Sign in with Discord doesn't work from this address yet. Ask the Owner to add {uri} to the Discord app's "
+              "Redirects (Settings > Integrations lists it). Until then, use your username and password.", "error")
+        return redirect(url_for("pages.profile") if mode == "link" else url_for("auth.login"))
     verifier = secrets.token_urlsafe(48)
     state = secrets.token_urlsafe(24)
-    uri = redirect_uri()
     session["dlogin"] = {"s": state, "v": verifier, "m": mode, "u": uid, "t": time.time(), "r": uri,
                          "n": nxt, "k": bool(keep)}
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
@@ -264,8 +277,19 @@ def unlink(uid):
 
 # ---- Settings > Integrations ----
 
-def portal_uris():
-    """The redirect addresses saved in the Developer Portal, read with the bot token when there is one (else None)."""
+_portal = {"t": 0.0, "v": None}
+
+
+def portal_uris(fresh=False):
+    """The redirect addresses saved in the Developer Portal, read with the bot token when there is one (else None).
+    Kept for 5 minutes so the sign-in button doesn't ask Discord every time."""
+    if not fresh and time.time() - _portal["t"] < 300:
+        return _portal["v"]
+    _portal["v"], _portal["t"] = _portal_uris(), time.time()
+    return _portal["v"]
+
+
+def _portal_uris():
     try:
         from . import discord_bot
         tok = discord_bot.token()
@@ -288,7 +312,7 @@ def view():
         from . import discord_bot
         out["client_id"] = (db.setting("discord_bot_app_id", "") or "").strip()     # the bot's app is the usual choice
     if out["enabled"]:
-        have = portal_uris()
+        have = portal_uris(fresh=True)
         if have is not None:
             out["missing"] = out["here"] not in have
     return out
