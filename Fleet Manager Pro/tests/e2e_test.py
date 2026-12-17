@@ -9555,6 +9555,23 @@ def main():
           "Approve all pays every waiting claim once, the Owner's own included")
     db.ex("DELETE FROM expense_claims WHERE status='pending'")
 
+    from fmpro import connectfiles as cf_
+    cfd_ = tempfile.mkdtemp(prefix="Connect Files Folder ")
+    open(os.path.join(cfd_, "Connect-to-Test.bat"), "w").close()
+    short_ = cfd_
+    if os.name == "nt":
+        import ctypes
+        buf_ = ctypes.create_unicode_buffer(1024)
+        if ctypes.windll.kernel32.GetShortPathNameW(cfd_, buf_, 1024):
+            short_ = buf_.value
+    old_ = (cf_.ROOT, cf_.RES)
+    cf_.ROOT, cf_.RES = short_, os.path.join(cfd_, "_internal")
+    try:
+        check(len(cf_.found()) == 1, "a connection file is found once when the folder arrives by its short and full names")
+    finally:
+        cf_.ROOT, cf_.RES = old_
+        shutil.rmtree(cfd_, ignore_errors=True)
+
     it_ = db.insert("trucks", brand="Peterbilt", model="389", plate="INSP1", purchase_price=150000, odometer=0, status="active",
                     created_at=now7_ - 400 * 86400)
     since7_ = db.setting("annual_insp_since")

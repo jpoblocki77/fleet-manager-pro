@@ -12,14 +12,16 @@ KEY = "connect_files_autorun"
 
 def folders():
     """Where a driver keeps the files: next to Fleet Manager Pro.exe (or the no-exe copy's Driver Agent.bat)."""
-    return list(dict.fromkeys(os.path.abspath(p) for p in (ROOT, os.path.dirname(RES), RES)))
+    # realpath + normcase: the same folder can arrive as its 8.3 short name (FLEETM~1) and its full name, which
+    # would run every connection file twice
+    return list(dict.fromkeys(os.path.normcase(os.path.realpath(p)) for p in (ROOT, os.path.dirname(RES), RES)))
 
 
 def found():
     out = []
     for d in folders():
         out += sorted(glob.glob(os.path.join(d, "Connect*.bat")))
-    return list(dict.fromkeys(out))
+    return list({os.path.normcase(os.path.realpath(f)): f for f in out}.values())
 
 
 def is_on():
