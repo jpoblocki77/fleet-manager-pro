@@ -188,13 +188,24 @@ def _elevate(cmd_path, out_path=None):
         k32.CloseHandle(sei.hProcess)
 
 
-def _script(prog, profiles, out):
-    """The .cmd allow() runs elevated: netsh's own words go to `out`, so a failure says why."""
-    return ("@echo off\nchcp 65001 >nul\n"
-            f'netsh advfirewall firewall delete rule name=all dir=in program="{prog}" >nul 2>&1\n'
-            f'netsh advfirewall firewall add rule name="{RULE_NAME}" dir=in action=allow program="{prog}" '
-            f'protocol=TCP profile={profiles} enable=yes > "{out}" 2>&1\n'
-            "exit /b %errorlevel%\n")
+def port_rule(port):
+    return f"{RULE_NAME} (TCP {int(port)})"
+
+
+def _script(prog, profiles, out, port=None):
+    """The .cmd allow() runs elevated: netsh's own words go to `out`, so a failure says why. With a port, a second
+    rule opens that TCP port too (whatever program listens on it), replacing an older one of the same name."""
+    s = ("@echo off\nchcp 65001 >nul\n"
+         f'netsh advfirewall firewall delete rule name=all dir=in program="{prog}" >nul 2>&1\n'
+         f'netsh advfirewall firewall add rule name="{RULE_NAME}" dir=in action=allow program="{prog}" '
+         f'protocol=TCP profile={profiles} enable=yes > "{out}" 2>&1\n'
+         "if errorlevel 1 exit /b %errorlevel%\n")
+    if port:
+        name = port_rule(port)
+        s += (f'netsh advfirewall firewall delete rule name="{name}" >nul 2>&1\n'
+              f'netsh advfirewall firewall add rule name="{name}" dir=in action=allow protocol=TCP localport={int(port)} '
+              f'profile={profiles} enable=yes >> "{out}" 2>&1\n')
+    return s + "exit /b %errorlevel%\n"
 
 
 def _said(out_path):
@@ -213,8 +224,9 @@ def _said(out_path):
     return " ".join(text.split())[:300]
 
 
-def allow():
-    """Let other PCs reach this program through Windows Firewall. Returns None when done, or what went wrong."""
+def allow(port=None):
+    """Let other PCs reach this program through Windows Firewall (and its TCP port, when given). Returns None when
+    done, or what went wrong."""
     if not supported():
         return "This only applies to Windows."
     prog = program()
@@ -226,7 +238,7 @@ def allow():
     out = path[:-4] + ".txt"
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\r\n") as f:
-            f.write(_script(prog, profiles, out))
+            f.write(_script(prog, profiles, out, port))
         why = _elevate(path, out)
     finally:
         for p in (path, out):
@@ -235,7 +247,7 @@ def allow():
             except OSError:
                 pass
     forget()
-    log.info("allow through Windows Firewall (%s, %s): %s", prog, profiles, why or "done")
+    log.info("allow through Windows Firewall (%s, %s, port %s): %s", prog, profiles, port, why or "done")
     return why
 
 

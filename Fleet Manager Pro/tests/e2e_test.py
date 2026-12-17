@@ -160,6 +160,7 @@ def main():
     # turned on and tested in their own block (2.1.40 features).
     db.set_setting("weather_on", "0")
     db.set_setting("market_on", "0")
+    db.set_setting("delivery_rep_on", "0")    # moves load pay too: tested in its own block
     cap = db.q("SELECT amount FROM ledger WHERE category='capital'")
     check([x["amount"] for x in cap] == [300000.0] and db.setting("starting_balance") == "300000",
           f"starting capital is locked at 300,000 (the form asked for 5,000,000; got {[x['amount'] for x in cap]})")
@@ -3124,6 +3125,18 @@ def main():
 
     # Windows Firewall: the usual reason other PCs time out; checked on Connect a driver, fixed with one click
     from fmpro import firewall as _fw
+    _sc = _fw._script("C:\\FMP\\Fleet Manager Pro.exe", "private,domain", "out.txt", 8760)
+    check('name="Fleet Manager Pro (TCP 8760)"' in _sc and "protocol=TCP localport=8760" in _sc and 'program="C:\\FMP' in _sc
+          and "localport" not in _fw._script("x.exe", "private", "o.txt"),
+          "the one-click tool adds a firewall exception for TCP port 8760 as well as the program")
+    _lan_was = app.config.get("LAN")
+    app.config["LAN"] = None                     # never reaches the real firewall or router
+    _oa = post("/network/open-all", follow_redirects=True).get_data(as_text=True)
+    app.config["LAN"] = _lan_was
+    check("Do step 1 first" in _oa or "PC that runs Fleet Manager Pro" in _oa,
+          "Open port and the firewall needs other PCs let in first (nothing is changed)")
+    _pg = c.get("/drivers/connect").get_data(as_text=True)
+    check('formaction="/network/open-all"' in _pg, "Connect a driver has the Open port and the firewall button")
     _on = [{"Name": "Domain", "On": "True", "In": "NotConfigured", "AllowIn": "NotConfigured"},
            {"Name": "Private", "On": "True", "In": "NotConfigured", "AllowIn": "NotConfigured"},
            {"Name": "Public", "On": "True", "In": "NotConfigured", "AllowIn": "NotConfigured"}]
@@ -3538,6 +3551,72 @@ def main():
           and db.val("SELECT COUNT(*) FROM trucks WHERE id=?", (ret_o,)) == 1,
           "Delete sold trucks removes only the sold ones")
     db.ex("DELETE FROM trucks WHERE id=?", (ret_o,))
+    # 2.2.16: delivery reputation: on-time, damage-free loads raise it and pay more; late or damaged ones lower it
+    from fmpro import companyrep as _cr
+    ed_rep_uid = db.val("SELECT id FROM users WHERE role='owner' ORDER BY id LIMIT 1")
+    db.set_setting("delivery_rep_on", "1")
+    db.ex("DELETE FROM company_rep"); db.ex("DELETE FROM company_rep_jobs")
+    check(_cr.info("ats")["name"] == "Fair" and _cr.pay_pct(50) == 0 and _cr.pay_pct(100) == 8 and _cr.pay_pct(0) == -8,
+          "the delivery reputation starts Fair at 50, paying -8% to +8% across the scale")
+    _rj = [db.insert("jobs", user_id=ed_rep_uid, game="ats", status="delivered", source_city="A", destination_city="B",
+                     cargo="Rep", income=10000, started_at=1.0, finished_at=2.0) for _ in range(8)]
+    j_ok = {"id": _rj[0], "game": "ats", "revenue": 10000, "cargo_damage": 0.0, "game_time_start": 1000,
+            "game_time_deadline": 2000, "game_time_end": 1500}
+    check(_cr.on_delivery(j_ok) == 0 and _cr.score("ats") == 53 and _cr.on_delivery(j_ok) == 0 and _cr.score("ats") == 53,
+          "a perfect load (on time, no damage, no accident) adds 3, once")
+    j_bad = dict(j_ok, id=_rj[1], cargo_damage=0.2, game_time_end=2300)
+    _cr.on_delivery(j_bad)
+    check(_cr.score("ats") == 43 and _cr.info("ats")["streak"] == 0 and _cr.info("ats")["late"] == 1 and _cr.info("ats")["damaged"] == 1,
+          "a load 5 hours late with 20% damage takes 10 off")
+    db.ex("UPDATE company_rep SET score=100 WHERE game='ats'")
+    amt_ = _cr.on_delivery(dict(j_ok, id=_rj[2]))
+    check(amt_ == 800 and db.val("SELECT amount FROM ledger WHERE category='reputation bonus' AND job_id=?", (_rj[2],)) == 800,
+          "a Trusted company is paid 8% more on a load, booked as a reputation bonus")
+    check(_cr.max_offers(3) == 3 and _cr.broker_factor("ats") == 1.10 and _cr.offer_bonus("ats") == 4,
+          "contract offers follow the worse game's standing; brokers and contract bonuses follow the game's")
+    db.ex("UPDATE company_rep SET score=10 WHERE game='ats'")
+    check(_cr.max_offers(3) == 1 and _cr.broker_factor("ats") == 0.85, "a Poor company gets a single offer and lower broker pay")
+    amt_ = _cr.on_delivery(dict(j_ok, id=_rj[3]))
+    check(_cr.score("ats") == 16, "under 50, a perfect load counts double to work the reputation back")
+    check(amt_ == -640 and db.val("SELECT amount FROM ledger WHERE category='reputation penalty' AND job_id=?", (_rj[3],)) == -640,
+          "a Poor company pays a reputation penalty on the load")
+    rows_ = [{"loaded_km": 300, "empty_km": 100, "urgency": 0, "pay": 1000, "profit": 600, "per_km": 1.5},
+             {"loaded_km": 1500, "empty_km": 900, "urgency": 2, "pay": 5000, "profit": 3000, "per_km": 1.6}]
+    _cr.check(rows_, "zz")
+    check(rows_[0]["ontime"]["state"] == "ok" and rows_[1]["ontime"]["state"] == "late",
+          "Best Loads marks a short load on time and a long urgent one likely late")
+    cm_ = [{"loaded_km": 1400, "empty_km": 900, "urgency": 0, "pay": 1, "profit": 1, "per_km": 0}]
+    _cr.check(cm_, "zz", cargo_market=True)
+    from fmpro import compliance as _hosr
+    _us = _hosr.RULESETS["us70"]
+    _ws = lambda km: _cr.with_stops(km / _cr.DRIVE_KMH * 60, _us)[0]
+    check(cm_[0]["ontime"]["need_h"] == round((_ws(2300) - _ws(900)) / 60, 1) and cm_[0]["ontime"]["need_h"] > 1400 / _cr.DRIVE_KMH,
+          "a Cargo Market load's clock starts at the pickup, with its Hours of Service stops")
+    check(_cr.with_stops(660, _us) == (690, 1, 0) and _cr.with_stops(720, _us) == (1350, 1, 1)
+          and _cr.with_stops(120, _us, left=60) == (720, 0, 1),
+          "the on-time check adds the 30-minute break after 8 hours and the 10-hour sleep after 11 (or when the logbook runs out)")
+    _r1 = [{"loaded_km": 700, "empty_km": 0, "urgency": 0, "pay": 1, "profit": 1, "per_km": 0}]
+    _cr.check(_r1, "zz", hos={"left": 30})
+    check(_r1[0]["ontime"]["sleeps"] == 1 and _r1[0]["ontime"]["need_h"] > 10, "a load that needs a sleep on the way counts it")
+    _cr.adjust_pay(rows_, "ats")
+    check(rows_[0]["pay"] == round(1000 + 1000 * _cr.pay_pct(_cr.score("ats")) / 100, 2) and rows_[0]["rep_pay"] < 0,
+          "Best Loads counts the reputation's penalty in its pay estimates")
+    db.ex("UPDATE company_rep SET score=50 WHERE game='ats'")
+    db.insert("licence_points", user_id=ed_rep_uid, code="serious", points=0, job_id=_rj[5], game="ats", created_at=_ct.time())
+    _cr.on_delivery(dict(j_ok, id=_rj[5]))
+    check(_cr.score("ats") == 46 and _cr.info("ats")["accidents"] == 1, "a serious accident on a load takes 6 off the delivery reputation")
+    db.ex("UPDATE company_rep SET score=60, streak=3 WHERE game='ats'")
+    _cr.on_delivery(dict(j_ok, id=_rj[6])); _cr.on_delivery(dict(j_ok, id=_rj[7]))
+    check(_cr.score("ats") == 69 and _cr.info("ats")["streak"] == 5, "every 5th perfect load in a row adds a streak bonus of 3")
+    db.set_setting("delivery_rep_on", "0")
+    check(_cr.on_delivery(dict(j_ok, id=_rj[4])) == 0 and _cr.info("ats") is None and _cr.max_offers(3) == 3,
+          "turned off, the delivery reputation changes nothing")
+    db.ex("DELETE FROM ledger WHERE job_id IN (%s)" % ",".join(map(str, _rj)))
+    db.ex("DELETE FROM licence_points WHERE job_id IN (%s)" % ",".join(map(str, _rj)))
+    for j_ in _rj:
+        db.ex("DELETE FROM jobs WHERE id=?", (j_,))
+    db.ex("DELETE FROM company_rep"); db.ex("DELETE FROM company_rep_jobs")
+
     # 2.2.12: Sell unused garages: only garages with no truck, trailer or driver based there, each for what it cost
     pins_ = [db.insert("trailers", name="Pin", garage_id=g_["id"], purchase_price=0, created_at=_ct.time())   # other garages stay
              for g_ in db.q("SELECT id FROM garages")]
@@ -4447,7 +4526,7 @@ def main():
     st, pub = web(f"/vtc/{code}")
     check(st == 200 and "Crimson &lt;Line&gt; &amp; Co" in pub and "&lt;b&gt;carefully&lt;/b&gt;.<br>Every week." in pub and "<b>carefully" not in pub
           and "Steel &amp; &lt;wheels&gt;" in pub and "&lt;i&gt;Awards&lt;/i&gt;" in pub and "Texas &lt;DLC&gt;" in pub, "the profile page shows everything, escaped")
-    check("At least 18" in pub and "3,219 km (2,000 mi) a month" in pub and "A microphone" in pub and "2 weeks" in pub, "with what the company asks for")
+    check("At least 18" in pub and "2,000 mi a month" in pub and "3,219 km" not in pub and "A microphone" in pub and "2 weeks" in pub, "with what the company asks for")
     check('href="https://crimson.example.com/a?b=1&amp;c=2" target="_blank" rel="nofollow noopener noreferrer"' in pub
           and "https://discord.gg/crimson" in pub, "links are safe ones")
     _vp_saved = db.setting("vtc_profile", "")

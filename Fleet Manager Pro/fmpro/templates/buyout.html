@@ -71,7 +71,7 @@
 {% endif %}
 
 <div class="card"><h2>Selling yours</h2>
-  <p class="small">{% if listing_on %}This company is <b>open to buyout offers</b>{% else %}This company isn't open to buyout offers{% endif %} (Settings &gt; Mergers, shares and the newsletter). {% if cid %}Its company ID is <code>{{ cid }}</code>.{% else %}It needs an online company ID first (Settings &gt; Online).{% endif %}
+  <p class="small">{% if listing_on %}This company is <b>open to buyout offers</b>{% else %}This company isn't open to buyout offers{% endif %} (Settings &gt; Mergers, shares and the newsletter). {% if cid %}Its company ID is <code>{{ cid }}</code>.{% else %}It gets an online company ID at its first online sync (shown in Settings &gt; About Fleet Manager Pro).{% endif %}
   {% if synced %}Last checked {{ synced|ago }}.{% endif %}</p>
   <form method="post" action="/buyout/check">{{ csrf() }}<button class="btn sm">Check for offers now</button></form>
 </div>

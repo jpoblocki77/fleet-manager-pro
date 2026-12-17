@@ -7,6 +7,23 @@
   <div class="actions"><a class="btn" href="/drivers">{{ icon('users') }}Drivers</a></div>
 </div>
 
+<div class="card" id="join-code" style="margin-bottom:16px">
+  <div class="card-head"><h2>Easiest: connect with a join code</h2>
+    <span class="right">{% if jc.on %}<span class="badge active">on</span>{% else %}<span class="badge">off</span>{% endif %}</span></div>
+  <p style="margin-top:0">The driver types a one-time code into <b>Join a company</b> in their own Fleet Manager Pro. It goes through the Fleet Manager server,
+    end-to-end encrypted: no port forward, firewall or router setup on either PC. Keep this PC on with Fleet Manager Pro open while drivers drive.</p>
+  {% if jc.owner %}<form method="post" action="/relay/switch" style="margin-bottom:8px">{{ csrf() }}<input type="hidden" name="on" value="{{ '0' if jc.on else '1' }}">
+    <button class="btn {{ '' if jc.on else 'primary' }}">{{ 'Turn off join codes' if jc.on else 'Turn on join codes' }}</button></form>{% endif %}
+  {% if jc.on and pick %}
+  {% if jc.code %}<div class="flash success">Join code for <b>{{ pick.display_name }}</b>: <span class="mono" style="font-size:1.3em">{{ jc.code }}</span>
+    <br><span class="small">Send it to them only. In their Fleet Manager Pro: menu, <b>Join a company</b>, type the code. It works once, for 48 hours.</span></div>{% endif %}
+  <form method="post" action="/relay/invite/{{ pick.id }}" style="display:inline">{{ csrf() }}<button class="btn primary">{{ icon('users') }}Invite {{ pick.display_name }}</button></form>
+  {% if jc.pending %}<span class="small muted">{{ jc.pending|length }} unused code{{ '' if jc.pending|length == 1 else 's' }} waiting.</span>{% endif %}
+  {% for l in jc.links %}<form method="post" action="/relay/disconnect/{{ l.link_id }}" class="row" style="gap:8px;margin-top:8px;align-items:center">{{ csrf() }}
+    <span>{{ pick.display_name }}'s PC is joined.</span><button class="btn sm" data-confirm="Disconnect this PC? They'd need a new join code.">Disconnect</button></form>{% endfor %}
+  {% endif %}
+</div>
+<details{{ ' open' if info.open and not jc.on }}><summary style="cursor:pointer;margin-bottom:12px"><b>Or connect directly (advanced: port forward, firewall and a connection file)</b></summary>
 <div class="grid g2 connect-grid">
   <div class="stack">
     <div class="card">
@@ -60,7 +77,8 @@
       <p class="small muted" style="margin-top:0">Your router blocks the internet by default. Press <b>Open the port for me</b> and
         Fleet Manager Pro asks your router to let drivers through to this PC (only this one port), and asks again each time it starts.</p>
       <div class="row" style="gap:8px;margin-bottom:8px">
-        <button class="btn primary" name="action" value="open" {{ 'disabled' if not info.lan }}>{{ icon('server') }}Open the port for me</button>
+        <button class="btn primary" formaction="/network/open-all" {{ 'disabled' if not info.lan }} title="Adds a Windows Firewall exception for TCP port {{ port }} (Windows asks for permission), then asks your router to forward the port to this PC">{{ icon('server') }}Open port {{ port }} and the firewall</button>
+        <button class="btn" name="action" value="open" {{ 'disabled' if not info.lan }}>Router only</button>
         {% if info.upnp_port %}<button class="btn" name="action" value="close">Close it</button>{% endif %}
       </div>
       <p class="small muted">If your router says no (its UPnP setting is off), do it by hand once: in the router's settings (often <span class="mono">192.168.1.1</span> or <span class="mono">192.168.0.1</span> in a browser), find <b>Port forwarding</b> and add:</p>
@@ -117,6 +135,7 @@
     {% endif %}
   </div>
 </div>
+</details>
 {% endblock %}
 
 {% block scripts %}

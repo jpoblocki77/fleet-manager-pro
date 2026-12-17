@@ -202,6 +202,15 @@ GUIDES = {
         "the diesel price in each state on the way. While you're driving, it also says where to fill up: the cheapest "
         "state your tank reaches with 15% to spare, kept up to date as you drive. The Dashboard shows the best 3 too.",
         "Great-load alert (at the bottom): when you save and the best job pays well above your average, you get a notification.",
+        "Each load has an on-time badge: on time, tight on time or likely late. It counts the drive plus the Hours of "
+        "Service stops (in ATS a 30-minute break after 8 hours of driving and a 10-hour sleep after 11; in ETS2 the EU "
+        "rules), the first sleep when your logbook's driving time runs out. Hover it for the hours. A Cargo Market "
+        "load's clock starts at the pickup.",
+        "Delivery reputation (the score at the top, 0 to 100, starting at 50): an on-time, undamaged delivery raises it, "
+        "being late, cargo damage and accidents lower it. Every perfect load (on time, 2% damage or less, no accident) "
+        "adds a bonus, 5 perfect in a row adds more, and gains count double while the score is under 50.",
+        "A high reputation pays up to 8% more per delivery and brings more and better customer offers; a low one pays "
+        "less. The pay shown here already counts it. Turn it off in Settings (Delivery reputation).",
     ],
     "performance": [
         "Shows each driver's loads, distance and whether loads arrived before the in-game deadline.",
@@ -214,10 +223,25 @@ GUIDES = {
         ("admin", "Divisions groups drivers into teams; former members can be deleted once they have left."),
         ("admin", "Connect a driver sets up a driver who plays on their own PC, at home or anywhere, so their jobs show up here."),
     ],
+    "relay_join": [
+        "Type the join code a company's owner sent you (FMP-XXXXX-XXXXX) and press Join. A code works once, for 48 hours.",
+        "The company then shows under My companies: press Open and sign in with the username and password they gave you.",
+        "While Fleet Manager Pro is open on this PC, your truck and jobs go to that company by themselves. Its pages only "
+        "open while the company's PC has Fleet Manager Pro open; otherwise you see that it's offline.",
+        "Leave closes that company's window on this PC; you'd need a new code to come back.",
+    ],
     "drivers_connect": [
+        "Easiest: turn on join codes (Owner), pick a driver and press Invite. Send them the code; they type it into "
+        "Join a company in their own Fleet Manager Pro. It goes through the Fleet Manager server, end-to-end encrypted: "
+        "no port forward, firewall or router setup. Keep this PC on with Fleet Manager Pro open while they drive.",
+        "Disconnect cuts a driver's PC off; removing or suspending the driver does it too.",
+        "The direct connection below (Or connect directly) still works for anyone who prefers it:",
         "Work down the steps: press Let other PCs in (once), save your internet address, open the port on your router once.",
         "If it's on but other PCs can't connect, this page and the Dashboard say why: fix that and press Try again.",
         "If Windows Firewall would stop other PCs (they time out), this page says so: press Allow through firewall on this PC and click Yes when Windows asks.",
+        "Open port 8760 and the firewall (step 3) does both at once on this PC: a Windows Firewall exception for the "
+        "port (click Yes when Windows asks) and the port forward on your router. With UPnP off on the router, forward "
+        "the port by hand as the card shows.",
         "Pick the driver, then Download file (or Copy the line) and send it to them. Only that driver should get it: it holds their private token.",
         "The driver puts the file in their own Fleet Manager Pro folder, double-clicks it and leaves it open while they drive.",
         "Keep this PC on with Fleet Manager Pro open while drivers are on the road.",
@@ -364,6 +388,7 @@ GUIDES = {
         "Each week of a contract needs its loads. A missed week costs a penalty and reputation with that customer.",
         ("dispatcher", "Near the end a customer offers to renew: accept, walk away, or counter once for a better rate."),
         "Contract loads due this week show on the dashboard, and Dispatch marks contract loads.",
+        "Your delivery reputation (Best loads shows it) changes how many offers you get and how good they are.",
     ],
     "budget": [
         "Each expense category has a monthly budget. The bars show what has been spent so far and where the month is heading at this pace.",

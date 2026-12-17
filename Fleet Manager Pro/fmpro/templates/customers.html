@@ -63,5 +63,5 @@
     <td class="num">{{ r.loads }}</td><td class="num">{{ r.late }}</td><td class="num">{{ r.damaged }}</td></tr>
   {% else %}<tr><td colspan="7" class="empty">No deliveries yet. Every company you load from or deliver to starts at 50.</td></tr>{% endfor %}</tbody></table></div>
   <p class="small muted" style="padding:0 18px 14px">On time and damage-free: +2. Late or damaged: -5 each. Poor (below 30): no contract offers. Good (60+): +3% on contract bonuses. Trusted (80+): +6%, 8- to 12-week contracts, and the lane is offered again as soon as a contract finishes.</p></div>
-<p class="small muted" style="margin-top:12px">Loads count when they're delivered and paid. A contract week runs seven days from when you signed; up to {{ max_active }} contracts at a time. A week that ends short also costs 3 reputation. In the last week the customer offers a renewal priced on how reliable you were.</p>
+<p class="small muted" style="margin-top:12px">Loads count when they're delivered and paid. A contract week runs seven days from when you signed; up to {{ max_active }} contracts at a time. A week that ends short also costs 3 reputation. Your delivery reputation (Best Loads) adds offers and bonus points when it is Good or Trusted, and leaves a single offer when it is Poor. In the last week the customer offers a renewal priced on how reliable you were.</p>
 {% endblock %}

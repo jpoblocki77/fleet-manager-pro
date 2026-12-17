@@ -110,6 +110,8 @@ def main():
     app.config["AUTOSTART_ARGS"] = (["--lan"] + (["--insecure-http"] if a.insecure_http else [])) if a.lan else []
     threading.Thread(target=autostart.ensure, args=(app,), daemon=True, name="autostart").start()
     from fmpro import connectfiles
+    from fmpro import relay
+    relay.start(app)                                       # join codes: the Owner's side and every joined company
     with app.app_context():
         for f in connectfiles.run_all():
             print(f"  Started {f}")

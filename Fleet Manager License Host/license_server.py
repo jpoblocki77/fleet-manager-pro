@@ -302,6 +302,107 @@ def file_sha256(path):
     return digest
 
 
+class RelayHub:
+    """In memory only: requests from drivers waiting for their company's PC, and that PC's answers."""
+    QUEUE_MAX, WAIT, POLL_WAIT, ONLINE_SECS, PER_LINK_PER_SEC = 200, 30, 20, 45, 20
+
+    def __init__(self):
+        self.cv = threading.Condition()
+        self.q = collections.defaultdict(collections.deque)
+        self.replies, self.waiting, self.seen = {}, {}, {}
+        self.hk = {}                        # host session token -> (cid, expires)
+        self.hits = collections.defaultdict(collections.deque)
+        self.cache = {}                     # (link_id, secret) -> (cid, checked)
+        self.fails = collections.defaultdict(collections.deque)
+        self.woke = set()                   # companies whose links changed: their waiting poll answers now
+
+    def wake(self, cid):
+        with self.cv:
+            self.woke.add(cid)
+            self.cv.notify_all()
+
+    def online(self, cid):
+        return time.time() - self.seen.get(cid, 0) < self.ONLINE_SECS
+
+    def claim_ok(self, ip, failed=False):
+        """At most 5 wrong join codes an hour from one address."""
+        t = time.time()
+        with self.cv:
+            d = self.fails[ip]
+            while d and t - d[0] > 3600:
+                d.popleft()
+            if failed:
+                d.append(t)
+            return len(d) < 5
+
+    def link_cid(self, store, link_id, secret):
+        k, t = (str(link_id), str(secret)), time.time()
+        hit = self.cache.get(k)
+        if hit and t - hit[1] < 60:
+            return hit[0]
+        cid = store.relay_link_cid(link_id, secret)
+        if len(self.cache) > 5000:
+            self.cache.clear()
+        if cid:
+            self.cache[k] = (cid, t)
+        return cid
+
+    def forget(self):
+        self.cache.clear()
+
+    def request(self, cid, link, data):
+        t = time.time()
+        if not self.online(cid):
+            raise LicenceError("offline", "The company's PC isn't connected right now.", 503)
+        with self.cv:
+            h = self.hits[link]
+            while h and t - h[0] > 1:
+                h.popleft()
+            if len(h) >= self.PER_LINK_PER_SEC:
+                raise LicenceError("rate_limited", "Too many requests.", 429)
+            h.append(t)
+            if len(self.q[cid]) >= self.QUEUE_MAX:
+                raise LicenceError("busy", "The company's PC is busy, try again.", 503)
+            rid = secrets.token_hex(10)
+            self.q[cid].append({"id": rid, "link": link, "data": data})
+            self.waiting[rid] = cid
+            self.cv.notify_all()
+            self.cv.wait_for(lambda: rid in self.replies, timeout=self.WAIT)
+            self.waiting.pop(rid, None)
+            out = self.replies.pop(rid, None)
+        if out is None:
+            raise LicenceError("timeout", "The company's PC didn't answer in time.", 504)
+        return out
+
+    def poll(self, cid, wait=None):
+        t = time.time()
+        token = secrets.token_urlsafe(24)
+        with self.cv:
+            for k in [k for k, v in self.hk.items() if v[1] < t]:
+                del self.hk[k]
+            self.hk[token] = (cid, t + 120)
+            self.seen[cid] = t
+            self.cv.wait_for(lambda: self.q[cid] or cid in self.woke, timeout=self.POLL_WAIT if wait is None else wait)
+            self.woke.discard(cid)
+            items = [self.q[cid].popleft() for _ in range(min(20, len(self.q[cid])))]
+            self.seen[cid] = time.time()
+        return token, items
+
+    def reply(self, token, replies):
+        t = time.time()
+        with self.cv:
+            hk = self.hk.get(str(token or ""))
+            if not hk or hk[1] < t:
+                raise LicenceError("bad_company", "Sign in again.", 403)
+            n = 0
+            for r in replies[:50]:
+                if isinstance(r, dict) and self.waiting.get(r.get("id")) == hk[0] and isinstance(r.get("data"), str):
+                    self.replies[r["id"]] = r["data"]
+                    n += 1
+            self.cv.notify_all()
+        return n
+
+
 class LicenceError(Exception):
     def __init__(self, code, msg, status=400):
         super().__init__(msg)
@@ -345,6 +446,12 @@ class Store:
                 CREATE INDEX IF NOT EXISTS ix_buyout_seller ON buyout_offers(seller);
                 CREATE TABLE IF NOT EXISTS buyout_packages(offer_id TEXT PRIMARY KEY, blob BLOB NOT NULL, size INTEGER,
                   created TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS relay_invites(code_hash TEXT PRIMARY KEY, cid TEXT NOT NULL, host_pub TEXT NOT NULL,
+                  company TEXT, expires TEXT NOT NULL);
+                CREATE INDEX IF NOT EXISTS ix_relay_invites_cid ON relay_invites(cid);
+                CREATE TABLE IF NOT EXISTS relay_links(link_id TEXT PRIMARY KEY, cid TEXT NOT NULL, secret TEXT NOT NULL,
+                  code_hash TEXT NOT NULL, client_pub TEXT NOT NULL, created TEXT NOT NULL, revoked TEXT);
+                CREATE INDEX IF NOT EXISTS ix_relay_links_cid ON relay_links(cid);
             """)
             self._never_reuse_application_ids()
             for table, col, decl in (("purchases", "revoked", "TEXT"), ("activations", "last_seen", "TEXT"),
@@ -715,9 +822,78 @@ class Store:
         """The listing shown on a VTC profile page, or None."""
         cutoff = iso(now() - dt.timedelta(days=self.BUYOUT_LIVE_DAYS))
         with self.lock:
-            r = self.db.execute("SELECT cid, price, detail FROM buyout_listing WHERE cid=? AND updated>=?",
-                                (cid, cutoff)).fetchone()
+            # a VTC profile made before the company ID existed is still filed under the purchase key
+            r = self.db.execute("SELECT cid, price, detail FROM buyout_listing WHERE updated>=? AND (cid=? OR cid IN "
+                                "(SELECT cid FROM companies WHERE from_key=? AND sold IS NULL)) ORDER BY updated DESC LIMIT 1",
+                                (cutoff, cid, cid)).fetchone()
         return dict(r) if r else None
+
+    # ------------------------------------------------------------------ driver relay (2.2.16)
+    # A driver joins with a one-time code and then reaches the company through this server. Everything that passes
+    # is encrypted end to end by the two apps; the server only keeps who is linked to which company.
+    RELAY_LINKS_MAX = 64
+    RELAY_INVITE_HOURS = 48
+
+    @staticmethod
+    def _relay_key(v, n=44):
+        if not isinstance(v, str) or len(v) != n or not re.fullmatch(r"[A-Za-z0-9+/=_-]+", v):
+            raise LicenceError("bad_request", "That key isn't valid.")
+        return v
+
+    def relay_invite(self, cid, code_hash, host_pub, company):
+        if not isinstance(code_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", code_hash):
+            raise LicenceError("bad_request", "That join code isn't valid.")
+        self._relay_key(host_pub)
+        company = str(company or "")[:80]
+        expires = now() + dt.timedelta(hours=self.RELAY_INVITE_HOURS)
+        with self.lock:
+            self.db.execute("DELETE FROM relay_invites WHERE expires<?", (iso(now()),))
+            n = self.db.execute("SELECT COUNT(*) FROM relay_invites WHERE cid=?", (cid,)).fetchone()[0]
+            if n >= self.RELAY_LINKS_MAX:
+                raise LicenceError("busy", "Too many unused join codes; wait for some to expire.", 429)
+            self.db.execute("INSERT OR REPLACE INTO relay_invites(code_hash, cid, host_pub, company, expires) "
+                            "VALUES(?,?,?,?,?)", (code_hash, cid, host_pub, company, iso(expires)))
+        return {"expires": iso(expires)}
+
+    def relay_claim(self, code, client_pub):
+        code = re.sub(r"[^A-Z0-9]", "", str(code or "").upper())[:32]
+        self._relay_key(client_pub)
+        h = hashlib.sha256(code.encode()).hexdigest()
+        with self.lock:
+            r = self.db.execute("SELECT * FROM relay_invites WHERE code_hash=? AND expires>=?", (h, iso(now()))).fetchone()
+            if not r or len(code) < 8:
+                return None
+            n = self.db.execute("SELECT COUNT(*) FROM relay_links WHERE cid=? AND revoked IS NULL", (r["cid"],)).fetchone()[0]
+            if n >= self.RELAY_LINKS_MAX:
+                raise LicenceError("busy", "This company has the most drivers that can join this way.", 429)
+            link_id, secret = secrets.token_urlsafe(18), secrets.token_urlsafe(32)
+            self.db.execute("INSERT INTO relay_links(link_id, cid, secret, code_hash, client_pub, created) VALUES(?,?,?,?,?,?)",
+                            (link_id, r["cid"], hashlib.sha256(secret.encode()).hexdigest(), h, client_pub, iso(now())))
+            self.db.execute("DELETE FROM relay_invites WHERE code_hash=?", (h,))
+        return {"link_id": link_id, "link_secret": secret, "host_pub": r["host_pub"], "company": r["company"] or "",
+                "cid": r["cid"]}
+
+    def relay_links(self, cid):
+        with self.lock:
+            return [dict(r) for r in self.db.execute(
+                "SELECT link_id, code_hash, client_pub FROM relay_links WHERE cid=? AND revoked IS NULL", (cid,))]
+
+    def relay_link_cid(self, link_id, secret):
+        """The company a driver's link belongs to, or None."""
+        if not isinstance(link_id, str) or not isinstance(secret, str) or len(link_id) > 40 or len(secret) > 80:
+            return None
+        with self.lock:
+            r = self.db.execute("SELECT cid, secret FROM relay_links WHERE link_id=? AND revoked IS NULL",
+                                (link_id,)).fetchone()
+        if r and hmac.compare_digest(r["secret"], hashlib.sha256(secret.encode()).hexdigest()):
+            return r["cid"]
+        return None
+
+    def relay_revoke(self, cid, link_id):
+        with self.lock:
+            n = self.db.execute("UPDATE relay_links SET revoked=? WHERE cid=? AND link_id=? AND revoked IS NULL",
+                                (iso(now()), cid, str(link_id or "")[:40])).rowcount
+        return n > 0
 
     def recruit_sync(self, owner, company, intro, is_open, ack, profile=None, oo=None):
         """owner: the company ID or purchase key from company_owner(). oo: the owner-operator terms, or None (none)."""
@@ -1252,6 +1428,7 @@ class Server:
     def __init__(self, folder, port=None):
         self.folder = folder
         self.store = Store(folder)
+        self.relay = RelayHub()
         with open(os.path.join(folder, "host_key.json"), encoding="utf-8") as fh:
             key = json.load(fh)
         self.secret = bytes.fromhex(key["private"])
@@ -1600,9 +1777,15 @@ class Server:
                 + (f"<b>{esc(c['motto'])}</b><br>" if c["motto"] else "") + f"{self._chips(c)}</div></div>"
                 f'<h2>About</h2><p class="wrap">{para(c["about"])}</p>')
         a = c["asks"]
+        miles = c["games"] == "ats"                        # an ATS-only company counts in miles
+
+        def dist(km, both=True):
+            if miles:
+                return f"{km / 1.609344:,.0f} mi"
+            return f"{km:,} km" + (f" ({km / 1.609344:,.0f} mi)" if both else "")
         asks = ([f"At least {a['age']} years old"] if a["age"] else []) + \
-            ([f"{a['km_month']:,} km ({a['km_month'] / 1.609344:,.0f} mi) a month"] if a.get("km_month") else
-             [f"{a['km_week']:,} km ({a['km_week'] / 1.609344:,.0f} mi) a week"] if a["km_week"] else []) + \
+            ([f"{dist(a['km_month'])} a month"] if a.get("km_month") else
+             [f"{dist(a['km_week'])} a week"] if a["km_week"] else []) + \
             (["A microphone"] if a["mic"] else []) + ([f"DLC: {esc(a['dlc'])}"] if a["dlc"] else []) + \
             ([f"Trial period: {esc(a['trial'])}"] if a["trial"] else [])
         if asks or a["text"]:
@@ -1622,8 +1805,8 @@ class Server:
         t = ((c["stats"] or {}).get("all") or {}).get("all")
         body += "<h2>Activity</h2>"
         if m and t:
-            cells = ((f"{m[2]:,}", "deliveries this month"), (f"{m[0]:,} km", "this month"), (f"{t[2]:,}", "deliveries in all"),
-                     (f"{t[0]:,} km", "in all"), (f"{t[4]:.0f} / 100", "average driving score"))
+            cells = ((f"{m[2]:,}", "deliveries this month"), (dist(m[0], False), "this month"), (f"{t[2]:,}", "deliveries in all"),
+                     (dist(t[0], False), "in all"), (f"{t[4]:.0f} / 100", "average driving score"))
             body += f'<div class="grid nums"><div><b>{c["drivers"]:,}</b>drivers</div>' + \
                 "".join(f"<div><b>{n}</b>{x}</div>" for n, x in cells) + "</div><p><small>Reported by the company.</small></p>"
         else:
@@ -1764,6 +1947,8 @@ class Server:
         return 200, _page("Global Leaderboard", body).replace("<main>", '<main class="wide">', 1)
 
     def handle(self, method, path, body, headers, ip, peer=None):
+        if path.startswith("/v1/relay/") and method == "POST":
+            return self.relay_handle(path[len("/v1/relay/"):], body, ip)
         if not self.rate_ok(ip):
             raise LicenceError("rate_limited", "Too many requests, try again in a minute.", 429)
         if path == "/v1/health":
@@ -1899,6 +2084,54 @@ class Server:
                 return {"ok": True, "deleted": [self.store.delete_purchase(body.get("key"))]}
         raise LicenceError("not_found", "Unknown endpoint", 404)
 
+    def relay_handle(self, act, body, ip):
+        """Drivers who joined with a code reach their company's PC through here (end-to-end encrypted)."""
+        st, hub = self.store, self.relay
+        if act == "request":                          # a driver's app: one encrypted request, waits for the answer
+            cid = hub.link_cid(st, body.get("link_id"), body.get("link_secret"))
+            if not cid:
+                raise LicenceError("unlinked", "This PC isn't linked to the company any more. Join again.", 403)
+            data = body.get("data")
+            if not isinstance(data, str) or len(data) > 2_900_000:
+                raise LicenceError("bad_request", "Request too large", 413)
+            return {"ok": True, "data": hub.request(cid, body["link_id"], data)}
+        if act == "reply":                            # the company's PC answers (token from its last poll)
+            r = body.get("replies")
+            return {"ok": True, "n": hub.reply(body.get("hk"), r if isinstance(r, list) else [])}
+        if not self.rate_ok(ip):
+            raise LicenceError("rate_limited", "Too many requests, try again in a minute.", 429)
+        if act == "claim":
+            if not hub.claim_ok(ip):
+                raise LicenceError("rate_limited", "Too many wrong join codes. Try again in an hour.", 429)
+            r = st.relay_claim(body.get("code"), body.get("client_pub"))
+            if not r:
+                hub.claim_ok(ip, failed=True)
+                raise LicenceError("bad_code", "That join code is wrong, already used or expired. Ask for a new one.", 404)
+            hub.wake(r.pop("cid"))
+            return dict(r, ok=True)
+        if act == "leave":
+            cid = hub.link_cid(st, body.get("link_id"), body.get("link_secret"))
+            if cid:
+                st.relay_revoke(cid, body.get("link_id"))
+                hub.forget()
+                hub.wake(cid)
+            return {"ok": True}
+        if body.get("product") != "Fleet Manager Pro":
+            raise LicenceError("bad_product", "Joining with a code is a Fleet Manager Pro feature.")
+        if not str(body.get("company_id") or "").strip():
+            raise LicenceError("bad_company", "This needs the company's server ID (update the app).")
+        me = st.company_owner(body, ip, body.get("product"))
+        if act == "invite":
+            return dict(st.relay_invite(me, body.get("code_hash"), body.get("host_pub"), body.get("company")), ok=True)
+        if act == "poll":
+            hk, items = hub.poll(me, 0 if body.get("quick") else None)
+            return {"ok": True, "hk": hk, "requests": items, "links": st.relay_links(me)}
+        if act == "revoke":
+            ok = st.relay_revoke(me, body.get("link_id"))
+            hub.forget()
+            return {"ok": True, "revoked": ok}
+        raise LicenceError("not_found", "Unknown endpoint", 404)
+
     def serve(self, host="0.0.0.0"):  # nosec B104  # listens on the network on purpose so other PCs can connect; admin is LAN-only + token
         srv = self
         self.setup_logging()
@@ -1928,7 +2161,9 @@ class Server:
                         n = -1
                     if n < 0:
                         raise LicenceError("bad_request", "Bad Content-Length")
-                    if n > (64_000 if path == "/v1/recruit" else 50_000_000 if path == "/v1/buyout/upload" else 10_000):     # a company profile in any alphabet fits
+                    if n > (64_000 if path == "/v1/recruit" else 50_000_000 if path == "/v1/buyout/upload"
+                                else 3_000_000 if path == "/v1/relay/request" else 15_000_000 if path == "/v1/relay/reply"
+                                else 10_000):     # a company profile in any alphabet fits
                         raise LicenceError("bad_request", "Request too large", 413)
                     try:
                         body = json.loads(self.rfile.read(n) or b"{}") if n else {}

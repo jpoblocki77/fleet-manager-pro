@@ -191,6 +191,40 @@ def firewall_box():
             "html": render_template("_firewall.html", fw=st, here=_here(), next=request.args.get("next") or "")}
 
 
+@bp.route("/network/open-all", methods=["POST"])
+@login_required(role="admin")
+def open_all():
+    """One click for drivers on the internet: a Windows Firewall exception for this program and its TCP port, then the
+    router's port forward (UPnP) to this PC. Each half reports on its own; one failing doesn't undo the other."""
+    from . import firewall, upnp
+    back = redirect(url_for("pages.drivers_connect"))
+    if not _here():
+        flash("Do this on the PC that runs Fleet Manager Pro: Windows asks for permission on that PC's screen.", "error")
+        return back
+    port = (current_app.config.get("LAN") or {}).get("port")
+    if not port:
+        flash("Do step 1 first: let other PCs in, then open the port.", "error")
+        return back
+    why = firewall.allow(port) if firewall.supported() else None
+    db.audit(user()["id"], "allow through Windows Firewall", f"port {port}: {why or 'done'}")
+    fw = (f"Windows Firewall: couldn't add the exception ({why})." if why else
+          f"Windows Firewall now lets TCP port {port} and Fleet Manager Pro in.")
+    try:
+        r = upnp.detect_and_save(port, open_it=True)
+    except upnp.UPnPError as e:
+        flash(fw + f" Router: {e} Forward TCP port {port} to this PC by hand (see step 3).", "error")
+        return back
+    db.audit(user()["id"], "router asked", f"{r['ip']} port {port} opened")
+    msg = (fw + f" Router: TCP port {port} now goes to this PC ({r['local']}); it's re-opened each time Fleet Manager "
+           f"Pro starts. Drivers connect to {r['ip']}:{port}.")
+    if r["nat2"]:
+        flash(msg + " But that address is not reachable from the internet: your router is behind another router or your "
+              "provider shares one address between customers (CGNAT).", "error")
+    else:
+        flash(msg, "error" if why else "success")
+    return back
+
+
 @bp.route("/network/firewall/allow", methods=["POST"])
 @login_required(role="admin")
 def firewall_allow():

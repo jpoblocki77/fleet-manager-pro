@@ -293,6 +293,7 @@ DEFAULT_SETTINGS = {
     "shop_on": "1", "mechanic_wage": "900", "shop_parts_price": "20", "shop_bulk1_qty": "50", "shop_bulk1_pct": "10", "shop_bulk2_qty": "100", "shop_bulk2_pct": "15", "shop_bulk3_qty": "250", "shop_bulk3_pct": "20", "mechanic_train_cost": "2500", "mechanic_train_days": "2",  # shop.py
     "weather_on": "1", "hazard_pay_pct": "8", "hazard_xp": "50",  # weather.py
     "market_on": "1",  # market.py
+    "delivery_rep_on": "1",  # companyrep.py
     "scorecard_on": "1", "safe_trip_bonus": "0", "safe_trip_min": "90",  # scorecard.py (2.2.07)
     "roadside_on": "1", "weigh_chance_pct": "30", "breakdown_wear_pct": "15", "breakdown_chance_pct": "20",
     "theft_stop_min": "15", "theft_chance_pct": "3", "theft_loss_pct": "25", "tow_cost": "1200",
@@ -393,6 +394,8 @@ def init(path):
     from . import cdl, customers, drivercredit, fuel_prices, household, leasing, owneroperator, personal_loans, taxes,         trailer_leasing
     leasing.init()
     customers.init()
+    from . import companyrep
+    companyrep.init()
     trailer_leasing.init()
     cdl.init()
     personal_loans.init()

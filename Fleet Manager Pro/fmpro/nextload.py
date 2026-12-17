@@ -46,7 +46,7 @@ import time
 
 from flask import Blueprint, current_app, flash, g, redirect, render_template, request
 
-from . import RES, db, savegame
+from . import RES, companyrep, db, savegame
 from .auth import login_required, user
 
 log = logging.getLogger(__name__)
@@ -702,6 +702,9 @@ def compute(u, game, pdir="", pick="", limit=15, max_km=None, home="", fit=False
                 r["fuel"] = cheapest_diesel(game, xy, stops, at)
         if hos:
             fit_hours(rows + out["short"] + out["cargo"], hos)
+        companyrep.adjust_pay(rows + out["short"] + out["cargo"], game)   # the delivery reputation's bonus or penalty
+        companyrep.check(rows + out["short"], game, hos=hos)              # can it get there on time, stops included?
+        companyrep.check(out["cargo"], game, cargo_market=True, hos=hos)
         if not home and not short_only:
             out["pairs"] = chain(game, offers, rows, rt, xy=xy, placed=placed, max_km=max_km,
                                  states=states if out["stay"] else None)
@@ -813,7 +816,7 @@ def _show(short_only):
     return render_template("next_load.html", game=game, games=games, cities=cities, unit=unit, per=per, max_dist=max_dist, be=be,
                            local=_is_local(), alert_on=db.setting("nl_alert", "1") == "1", great=round((GREAT - 1) * 100),
                            home_bad=home_bad, fit_asked=fit, only_state=only_state, calib_on=db.setting("nl_calibrate", "0") == "1",
-                           calib_min=CALIB_MIN, gal=unit == "mi", kmh=EMPTY_KMH, short_view=short_only,
+                           calib_min=CALIB_MIN, gal=unit == "mi", kmh=EMPTY_KMH, short_view=short_only, crep=companyrep.info(game),
                            same_args=request.query_string.decode("latin-1"), **d)
 
 

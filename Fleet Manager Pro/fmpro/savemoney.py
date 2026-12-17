@@ -68,7 +68,9 @@ KEPT = ("maintenance", "repairs", "compliance fine", "inspection fine", "licence
         "rival acquisition", "acquisition hidden costs", "acquisition integration", "trucks sold to a rival",
         "share issue", "shareholder dividend", "stock options",
         # 2.2.12: money a load earns on top that the game never pays (they used to be undone at the next save)
-        "hazard pay", "terminal bonus", "market premium")
+        "hazard pay", "terminal bonus", "market premium",
+        # 2.2.16: the delivery reputation's bonus or penalty on every load
+        "reputation bonus", "reputation penalty")
 # on a driver's own profile (not sharing the company's save), also kept: interest and growth Fleet Manager Pro pays into
 # their savings and retirement accounts, which count as part of the game's bank but the game never paid
 DRIVER_KEPT = ("savings interest", "retirement growth", "retirement match")
@@ -85,7 +87,7 @@ DRIVER_ACCOUNTS = "('driver','savings','retirement')"
 # the BACKPAY_DAYS before the company's save was linked never reached the game's bank: they're put in once too.
 EARNED = ("broker premium", "contract bonus", "customer bonus", "hazard pay", "terminal bonus", "market premium",
           "fuel savings", "fuel card", "fuel bonus", "safety rating", "safe trip bonus", "investment return",
-          "dividend", "cargo claim", "warranty", "shop repair credit")
+          "dividend", "cargo claim", "warranty", "shop repair credit", "reputation bonus")
 BACKPAY_DAYS = 30
 AUTO_MIN = 100      # the Fees Received slot is written by itself from this much (a smaller one could be mistaken)
 FEES_TITLE = "Fleet Manager Pro - Fees paid"     # the slot that takes those fees out of the game's bank

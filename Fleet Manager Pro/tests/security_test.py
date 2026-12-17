@@ -96,7 +96,7 @@ def main():
     leaks = []
     for url in gets:
         r = anon.get(url)
-        ok = r.status_code in (401, 403) or (r.status_code == 302 and ("/login" in r.headers["Location"] or url in public))
+        ok = r.status_code in (401, 403) or (url == "/relay/hello" and r.status_code == 404) or (r.status_code == 302 and ("/login" in r.headers["Location"] or url in public))
         if url in public and r.status_code == 200:
             ok = True
         if not ok:

@@ -21,7 +21,7 @@ import time
 
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
-from . import db, perms
+from . import companyrep, db, perms
 from .auth import game_sql, login_required, user
 
 bp = Blueprint("brokers", __name__)
@@ -146,6 +146,7 @@ def make_offers(now=None, force=False):
         premium *= rivals.premium_factor(game, lane["a"])    # a rival that holds the region keeps rates down
         premium *= market.factor(game, lane["a"]) if market.on() else 1.0   # busy regions pay more
         premium *= 1 + weather.pay_boost(game, lane["a"], lane["b"])          # brokers pay extra to move it in a storm
+        premium *= companyrep.broker_factor(game)                             # a reliable company is paid more
         premium = max(100.0, round(premium * (1 + boost) * (1 + rep) / 10) * 10)
         lim = round(premium * (1 + room * rng.uniform(0.4, 1.0) + (s - 50) / 500) * (1 + rep), 2)
         oid = db.insert("broker_offers", game=game, broker=name, from_city=lane["a"], to_city=lane["b"],

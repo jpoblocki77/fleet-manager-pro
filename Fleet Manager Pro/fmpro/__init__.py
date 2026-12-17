@@ -191,6 +191,9 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     from . import buyout                    # 2.2.14: buy another player's company
     app.register_blueprint(buyout.bp)
     buyout.install(app)
+    from . import relay, relay_views        # 2.2.16: drivers join with a code, through the server
+    app.register_blueprint(relay_views.bp)
+    relay.setup(app)
     from . import compliance_views
     from . import calview
     app.jinja_env.globals.update(game_calendar=compliance_views.game_calendar, schedule_calendar=calview.schedule)

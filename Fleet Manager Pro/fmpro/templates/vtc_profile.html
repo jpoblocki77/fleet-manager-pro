@@ -83,7 +83,7 @@
       <div class="small muted">{{ drivers }} driver{{ '' if drivers == 1 else 's' }}</div></div></div>
   <h3>About</h3><p style="white-space:pre-line">{{ p.about or 'Nothing written yet.' }}</p>
   {% if p.asks.age or p.asks.km_month or p.asks.mic or p.asks.dlc or p.asks.trial or p.asks.text %}<h3>What we ask for</h3><ul>
-    {% if p.asks.age %}<li>At least {{ p.asks.age }} years old</li>{% endif %}{% if p.asks.km_month %}<li>{{ '{:,}'.format(p.asks.km_month) }} km ({{ '{:,.0f}'.format(U.dist_val(p.asks.km_month, 'imperial')) }} mi) a month</li>{% endif %}
+    {% if p.asks.age %}<li>At least {{ p.asks.age }} years old</li>{% endif %}{% if p.asks.km_month %}<li>{% if p.games == 'ats' or units == 'imperial' %}{{ '{:,.0f}'.format(U.dist_val(p.asks.km_month, 'imperial')) }} mi{% else %}{{ '{:,}'.format(p.asks.km_month) }} km ({{ '{:,.0f}'.format(U.dist_val(p.asks.km_month, 'imperial')) }} mi){% endif %} a month</li>{% endif %}
     {% if p.asks.mic %}<li>A microphone</li>{% endif %}{% if p.asks.dlc %}<li>DLC: {{ p.asks.dlc }}</li>{% endif %}{% if p.asks.trial %}<li>Trial period: {{ p.asks.trial }}</li>{% endif %}</ul>
     {% if p.asks.text %}<p style="white-space:pre-line">{{ p.asks.text }}</p>{% endif %}{% endif %}
   {% if p.offers %}<h3>What we offer</h3><ul>{% for o in p.offers %}<li>{{ o }}</li>{% endfor %}</ul>{% endif %}

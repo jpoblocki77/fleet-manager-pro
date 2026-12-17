@@ -105,6 +105,7 @@
         ('/newsletter', ep.startswith('newsletter.'), 'megaphone', 'Newsletter', S.newsletter_on != '0', ''),
         ('/handbook', ep.startswith('handbook.'), 'shield', 'Company Handbook', true, ''),
         ('/welcome', ep == 'welcome.status', 'user', 'Welcome Checklist', perm('welcome_status'), ''),
+        ('/relay/join', ep.startswith('relay.join'), 'users', 'Join a company', true, ''),
         ('/profile#leave', false, 'out', 'Leave the company', u and u.role != 'owner', ''),
       ]),
       ('Community', [

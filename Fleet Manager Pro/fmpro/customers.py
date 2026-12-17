@@ -134,7 +134,9 @@ def make_offers(now=None):
     db.ex("UPDATE customer_deals SET status='expired', ended_at=? WHERE status='offer' AND offered_at < ?",
           (now, now - OFFER_DAYS * DAY))
     open_ = db.val("SELECT COUNT(*) FROM customer_deals WHERE status='offer'", (), 0)
-    if open_ >= MAX_OFFERS:
+    from . import companyrep
+    most = companyrep.max_offers(MAX_OFFERS)      # the company's delivery reputation: more offers, or just one
+    if open_ >= most:
         return 0
     table = reps()
     taken = {(r["game"], r["company"].lower()) for r in db.q(
@@ -152,7 +154,7 @@ def make_offers(now=None):
                 (since, since, MIN_LOADS))
     made = 0
     for r in rows:
-        if open_ + made >= MAX_OFFERS:
+        if open_ + made >= most:
             break
         game = r["game"] or "ats"
         if (game, r["co"].lower()) in taken:
@@ -168,7 +170,7 @@ def make_offers(now=None):
         per_week = r["n"] / (HISTORY_DAYS / 7)
         loads = max(1, min(5, round(per_week * 1.2 + 0.5)))
         avg = (r["rev"] or 0) / r["n"]
-        bonus = 10 + (5 if loads >= 3 else 0) + (5 if r["n"] >= 8 else 0) + t["bonus"]
+        bonus = max(5, 10 + (5 if loads >= 3 else 0) + (5 if r["n"] >= 8 else 0) + t["bonus"] + companyrep.offer_bonus(game))
         penalty = max(500, round(avg * 0.25 / 100) * 100)
         weeks = 12 if t["key"] == "trusted" and r["n"] >= 10 else 8 if r["n"] >= 6 or t["key"] == "trusted" else 4
         db.insert("customer_deals", game=game, company=r["co"], side=side, loads_per_week=loads, weeks=weeks,

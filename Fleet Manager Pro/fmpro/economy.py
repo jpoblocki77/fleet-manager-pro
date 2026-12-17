@@ -96,7 +96,7 @@ def _growth_bonuses(job):
     stops the load being paid."""
     import importlib
     total = 0.0
-    for name in ("terminals", "tenders", "weather", "market"):
+    for name in ("terminals", "tenders", "weather", "market", "companyrep"):
         try:
             total += importlib.import_module(f".{name}", __package__).on_delivery(job) or 0
         except Exception:  # noqa: BLE001
@@ -149,7 +149,7 @@ def settle_job(job_id):
     from . import brokers, invoices
     invoices.issue_freight(job, revenue)                  # payment terms on: the shipper pays the invoice later
     contract_bonus += brokers.match(job)                  # a broker's load: its premium, invoiced on its terms
-    contract_bonus += _growth_bonuses(job)                # terminal bonus, tender rate, hazard pay, market premium
+    contract_bonus += _growth_bonuses(job)                # terminal bonus, tender rate, hazard pay, market premium, reputation
     from . import perks
     perks.on_delivery(job)                                # a new driver's sign-on bonus, after the first load
     # Fuel is charged to the ledger when the driver actually refuels; fuel_cost here is the
