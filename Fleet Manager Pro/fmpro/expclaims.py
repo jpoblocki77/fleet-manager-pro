@@ -56,6 +56,10 @@ def submit(uid, category, amount, note):
     return True, "Claim sent. It's paid with your next pay once it's approved."
 
 
+def _is_owner(uid):
+    return db.val("SELECT role FROM users WHERE id=?", (uid,)) == "owner"
+
+
 def decide(cid, approve, by, reason=""):
     """Returns (ok, message). Pays an approved claim once."""
     from . import bank, economy
@@ -63,7 +67,7 @@ def decide(cid, approve, by, reason=""):
         c = db.one("SELECT * FROM expense_claims WHERE id=?", (cid,))
         if not c or c["status"] != "pending":
             return False, "That claim has already been decided."
-        if c["user_id"] == by:
+        if c["user_id"] == by and not _is_owner(by):     # the Owner may decide their own; nobody else may
             return False, "You can't decide your own claim."
         reason = (reason or "").strip()[:200]
         db.ex("UPDATE expense_claims SET status=?, decided_by=?, decided_at=?, reason=? WHERE id=? AND status='pending'",
@@ -111,7 +115,7 @@ def _decide(cid, approve):
     c = db.one("SELECT user_id FROM expense_claims WHERE id=?", (cid,))
     if not c:
         abort(404)
-    if c["user_id"] == user()["id"]:
+    if c["user_id"] == user()["id"] and not _is_owner(c["user_id"]):
         abort(403)
     ok, msg = decide(cid, approve, user()["id"], request.form.get("reason"))
     flash(msg, "success" if ok else "error")
@@ -127,15 +131,15 @@ def approve(cid):
 @bp.route("/expense-claims/approve-all", methods=["POST"])
 @login_required(role="owner")
 def approve_all():
-    """The Owner approves every waiting claim at once (not their own: nobody decides their own claim)."""
+    """The Owner approves every waiting claim at once, their own included."""
     me = user()["id"]
     done, total = 0, 0.0
-    for c in db.q("SELECT id, amount FROM expense_claims WHERE status='pending' AND user_id!=? ORDER BY created_at", (me,)):
+    for c in db.q("SELECT id, amount FROM expense_claims WHERE status='pending' ORDER BY created_at"):
         ok, _ = decide(c["id"], True, me)
         if ok:
             done, total = done + 1, total + c["amount"]
     cur = db.setting("currency", "$")
-    flash(f"Approved {done} claim{'' if done == 1 else 's'} ({cur}{total:,.2f}); each is paid with that driver's next pay."
+    flash(f"Approved {done} claim{'' if done == 1 else 's'} ({cur}{total:,.2f}); each is paid with that person's next pay."
           if done else "There were no claims waiting.", "success" if done else "info")
     return redirect(url_for("expclaims.page"))
 

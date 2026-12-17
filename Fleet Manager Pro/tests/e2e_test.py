@@ -9537,9 +9537,8 @@ def main():
           "a rejected claim pays nothing and the driver is told why")
     post("/expense-claims", {"category": "tools", "amount": "30"})
     ec3_ = db.val("SELECT id FROM expense_claims WHERE user_id=? ORDER BY id DESC LIMIT 1", (boss_,))
-    r_ = post(f"/expense-claims/{ec3_}/approve")
-    check(r_.status_code == 403 and db.val("SELECT status FROM expense_claims WHERE id=?", (ec3_,)) == "pending",
-          "nobody approves their own claim")
+    check("Your own: someone else decides it" not in c.get("/expense-claims").get_data(as_text=True),
+          "the Owner gets Approve and Reject on their own claim")
     for _ in range(12):
         upost("/expense-claims", {"category": "meals", "amount": "1"})
     check(db.val("SELECT COUNT(*) FROM expense_claims WHERE user_id=? AND status='pending'", (up_,)) == 10,
@@ -9551,9 +9550,9 @@ def main():
     paid0_ = db.val("SELECT COUNT(*) FROM ledger WHERE category='expense claim'", (), 0)
     post("/expense-claims/approve-all")
     check(db.val("SELECT COUNT(*) FROM expense_claims WHERE status='pending' AND user_id=?", (up_,)) == 0
-          and db.val("SELECT COUNT(*) FROM ledger WHERE category='expense claim'", (), 0) == paid0_ + 10
-          and db.val("SELECT status FROM expense_claims WHERE id=?", (ec3_,)) == "pending",
-          "Approve all pays every waiting claim once, but not the Owner's own")
+          and db.val("SELECT COUNT(*) FROM ledger WHERE category='expense claim'", (), 0) == paid0_ + 11
+          and db.val("SELECT status FROM expense_claims WHERE id=?", (ec3_,)) == "approved",
+          "Approve all pays every waiting claim once, the Owner's own included")
     db.ex("DELETE FROM expense_claims WHERE status='pending'")
 
     it_ = db.insert("trucks", brand="Peterbilt", model="389", plate="INSP1", purchase_price=150000, odometer=0, status="active",
