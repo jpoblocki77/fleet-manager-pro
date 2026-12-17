@@ -9544,6 +9544,16 @@ def main():
         upost("/expense-claims", {"category": "meals", "amount": "1"})
     check(db.val("SELECT COUNT(*) FROM expense_claims WHERE user_id=? AND status='pending'", (up_,)) == 10,
           "at most 10 claims wait at once")
+    check('id="claims-approve-all"' in c.get("/expense-claims").get_data(as_text=True), "the Owner sees Approve all")
+    r_ = upost("/expense-claims/approve-all")
+    check(r_.status_code in (302, 403) and db.val("SELECT COUNT(*) FROM expense_claims WHERE status='pending' AND user_id=?", (up_,)) == 10,
+          "a driver can't use Approve all")
+    paid0_ = db.val("SELECT COUNT(*) FROM ledger WHERE category='expense claim'", (), 0)
+    post("/expense-claims/approve-all")
+    check(db.val("SELECT COUNT(*) FROM expense_claims WHERE status='pending' AND user_id=?", (up_,)) == 0
+          and db.val("SELECT COUNT(*) FROM ledger WHERE category='expense claim'", (), 0) == paid0_ + 10
+          and db.val("SELECT status FROM expense_claims WHERE id=?", (ec3_,)) == "pending",
+          "Approve all pays every waiting claim once, but not the Owner's own")
     db.ex("DELETE FROM expense_claims WHERE status='pending'")
 
     it_ = db.insert("trucks", brand="Peterbilt", model="389", plate="INSP1", purchase_price=150000, odometer=0, status="active",

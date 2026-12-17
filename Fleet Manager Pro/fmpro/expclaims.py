@@ -124,6 +124,22 @@ def approve(cid):
     return _decide(cid, True)
 
 
+@bp.route("/expense-claims/approve-all", methods=["POST"])
+@login_required(role="owner")
+def approve_all():
+    """The Owner approves every waiting claim at once (not their own: nobody decides their own claim)."""
+    me = user()["id"]
+    done, total = 0, 0.0
+    for c in db.q("SELECT id, amount FROM expense_claims WHERE status='pending' AND user_id!=? ORDER BY created_at", (me,)):
+        ok, _ = decide(c["id"], True, me)
+        if ok:
+            done, total = done + 1, total + c["amount"]
+    cur = db.setting("currency", "$")
+    flash(f"Approved {done} claim{'' if done == 1 else 's'} ({cur}{total:,.2f}); each is paid with that driver's next pay."
+          if done else "There were no claims waiting.", "success" if done else "info")
+    return redirect(url_for("expclaims.page"))
+
+
 @bp.route("/expense-claims/<int:cid>/reject", methods=["POST"])
 @login_required(role="admin")
 def reject(cid):
