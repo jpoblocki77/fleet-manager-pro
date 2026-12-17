@@ -2238,7 +2238,8 @@ class Server:
 
             def _download(self):
                 ip = client_ip(self.client_address[0], self.headers.get("X-Forwarded-For"))
-                if not srv.rate_ok(ip, limit=30):
+                # downloads have their own count: the app's other calls (relay, boards, checks) can't block an update
+                if not srv.rate_ok(("download", ip), limit=30):
                     return self._reply(429, {"ok": False, "code": "rate_limited", "error": "Too many requests."})
                 path = None
                 try:
