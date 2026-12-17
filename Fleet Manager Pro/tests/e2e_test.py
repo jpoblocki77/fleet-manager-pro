@@ -3967,7 +3967,7 @@ def main():
     _svc.time.sleep = lambda s: None
     try:
         done = threading.Event()
-        threading.Thread(target=lambda: (_svc.run_agent("https://203.0.113.25:8760", "gone-token"), done.set()), daemon=True).start()
+        threading.Thread(target=lambda: (_svc.run_agent("https://203.0.113.25:8760", "gone-token", join=False), done.set()), daemon=True).start()
         check(done.wait(5) and _Conn.sent == _svc.AGENT_GIVE_UP, "a refused agent gives up and closes instead of retrying forever")
     finally:
         _svc.reader, _svc._agent_connection, _svc.time.sleep = saved
