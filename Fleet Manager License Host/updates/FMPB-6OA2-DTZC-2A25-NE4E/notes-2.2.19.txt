@@ -1,0 +1,3 @@
+- Approve all on Expense Claims: the Owner approves every waiting claim at once (except their own), each paid with that driver's next pay
+
+- Sign in with Discord: Settings lists the addresses join-code drivers use, and a sign-in from an address missing from the Discord app's Redirects shows which address to add instead of Discord's "Invalid OAuth2 redirect_uri"
