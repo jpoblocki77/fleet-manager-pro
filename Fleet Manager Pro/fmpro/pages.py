@@ -833,6 +833,8 @@ def dispatch():
         c["rep_to"] = customers.rep_of(table, c["game"], c["destination_company"])
         c["deal"] = customers.bonus_for(deals.get(c["game"], []), c["source_company"], c["destination_company"], c["cargo"]) \
             if (c["source_company"] or c["destination_company"]) else None
+    from . import latecheck
+    latecheck.mark(rows)
     return render_template("dispatch.html", rows=rows, drivers=users_list(), cargo=cargo_options(), off_ids=timeoff.off_ids(),
                            form_game=game_scope() or db.setting("default_game", "ats"), profiles=profiles)
 

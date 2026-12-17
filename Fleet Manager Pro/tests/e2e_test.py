@@ -728,6 +728,30 @@ def main():
     feed(t7, dict(job, cargo="Nuts", cargo_id="nuts", source_city="Elko", destination_city="Winnemucca", job_starting_time=42000))
     check(db.val("SELECT contract_id FROM jobs WHERE destination_city='Winnemucca'") is None, "an ATS job never matches an ETS2 contract")
 
+    print("Dispatch: likely late")
+    from fmpro import latecheck
+    now_ = __import__("time").time()
+    db.insert("jobs", user_id=uid, game="ats", status="delivered", planned_km=900, driven_km=900, driving_s=900 * 40,
+              started_at=now_ - 7200, finished_at=now_ - 3600)
+    lj = db.insert("jobs", user_id=uid, game="ats", status="in_progress", planned_km=800, driven_km=100, started_at=now_)
+    lc = db.insert("contracts", title="Rush run", game="ats", source_city="Elko", destination_city="Ely", status="assigned",
+                   assigned_user_id=uid, job_id=lj, deadline=now_ + 600, created_at=now_)
+    lc2 = db.insert("contracts", title="Easy run", game="ats", source_city="Elko", destination_city="Ely", status="open",
+                    job_id=lj, deadline=now_ + 400 * 3600, created_at=now_)
+    rs = [dict(r) for r in db.q("SELECT * FROM contracts WHERE id IN (?, ?) ORDER BY id", (lc, lc2))]
+    latecheck.mark(rs, now_)
+    check(rs[0]["late_risk"] and rs[0]["late_risk"]["state"] == "late" and rs[0]["late_risk"]["km"] == 700
+          and rs[0]["late_risk"]["basis"] == "left", "a load with too little time left is marked likely late (km still to go)")
+    check(rs[1]["late_risk"] and rs[1]["late_risk"]["state"] == "ok", "a load with plenty of time is on time")
+    done_ = [dict(status="delivered", deadline=now_ + 60, job_id=lj, game="ats"),
+             dict(status="open", deadline=now_ - 60, job_id=lj, game="ats"), dict(status="open", deadline=None, game="ats")]
+    latecheck.mark(done_, now_)
+    check(all(r["late_risk"] is None for r in done_), "no forecast for finished, overdue or deadline-free contracts")
+    page = c.get("/dispatch").get_data(as_text=True)
+    check("Likely late" in page and "Rush run" in page, "the Dispatch Board shows the likely-late badge")
+    db.ex("DELETE FROM contracts WHERE id IN (?, ?)", (lc, lc2))
+    db.ex("DELETE FROM jobs WHERE id=? OR (driving_s=? AND planned_km=900)", (lj, 900 * 40))
+
     print("Company dropdown")
     page = c.get("/dispatch").get_data(as_text=True)
     check('id="src-co"' in page and '"Wallbert"' in page and "Eddy" in page, "contract form carries the game's company list")
