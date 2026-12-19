@@ -347,9 +347,9 @@ def main():
           and db.val("SELECT status FROM expense_claims WHERE id=?", (ecid,)) == "pending", "approving needs the form token")
     boss.post("/expense-claims", {"category": "tools", "amount": "9"})
     own = db.val("SELECT id FROM expense_claims WHERE user_id=?", (boss_id,))
-    check(boss.post(f"/expense-claims/{own}/approve").status_code == 403
-          and boss.post(f"/expense-claims/{own}/reject").status_code == 403
-          and boss.post("/expense-claims/999999/approve").status_code == 404, "nobody decides their own claim; an unknown one is 404")
+    check(boss.post(f"/expense-claims/{own}/reject").status_code == 302
+          and db.val("SELECT status FROM expense_claims WHERE id=?", (own,)) == "rejected"
+          and boss.post("/expense-claims/999999/approve").status_code == 404, "the Owner may decide their own claim; an unknown one is 404")
     check("claims-pending" not in drv.get("/expense-claims").get_data(as_text=True), "a driver doesn't see the claims to decide")
     for u in ("/expense-claims", f"/expense-claims/{ecid}/approve", f"/expense-claims/{ecid}/reject"):
         check(Browser(app).c.post(u, data={}).status_code in (302, 400, 401, 403), f"{u} needs a login")

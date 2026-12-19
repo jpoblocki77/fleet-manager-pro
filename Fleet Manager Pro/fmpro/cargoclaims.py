@@ -6,6 +6,7 @@ offered pay x damage x this, default 1) and cargo_claim_driver_pct (the driver's
 bank account like a fine; 0 = the company pays it all). One claim per load (cargo_claims.job_id is unique). The company
 part is booked as "cargo claim" and the driver's part on their own account under the same category.
 """
+import logging
 import time
 
 from . import db
@@ -54,6 +55,11 @@ def on_delivery(job):
     what = f"{job.get('cargo') or 'cargo'}, {float(job['cargo_damage']) * 100:.0f}% damaged"
     db.insert("cargo_claims", job_id=job["id"], user_id=job["user_id"], damage=float(job["cargo_damage"]),
               amount=amount, driver_share=share, created_at=time.time())
+    try:
+        from . import companyrep
+        companyrep.on_claim(job, amount)                # 2.2.22: claims lower the delivery reputation
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).exception("reputation update failed for the claim on job #%s", job["id"])
     company = round(amount - share, 2)
     if company:
         economy.post("cargo claim", -company, f"Cargo claim job #{job['id']} ({what})", job_id=job["id"])

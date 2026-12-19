@@ -3,6 +3,7 @@
 All clocks run on GAME time (telemetry `game_time_abs`, minutes), like a real ELD would inside the game world:
 sleeping in-game fast-forwards the clock and counts as rest.
 """
+import logging
 import json
 import secrets
 import time
@@ -480,10 +481,14 @@ def inspect(uid, v, job_id=None, truck_id=None, level=None):
         from . import annualinsp
         if annualinsp.overdue(truck_id):
             add("ANNUAL", "Annual inspection overdue", "violation", annualinsp.fine())
+        from . import registration
+        if registration.expired(truck_id):
+            add("REG", "Truck registration expired", "violation", registration.reg_fine())
     # Level 1: the load
     if level == 1 and v.get("on_job"):
         limit = 25000 if game == "ets2" else 20400   # kg of cargo before a standard rig goes over 40 t / 80,000 lb
-        if v.get("cargo_mass", 0) > limit and not v.get("special_job"):
+        from . import registration
+        if v.get("cargo_mass", 0) > limit and not v.get("special_job") and not registration.has_permit(truck_id):
             over = v["cargo_mass"] - limit
             add("WEIGHT", f"Overweight by about {units.mass(over, game)} without a permit",
                 "violation", round(500 + over * 0.1))
@@ -502,6 +507,11 @@ def inspect(uid, v, job_id=None, truck_id=None, level=None):
                     findings=json.dumps(findings), fine=fine, game_min=gm, location=where, created_at=time.time())
     if fine:
         bank.fine(uid, "inspection fine", fine, f"Roadside inspection #{iid}", job_id)
+    try:
+        from . import companyrep
+        companyrep.on_inspection(game, result)          # 2.2.22: inspections move the delivery reputation
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).exception("reputation update failed for inspection #%s", iid)
     if job_id:
         db.insert("job_events", job_id=job_id, user_id=uid, kind="inspection", amount=fine,
                   detail=f"Level {level} roadside inspection: {result.upper()}", x=v.get("x"), z=v.get("z"),

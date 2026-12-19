@@ -3,6 +3,10 @@
 Every delivered load moves it. On time: +1; late: -3 (-5 when more than 2 game hours late). Cargo damage at most 2%:
 +1; up to 10%: -2; more: -5. Each accident on the load (the licence points' crash detector): -3, a serious one -6. A load the game gave no deadline for only counts its damage.
 
+Roadside inspections (2.2.22) count too, when they happen: a clean inspection +1, warnings only 0, violations -3, out of
+service -6, and an overweight load caught at a weigh station -2. So does every cargo claim a customer files for damaged
+cargo: -3 (-5 when the claim is over half of what the load paid), on top of what the damage itself costs.
+
 Improving it: a perfect load (on time, at most 2% damage, no accident) earns +1 more; every 5th perfect load in a row
 earns a streak bonus of +3; and while the score is under 50, what a load adds counts double, so a bad run can be
 worked back.
@@ -49,7 +53,7 @@ def init():
     c = db.conn()
     c.executescript(SCHEMA)
     cols = {r[1] for r in c.execute("PRAGMA table_info(company_rep)")}
-    for col in ("accidents", "streak"):
+    for col in ("accidents", "streak", "inspections", "inspect_bad", "claims"):
         if col not in cols:
             c.execute(f"ALTER TABLE company_rep ADD COLUMN {col} INTEGER NOT NULL DEFAULT 0")
     c.commit()
@@ -81,7 +85,8 @@ def info(game):
     t = tier(r["score"] if r else START)
     t.update(loads=r["loads"] if r else 0, on_time=r["on_time"] if r else 0, late=r["late"] if r else 0,
              damaged=r["damaged"] if r else 0, accidents=r["accidents"] if r else 0,
-             streak=r["streak"] if r else 0)
+             streak=r["streak"] if r else 0, inspections=r["inspections"] if r else 0,
+             inspect_bad=r["inspect_bad"] if r else 0, claims=r["claims"] if r else 0)
     return t
 
 
@@ -150,6 +155,39 @@ def on_delivery(job, now=None):
         economy.post(what, amt, f"{tier(s)['name']} delivery reputation ({pay_pct(s):+g}%), job #{job['id']}",
                      job_id=job["id"])
     return amt
+
+
+INSPECTION = {"passed": 1, "warning": 0, "violation": -3, "oos": -6, "overweight": -2}
+
+
+def adjust(game, d, col=None, bad=False, now=None):
+    """Move the score outside a delivery (inspections, claims) and count it. Gains count double under 50, as on loads."""
+    if not on():
+        return 0.0
+    game = game or "ats"
+    if d > 0 and score(game) < START:
+        d *= 2
+    cnt = f", {col}={col}+1" if col in ("inspections", "claims") else ""
+    if bad and col == "inspections":
+        cnt += ", inspect_bad=inspect_bad+1"
+    db.ex("INSERT INTO company_rep(game, score, updated_at) VALUES (?,?,?) ON CONFLICT(game) DO NOTHING",
+          (game, START, now or time.time()))
+    db.ex(f"UPDATE company_rep SET score=MAX(0, MIN(100, score + ?)), updated_at=?{cnt} WHERE game=?",  # nosec B608  # fixed column names
+          (d, now or time.time(), game))
+    return d
+
+
+def on_inspection(game, result):
+    """A roadside inspection or weigh station result: 'passed', 'warning', 'violation', 'oos' or 'overweight'."""
+    if result not in INSPECTION:
+        return 0.0
+    return adjust(game, INSPECTION[result], "inspections", bad=result in ("violation", "oos", "overweight"))
+
+
+def on_claim(job, amount):
+    """A customer filed a cargo claim for a delivered load."""
+    revenue = job.get("revenue") or job.get("income") or 0
+    return adjust(job.get("game"), -5 if revenue and amount > revenue / 2 else -3, "claims")
 
 
 # ------------------------------------------------------------------------------------------- on time?

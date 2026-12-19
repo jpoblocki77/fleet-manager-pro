@@ -9,7 +9,11 @@ the game, the telemetry takes that much off the bill (see absorb()).
 Mechanics are hired from a pool of candidates that changes every week. Each has a level (1-5: how fast they work,
 LEVEL_SPEED; their wage follows it) and may have a specialty: they're SPEC_BONUS faster on a truck whose most worn
 part is theirs. A waiting truck goes to the fastest free mechanic for it. The company can send a mechanic on a
-training course (they're away for a few days) to go up a level."""
+training course (they're away for a few days) to go up a level.
+
+Automatic reorder (2.2.22): with shop_reorder_at above 0, whenever the stock falls below it (or a waiting truck needs
+more kits than there are), the shop buys shop_reorder_qty kits (at least enough for that truck) at the bulk price, if
+the company can pay. When it can't, the Owner and Managers are told once a day."""
 import math
 import random
 import time
@@ -264,6 +268,32 @@ def fire(mid, uid):
     return True, f"{m['name']} has left the shop."
 
 
+def reorder_at():
+    return max(0, int(db.setting_f("shop_reorder_at", 0)))
+
+
+def reorder_qty():
+    return min(MAX_BUY, max(1, int(db.setting_f("shop_reorder_qty", 50))))
+
+
+def auto_reorder(need=0, now=None):
+    """Buy kits by themselves when the stock is low (or a waiting truck needs more). True when it bought."""
+    at = reorder_at()
+    have = kits()
+    if at <= 0 or (have >= at and have >= need):
+        return False
+    qty = min(MAX_BUY, max(reorder_qty(), need - have))
+    ok, msg = buy_parts(qty, None)
+    now = now or time.time()
+    if ok:
+        _staff_notify(f"📦 The shop reordered parts by itself: {msg}", "info")
+        return True
+    if now - db.setting_f("shop_reorder_warned", 0) > 86400:
+        db.set_setting("shop_reorder_warned", str(round(now)))
+        _staff_notify(f"📦 The shop is low on parts ({have} kits) and couldn't reorder {qty}: {msg}", "warning")
+    return False
+
+
 def buy_parts(qty, uid):
     from . import economy, reports
     try:
@@ -359,7 +389,7 @@ def process(now=None):
     for r in db.q("SELECT * FROM repair_queue WHERE status='queued' ORDER BY created_at"):
         if not free:
             break
-        if not _take_kits(r["kits"]):
+        if not _take_kits(r["kits"]) and not (auto_reorder(r["kits"], now) and _take_kits(r["kits"])):
             if not r["parts_warned"]:
                 db.update("repair_queue", r["id"], parts_warned=1)
                 _staff_notify(f"🔧 The shop needs {r['kits']} parts kits for truck #{r['truck_id']} and has "
@@ -370,6 +400,7 @@ def process(now=None):
         free.remove(m)
         db.update("repair_queue", r["id"], status="working", mechanic_id=m["id"], started_at=now,
                   speed=speed_for(m, truck))
+    auto_reorder(now=now)
     _pay(now)
 
 
@@ -462,7 +493,8 @@ def page():
     return render_template("shop.html", rows=rows, trucks=trucks, mechanics=mechs, kits=kits(), on=on(),
                            price=kit_price(), wage=wage(), dealer=dealer, rate=RATE, max_mech=MAX_MECHANICS,
                            repair_price=economy.repair_price, pool=pool(now), bulk=bulk_tiers(), level_names=LEVEL_NAMES,
-                           specialties=SPECIALTIES, spec_bonus=SPEC_BONUS, train_days=train_days())
+                           specialties=SPECIALTIES, spec_bonus=SPEC_BONUS, train_days=train_days(),
+                           reorder_at=reorder_at(), reorder_qty=reorder_qty())
 
 
 def _back(ok, msg):
@@ -492,6 +524,22 @@ def fire_view(mid):
 @login_required(role="admin")
 def parts_view():
     return _back(*buy_parts(request.form.get("qty"), user()["id"]))
+
+
+@bp.route("/shop/reorder", methods=["POST"])
+@login_required(role="admin")
+def reorder_view():
+    try:
+        at = max(0, min(MAX_BUY, int(request.form.get("at") or 0)))
+        qty = max(1, min(MAX_BUY, int(request.form.get("qty") or 50)))
+    except ValueError:
+        return _back(False, "Type whole numbers of kits.")
+    db.set_setting("shop_reorder_at", str(at))
+    db.set_setting("shop_reorder_qty", str(qty))
+    db.audit(user()["id"], "shop reorder", f"below {at}, buy {qty}")
+    process()
+    return _back(True, f"The shop buys {qty} kits by itself whenever it has fewer than {at}." if at
+                 else "Automatic parts reorder is off.")
 
 
 @bp.route("/shop/send", methods=["POST"])

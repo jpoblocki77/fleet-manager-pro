@@ -38,6 +38,12 @@
   </tbody></table>{% endif %}
   <p class="small" id="shop-total" data-price="{{ price }}" data-cur="{{ (0|money)[:-1] }}"></p>
   <button class="btn">Buy</button></form>
+  <form method="post" action="/shop/reorder" id="shop-reorder" style="margin-top:12px">{{ csrf() }}
+  <h3>Reorder by itself</h3>
+  <div class="row"><div class="field"><label>When stock is below</label><input name="at" type="number" min="0" max="5000" value="{{ reorder_at }}"></div>
+  <div class="field"><label>Buy</label><input name="qty" type="number" min="1" max="5000" value="{{ reorder_qty }}"></div></div>
+  <p class="small muted">{% if reorder_at %}On: the shop buys {{ reorder_qty }} kits at the bulk price whenever it has fewer than {{ reorder_at }}, or a waiting truck needs more.{% else %}Off (0). The shop only buys the kits you buy here.{% endif %}</p>
+  <button class="btn">Save</button></form>
   <script>
   (function () {
     var q = document.getElementById("shop-qty"), out = document.getElementById("shop-total");

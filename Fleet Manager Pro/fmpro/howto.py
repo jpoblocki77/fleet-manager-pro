@@ -211,6 +211,8 @@ GUIDES = {
         "adds a bonus, 5 perfect in a row adds more, and gains count double while the score is under 50.",
         "A high reputation pays up to 8% more per delivery and brings more and better customer offers; a low one pays "
         "less. The pay shown here already counts it. Turn it off in Settings (Delivery reputation).",
+        "Roadside inspections count too: a clean one raises the reputation; violations, out-of-service orders, overweight "
+        "loads at weigh stations and cargo claims from customers lower it.",
     ],
     "performance": [
         "Shows each driver's loads, distance and whether loads arrived before the in-game deadline.",
@@ -438,6 +440,20 @@ GUIDES = {
         ("admin", "Send a mechanic on a training course to go up a level. They're away from the shop for a few days, then come back faster and paid to match."),
         "Repair the truck in the game afterwards: the game still charges for it, so the part the shop already fixed comes back as a shop repair credit in the Fleet Manager Pro Fees Received save slot (when that save is linked).",
         "Trucks based at a terminal with a garage are fixed quicker and use fewer parts kits.",
+        ("admin", "Turn on automatic reorder: when stock falls to the level you set, the shop buys more kits by itself and lets you know. If the company can't afford them, you get a warning once a day."),
+    ],
+    # 2.2.22
+    "registration": [
+        "Every truck the company keeps is registered for a period (a year by default) for a fee. The table shows when each one runs out.",
+        "A truck whose registration has run out is fined at every roadside inspection until it's renewed.",
+        "An overweight permit lets a truck carry loads over the weight limit without being fined at weigh stations or inspections, for as long as it lasts.",
+        ("admin", "Press Renew on a truck, or Renew all due for every truck that has run out or runs out soon. Renewing early adds the time on from the current end date."),
+        ("admin", "Owners and admins get a reminder when a registration runs out soon. Set the fees, lengths and the fine in Settings."),
+    ],
+    "emissions": [
+        "Each delivered load's CO2 is worked out from the fuel it burnt, and compared per tonne-kilometre: the cargo's weight times the distance driven.",
+        "Lower is better. Heavy loads, steady speeds and fewer empty kilometres bring it down.",
+        "A load at or under the company's target earns a green bonus on top of its pay (set the target and the bonus in Settings).",
     ],
     "weather": [
         "Each region gets a forecast every week: clear, rain, fog, snow, storms or roadworks.",

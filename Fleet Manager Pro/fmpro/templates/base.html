@@ -57,6 +57,7 @@
         ('/truck-market', ep.startswith('truckmarket.'), 'truck', 'Truck Market', true, ''),
         ('/trailer-leasing', ep in ('tlease.page', 'tlease.detail'), 'truck', 'Trailer Leasing', true, ''),
         ('/trailer-market', ep.startswith('trailermarket.'), 'truck', 'Trailer Market', true, ''),
+        ('/registration', ep.startswith('registration.'), 'shield', 'Registration &amp; Permits', S.registration_on != '0', ''),
       ]),
       ('Finance & Expenses', [
         ('/finance', ep == 'pages.finance', 'money', 'Finance', true, ''),
@@ -94,6 +95,7 @@
         ('/performance', ep == 'ops.performance', 'trophy', 'Driver Performance', true, ''),
         ('/scorecard', ep.startswith('scorecard.'), 'medal', 'Driving Scorecard', S.scorecard_on != '0', ''),
         ('/safety', ep.startswith('roadside.'), 'shield', 'Safety Rating', S.roadside_on != '0', ''),
+        ('/emissions', ep.startswith('emissions.'), 'chart', 'Emissions', S.emissions_on != '0', ''),
         ('/telemetry', ep == 'pages.telemetry', 'data', 'Telemetry Data', true, ''),
       ]),
       ('Team', [

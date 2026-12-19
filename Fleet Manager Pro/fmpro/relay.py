@@ -228,8 +228,8 @@ def serve_one(app, d, item, seen):
     with app.app_context():
         u = db.q("SELECT status FROM users WHERE id=?", (link["uid"],))
     if not u or u[0]["status"] not in ("active", "on_leave"):
-        return seal(h2c, {"n": nonce, "s": 403, "h": [["Content-Type", "text/plain"]],
-                          "b": _b64(b"Your place in this company has ended.")})
+        return seal(h2c, {"n": nonce, "s": 403, "h": [["Content-Type", "text/plain"], ["X-FMP-Ended", "1"]],
+                          "b": _b64(ENDED)})
     from werkzeug.test import EnvironBuilder, run_wsgi_app
     host = str(m.get("host") or "127.0.0.1")
     if not re.fullmatch(r"(127\.0\.0\.1|localhost):\d{2,5}", host):
@@ -309,14 +309,27 @@ class Offline(Exception):
     pass
 
 
+ENDED = b"Your place in this company has ended."
+
+
+class Ended(licensing.ServerRefused):
+    """The company ended this link, or the account it belongs to there is no longer active."""
+    def __init__(self, message="Your place in this company has ended."):
+        super().__init__("ended", message)
+
+
 def join(code):
     """Claim a join code. Returns the joined company's entry (already saved and opened)."""
     priv = _new_priv()
     r = licensing._post("/v1/relay/claim", {"code": norm(code), "client_pub": _pub(priv)})
     e = {"link_id": r["link_id"], "secret": r["link_secret"], "host_pub": r["host_pub"], "company": r.get("company") or
          "Company", "code": norm(code), "priv": priv, "joined": time.time()}
+    old = [j for j in load()["joined"] if j.get("host_pub") == e["host_pub"]]   # joined this company before
+    for j in old:                                       # the new code replaces it; its window's address is kept
+        leave(j["link_id"])
     used = {j.get("port") for j in load()["joined"]}
-    e["port"] = next(p for p in range(FIRST_PORT, FIRST_PORT + 200) if p not in used and _free(p))
+    keep = [j.get("port") for j in old if j.get("port")]
+    e["port"] = next(p for p in keep[:1] + list(range(FIRST_PORT, FIRST_PORT + 200)) if p not in used and _free(p))
     e["token"] = ""
     try:                                                # never under the lock: on one PC the answer needs it
         _hello(e)
@@ -390,12 +403,23 @@ def call(e, method, path, headers=(), body=b"", host=None):
     except licensing.ServerRefused as ex:
         if ex.code in ("offline", "timeout", "busy"):
             raise Offline(ex.message)
+        if ex.code == "unlinked":
+            raise Ended(ex.message)
         raise
     out = open_(h2c, r["data"])
     if out.get("n") != nonce:
         raise ConnectionError("The answer didn't match the request.")
     out["b"] = _ub64(out.get("b") or "")
+    if out.get("s") == 403 and (out["b"] == ENDED or any(
+            str(k).lower() == "x-fmp-ended" for k, _ in out.get("h") or [])):
+        raise Ended()
     return out
+
+
+def drop_ended(e):
+    """Take an ended company off My companies (in the background: its own window may be the one asking)."""
+    log.info("relay: %s ended this PC's link; taking it off My companies", e.get("company"))
+    threading.Thread(target=leave, args=(e["link_id"],), name="relay-drop", daemon=True).start()
 
 
 def _flag_keys():
@@ -417,7 +441,19 @@ class _Window(BaseHTTPRequestHandler):
         e = self.server.entry
         n = int(self.headers.get("Content-Length") or 0)
         if n > MAX_REQUEST:
-            return self._send(413, [("Content-Type", "text/plain")], b"Too large.")
+            # read and drop the body first (up to a cap): replying while the sender is still uploading makes Windows
+            # reset the connection, and the browser shows a network error instead of the 413
+            left = min(n, 4 * MAX_REQUEST)
+            try:
+                while left > 0:
+                    got = self.rfile.read(min(65536, left))
+                    if not got:
+                        break
+                    left -= len(got)
+            except OSError:
+                pass
+            self.close_connection = True
+            return self._send(413, [("Content-Type", "text/plain"), ("Connection", "close")], b"Too large.")
         body = self.rfile.read(n) if n else b""
         if self.command == "POST" and self.path.split("?")[0] == "/api/agent/frame" and self._skip(body):
             return self._send(200, [("Content-Type", "application/json")], b'{"ok":true}')
@@ -426,6 +462,11 @@ class _Window(BaseHTTPRequestHandler):
             r = call(e, self.command, self.path, hdrs, body, host=self.headers.get("Host"))
         except Offline:
             return self._offline(e)
+        except Ended:
+            drop_ended(e)
+            return self._send(410, [("Content-Type", "text/html; charset=utf-8")], _page(
+                e["company"], f"Your place in {e['company']} has ended, so it has been taken off My companies on "
+                              "this PC. To come back, ask the company for a new join code."))
         except licensing.ServerRefused as ex:
             return self._send(502, [("Content-Type", "text/html; charset=utf-8")], _page(
                 e["company"], ex.message + (" Ask the company for a new join code." if ex.code == "unlinked" else "")))
@@ -514,6 +555,9 @@ def _agent(srv, e):
             try:
                 if _hello(e):
                     break
+            except Ended:
+                drop_ended(e)
+                return
             except (Offline, licensing.ServerRefused, ConnectionError, OSError):
                 pass
             time.sleep(30)

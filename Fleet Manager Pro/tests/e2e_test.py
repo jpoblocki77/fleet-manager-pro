@@ -6787,6 +6787,101 @@ def main():
         _e40.settle_job(_mj40b)
         check(_cat40(_mj40b, "market premium") == 0 and _mkt.premium_pct("ats", _city40) == 0, "turning the market off stops the premium")
 
+        print("Parts auto-reorder (2.2.22)")
+        db.ex("UPDATE parts_stock SET kits=2 WHERE id=1")
+        db.set_setting("shop_reorder_at", "0")
+        check(not _shp.auto_reorder() and _shp.kits() == 2, "with reorder off the shop never buys by itself")
+        db.set_setting("shop_reorder_at", "5")
+        db.set_setting("shop_reorder_qty", "10")
+        check(_shp.auto_reorder() and _shp.kits() == 12, "below the level the shop buys the reorder quantity")
+        check(not _shp.auto_reorder() and _shp.kits() == 12, "above the level it doesn't buy again")
+        check(_shp.auto_reorder(need=30) and _shp.kits() == 30, "a waiting truck that needs more gets the difference")
+        db.set_setting("shop_reorder_at", "0")
+        check(_d40c.get("/shop").status_code == 200, "the Repair Shop page opens with reorder set")
+
+        print("Registration and permits (2.2.22)")
+        from fmpro import registration as _rg, roadside as _rds, companyrep as _crp, emissions as _ems, \
+            compliance as _cmp, cargoclaims as _ccl
+        _rgt = db.insert("trucks", brand="Kenworth", model="W900", plate="REG1", status="active",
+                         assigned_user_id=_d40, odometer=1000, created_at=_n40 - 400 * 86400)
+        db.set_setting("registration_since", str(round(_n40 - 400 * 86400)))
+        _rgs = _rg.reg_status(db.one("SELECT * FROM trucks WHERE id=?", (_rgt,)), _n40)
+        check(_rgs and _rgs["state"] == "expired" and _rg.expired(_rgt, _n40), f"a truck past its year is expired ({_rgs})")
+        _rgi = _cmp.inspect(_d40, {"game": "ats", "game_time_abs": 50000}, truck_id=_rgt, level=2)
+        _rgf = db.val("SELECT findings FROM inspections WHERE id=?", (_rgi,)) or ""
+        check('"REG"' in _rgf, "an inspection finds the expired registration and fines it")
+        _bal = _e40.balance()
+        check(_d40c.p(f"/registration/{_rgt}/renew", {}).status_code == 403, "a driver can't renew")
+        post(f"/registration/{_rgt}/renew", {})
+        check(not _rg.expired(_rgt) and round(_bal - _e40.balance(), 2) == _rg.reg_fee()
+              and db.val("SELECT COUNT(*) FROM ledger WHERE category='registration'") >= 1, "a Manager renews it and the fee is booked")
+        ok_, msg_ = _rg.renew(_rgt, None)
+        check(not ok_ and "nearer the time" in msg_, "a fresh registration can't be renewed again yet")
+        _rgt2 = db.insert("trucks", brand="Mack", model="Anthem", plate="REG2", status="active",
+                          odometer=1000, created_at=_n40 - 400 * 86400)
+        post("/registration/renew-due", {})
+        check(not _rg.expired(_rgt2), "Renew all due renews every expired truck")
+        check(not _rg.has_permit(_rgt), "no overweight permit to start with")
+        db.set_setting("delivery_rep_on", "1")     # off in the rest of the run; on for the reputation checks
+        _wv = {"game": "ats", "cargo_mass": 30000}
+        _r0 = _crp.score("ats")
+        _rds.weigh(_d40, _wv, truck_id=_rgt)
+        check(db.val("SELECT result FROM roadside_events ORDER BY id DESC LIMIT 1") == "overweight"
+              and _crp.score("ats") == max(0, _r0 - 2), "an overweight load without a permit is fined and costs 2 reputation")
+        post(f"/registration/{_rgt}/permit", {})
+        check(_rg.has_permit(_rgt), "a Manager buys an overweight permit")
+        _rds.weigh(_d40, _wv, truck_id=_rgt)
+        check(db.val("SELECT result FROM roadside_events ORDER BY id DESC LIMIT 1") != "overweight", "with a permit the load passes the scale")
+        _rgi2 = _cmp.inspect(_d40, dict(_wv, game_time_abs=50100, on_job=True), truck_id=_rgt, level=1)
+        check('"WEIGHT"' not in (db.val("SELECT findings FROM inspections WHERE id=?", (_rgi2,)) or ""),
+              "a roadside inspection doesn't fine a permitted overweight load")
+        check(_d40c.get("/registration").status_code == 200 and "REG1" in c.get("/registration").get_data(as_text=True),
+              "the Registration & Permits page opens")
+        check(c.get(f"/fleet/truck/{_rgt}").status_code == 200 and c.get("/fleet").status_code == 200,
+              "the fleet and truck pages open with the registration badges")
+
+        print("Reputation from inspections and claims (2.2.22)")
+        db.ex("UPDATE company_rep SET score=60 WHERE game='ats'")
+        _i0 = (_crp.info("ats") or {}).get("inspections", 0)
+        check(_crp.on_inspection("ats", "passed") == 1 and _crp.score("ats") == 61, "a clean inspection +1")
+        check(_crp.on_inspection("ats", "oos") == -6 and _crp.score("ats") == 55, "an out-of-service order -6")
+        check(_crp.on_inspection("ats", "overweight") == -2 and _crp.score("ats") == 53, "overweight -2")
+        check(_crp.on_inspection("ats", "nonsense") == 0, "an unknown result changes nothing")
+        _inf = _crp.info("ats")
+        check(_inf["inspections"] == _i0 + 3 and _inf["inspect_bad"] >= 2, f"the inspections are counted ({_inf})")
+        check(_crp.on_claim({"game": "ats", "revenue": 1000}, 100) == -3 and _crp.score("ats") == 50, "a small cargo claim -3")
+        check(_crp.on_claim({"game": "ats", "revenue": 1000}, 600) == -5 and _crp.score("ats") == 45, "a claim over half the pay -5")
+        db.set_setting("cargo_claim_pct", "5")
+        _clj = _job40()
+        db.ex("UPDATE jobs SET cargo_damage=0.2 WHERE id=?", (_clj,))
+        _cl0 = (_crp.info("ats") or {}).get("claims", 0)
+        _ccl.on_delivery(db.one("SELECT * FROM jobs WHERE id=?", (_clj,)))
+        check(_crp.info("ats")["claims"] == _cl0 + 1, "a real cargo claim lowers the reputation")
+        db.set_setting("cargo_claim_pct", "0")
+        check(_crp.on_inspection("ats", "passed") == 2, "gains count double under 50")
+        db.set_setting("delivery_rep_on", "0")
+
+        print("Emissions and green bonus (2.2.22)")
+        _emj = _job40(revenue=2000)
+        db.ex("UPDATE jobs SET fuel_used=100, driven_km=500, cargo_mass=20000, truck_id=? WHERE id=?", (_rgt, _emj))
+        _gb = _ems.on_delivery(db.one("SELECT * FROM jobs WHERE id=?", (_emj,)))
+        _er = db.one("SELECT * FROM job_emissions WHERE job_id=?", (_emj,))
+        check(_er and _er["co2_kg"] == 268.0 and _er["tkm"] == 10000.0, f"the load's CO2 is stored ({_er})")
+        check(_gb == 40.0 and _cat40(_emj, "green bonus") == 40.0, f"under target it earns the 2% green bonus ({_gb})")
+        check(_ems.on_delivery(db.one("SELECT * FROM jobs WHERE id=?", (_emj,))) == 0, "a load counts once")
+        _emj2 = _job40(revenue=2000)
+        db.ex("UPDATE jobs SET fuel_used=400, driven_km=500, cargo_mass=2000 WHERE id=?", (_emj2,))
+        check(_ems.on_delivery(db.one("SELECT * FROM jobs WHERE id=?", (_emj2,))) == 0
+              and db.val("SELECT COUNT(*) FROM job_emissions WHERE job_id=?", (_emj2,)) == 1, "over target: stored, no bonus")
+        _emj3 = _job40()
+        db.ex("UPDATE jobs SET fuel_used=5, driven_km=10 WHERE id=?", (_emj3,))
+        check(_ems.on_delivery(db.one("SELECT * FROM jobs WHERE id=?", (_emj3,))) == 0
+              and not db.val("SELECT 1 FROM job_emissions WHERE job_id=?", (_emj3,)), "a short hop isn't counted")
+        check(_ems.summary()["loads"] >= 2 and _d40c.get("/emissions").status_code == 200, "the Emissions page opens")
+        _stp = c.get("/settings?tab=recruitment").get_data(as_text=True)
+        check('name="co2_target"' in _stp and 'name="registration_fee"' in _stp and 'name="shop_reorder_at"' in _stp,
+              "Settings has the new fields")
+
         print("Nav for the new pages")
         _nav40 = c.get("/").get_data(as_text=True)
         check(all(h_ in _nav40 for h_ in ('href="/terminals"', 'href="/tenders"', 'href="/shop"')), "the menu has the new pages")
@@ -10178,6 +10273,22 @@ def main():
           "the page says how many hired drivers' loads the estimate uses")
     check('id="next-load"' in nlp_ and nlp_.index("Dodge City") < nlp_.index("Los Angeles") and "couldn't be placed on the map" in nlp_
           and "From <b>Amarillo</b>" in nlp_, "the Best next load page ranks the save's jobs from the chosen city")
+    # a new save: the pages and the Dashboard card see the save's stamp change and reload
+    st1_ = c.get("/next-load/stamp", query_string={"game": "ats", "profile": nlprof_}).get_json()["stamp"]
+    was_ = re.search(r"const was = (.*?);", nlp_)
+    check(st1_ and was_ and json.loads(was_.group(1)) == st1_ and "location.reload()" in nlp_
+          and "location.reload()" in c.get("/short-loads", query_string={"game": "ats", "profile": nlprof_}).get_data(as_text=True)
+          and '"/next-load/stamp?game="' in c.get("/").get_data(as_text=True),
+          "Best next load, Best short loads and the Dashboard card watch for a new save")
+    nsave_ = os.path.join(nlprof_, "save", "1")
+    os.makedirs(nsave_, exist_ok=True)
+    shutil.copy(os.path.join(nlprof_, "save", "autosave", "game.sii"), os.path.join(nsave_, "game.sii"))
+    os.utime(os.path.join(nsave_, "game.sii"), (_time.time() + 60, _time.time() + 60))
+    st2_ = c.get("/next-load/stamp", query_string={"game": "ats", "profile": nlprof_}).get_json()["stamp"]
+    check(st2_ and st2_ != st1_ and os.path.join("save", "1") in st2_, "a new save changes the stamp the pages watch")
+    shutil.rmtree(nsave_)
+    check(other_.get("/next-load/stamp", environ_base={"REMOTE_ADDR": "192.168.1.50"}).get_json() == {"stamp": ""},
+          "another PC can't watch this PC's saves")
     # max distance: jobs whose empty plus loaded drive is longer are left out
     with app.test_request_context():
         skm_ = {"unknown": 0, "too far": 0}

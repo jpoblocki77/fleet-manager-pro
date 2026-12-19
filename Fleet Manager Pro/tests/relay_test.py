@@ -139,17 +139,39 @@ def main():
         print("Limits and removal")
         st, body, _ = get("/login", b"x" * (relay.MAX_REQUEST + 1))
         check(st == 413, "a request over 2 MB is refused at the company window")
+        def gone(lid_, secs=5):
+            for _ in range(secs * 10):
+                if not any(j["link_id"] == lid_ for j in relay.joined()):
+                    return lid_ not in relay._state["windows"]
+                time.sleep(0.1)
+            return False
+
+        def invite(uid):
+            return re.search(r"code=([A-Z0-9-]+)", post("/relay/invite/%d" % uid).headers["Location"]).group(1)
+
+        print("Rejoining")
+        e3 = relay.join(invite(dan))
+        mine = [j for j in relay.joined() if j.get("host_pub") == e["host_pub"]]
+        check(len(mine) == 1 and mine[0]["link_id"] == e3["link_id"] and gone(e["link_id"]),
+              "joining the same company again replaces the old entry")
+        check(e3["port"] == port, "the new entry keeps the old window's address")
+        st, body, _ = get("/login")
+        check(st == 200 and "Relay Road Freight" in body, "the window works on the new link")
         auth_status = db.q("SELECT status FROM users WHERE id=?", (dan,))[0]["status"]
         db.ex("UPDATE users SET status='suspended' WHERE id=?", (dan,))
         st, body, _ = get("/")
-        check(st == 403 and "ended" in body, "a suspended driver's PC gets nothing")
+        check(st == 410 and "ended" in body and "taken off My companies" in body, "a suspended driver's PC gets nothing")
+        check(gone(e3["link_id"]), "an ended place drops off My companies on its own")
         db.ex("UPDATE users SET status=? WHERE id=?", (auth_status, dan))
-        lid = e["link_id"]
+        e4 = relay.join(invite(dan))
+        base = f"http://127.0.0.1:{e4['port']}"
+        time.sleep(1.5)
+        lid = e4["link_id"]
         post(f"/relay/disconnect/{lid}")
         check(not relay.links_for(dan), "Disconnect drops the link")
         st, body, _ = get("/")
-        check(st == 502 and "no longer" in body.lower() or "join code" in body.lower(),
-              "the driver's window then says the link is gone")
+        check(st == 410 and "new join code" in body, "the driver's window then says the link is gone")
+        check(gone(lid), "a disconnected company drops off My companies on its own")
         relay.stop_host()                                # the Owner's PC closes
         srv.relay.ONLINE_SECS = 0                        # (the server's grace period for a PC that just went quiet)
         e2 = relay.join(code2)

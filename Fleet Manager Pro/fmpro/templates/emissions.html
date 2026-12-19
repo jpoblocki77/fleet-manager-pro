@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Emissions{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>🌱 Emissions</h1><p>Each delivered load's CO₂, from the fuel it burnt ({{ kg }} kg a litre), and how efficiently it moved its cargo: grams of CO₂ per tonne-kilometre. The company's target is {{ target|round(1) }} g.{% if pct %} A load at or under it earns a green bonus of {{ pct|round(1) }}% of its pay.{% endif %}{% if not on %} Emissions are off in Settings.{% endif %}</p></div>
+</div>
+{% set cls = {'green': 'ok', 'fair': 'warn', 'high': 'bad'} %}
+<div class="grid g3" style="gap:16px;margin-bottom:16px" id="em-stats">
+  <div class="card stat"><div class="label">CO₂, last {{ days }} days</div><div class="value">{{ s.co2|mass }}</div></div>
+  <div class="card stat"><div class="label">Intensity (target {{ target|round(1) }})</div><div class="value" id="em-g">{% if s.g is not none %}<span class="badge {{ cls[s.grade] }}">{{ s.g }} g/t·km</span>{% else %}-{% endif %}</div></div>
+  <div class="card stat"><div class="label">Green loads</div><div class="value">{{ s.green }} / {{ s.loads }}{% if s.bonus %} <span class="small muted">· {{ s.bonus|money }} in bonuses</span>{% endif %}</div></div>
+</div>
+<div class="card flush" id="em-trucks"><div class="card-head pad"><h2>By truck, cleanest first</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Truck</th><th class="num">Loads</th><th class="num">Fuel</th><th class="num">CO₂</th><th class="num">g/t·km</th><th class="num">Green bonuses</th></tr></thead><tbody>
+  {% for t in trucks %}<tr>
+    <td>{% if t.brand %}{{ t.brand }} {{ t.model }}{% if t.plate %} <span class="small muted">{{ t.plate }}</span>{% endif %}{% else %}<span class="muted">No truck</span>{% endif %}</td>
+    <td class="num">{{ t.loads }}</td><td class="num">{{ U.vol(t.l) }}</td><td class="num">{{ t.co2|mass }}</td>
+    <td class="num">{% if t.g is not none %}<span class="badge {{ cls[t.grade] }}">{{ t.g }}</span>{% else %}-{% endif %}</td>
+    <td class="num">{{ t.bonus|money }}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">No delivered loads with fuel figures in the last {{ days }} days yet.</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+<p class="small muted" style="margin-top:12px">Lower is better. Heavier loads, steady speeds and fewer empty kilometres bring it down; a light load driven far, idling and hard acceleration push it up.</p>
+{% endblock %}

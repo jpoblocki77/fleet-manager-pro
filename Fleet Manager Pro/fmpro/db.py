@@ -290,7 +290,9 @@ DEFAULT_SETTINGS = {
     "terminal_garage_fee": "15000", "terminal_garage_upkeep": "500", "terminal_garage_pct": "25", "terminal_garage_parts_pct": "10",
     "terminal_transfer_cost": "1500", "terminal_win_xp": "250",  # terminals.py (branch offices 2.0)
     "tenders_on": "1", "tender_base_rate": "1.8", "tender_penalty": "1500",  # tenders.py
-    "shop_on": "1", "mechanic_wage": "900", "shop_parts_price": "20", "shop_bulk1_qty": "50", "shop_bulk1_pct": "10", "shop_bulk2_qty": "100", "shop_bulk2_pct": "15", "shop_bulk3_qty": "250", "shop_bulk3_pct": "20", "mechanic_train_cost": "2500", "mechanic_train_days": "2",  # shop.py
+    "shop_on": "1", "mechanic_wage": "900", "shop_parts_price": "20", "shop_bulk1_qty": "50", "shop_bulk1_pct": "10", "shop_bulk2_qty": "100", "shop_bulk2_pct": "15", "shop_bulk3_qty": "250", "shop_bulk3_pct": "20", "mechanic_train_cost": "2500", "mechanic_train_days": "2", "shop_reorder_at": "0", "shop_reorder_qty": "50",  # shop.py
+    "registration_on": "1", "registration_fee": "1500", "registration_days": "365", "registration_fine": "750", "permit_fee": "400", "permit_days": "30",  # registration.py
+    "emissions_on": "1", "co2_target": "55", "green_bonus_pct": "2",  # emissions.py
     "weather_on": "1", "hazard_pay_pct": "8", "hazard_xp": "50",  # weather.py
     "market_on": "1",  # market.py
     "delivery_rep_on": "1",  # companyrep.py
@@ -453,8 +455,8 @@ def init(path):
     from . import budget, seasons, trips, rivals, terminals, tenders, shop, weather, market
     for m in (budget, seasons, trips, rivals, terminals, tenders, shop, weather, market):
         m.init()
-    from . import scorecard, roadside, mergers, shares, newsletter  # 2.2.07
-    for m in (scorecard, roadside, mergers, shares, newsletter):
+    from . import scorecard, roadside, mergers, shares, newsletter, registration, emissions  # 2.2.07, 2.2.22
+    for m in (scorecard, roadside, mergers, shares, newsletter, registration, emissions):
         m.init()
     from . import discord_login                          # 2.2.03: Sign in with Discord (users.discord_id)
     discord_login.init()

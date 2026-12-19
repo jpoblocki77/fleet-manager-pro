@@ -846,6 +846,23 @@ def calibrate_switch():
     return redirect("/next-load")
 
 
+@bp.route("/next-load/stamp")
+@login_required
+def save_stamp():
+    """Which save the lists come from right now: {"stamp": "path|time"}, or "" when there's none. Best Next Load,
+    Best Short Loads and the Dashboard card ask every few seconds and reload when it changes (a new save)."""
+    from .pages import _is_local
+    from . import savemoney
+    if not _is_local():
+        return {"stamp": ""}
+    games = _games()
+    game = request.args.get("game") if request.args.get("game") in games else games[0]
+    profiles = savegame.list_profiles(game, current_app.config.get("SAVE_DIRS"))
+    pdir = _pick_profile(user(), game, profiles, request.args.get("profile", ""))
+    s = savemoney.newest_save(pdir) if pdir else None
+    return {"stamp": f"{s['path']}|{s['mtime']}" if s else ""}
+
+
 _top = {}            # (user, game) -> (profile, save path, save time, starting city, when, answer)
 TOP_FOR = 120        # seconds a Dashboard answer is reused while the save doesn't change
 

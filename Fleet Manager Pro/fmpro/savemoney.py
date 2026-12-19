@@ -78,7 +78,7 @@ DRIVER_KEPT = ("savings interest", "retirement growth", "retirement match")
 # undone at the next save). Counted only from when that began (setting save_spend_from), so older charges aren't billed
 # afterwards. Not leases, loans or truck/trailer/garage purchases (the game charges those itself, or they come in
 # pairs), not driver pay (other drivers' loads aren't in the save either) and never entries made by hand.
-SPENT = ("garage upkeep", "insurance", "corporate tax", "fuel tax")
+SPENT = ("garage upkeep", "insurance", "corporate tax", "fuel tax", "registration", "permits")
 DRIVER_SPENT = ("income tax", "household")
 DRIVER_ACCOUNTS = "('driver','savings','retirement')"
 # 2.2.12: money Fleet Manager Pro earns (every line above that adds money: broker premiums, contract bonuses, hazard
@@ -87,7 +87,7 @@ DRIVER_ACCOUNTS = "('driver','savings','retirement')"
 # the BACKPAY_DAYS before the company's save was linked never reached the game's bank: they're put in once too.
 EARNED = ("broker premium", "contract bonus", "customer bonus", "hazard pay", "terminal bonus", "market premium",
           "fuel savings", "fuel card", "fuel bonus", "safety rating", "safe trip bonus", "investment return",
-          "dividend", "cargo claim", "warranty", "shop repair credit", "reputation bonus")
+          "dividend", "cargo claim", "warranty", "shop repair credit", "reputation bonus", "green bonus")
 BACKPAY_DAYS = 30
 AUTO_MIN = 100      # the Fees Received slot is written by itself from this much (a smaller one could be mistaken)
 FEES_TITLE = "Fleet Manager Pro - Fees paid"     # the slot that takes those fees out of the game's bank

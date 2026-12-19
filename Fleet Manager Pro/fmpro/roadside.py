@@ -14,6 +14,7 @@ sent to the driver as a notice and posted to Discord as an event.
 The safety rating (Satisfactory / Conditional / Unsatisfactory) is worked out from the last 90 days: inspections,
 overweight loads, collisions, accident reports and breakdowns per 10 delivered loads. Shippers pay a little more to a
 Satisfactory company and less to the others: on_delivery() books that on each load (settings safety_pay_*)."""
+import logging
 import secrets
 import time
 
@@ -147,7 +148,9 @@ def weigh(uid, v, job_id=None, truck_id=None):
     mass = v.get("cargo_mass", 0) or 0
     limit = overweight_limit(game)
     fine = 0.0
-    if mass > limit and not v.get("special_job"):
+    from . import registration
+    permit = mass > limit and registration.has_permit(truck_id)       # 2.2.22: an overweight permit covers it
+    if mass > limit and not v.get("special_job") and not permit:
         over = mass - limit
         fine = training.cut_fine(uid, round(500 + over * 0.1))
         result = "overweight"
@@ -158,7 +161,13 @@ def weigh(uid, v, job_id=None, truck_id=None):
                 db.ex("UPDATE jobs SET fines = fines + ? WHERE id=?", (fine, job_id))
     else:
         result = "passed"
-        detail = f"passed the scale ({units.mass(mass, game or 'ats')} of cargo)"
+        detail = (f"passed the scale with an overweight permit ({units.mass(mass, game or 'ats')} of cargo)" if permit
+                  else f"passed the scale ({units.mass(mass, game or 'ats')} of cargo)")
+    try:
+        from . import companyrep
+        companyrep.on_inspection(game, "overweight" if result == "overweight" else "passed")
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).exception("reputation update failed at the weigh station")
     return _record("weigh", uid, job_id, truck_id, v, result, fine, 0, detail)
 
 
