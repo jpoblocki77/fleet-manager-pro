@@ -224,29 +224,46 @@ def with_stops(drive_min, rules, left=None):
     return t, breaks, sleeps
 
 
+def allowances(game):
+    """[(planned km, game hours the game gave)] of the company's delivered loads, for estimating a load's deadline."""
+    rows = db.q("SELECT planned_km, game_time_start s, game_time_deadline d FROM jobs "
+                "WHERE status='delivered' AND game=? AND planned_km > 50 AND game_time_start > 0 "
+                "AND game_time_deadline > game_time_start ORDER BY id DESC LIMIT 300", (game or "ats",))
+    out = [(r["planned_km"], (r["d"] - r["s"]) / 60) for r in rows]
+    return [(km, h) for km, h in out if 15 <= km / h <= 90]     # a job with days to spare isn't a guide
+
+
+def allow_hours(km, seen, allow_kmh):
+    """Game hours the game likely gives a load of km: from past loads of a similar length (the game gives long loads
+    time for a sleep, short ones none), else km / allow_kmh."""
+    near = [h / k for k, h in seen if km * 0.8 <= k <= km * 1.25]
+    return km * statistics.median(near) if len(near) >= 3 else km / allow_kmh
+
+
 def check(rows, game, cargo_market=False, hos=None):
-    """Mark each Best Loads row with r["ontime"]: {state: ok/tight/late, need_h, allow_h, breaks, sleeps}. Shown with
-    the reputation off too: it's only a forecast. hos: Best Loads' hours left ({left: minutes}) or None."""
+    """Mark each Best Loads row with r["ontime"]: {state: ok/tight/late, need_h, allow_h, breaks, sleeps, rest_first}.
+    Shown with the reputation off too: it's only a forecast. The time runs from the pickup (the game's deadline is
+    measured the same way in allowances()), from a fresh logbook: you can sleep before taking the job.
+    rest_first: with the hours your logbook has left now (hos: {left: minutes}), it would be late."""
     if not rows:
         return
     from . import compliance
     rules = compliance.RULESETS[compliance.ruleset_for(game or "ats")]
     left = hos["left"] if hos else None
     allow_kmh, drive_kmh = speeds(game)
+    seen = allowances(game)
     for r in rows:
-        loaded, empty = r.get("loaded_km") or 0, r.get("empty_km") or 0
+        loaded = r.get("loaded_km") or 0
         if not loaded:
             continue
-        allow_h = loaded / allow_kmh * URGENT.get(r.get("urgency") or 0, 1.0)
-        total, breaks, sleeps = with_stops((loaded + empty) / drive_kmh * 60, rules, left)
-        if cargo_market and empty:                   # the clock starts at the pickup
-            before, b0, s0 = with_stops(empty / drive_kmh * 60, rules, left)
-            total, breaks, sleeps = total - before, breaks - b0, sleeps - s0
+        allow_h = allow_hours(loaded, seen, allow_kmh) * URGENT.get(r.get("urgency") or 0, 1.0)
+        total, breaks, sleeps = with_stops(loaded / drive_kmh * 60, rules)
         need_h = total / 60
         state = "late" if need_h > allow_h else "tight" if need_h > allow_h * TIGHT else "ok"
-        r["ontime"] = {"state": state, "need_h": round(need_h, 1), "allow_h": round(allow_h, 1),
-                       "empty": not cargo_market and empty > 0, "breaks": breaks, "sleeps": sleeps,
-                       "break_len": rules["break_len"], "reset_h": round(rules["reset"] / 60)}
+        rest_first = left is not None and state != "late" and with_stops(loaded / drive_kmh * 60, rules, left)[0] / 60 > allow_h
+        r["ontime"] = {"state": state, "need_h": round(need_h, 1), "allow_h": round(allow_h, 1), "breaks": breaks,
+                       "sleeps": sleeps, "rest_first": rest_first, "break_len": rules["break_len"],
+                       "reset_h": round(rules["reset"] / 60)}
 
 
 def adjust_pay(rows, game):

@@ -3605,7 +3605,7 @@ def main():
     check(amt_ == -640 and db.val("SELECT amount FROM ledger WHERE category='reputation penalty' AND job_id=?", (_rj[3],)) == -640,
           "a Poor company pays a reputation penalty on the load")
     rows_ = [{"loaded_km": 300, "empty_km": 100, "urgency": 0, "pay": 1000, "profit": 600, "per_km": 1.5},
-             {"loaded_km": 1500, "empty_km": 900, "urgency": 2, "pay": 5000, "profit": 3000, "per_km": 1.6}]
+             {"loaded_km": 2500, "empty_km": 900, "urgency": 2, "pay": 5000, "profit": 3000, "per_km": 1.6}]
     _cr.check(rows_, "zz")
     check(rows_[0]["ontime"]["state"] == "ok" and rows_[1]["ontime"]["state"] == "late",
           "Best Loads marks a short load on time and a long urgent one likely late")
@@ -3614,14 +3614,24 @@ def main():
     from fmpro import compliance as _hosr
     _us = _hosr.RULESETS["us70"]
     _ws = lambda km: _cr.with_stops(km / _cr.DRIVE_KMH * 60, _us)[0]
-    check(cm_[0]["ontime"]["need_h"] == round((_ws(2300) - _ws(900)) / 60, 1) and cm_[0]["ontime"]["need_h"] > 1400 / _cr.DRIVE_KMH,
-          "a Cargo Market load's clock starts at the pickup, with its Hours of Service stops")
+    check(cm_[0]["ontime"]["need_h"] == round(_ws(1400) / 60, 1) and cm_[0]["ontime"]["need_h"] > 1400 / _cr.DRIVE_KMH,
+          "a load's clock starts at the pickup, with its Hours of Service stops")
+    _e1 = [{"loaded_km": 500, "empty_km": 600, "urgency": 0, "pay": 1, "profit": 1, "per_km": 0}]
+    _cr.check(_e1, "zz")
+    check(_e1[0]["ontime"]["state"] == "ok", "a long empty drive to the pickup doesn't make a load look late")
     check(_cr.with_stops(660, _us) == (690, 1, 0) and _cr.with_stops(720, _us) == (1350, 1, 1)
           and _cr.with_stops(120, _us, left=60) == (720, 0, 1),
           "the on-time check adds the 30-minute break after 8 hours and the 10-hour sleep after 11 (or when the logbook runs out)")
-    _r1 = [{"loaded_km": 700, "empty_km": 0, "urgency": 0, "pay": 1, "profit": 1, "per_km": 0}]
+    _r1 = [{"loaded_km": 700, "empty_km": 0, "urgency": 2, "pay": 1, "profit": 1, "per_km": 0}]
     _cr.check(_r1, "zz", hos={"left": 30})
-    check(_r1[0]["ontime"]["sleeps"] == 1 and _r1[0]["ontime"]["need_h"] > 10, "a load that needs a sleep on the way counts it")
+    check(_r1[0]["ontime"]["state"] == "ok" and _r1[0]["ontime"]["sleeps"] == 0 and _r1[0]["ontime"]["rest_first"],
+          "a load you can make after a rest is on time, marked rest first when the logbook is nearly out")
+    _r2 = [{"loaded_km": 1000, "empty_km": 0, "urgency": 0, "pay": 1, "profit": 1, "per_km": 0}]
+    _cr.check(_r2, "zz")
+    check(_r2[0]["ontime"]["sleeps"] == 1 and _r2[0]["ontime"]["need_h"] > 20, "a load that needs a sleep on the way counts it")
+    check(round(_cr.allow_hours(700, [(650, 16.0), (700, 17.0), (760, 30.0), (2000, 40.0)], 30), 1) == round(700 * 16 / 650, 1)
+          and _cr.allow_hours(700, [(2000, 40.0)], 35) == 20,
+          "the time allowed comes from past loads of a similar length, else the average deadline speed")
     _cr.adjust_pay(rows_, "ats")
     check(rows_[0]["pay"] == round(1000 + 1000 * _cr.pay_pct(_cr.score("ats")) / 100, 2) and rows_[0]["rep_pay"] < 0,
           "Best Loads counts the reputation's penalty in its pay estimates")

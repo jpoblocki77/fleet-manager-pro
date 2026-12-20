@@ -2177,7 +2177,7 @@
 "About which moment": [
 "templates/job_detail.html"
 ],
-"About {0} game hours to deliver{1}{% if ot.breaks or ot.sleeps %}, with {% if ot.breaks %}{2} {3}-minute break{4}{% endif %}{5}{% if ot.sleeps %}{6} {7}-hour sleep{8}{% endif %}{% else %}, no break or sleep needed{% endif %}; the game should give about {9} h (estimated from your own past loads)": [
+"About {0} game hours from the pickup to the delivery{% if ot.breaks or ot.sleeps %}, with {% if ot.breaks %}{1} {2}-minute break{3}{% endif %}{4}{% if ot.sleeps %}{5} {6}-hour sleep{7}{% endif %}{% else %}, no break or sleep needed{% endif %}; the game should give about {8} h (estimated from your own past loads of a similar length){9}": [
 "templates/next_load.html"
 ],
 "About {0} h needed, {1} h left": [
@@ -5691,7 +5691,7 @@
 "Each leg is ticked off when the driver delivers a job between the same cities (with the same cargo, if one was set), or the contract the leg came from.": [
 "howto.py"
 ],
-"Each load has an on-time badge: on time, tight on time or likely late. It counts the drive plus the Hours of Service stops (in ATS a 30-minute break after 8 hours of driving and a 10-hour sleep after 11; in ETS2 the EU rules), the first sleep when your logbook's driving time runs out. Hover it for the hours. A Cargo Market load's clock starts at the pickup.": [
+"Each load has an on-time badge: on time, tight on time or likely late. It counts the loaded drive from the pickup plus the Hours of Service stops (in ATS a 30-minute break after 8 hours of driving and a 10-hour sleep after 11; in ETS2 the EU rules), and compares it with the time the game gave your own past loads of a similar length. It assumes you start rested: (rest first) means your logbook is nearly out, so sleep before you take the load. Hover it for the hours.": [
 "howto.py"
 ],
 "Each new member's welcome checklist: connect the game, sign the handbook, set up their bank, deliver a first load.": [
@@ -19219,6 +19219,9 @@
 "§ && where.querySelector(": [
 "templates/_settings_tools.html"
 ],
+"§ (rest first)": [
+"templates/next_load.html"
+],
 "§ + (DEF[key] === ": [
 "templates/_settings_tools.html"
 ],
@@ -19351,9 +19354,6 @@
 ],
 "§, fixed": [
 "templates/insurance.html"
-],
-"§, the empty drive to the pickup included": [
-"templates/next_load.html"
 ],
 "§1 · Pre-trip": [
 "templates/cdl_panel.html"

@@ -202,10 +202,11 @@ GUIDES = {
         "the diesel price in each state on the way. While you're driving, it also says where to fill up: the cheapest "
         "state your tank reaches with 15% to spare, kept up to date as you drive. The Dashboard shows the best 3 too.",
         "Great-load alert (at the bottom): when you save and the best job pays well above your average, you get a notification.",
-        "Each load has an on-time badge: on time, tight on time or likely late. It counts the drive plus the Hours of "
-        "Service stops (in ATS a 30-minute break after 8 hours of driving and a 10-hour sleep after 11; in ETS2 the EU "
-        "rules), the first sleep when your logbook's driving time runs out. Hover it for the hours. A Cargo Market "
-        "load's clock starts at the pickup.",
+        "Each load has an on-time badge: on time, tight on time or likely late. It counts the loaded drive from the "
+        "pickup plus the Hours of Service stops (in ATS a 30-minute break after 8 hours of driving and a 10-hour sleep "
+        "after 11; in ETS2 the EU rules), and compares it with the time the game gave your own past loads of a similar "
+        "length. It assumes you start rested: (rest first) means your logbook is nearly out, so sleep before you take "
+        "the load. Hover it for the hours.",
         "Delivery reputation (the score at the top, 0 to 100, starting at 50): an on-time, undamaged delivery raises it, "
         "being late, cargo damage and accidents lower it. Every perfect load (on time, 2% damage or less, no accident) "
         "adds a bonus, 5 perfect in a row adds more, and gains count double while the score is under 50.",
