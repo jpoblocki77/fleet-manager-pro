@@ -1654,6 +1654,9 @@ def driver_new():
         if crole:
             db.update("users", uid, custom_role_id=crole)
         db.audit(user()["id"], "add member", un)
+        from .auth import ROLE_LABELS
+        db.notify_staff(f"{txt('display_name', 48) or un} was hired by {user()['display_name']} as {ROLE_LABELS[role]}.",
+                        f"/drivers/{uid}", "success", skip=user()["id"])
         flash(f"{un} added.", "success")
         return redirect(url_for("pages.driver_profile", uid=uid))
     return redirect(url_for("pages.drivers"))
@@ -2082,6 +2085,9 @@ def recruitment_review(aid):
                                  discord=a["discord"] or "", country=a["country"] or "",
                                  referred_by=a.get("referred_by") or None)
             extra = ""
+            db.notify_staff(f"{a['name']} was hired by {user()['display_name']}"
+                            f"{' as an owner-operator' if oo else ''} (accepted application).",
+                            f"/drivers/{new_id}", "success", skip=user()["id"])
             if oo:
                 from . import owneroperator
                 owneroperator.hire(new_id, a.get("oo_truck") or "")

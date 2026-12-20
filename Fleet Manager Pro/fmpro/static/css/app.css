@@ -669,3 +669,11 @@ input, select, textarea { transition: border-color .12s, box-shadow .12s; }
 :root[data-theme="light"] .nav a { color: #c7d4ea; }
 :root[data-theme="light"] .nav a:hover, :root[data-theme="light"] .nav a.active { color: #fff; }
 :root[data-theme="light"] .side-foot a { color: inherit; }
+
+/* hired / fired / left pop-ups (app.js showToasts) */
+#fmp-toasts { position: fixed; right: 18px; bottom: 18px; z-index: 9999; display: flex; flex-direction: column; gap: 8px; max-width: min(380px, calc(100vw - 36px)); }
+.fmp-toast { display: block; padding: 10px 14px; border-radius: 8px; border: 1px solid; border-left-width: 4px; background: var(--panel, #1b2230); color: inherit; text-decoration: none; box-shadow: var(--shadow); animation: fmp-rise .25s ease-out both; transition: opacity .4s; }
+.fmp-toast.good { border-color: rgba(47,182,124,.6); }
+.fmp-toast.warn { border-color: rgba(226,53,82,.6); }
+.fmp-toast.info { border-color: rgba(77,143,224,.6); }
+.fmp-toast.out { opacity: 0; }

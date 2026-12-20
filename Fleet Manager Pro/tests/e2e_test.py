@@ -3723,6 +3723,23 @@ def main():
           and db.val("SELECT assigned_user_id FROM trucks WHERE id=?", (ftr,)) is None, "their contract goes back on the board, their truck is free")
     check(db.val("SELECT status FROM users WHERE id=?", (former,)) == "removed" and f'href="/drivers/{former}"' not in c.get("/drivers").get_data(as_text=True),
           "Former driver can't sign in and isn't listed as a member")
+    # hired / fired toasts: every other Manager and the Owner hear of it (not the one who did it: they saw the page message)
+    staff_n = db.val("SELECT COUNT(*) FROM users WHERE role IN ('owner','admin') AND status!='removed'")
+    fired_to = [r["user_id"] for r in db.q("SELECT user_id FROM notifications WHERE text LIKE 'Fired Fred was fired by %'")]
+    hired_to = [r["user_id"] for r in db.q("SELECT user_id FROM notifications WHERE text LIKE 'Fired Fred was hired by % as %'")]
+    check(len(fired_to) == staff_n - 1 and len(hired_to) == staff_n - 1 and len(set(fired_to)) == len(fired_to),
+          "hiring and firing notify every other Manager and the Owner once")
+    actor = db.val("SELECT user_id FROM audit_log WHERE action='member fired' ORDER BY id DESC LIMIT 1")
+    check(actor is not None and actor not in fired_to, "the one who fired them doesn't get it twice")
+    d0 = c.get("/api/notifications").get_json()
+    check(d0["toasts"] == [] and isinstance(d0["toast_upto"], int), "a fresh page gets no old toasts, only where to start")
+    db.notify_staff("Toast Tina was hired by Someone as Driver.", "/drivers/99999", "success")
+    db.notify_staff("Unrelated", "/fleet", "info")
+    d1 = c.get(f"/api/notifications?toast_since={d0['toast_upto']}").get_json()
+    check([t["text"] for t in d1["toasts"]] == ["Toast Tina was hired by Someone as Driver."] and d1["toast_upto"] > d0["toast_upto"],
+          "an open page pops up a toast for a new hire, and only for hires and firings")
+    check(c.get(f"/api/notifications?toast_since={d1['toast_upto']}").get_json()["toasts"] == [], "each toast pops up once")
+    check(c.get("/api/notifications?toast_since=nonsense").get_json()["toasts"] == [], "nonsense start shows nothing")
     old = db.insert("users", username="removed-99-old", display_name="Old Timer", password_hash="x", status="removed", created_at=now_)
     db.insert("jobs", user_id=old, status="delivered", started_at=now_)
     check("Delete 1 former member" in c.get("/drivers").get_data(as_text=True), "owner sees members removed by an older version")

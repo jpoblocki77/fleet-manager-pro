@@ -133,9 +133,29 @@
       .then((r) => { if (r.ok) showApps(null); else alert("Couldn't hide that - reload the page and try again."); })
       .catch(() => alert("Couldn't hide that - reload the page and try again."));
   });
+  // hired / fired / left: a toast in the corner of whatever page is open (each pops up once, in one tab)
+  function showToasts(d) {
+    let seen = null;
+    try { seen = localStorage.getItem("fmp-toast-id"); } catch (e) {}
+    try { localStorage.setItem("fmp-toast-id", String(Math.max(Number(seen) || 0, Number(d.toast_upto) || 0))); } catch (e) {}
+    let box = $("#fmp-toasts");
+    (d.toasts || []).forEach((t) => {
+      if (seen !== null && Number(t.id) <= Number(seen)) return;
+      if (!box) { box = document.createElement("div"); box.id = "fmp-toasts"; box.setAttribute("aria-live", "polite"); document.body.appendChild(box); }
+      const el = document.createElement("a");
+      el.className = `fmp-toast ${t.kind === "warning" ? "warn" : t.kind === "success" ? "good" : "info"}`;
+      el.href = t.link || "/drivers";
+      el.textContent = t.text;
+      box.appendChild(el);
+      setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 400); }, 9000);
+    });
+  }
   function pollNotifs() {
     if (!$("#bell")) return;
-    FMP.get("/api/notifications").then((d) => {
+    let since = null;
+    try { since = localStorage.getItem("fmp-toast-id"); } catch (e) {}
+    FMP.get("/api/notifications" + (since !== null ? `?toast_since=${Number(since) || 0}` : "")).then((d) => {
+      showToasts(d);
       const p = $("#bell .pill");
       if (p) { p.textContent = d.unread; p.style.display = d.unread ? "" : "none"; }
       const mp = $("#nav-msg-pill");

@@ -229,7 +229,7 @@ def _overlay_alerts(uid, since):
     except ValueError:
         t0 = time.time() - 120
     rows_ = db.q("SELECT id, text, kind, created_at FROM notifications WHERE user_id=? AND created_at > ? "
-                 "AND (link LIKE '/compliance%' OR link LIKE '/fuel%') ORDER BY id DESC LIMIT 5", (uid, t0))
+                 "AND (link LIKE '/compliance%' OR link LIKE '/fuel%' OR link LIKE '/drivers%') ORDER BY id DESC LIMIT 5", (uid, t0))
     return [{"id": r["id"], "text": r["text"], "level": {"error": "bad", "warning": "warn"}.get(r["kind"], "info"),
              "t": r["created_at"]} for r in reversed(rows_)]
 
@@ -358,7 +358,18 @@ def notifications():
     unread = db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND read=0", (uid,), 0)
     msgs = db.val("SELECT COUNT(*) FROM messages WHERE to_id=? AND read=0", (uid,), 0)
     from . import recruit
-    return jsonify(items=rows, unread=unread, messages=msgs, applications=recruit.waiting(user()))
+    # hired / fired / left pop-ups: the page passes the newest id it has popped up; with none (first load) it only
+    # learns where to start, so old ones never flood a fresh page
+    upto = db.val("SELECT MAX(id) FROM notifications WHERE user_id=?", (uid,), 0) or 0
+    try:
+        since = int(request.args.get("toast_since", ""))
+    except ValueError:
+        since = None
+    toasts = [] if since is None else db.q(
+        "SELECT id, text, kind, link FROM notifications WHERE user_id=? AND id>? AND link LIKE '/drivers%' "
+        "ORDER BY id DESC LIMIT 3", (uid, since))[::-1]
+    return jsonify(items=rows, unread=unread, messages=msgs, applications=recruit.waiting(user()),
+                   toasts=toasts, toast_upto=upto)
 
 
 @bp.route("/export/jobs.csv")

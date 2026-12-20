@@ -250,6 +250,7 @@ def fire(uid):
         return redirect(url_for("pages.driver_profile", uid=uid))
     purge_member(uid)
     db.audit(me["id"], "member fired", f"member #{uid} ({p['role']}) deleted")
+    db.notify_staff(f"{p['display_name']} was fired by {me['display_name']}.", "/drivers", "warning", skip=me["id"])
     flash(f"{p['display_name']} has been fired and deleted. Their deliveries and pay stay in the books as \"Former driver\".",
           "success")
     return redirect(url_for("pages.drivers"))
@@ -274,9 +275,8 @@ def leave():
     if not name:
         abort(403)
     db.audit(None, "member left", f"member #{me['id']} ({me['role']}) left and was deleted")
-    for m in db.q("SELECT id FROM users WHERE role IN ('admin','owner') AND status!='removed'"):
-        db.notify(m["id"], f"{name} left the company. Their deliveries and pay stay in the books as \"Former driver\".",
-                  "/drivers", "info")
+    db.notify_staff(f"{name} left the company. Their deliveries and pay stay in the books as \"Former driver\".",
+                    "/drivers", "info")
     session.clear()
     flash(f"You've left {company}. Your account and personal records are deleted. If you sent your game from your own "
           "PC, its connection window closes by itself; you can delete the connection file.", "success")
