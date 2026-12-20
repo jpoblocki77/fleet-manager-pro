@@ -202,7 +202,8 @@ def speeds(game):
     drive = [(r["driven_km"] or r["planned_km"]) / ((r["e"] - r["s"]) / 60) for r in rows
              if r["e"] and r["s"] + 30 < r["e"] <= r["s"] + 8 * 60]     # loads done without a sleep: the moving speed
     drive = [v for v in drive if 30 <= v <= 110]
-    return (statistics.median(allow) if len(allow) >= 3 else ALLOW_KMH,
+    # the slower quarter: the past loads mix urgent ones (less time) with normal ones, and check() cuts urgent ones itself
+    return (statistics.quantiles(allow, n=4, method="inclusive")[0] if len(allow) >= 3 else ALLOW_KMH,
             statistics.median(drive) if len(drive) >= 3 else DRIVE_KMH)
 
 
@@ -234,10 +235,12 @@ def allowances(game):
 
 
 def allow_hours(km, seen, allow_kmh):
-    """Game hours the game likely gives a load of km: from past loads of a similar length (the game gives long loads
+    """Game hours the game likely gives a normal-urgency load of km: from past loads of a similar length (the game gives long loads
     time for a sleep, short ones none), else km / allow_kmh."""
     near = [h / k for k, h in seen if km * 0.8 <= k <= km * 1.25]
-    return km * statistics.median(near) if len(near) >= 3 else km / allow_kmh
+    # the more generous quarter: what a normal (not urgent) load gets; the past loads include urgent ones, which get
+    # less time, and check() takes urgency off this itself
+    return km * statistics.quantiles(near, n=4, method="inclusive")[2] if len(near) >= 3 else km / allow_kmh
 
 
 def check(rows, game, cargo_market=False, hos=None):

@@ -3629,9 +3629,14 @@ def main():
     _r2 = [{"loaded_km": 1000, "empty_km": 0, "urgency": 0, "pay": 1, "profit": 1, "per_km": 0}]
     _cr.check(_r2, "zz")
     check(_r2[0]["ontime"]["sleeps"] == 1 and _r2[0]["ontime"]["need_h"] > 20, "a load that needs a sleep on the way counts it")
-    check(round(_cr.allow_hours(700, [(650, 16.0), (700, 17.0), (760, 30.0), (2000, 40.0)], 30), 1) == round(700 * 16 / 650, 1)
+    check(round(_cr.allow_hours(700, [(650, 16.0), (700, 17.0), (760, 30.0), (2000, 40.0)], 30), 1)
+          == round(700 * (16 / 650 + 30 / 760) / 2, 1)
           and _cr.allow_hours(700, [(2000, 40.0)], 35) == 20,
           "the time allowed comes from past loads of a similar length, else the average deadline speed")
+    # past loads mix urgent (less time) and normal ones: an urgent load isn't cut twice
+    _mix = [(500, 13.0), (520, 13.5), (480, 12.5), (500, 9.1), (510, 9.3), (490, 8.9)]
+    check(_cr.allow_hours(500, _mix, 30) * _cr.URGENT[2] > 500 / 60 + 0.5,
+          "an urgent short load judged against normal loads' time, then cut once for urgency, isn't late")
     _cr.adjust_pay(rows_, "ats")
     check(rows_[0]["pay"] == round(1000 + 1000 * _cr.pay_pct(_cr.score("ats")) / 100, 2) and rows_[0]["rep_pay"] < 0,
           "Best Loads counts the reputation's penalty in its pay estimates")
