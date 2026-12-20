@@ -1,4 +1,21 @@
 {
+ "2.2.26": [
+  "Hire and fire toasts: the Owner and Managers get a pop-up on any open page, in the game overlay and as a Windows notification whenever someone is hired, fired or leaves the company",
+  "Registration and permits: trucks now need a registration renewed on time, and overweight permits let a truck haul heavy loads without weigh-station fines",
+  "Emissions: a new page works out each load's CO2, and loads at or under your target earn a green bonus",
+  "Parts auto-reorder: the shop can buy more kits by itself when stock runs low",
+  "Reputation: clean roadside inspections raise it; violations, out-of-service orders, overweight weigh-station stops and cargo claims lower it",
+  "On-time badge: short and mid-length loads no longer show likely late. The clock starts at the pickup, the badge assumes you start rested, and it compares with the time the game gave your own past loads of a similar length",
+  "Rest first: when your logbook is nearly out, the on-time badge says (rest first) so you know to sleep before taking the load",
+  "Likely-late warning on the Dispatch Board: each open or assigned contract shows Likely late, Tight or On time under its deadline, worked out from the distance left and how fast your drivers really drive",
+  "Best next load: Best next load, Best short loads and the Dashboard card update by themselves when the game saves",
+  "Approve all expense claims: the Owner approves every waiting claim at once, their own included; each is paid with that person's next pay",
+  "Own expense claims: the Owner can now approve or reject their own claims (others still can't decide their own)",
+  "My companies: a company you left drops off the list, and rejoining replaces the old entry",
+  "Driver connect files open once: Fleet Manager Pro no longer starts each Connect-to-<company>.bat twice when it opens",
+  "Sign in with Discord fix: Settings lists the addresses join-code drivers use, and a sign-in from an address missing from the Discord app's Redirects says which address to add instead of Discord's \"Invalid OAuth2 redirect_uri\"",
+  "Urgent loads on time: urgent and high-priority loads are no longer cut twice for urgency, so urgent short loads show tight or on time instead of likely late"
+ ],
  "2.2.17": [
   "Connect drivers with a join code: the Owner presses Invite, the driver types the code into Team → Join a company, with no port forwarding, firewall or certificate steps (end-to-end encrypted through the Fleet Manager server; the direct connection stays under \"advanced\")",
   "Delivery reputation: on-time deliveries, cargo damage and accidents now shape the deals you're offered and what you're paid",
