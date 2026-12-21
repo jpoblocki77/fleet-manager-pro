@@ -54,6 +54,7 @@ class JobTracker:
         self.fuel_new = False        # another truck: its level isn't known until it has driven
         self.adblue = fuel_prices.AdBlueMeter(user_id)
         self.refuel_start = None     # (time, truck, litres) when the game's "refuel started" flag rose
+        self.reloaded = None         # when an older save was loaded: its fill-ups are checked once the levels settle
         self.truck_id = None
         self.lock = threading.Lock()
         self.hos = compliance.HosTracker(user_id)
@@ -123,6 +124,16 @@ class JobTracker:
                 self.fuel_truck, self.fuel_hist = truck, []
             elif self.prev and v["game_time_abs"] < self.prev["game_time_abs"]:    # an older save was loaded
                 self.fuel_hist, self.refuel_start = [], None
+                self.reloaded = now
+            if self.reloaded and not same_truck:
+                self.reloaded = None
+            elif self.reloaded and now - self.reloaded >= 3 and v["fuel"] > 0.5 and v["game_time_abs"] > 0:
+                self.reloaded = None         # the save has loaded: take back the fill-ups it doesn't have
+                cap, acap = v["fuel_capacity"], v["adblue_capacity"]
+                fuel_prices.rewind(self.user_id, v["game"], v["game_time_abs"], v["fuel"] / cap * 100 if cap else None,
+                                   v["adblue"] / acap * 100 if acap else None, now)
+            elif self.reloaded and now - self.reloaded > 60:
+                self.reloaded = None
             if abs(v["speed"]) > 2:
                 self.fuel_new = False
             if self.fuel_new:
@@ -574,7 +585,8 @@ class JobTracker:
             self.pending_refuel = None
             cap = v["fuel_capacity"]
             fuel_prices.book(self.user_id, "fuel", p["litres"], p["game"], p["x"], p["z"], p["job_id"],
-                             round(p["base"] / cap * 100) if cap else None, round(v["fuel"] / cap * 100) if cap else None)
+                             round(p["base"] / cap * 100) if cap else None, round(v["fuel"] / cap * 100) if cap else None,
+                             v["game_time_abs"])
 
     def _finish(self, v, now):
         dsig = delivered_sig(v)

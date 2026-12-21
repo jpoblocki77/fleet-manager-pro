@@ -112,7 +112,7 @@ def sign(game, litres=None, by=None, now=None, gallons=None):
                   f"({cur}{cost:,.0f}), good for {DAYS} days.")
 
 
-def draw(uid, litres, price, game, now=None, job_id=None):
+def draw(uid, litres, price, game, now=None, job_id=None, undo=None):
     """A company fill-up of litres at the pump price: take what the contracts cover and credit it back. Returns the
     credit."""
     now = now or time.time()
@@ -134,13 +134,18 @@ def draw(uid, litres, price, game, now=None, job_id=None):
         db.ex("UPDATE fuel_contracts SET used=used+?, saved=saved+?, status=CASE WHEN used+?>=litres-0.05 THEN 'used' "
               "ELSE status END WHERE id=?", (take, round(s, 2), take, c["id"]))
         used_from.append(c["id"])
+        if undo is not None:
+            undo["contracts"].append([c["id"], take, round(s, 2)])
     credit = round(credit, 2)
     if credit >= 0.01:
         cov = litres - max(0.0, need)
-        growth.post("fuel contract", credit, f"Fuel contract {game.upper()}: {vol(game, cov)} covered at the pump price",
-                    now, job_id=job_id)
+        i = growth.post("fuel contract", credit, f"Fuel contract {game.upper()}: {vol(game, cov)} covered at the pump price",
+                        now, job_id=job_id)
         from . import upgrades
-        upgrades.record_saving("contract", saved, now, user_id=uid)
+        j = upgrades.record_saving("contract", saved, now, user_id=uid)
+        if undo is not None:
+            undo["ledger"].append(i)
+            undo["upgrade_savings"].append(j)
     return credit
 
 

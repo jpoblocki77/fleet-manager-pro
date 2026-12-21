@@ -402,6 +402,33 @@ def main():
     feed(t5, dict(roam, fuel=830.0))
     check(db.val("SELECT COUNT(*) FROM ledger WHERE category='fuel'", (), 0) == fuel_before + 2,
           "a save loading (0 L, then full) isn't booked as a refuel")
+    # loading a save from before a fill-up: the game no longer has it, so it is taken back with all it booked
+    gt0 = roam.get("game_time_abs", 0) + 1000
+    clock.t += 300
+    led0, fills0 = db.val("SELECT COUNT(*) FROM ledger", (), 0), db.val("SELECT COUNT(*) FROM fuel_fills", (), 0)
+    late = dict(roam, game_time_abs=gt0 + 500)
+    feed(t5, dict(late, fuel=100.0))
+    clock.t += 1
+    feed(t5, dict(late, fuel=100.0, refuel=True))
+    for f in [300.0, 600.0, 830.0]:
+        clock.t += 2
+        feed(t5, dict(late, fuel=f, refuel=True))
+    clock.t += 5
+    feed(t5, dict(late, fuel=830.0, refuel_paid=True, refuel_amount=730.0))
+    check(db.val("SELECT COUNT(*) FROM fuel_fills", (), 0) == fills0 + 1
+          and db.val("SELECT game_t FROM fuel_fills ORDER BY id DESC LIMIT 1") == gt0 + 500, "a fill-up keeps its game time")
+    for g in (gt0 + 400, gt0 + 400):                                            # a save made at the pump, tank full
+        clock.t += 4
+        feed(t5, dict(late, game_time_abs=g, fuel=830.0))
+    check(db.val("SELECT COUNT(*) FROM fuel_fills", (), 0) == fills0 + 1, "a save that still has the fill keeps it")
+    clock.t += 60
+    for g in (0, gt0 + 300, gt0 + 300, gt0 + 301):                              # a save from before it
+        clock.t += 2
+        feed(t5, dict(late, game_time_abs=g, fuel=100.0 if g else 0.0))
+    check(db.val("SELECT COUNT(*) FROM fuel_fills", (), 0) == fills0 and db.val("SELECT COUNT(*) FROM ledger", (), 0) == led0,
+          "a fill-up a loaded save doesn't have is taken back, ledger and all")
+    check(db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE 'An older save was loaded%'", (uid,), 0) == 1,
+          "the driver is told")
     service.time = _time
 
     print("Diesel and AdBlue prices and what each fill-up costs")

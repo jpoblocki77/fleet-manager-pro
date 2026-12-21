@@ -30,14 +30,19 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS fuel_fills (
     id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, t REAL NOT NULL, game TEXT DEFAULT '', kind TEXT NOT NULL,
     litres REAL NOT NULL, price REAL NOT NULL, cost REAL NOT NULL, place TEXT DEFAULT '', from_pct REAL, to_pct REAL,
-    job_id INTEGER);
+    job_id INTEGER, game_t REAL, undo TEXT);
 CREATE INDEX IF NOT EXISTS ix_fuel_fills ON fuel_fills(user_id, t);
 """
+DAY = 86400
 
 
 def init():
     new = not db.val("SELECT 1 FROM sqlite_master WHERE name='fuel_fills'")
     db.conn().executescript(SCHEMA)
+    have = {r[1] for r in db.conn().execute("PRAGMA table_info(fuel_fills)")}
+    for col in ("game_t REAL", "undo TEXT"):          # 2.2.27: the game time of a fill and what it booked
+        if col.split()[0] not in have:
+            db.conn().execute(f"ALTER TABLE fuel_fills ADD COLUMN {col}")
     if new:                         # the refuels booked by earlier versions, at what was charged for them
         for e in db.q("SELECT * FROM job_events WHERE kind='refuel'"):
             m = re.match(r"(\d+) L$", e["detail"] or "")
@@ -155,37 +160,79 @@ def card(uid, now=None):
     return {"limit": lim, "spent": spent, "left": round(max(0.0, lim - spent), 2)}
 
 
-def book(uid, kind, litres, game, x, z, job_id=None, from_pct=None, to_pct=None):
-    """Price one fill-up and charge it to the company."""
+def book(uid, kind, litres, game, x, z, job_id=None, from_pct=None, to_pct=None, game_t=None):
+    """Price one fill-up and charge it to the company. Every row it writes is kept with the fill, so loading a save
+    from before it can take it all back (rewind)."""
     price, place, _src = diesel(game, x, z)
     if kind == "adblue":
         price = adblue()
     now, cost, litres = time.time(), round(litres * price, 2), round(litres, 1)
     before = card_spent(uid, now) if card_limit() else 0.0
-    db.insert("fuel_fills", user_id=uid, t=now, game=game, kind=kind, litres=litres, price=price, cost=cost, place=place,
-              from_pct=from_pct, to_pct=to_pct, job_id=job_id)
+    undo = {"ledger": [], "job_events": [], "upgrade_savings": [], "contracts": []}
+    led = undo["ledger"]
+    fill_id = db.insert("fuel_fills", user_id=uid, t=now, game=game, kind=kind, litres=litres, price=price, cost=cost,
+                        place=place, from_pct=from_pct, to_pct=to_pct, job_id=job_id, game_t=game_t)
     amount = units.vol(litres, game, 0 if kind == "fuel" else 1)        # in the game's own units: gal for ATS, L for ETS2
     detail = f"{amount}{', ' + place if place else ''}"
-    db.insert("job_events", job_id=job_id, user_id=uid, kind="refuel" if kind == "fuel" else "adblue", amount=cost,
-              detail=detail, x=x, z=z, created_at=now)
+    undo["job_events"].append(db.insert("job_events", job_id=job_id, user_id=uid, kind="refuel" if kind == "fuel" else "adblue",
+                                        amount=cost, detail=detail, x=x, z=z, created_at=now))
     text = f"{'Refuel' if kind == 'fuel' else 'AdBlue'} {(game or 'ats').upper()}: {detail} ({economy.user_name(uid)})"
     from . import owneroperator
     if owneroperator.active(uid):          # an owner-operator buys their own fuel
-        economy.post(kind, -cost, text + " - own truck", account="driver", user_id=uid, job_id=job_id)
+        led.append(economy.post(kind, -cost, text + " - own truck", account="driver", user_id=uid, job_id=job_id))
     else:
-        economy.post(kind, -cost, text, job_id=job_id)
+        led.append(economy.post(kind, -cost, text, job_id=job_id))
         lim = card_limit()
         over = round(min(cost, max(0.0, before + cost - lim)), 2) if lim else 0.0
         if over >= 0.01:                   # past the weekly fuel card limit: the driver pays that part
             note = f"Over the {db.setting('currency', '$')}{lim:,.0f} weekly fuel card limit ({economy.user_name(uid)})"
-            economy.post("fuel card", over, note + " - paid by the driver", job_id=job_id)
-            economy.post("fuel card", -over, note, account="driver", user_id=uid, job_id=job_id)
+            led.append(economy.post("fuel card", over, note + " - paid by the driver", job_id=job_id))
+            led.append(economy.post("fuel card", -over, note, account="driver", user_id=uid, job_id=job_id))
             db.notify(uid, f"Your fuel card limit is used up for this week: {db.setting('currency', '$')}{over:,.2f} of that fill-up came out of your bank account.", "/fuel")
         from . import fuelcontracts, upgrades
-        upgrades.on_fill(uid, kind, litres, price, cost, game, now, job_id=job_id)   # eco-driving, routing, aero, APU
+        upgrades.on_fill(uid, kind, litres, price, cost, game, now, job_id=job_id, undo=undo)   # eco-driving, routing, aero, APU
         if kind == "fuel":
-            fuelcontracts.draw(uid, litres, price, game, now, job_id=job_id)      # litres bought ahead
+            fuelcontracts.draw(uid, litres, price, game, now, job_id=job_id, undo=undo)      # litres bought ahead
+    for k in ("ledger", "job_events", "upgrade_savings"):
+        undo[k] = [i for i in undo[k] if i]
+    db.update("fuel_fills", fill_id, undo=json.dumps(undo))
     log.info("driver #%s: %s %.1f L x %.4f = %.2f (%s)", uid, LABEL[kind], litres, price, cost, place or "company price")
+
+
+def rewind(uid, game, game_t, fuel_pct=None, adblue_pct=None, now=None):
+    """An older save was loaded: take back the fill-ups the game no longer has. A fill is gone when it was made later
+    in game time than the save, and the tank is back below halfway between its levels before and after (a save made
+    after the fill, or at the pump once the tank was full, keeps it). Returns the fills taken back."""
+    now = now or time.time()
+    gone = []
+    for f in db.q("SELECT * FROM fuel_fills WHERE user_id=? AND COALESCE(game, '')=? AND game_t>? AND t>? "
+                  "ORDER BY id DESC", (uid, game or "", game_t, now - DAY)):
+        pct = fuel_pct if f["kind"] == "fuel" else adblue_pct
+        if pct is None or f["from_pct"] is None or f["to_pct"] is None or pct >= (f["from_pct"] + f["to_pct"]) / 2:
+            continue
+        undo_fill(f, now)
+        gone.append(f)
+    if gone:
+        cur = db.setting("currency", "$")
+        what = ", ".join(f"{LABEL[f['kind']]} {cur}{f['cost']:,.2f}" for f in gone)
+        db.notify(uid, f"An older save was loaded, so the fill-ups made after it were taken back: {what}.", "/fuel")
+    return gone
+
+
+def undo_fill(f, now=None):
+    """Remove one fill-up and everything it booked: the charge, the fuel card lines, the upgrade savings, the job
+    event and the contract litres it used."""
+    now = now or time.time()
+    u = json.loads(f["undo"] or "{}")
+    for table in ("ledger", "job_events", "upgrade_savings"):
+        for i in u.get(table, []):
+            db.ex(f"DELETE FROM {table} WHERE id=?", (i,))  # nosec B608  # table names are fixed in the code
+    for cid, take, s in u.get("contracts", []):
+        db.ex("UPDATE fuel_contracts SET used=MAX(0, used-?), saved=saved-?, status=CASE WHEN status='used' AND "
+              "used-?<litres-0.05 AND ends_at>? THEN 'open' ELSE status END WHERE id=?", (take, s, take, now, cid))
+    db.ex("DELETE FROM fuel_fills WHERE id=?", (f["id"],))
+    log.info("driver #%s: %s %.1f L = %.2f taken back (an older save was loaded)", f["user_id"], LABEL[f["kind"]],
+             f["litres"], f["cost"])
 
 
 def fills(uid, seconds, limit=50):
@@ -225,11 +272,12 @@ class AdBlueMeter:
         # the game pumps about 3 litres a second
         if still and rise > 0.02 and rise <= 2 + 12 * min(max(now - p["t"], 0), 2) and (p["a"] > 0.01 or rise < 5):
             f = self.fill = self.fill or {"l": 0.0, "from": p["a"] / cap * 100, "game": v["game"], "job": job_id}
-            f.update(l=f["l"] + rise, to=a / cap * 100, t=now, x=v["x"], z=v["z"])
+            f.update(l=f["l"] + rise, to=a / cap * 100, t=now, x=v["x"], z=v["z"], gt=v["game_time_abs"])
         elif self.fill and (not still or now - self.fill["t"] > self.QUIET_S):
             self.done()
 
     def done(self):
         f, self.fill = self.fill, None
         if f and f["l"] >= 0.5:
-            book(self.user_id, "adblue", f["l"], f["game"], f["x"], f["z"], f["job"], round(f["from"]), round(f["to"]))
+            book(self.user_id, "adblue", f["l"], f["game"], f["x"], f["z"], f["job"], round(f["from"]), round(f["to"]),
+                 f.get("gt"))

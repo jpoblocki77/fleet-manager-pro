@@ -96,8 +96,9 @@ def driver_truck(uid):
 def record_saving(source, amount, now=None, truck_id=None, user_id=None):
     amount = round(amount or 0, 2)
     if amount >= 0.01:
-        db.insert("upgrade_savings", source=source, truck_id=truck_id, user_id=user_id, amount=amount,
-                  created_at=now or time.time())
+        return db.insert("upgrade_savings", source=source, truck_id=truck_id, user_id=user_id, amount=amount,
+                         created_at=now or time.time())
+    return None
 
 
 def saved(source, truck_id=None):
@@ -125,7 +126,7 @@ def fuel_cuts(uid, truck_id=None):
     return out
 
 
-def on_fill(uid, kind, litres, price, cost, game, now=None, job_id=None):
+def on_fill(uid, kind, litres, price, cost, game, now=None, job_id=None, undo=None):
     """A company fill-up: pay back what the upgrades saved (and the fuel contract's litres, fuelcontracts.py). Returns
     the credit."""
     if kind != "fuel" or cost <= 0:
@@ -138,10 +139,14 @@ def on_fill(uid, kind, litres, price, cost, game, now=None, job_id=None):
         s = round(left * share, 2)
         left -= s
         total += s
-        record_saving(source, s, now, truck_id, uid)
+        i = record_saving(source, s, now, truck_id, uid)
+        if undo is not None:
+            undo["upgrade_savings"].append(i)
     if total >= 0.01:
         names = ", ".join(SOURCES[s] for s in cuts)
-        growth.post("fuel savings", total, f"Fuel savings ({names}) {(game or 'ats').upper()}: {units.vol(litres, game)}", now, job_id=job_id)
+        i = growth.post("fuel savings", total, f"Fuel savings ({names}) {(game or 'ats').upper()}: {units.vol(litres, game)}", now, job_id=job_id)
+        if undo is not None:
+            undo["ledger"].append(i)
     return round(total, 2)
 
 
