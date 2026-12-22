@@ -253,7 +253,7 @@ def fire(uid):
     db.notify(uid, told, "/drivers", "warning")      # a Windows notification, if they're the driver at this PC
     purge_member(uid)
     db.audit(me["id"], "member fired", f"member #{uid} ({p['role']}) deleted")
-    db.notify_staff(f"{p['display_name']} was fired by {me['display_name']}.", "/drivers", "warning", skip=me["id"])
+    db.notify_staff(f"{p['display_name']} was fired by {me['display_name']}.", "/drivers", "warning")
     flash(f"{p['display_name']} has been fired and deleted. Their deliveries and pay stay in the books as \"Former driver\".",
           "success")
     return redirect(url_for("pages.drivers"))

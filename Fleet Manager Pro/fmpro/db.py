@@ -670,10 +670,9 @@ def notify(user_id, text, link="", kind="info"):
             logging.getLogger("fmpro.db").exception("notification hook failed")
 
 
-def notify_staff(text, link="", kind="info", skip=None):
-    """A notification for the Owner and every Manager (not `skip`, who did it and already saw a message on the page).
+def notify_staff(text, link="", kind="info"):
+    """A notification for the Owner and every Manager, whoever did it included (often the Owner is the only one).
     Hiring and firing use it: each shows in the bell, pops up as a toast on any open page, in the game overlay and
     as a Windows notification at the PC that runs the company."""
     for r in q("SELECT id FROM users WHERE role IN ('owner','admin') AND status!='removed'"):
-        if r["id"] != skip:
-            notify(r["id"], text, link, kind)
+        notify(r["id"], text, link, kind)

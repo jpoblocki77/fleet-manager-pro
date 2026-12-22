@@ -136,11 +136,11 @@
   // hired / fired / left: a toast in the corner of whatever page is open (each pops up once, in one tab)
   function showToasts(d) {
     let seen = null;
-    try { seen = localStorage.getItem("fmp-toast-id"); } catch (e) {}
-    try { localStorage.setItem("fmp-toast-id", String(Math.max(Number(seen) || 0, Number(d.toast_upto) || 0))); } catch (e) {}
+    try { seen = localStorage.getItem("fmp-toast-time"); } catch (e) {}
+    try { localStorage.setItem("fmp-toast-time", String(Number(d.toast_upto) || 0)); localStorage.removeItem("fmp-toast-id"); } catch (e) {}
     let box = $("#fmp-toasts");
     (d.toasts || []).forEach((t) => {
-      if (seen !== null && Number(t.id) <= Number(seen)) return;
+      if (seen !== null && Number(seen) <= Number(d.toast_upto) && Number(t.created_at) <= Number(seen)) return;   // another tab showed it
       if (!box) { box = document.createElement("div"); box.id = "fmp-toasts"; box.setAttribute("aria-live", "polite"); document.body.appendChild(box); }
       const el = document.createElement("a");
       el.className = `fmp-toast ${t.kind === "warning" ? "warn" : t.kind === "success" ? "good" : "info"}`;
@@ -166,8 +166,8 @@
   function pollNotifs() {
     if (fired || !$("#bell")) return;
     let since = null;
-    try { since = localStorage.getItem("fmp-toast-id"); } catch (e) {}
-    FMP.get("/api/notifications" + (since !== null ? `?toast_since=${Number(since) || 0}` : "")).then((d) => {
+    try { since = localStorage.getItem("fmp-toast-time"); } catch (e) {}
+    FMP.get("/api/notifications" + (since !== null ? `?toast_after=${Number(since) || 0}` : "")).then((d) => {
       if (d.fired) return showFired(d.fired);
       showToasts(d);
       const p = $("#bell .pill");

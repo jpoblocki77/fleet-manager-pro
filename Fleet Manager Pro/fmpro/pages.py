@@ -1656,7 +1656,7 @@ def driver_new():
         db.audit(user()["id"], "add member", un)
         from .auth import ROLE_LABELS
         db.notify_staff(f"{txt('display_name', 48) or un} was hired by {user()['display_name']} as {ROLE_LABELS[role]}.",
-                        f"/drivers/{uid}", "success", skip=user()["id"])
+                        f"/drivers/{uid}", "success")
         flash(f"{un} added.", "success")
         return redirect(url_for("pages.driver_profile", uid=uid))
     return redirect(url_for("pages.drivers"))
@@ -2087,7 +2087,7 @@ def recruitment_review(aid):
             extra = ""
             db.notify_staff(f"{a['name']} was hired by {user()['display_name']}"
                             f"{' as an owner-operator' if oo else ''} (accepted application).",
-                            f"/drivers/{new_id}", "success", skip=user()["id"])
+                            f"/drivers/{new_id}", "success")
             if oo:
                 from . import owneroperator
                 owneroperator.hire(new_id, a.get("oo_truck") or "")
