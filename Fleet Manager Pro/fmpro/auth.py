@@ -484,9 +484,8 @@ def login():
         mem = {}
     typed = request.form.get("username", "").strip() if request.method == "POST" else ""
     bye = farewell() if request.method == "GET" and not user() else None
-    if bye:                                 # fired while signed in: told here once, then this browser is signed out
-        session.pop("uid", None)
-        session.pop("pv", None)
+    # fired while signed in: told here until they dismiss it (a sign-out) or sign in. Showing it must not use it up:
+    # a page left open fetches things in the background, and those are redirected here without anyone seeing it.
     return render_template("login.html", error=error, fired=bye["text"] if bye else "", remembered=str(mem.get("u", ""))[:64], typed=typed[:64],
                            keep=bool(mem.get("keep")) if mem else False)
 

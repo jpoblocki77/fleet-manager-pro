@@ -3755,9 +3755,15 @@ def main():
     check([a["text"] for a in fo_["alerts"]] == [fn_["fired"]] and "values" not in fo_
           and app.test_client().get(f"/api/overlay?key={fkey}&since={fo_['server_time']}").get_json()["alerts"] == [],
           "their overlay pops it up once")
-    check(fcs[0].get("/dashboard").status_code in (302, 404) and 'id="fired-note"' in fcs[0].get("/login").get_data(as_text=True)
-          and 'id="fired-note"' not in fcs[0].get("/login").get_data(as_text=True)
-          and fcs[0].get("/api/notifications").status_code == 401, "the sign-in page tells them once, then they're signed out")
+    # the open page's background requests are redirected to the sign-in page: that must not use the message up
+    check(fcs[0].get("/next-load/stamp?game=ats", follow_redirects=True).status_code == 200
+          and fcs[0].get("/api/notifications").get_json() == fn_, "a background request doesn't swallow the message")
+    lp_ = fcs[0].get("/login").get_data(as_text=True)
+    check('id="fired-note"' in lp_ and 'id="fired-note"' not in fcs[1].get("/login").get_data(as_text=True),
+          "the sign-in page tells them, and only them")
+    fcs[0].post("/logout", data={"csrf": re.search(r'name="csrf" value="([^"]+)"', lp_).group(1)})
+    check('id="fired-note"' not in fcs[0].get("/login").get_data(as_text=True)
+          and fcs[0].get("/api/notifications").status_code == 401, "until they dismiss it")
     db.ex("UPDATE farewells SET created_at=created_at-61")
     check(app.test_client().get(f"/api/overlay?key={fkey}").status_code == 401, "a minute later their overlay link is dead")
     check("Fred" not in str(db.q("SELECT * FROM farewells")) and fkey not in str(db.q("SELECT * FROM farewells")),
