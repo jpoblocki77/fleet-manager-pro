@@ -1,4 +1,8 @@
 {
+ "2.2.29": [
+  "Told when you are fired: the person fired now gets a pop-up too, on their open page and in the game or stream overlay, and a message on the sign-in page if they were away",
+  "Fill-ups and loaded saves: loading an older save now takes back any fill-up the game no longer has (the charge, fuel card lines, savings and fuel contract litres), and the driver gets a notice"
+ ],
  "2.2.26": [
   "Hire and fire toasts: the Owner and Managers get a pop-up on any open page, in the game overlay and as a Windows notification whenever someone is hired, fired or leaves the company",
   "Registration and permits: trucks now need a registration renewed on time, and overweight permits let a truck haul heavy loads without weigh-station fines",
