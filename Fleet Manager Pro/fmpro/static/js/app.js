@@ -150,11 +150,25 @@
       setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 400); }, 9000);
     });
   }
+  // you were fired: the account is gone, so this toast stays up and leads to the sign-in page
+  let fired = false;
+  function showFired(text) {
+    fired = true;
+    let box = $("#fmp-toasts");
+    if (!box) { box = document.createElement("div"); box.id = "fmp-toasts"; document.body.appendChild(box); }
+    const el = document.createElement("a");
+    el.className = "fmp-toast warn";
+    el.setAttribute("role", "alert");
+    el.href = "/login";
+    el.textContent = text;
+    box.appendChild(el);
+  }
   function pollNotifs() {
-    if (!$("#bell")) return;
+    if (fired || !$("#bell")) return;
     let since = null;
     try { since = localStorage.getItem("fmp-toast-id"); } catch (e) {}
     FMP.get("/api/notifications" + (since !== null ? `?toast_since=${Number(since) || 0}` : "")).then((d) => {
+      if (d.fired) return showFired(d.fired);
       showToasts(d);
       const p = $("#bell .pill");
       if (p) { p.textContent = d.unread; p.style.display = d.unread ? "" : "none"; }

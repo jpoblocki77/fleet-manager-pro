@@ -3738,7 +3738,30 @@ def main():
     check(f"/drivers/{fid}/fire" in fp and "Fire driver" in fp, "driver profile has a Fire driver button")
     post(f"/drivers/{fid}/fire", {"confirm": "wrong name"})
     check(db.val("SELECT COUNT(*) FROM users WHERE id=?", (fid,)) == 1, "firing needs the driver's name typed to confirm")
+    fkey = db.val("SELECT agent_token FROM users WHERE id=?", (fid,))
+    fpv = db.val("SELECT password_hash FROM users WHERE id=?", (fid,))[-16:]
+    fcs = [app.test_client() for _ in range(2)]
+    for fc_, pv_ in zip(fcs, (fpv, "x" * 16)):        # Fred's open page, and a browser with a sign-in that isn't his
+        with fc_.session_transaction() as s_:
+            s_["uid"], s_["pv"] = fid, pv_
+    check(fcs[0].get("/api/notifications").status_code == 200, "Fred is signed in before he is fired")
     r = post(f"/drivers/{fid}/fire", {"confirm": "fired fred"})
+    fn_ = fcs[0].get("/api/notifications").get_json()
+    check(fn_.get("fired", "").startswith("You were fired from ") and set(fn_) == {"fired"},
+          "the fired driver's open page is told, and gets nothing else")
+    check(fcs[1].get("/api/notifications").status_code == 401 and app.test_client().get("/api/notifications").status_code == 401,
+          "nobody else is")
+    fo_ = app.test_client().get(f"/api/overlay?key={fkey}").get_json()
+    check([a["text"] for a in fo_["alerts"]] == [fn_["fired"]] and "values" not in fo_
+          and app.test_client().get(f"/api/overlay?key={fkey}&since={fo_['server_time']}").get_json()["alerts"] == [],
+          "their overlay pops it up once")
+    check(fcs[0].get("/dashboard").status_code in (302, 404) and 'id="fired-note"' in fcs[0].get("/login").get_data(as_text=True)
+          and 'id="fired-note"' not in fcs[0].get("/login").get_data(as_text=True)
+          and fcs[0].get("/api/notifications").status_code == 401, "the sign-in page tells them once, then they're signed out")
+    db.ex("UPDATE farewells SET created_at=created_at-61")
+    check(app.test_client().get(f"/api/overlay?key={fkey}").status_code == 401, "a minute later their overlay link is dead")
+    check("Fred" not in str(db.q("SELECT * FROM farewells")) and fkey not in str(db.q("SELECT * FROM farewells")),
+          "the message kept for them holds no name or key")
     former = db.val("SELECT id FROM users WHERE username='former-drivers'")
     check(r.status_code == 302 and db.val("SELECT COUNT(*) FROM users WHERE id=?", (fid,)) == 0, "fired driver deleted from the database")
     check(sum(db.val(f"SELECT COUNT(*) FROM {t} WHERE {col}=?", (fid,)) for t, col in

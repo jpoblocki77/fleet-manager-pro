@@ -10,7 +10,7 @@ from flask import Blueprint, abort, flash, redirect, request, url_for
 from werkzeug.security import generate_password_hash
 
 from . import db
-from .auth import login_required, user
+from .auth import leave_farewell, login_required, user
 
 bp = Blueprint("cleanup", __name__)
 FORMER_USERNAME = "former-drivers"
@@ -248,6 +248,9 @@ def fire(uid):
     if request.form.get("confirm", "").strip().lower() != (p["display_name"] or "").strip().lower():
         flash(f"Type {p['display_name']} exactly to confirm firing them.", "error")
         return redirect(url_for("pages.driver_profile", uid=uid))
+    told = f"You were fired from {db.setting('company_name', '') or 'the company'} by {me['display_name']}."
+    leave_farewell(p, told)                          # their open page, overlay and sign-in page still tell them
+    db.notify(uid, told, "/drivers", "warning")      # a Windows notification, if they're the driver at this PC
     purge_member(uid)
     db.audit(me["id"], "member fired", f"member #{uid} ({p['role']}) deleted")
     db.notify_staff(f"{p['display_name']} was fired by {me['display_name']}.", "/drivers", "warning", skip=me["id"])

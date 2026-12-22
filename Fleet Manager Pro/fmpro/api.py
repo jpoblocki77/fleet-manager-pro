@@ -10,7 +10,7 @@ from flask import Blueprint, Response, abort, jsonify, request
 from . import db, units
 from flask import g
 
-from .auth import can, current_units, game_scope, login_required, units_for, user
+from .auth import can, current_units, farewell, game_scope, login_required, units_for, user
 from .telemetry import reader
 from .telemetry.layout import FIELDS, GAMES, MMF_SIZE, TRAILER_FIELDS
 from .telemetry.service import HUB, local_user
@@ -186,7 +186,17 @@ def overlay():
         if uid:   # OBS overlay without a login: use that driver's game choice for units
             g.units_override = units_for(db.val("SELECT game_pref FROM users WHERE id=?", (uid,)) or "both")
     if not uid:
-        abort(401)
+        bye = farewell(key or None)
+        if not bye or time.time() - bye["created_at"] > 60:
+            abort(401)
+        # just fired: the overlay pops it up once, then closes when this answer turns into a 401
+        now, since = time.time(), request.args.get("since", "")
+        try:
+            new = bye["created_at"] > float(since)
+        except ValueError:
+            new = True
+        return jsonify(online=False, status="offline", server_time=now, rows=[], warnings=[], alerts=[
+            {"id": 0, "text": bye["text"], "level": "bad", "t": bye["created_at"]}] if new else [])
     out = _frame_payload(uid, full=False)
     out["hud"] = _overlay_extras(uid, out.get("values"))
     from . import overlay_fields
@@ -351,8 +361,12 @@ def raw():
 
 
 @bp.route("/notifications")
-@login_required
 def notifications():
+    if not user():
+        bye = farewell()
+        if not bye:
+            abort(401)
+        return jsonify(fired=bye["text"])       # fired while this page was open
     uid = user()["id"]
     rows = db.q("SELECT * FROM notifications WHERE user_id=? ORDER BY created_at DESC LIMIT 15", (uid,))
     unread = db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND read=0", (uid,), 0)

@@ -1,5 +1,6 @@
 """Accounts, sessions, roles, CSRF and first-run setup."""
 import functools
+import hashlib
 import hmac
 import ipaddress
 import json
@@ -71,6 +72,34 @@ def start_session(uid, keep=True):
     session["uid"] = uid
     session["pv"] = db.val("SELECT password_hash FROM users WHERE id=?", (uid,))[-16:]
     session.permanent = keep
+
+
+FAREWELL_DAYS = 30
+
+
+def _hash(*parts):
+    return hashlib.sha256(":".join(str(p) for p in parts).encode()).hexdigest()
+
+
+def leave_farewell(u, text):
+    """Keep a message for a member who is about to be deleted (fired). Only hashes of their sign-in and overlay key
+    are stored, so their open page, overlay or next visit can still be told, and nothing personal stays behind."""
+    now = time.time()
+    db.ex("DELETE FROM farewells WHERE created_at<?", (now - FAREWELL_DAYS * 86400,))
+    db.insert("farewells", session_hash=_hash(u["id"], (u["password_hash"] or "")[-16:]),
+              token_hash=_hash(u["agent_token"] or secrets.token_hex(16)), text=text, created_at=now)
+
+
+def farewell(token=None):
+    """The message for the fired member this browser was signed in as (or whose overlay key this is), or None."""
+    if token:
+        col, key = "token_hash", _hash(token)
+    elif session.get("uid") and session.get("pv"):
+        col, key = "session_hash", _hash(session["uid"], session["pv"])
+    else:
+        return None
+    return db.one(f"SELECT text, created_at FROM farewells WHERE {col}=? AND created_at>? ORDER BY created_at DESC",  # nosec B608  # the column is one of two fixed names
+                  (key, time.time() - FAREWELL_DAYS * 86400))
 
 
 REMEMBER_COOKIE = "fmp_remember"        # the username only, never the password
@@ -454,7 +483,11 @@ def login():
     except ValueError:
         mem = {}
     typed = request.form.get("username", "").strip() if request.method == "POST" else ""
-    return render_template("login.html", error=error, remembered=str(mem.get("u", ""))[:64], typed=typed[:64],
+    bye = farewell() if request.method == "GET" and not user() else None
+    if bye:                                 # fired while signed in: told here once, then this browser is signed out
+        session.pop("uid", None)
+        session.pop("pv", None)
+    return render_template("login.html", error=error, fired=bye["text"] if bye else "", remembered=str(mem.get("u", ""))[:64], typed=typed[:64],
                            keep=bool(mem.get("keep")) if mem else False)
 
 

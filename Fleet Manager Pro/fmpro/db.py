@@ -175,6 +175,10 @@ CREATE TABLE IF NOT EXISTS map_places (
     id INTEGER PRIMARY KEY, game TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE, x REAL NOT NULL, z REAL NOT NULL,
     visits INTEGER NOT NULL DEFAULT 1, updated_at REAL NOT NULL, UNIQUE (game, name));
 
+-- told to someone who was fired: their account is gone, so it is found by hashes of the sign-in and overlay key they had
+CREATE TABLE IF NOT EXISTS farewells (
+    session_hash TEXT NOT NULL, token_hash TEXT NOT NULL, text TEXT NOT NULL, created_at REAL NOT NULL);
+
 CREATE TABLE IF NOT EXISTS login_failures (ip TEXT NOT NULL, username TEXT NOT NULL, t REAL NOT NULL);
 
 CREATE TABLE IF NOT EXISTS reset_codes (
