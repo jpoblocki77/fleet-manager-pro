@@ -21,7 +21,7 @@
   <tr class="clickable" data-href="/fleet/truck/{{ t.id }}">
     <td><b>{{ t.brand }} {{ t.model }}</b>{% if t.auto_detected %} <span class="badge info" title="Detected from telemetry">auto</span>{% endif %}{% if t.leased %} <span class="badge leased" title="On a lease - see Truck Leasing">leased</span>{% endif %}{% if t.quick_job %} <span class="badge warn" title="Lent by the game for a quick job: no repairs or maintenance to pay, and it can't be sold">quick job</span>{% endif %}</td>
     <td>{{ t.plate }}<div class="small faint">{{ t.plate_country }}</div></td>
-    <td>{{ t.driver or '—' }}</td><td>{{ t.garage or '—' }}</td>
+    <td>{{ t.driver or '—' }}</td><td>{{ t.garage or '—' }}{% if t.terminal and S.terminals_on != '0' %}<div class="small muted home-base">🏢 <a href="/terminals/{{ t.terminal_id }}">{{ t.terminal }}</a></div>{% endif %}</td>
     <td class="num">{{ t.odometer|dist }}</td>
     <td style="min-width:140px"><div class="bar {{ 'ok' if t.wear_max < 0.03 else 'warn' if t.wear_max < 0.1 else '' }}"><i style="width:{{ [100 - t.wear_max * 100, 2]|max }}%"></i></div>
       <div class="small faint">{{ (1 - t.wear_max)|pct }} {% if t.service_due %}<span class="badge warn">service due</span>{% endif %}{% set ai = annualinsp.status(t) %}{% if ai and ai.state == 'overdue' %} <span class="badge bad" title="Log an inspection in Fleet to clear it">inspection overdue</span>{% elif ai and ai.state == 'soon' %} <span class="badge warn" title="Annual inspection due {{ ai.due|dt('%b %d, %Y') }}">inspection due soon</span>{% endif %}{% set rg = registration.reg_status(t) %}{% if rg and rg.state == 'expired' %} <a href="/registration" class="badge bad" title="Renew it on Registration &amp; Permits">registration expired</a>{% elif rg and rg.state == 'soon' %} <a href="/registration" class="badge warn" title="Registration runs out {{ rg.due|dt('%b %d, %Y') }}">registration due soon</a>{% endif %}</div></td>
@@ -72,7 +72,7 @@
   only replacing the truck clears it. Trucks from {{ '%.0f'|format(worn_at) }}% on any part are flagged.</p></div>
 {% endif %}
 <div class="card flush" style="margin-top:16px"><div class="card-head" style="padding:16px 18px 0"><h2>Maintenance log</h2>
-  {% if perm('fleet') %}<div class="right"><button class="btn sm" data-open="dlg-maint">{{ icon('plus') }}Record</button></div>{% endif %}</div>
+  {% if perm('fleet') %}<div class="right"><a class="btn sm" href="/maintenance/schedule">Schedule</a><button class="btn sm" data-open="dlg-maint">{{ icon('plus') }}Record</button></div>{% endif %}</div>
 <div class="table-wrap"><table><thead><tr><th>Date</th><th>Truck</th><th>Type</th><th>Notes</th><th>By</th><th class="num">Cost</th></tr></thead><tbody>
 {% for m in maint %}<tr><td class="small">{{ m.created_at|dt }}</td><td>{% if m.truck_id %}<a href="/fleet/truck/{{ m.truck_id }}">{{ m.brand }} {{ m.model }}</a>{% else %}—{% endif %}</td>
   <td>{{ status(m.kind) }}{% if m.auto %} <span class="badge info">auto</span>{% endif %}</td><td class="small muted">{{ m.notes }}</td><td>{{ m.display_name or '—' }}</td><td class="num">{{ m.cost|money }}</td></tr>

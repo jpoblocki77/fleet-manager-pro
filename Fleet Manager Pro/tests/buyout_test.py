@@ -92,6 +92,11 @@ def main():
         for i in range(3):
             db.insert("trucks", brand="Kenworth", model="W900", plate=f"BR{i}", purchase_price=150000,
                       assigned_user_id=drv if i == 0 else None, created_at=now)
+        check(not bm.unmapped(), f"and every table a running company has, not just the first ones ({bm.unmapped()})")
+        tr0 = db.val("SELECT id FROM trucks WHERE plate='BR0'")
+        jb0 = db.insert("jobs", user_id=drv, truck_id=tr0, game="ats", status="delivered", started_at=now, finished_at=now)
+        db.insert("job_emissions", job_id=jb0, user_id=drv, truck_id=tr0, game="ats", litres=100, co2_kg=268, created_at=now)
+        db.insert("truck_permits", truck_id=tr0, kind="registration", cost=1500, starts=now, expires=now + 9e6, created_by=drv, created_at=now)
         seller_cid = online_id.identity()["company_id"]
         check(sc.get("/buyout").status_code == 200, "the buyout page opens")
         spost("/settings", {"buyout_open": "1"})
@@ -160,6 +165,11 @@ def main():
         check(sam and sam["role"] == "driver", "its managers arrive as drivers")
         t = db.one("SELECT * FROM trucks WHERE plate='BR0'")
         check(t and t["assigned_user_id"] == sam["id"], "links between rows follow the new ids")
+        reg = db.one("SELECT * FROM truck_permits WHERE truck_id=?", (t["id"],))
+        check(reg and reg["created_by"] == sam["id"], "a bought truck keeps its registration")
+        em = db.one("SELECT * FROM job_emissions WHERE truck_id=?", (t["id"],))
+        check(em and em["user_id"] == sam["id"] and db.val("SELECT user_id FROM jobs WHERE id=?", (em["job_id"],)) == sam["id"],
+              "and its loads keep their CO2 records")
         check(db.val("PRAGMA foreign_key_check") is None, "no broken links")
         check(not db.setting(f"buyout_priv_{oid}"), "the private key is thrown away")
         check(os.path.isdir(os.path.join(fa, "data", "acquired")) or

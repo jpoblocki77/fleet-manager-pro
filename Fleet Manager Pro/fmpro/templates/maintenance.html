@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, stat %}
+{% block title %}Maintenance{% endblock %}
+{% macro due(n) %}{% if n %}{% if n.level %}<span class="badge {{ n.level }}">{{ n.text }}</span>{% else %}{{ n.text }}{% endif %}<div class="small muted">{{ n.kind }}</div>{% else %}—{% endif %}{% endmacro %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Maintenance</h1><p>What each truck needs next, work orders, parts on the shelf and time off the road. Finishing a work order pays for it from the company account.</p></div>
+  <div class="actions">{% if S.shop_on != '0' %}<a class="btn" href="/shop">Repair Shop</a>{% endif %}<a class="btn" href="/fleet">Fleet &amp; Garages</a></div>
+</div>
+<div class="tabs"><a class="{{ 'on' if tab == 'schedule' }}" href="/maintenance/schedule">Schedule</a><a class="{{ 'on' if tab == 'workorders' }}" href="/maintenance/workorders">Work orders</a><a class="{{ 'on' if tab == 'parts' }}" href="/maintenance/parts">Parts</a><a class="{{ 'on' if tab == 'downtime' }}" href="/maintenance/downtime">Downtime</a></div>
+
+{% if tab == 'schedule' %}
+<div class="grid g3" style="margin-bottom:16px">{{ stat('Trucks', trucks|length) }}{{ stat('Overdue', overdue) }}{{ stat('Due soon', soon) }}</div>
+<div class="card flush" id="maint-schedule"><div class="card-head pad"><h2>Next for each truck</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Truck</th><th class="num">Odometer</th><th>By distance</th><th>By date</th><th></th></tr></thead><tbody>
+  {% for t in trucks %}<tr><td><a href="/fleet/truck/{{ t.id }}"><b>{{ t.brand }} {{ t.model }}</b></a>{% if t.plate %} <span class="small muted">{{ t.plate }}</span>{% endif %}</td><td class="num">{{ t.odometer|dist }}</td>
+    <td>{{ due(t.next_km) }}</td><td>{{ due(t.next_day) }}</td><td class="num"><a class="btn sm" href="/maintenance/workorders?truck_id={{ t.id }}">Work orders</a></td></tr>
+  {% else %}<tr><td colspan="5" class="empty">No trucks in the fleet yet.</td></tr>{% endfor %}</tbody></table></div></div>
+
+{% elif tab == 'workorders' %}
+{% if can('admin') and trucks %}<div class="card" id="maint-new" style="margin-bottom:16px"><h2>New work order</h2>
+  <form method="post" action="/maintenance/workorders/new">{{ csrf() }}<div class="fields">
+    <div class="field"><label>Truck</label><select name="truck_id" required>{% for t in trucks %}<option value="{{ t.id }}" {{ 'selected' if t.id == truck }}>{{ t.brand }} {{ t.model }}{% if t.plate %} ({{ t.plate }}){% endif %}</option>{% endfor %}</select></div>
+    <div class="field"><label>Type</label><select name="job_type">{% for k, l in types.items() %}<option value="{{ k }}">{{ l }}{% if k in prices %} ({{ prices[k]|money }}){% elif k == 'repair' %} (by wear){% endif %}</option>{% endfor %}</select></div>
+    <div class="field"><label>What needs doing</label><input name="kind" maxlength="80" placeholder="Oil change, brakes..."></div>
+    <div class="field"><label>Due at odometer ({{ 'mi' if current_units() == 'imperial' else 'km' }})</label><input name="due_odometer" type="number" min="0" step="1" placeholder="Optional"></div>
+    <div class="field"><label>Due date</label><input name="due_date" type="date"></div>
+    <div class="field"><label>Notes</label><input name="notes" maxlength="300" placeholder="Optional"></div>
+  </div><p class="small muted">Prices come from Settings &gt; Economy, a repair's from the truck's wear when it's done. Something else costs what you type when it's done. Repairs you do in the game are already paid, so they don't need a work order.</p>
+  <button class="btn primary">Create</button></form></div>{% endif %}
+<div class="card flush" id="maint-orders"><div class="card-head pad"><h2>Work orders</h2><span class="right seg"><a class="{{ 'on' if not status }}" href="/maintenance/workorders{{ '?truck_id=%d'|format(truck) if truck }}">All</a>{% for k, l in statuses.items() %}<a class="{{ 'on' if status == k }}" href="/maintenance/workorders?status={{ k }}{{ '&truck_id=%d'|format(truck) if truck }}">{{ l }}</a>{% endfor %}</span></div>
+  {% if truck %}<p class="small" style="padding:0 18px">One truck's work orders. <a href="/maintenance/workorders">Show every truck</a></p>{% endif %}
+  <div class="table-wrap"><table><thead><tr><th>#</th><th>Truck</th><th>Work</th><th>Due</th><th>Status</th><th class="num">Cost</th>{% if can('admin') %}<th></th>{% endif %}</tr></thead><tbody>
+  {% for w in orders %}<tr><td>{{ w.id }}</td><td>{% if w.brand %}<a href="/fleet/truck/{{ w.truck_id }}">{{ w.truck }}</a>{% else %}<span class="muted">{{ w.truck }}</span>{% endif %}{% if w.plate %} <span class="small muted">{{ w.plate }}</span>{% endif %}</td>
+    <td><b>{{ w.kind }}</b>{% if w.job_type != 'other' and types[w.job_type] != w.kind %} <span class="badge">{{ types[w.job_type] }}</span>{% endif %}{% if w.notes %}<div class="small muted">{{ w.notes }}</div>{% endif %}</td>
+    <td>{% if w.due_odometer %}{{ w.due_odometer|dist }}{% endif %}{% if w.due_odometer and w.due_date %} · {% endif %}{% if w.due_date %}{{ w.due_date|dt('%b %d, %Y') }}{% endif %}{% if not w.due_odometer and not w.due_date %}—{% endif %}{% if w.late %} <span class="badge bad">overdue</span>{% endif %}</td>
+    <td><span class="badge {{ {'done': 'ok', 'open': 'info', 'in_progress': 'warn'}.get(w.status, '') }}">{{ statuses.get(w.status, w.status) }}</span></td><td class="num">{% if w.actual_cost %}{{ w.actual_cost|money(2) }}{% elif w.status in ('open', 'in_progress') and w.price %}<span class="muted" title="Today's price, before insurance and warranty">about {{ w.price|money }}</span>{% else %}—{% endif %}</td>
+    {% if can('admin') %}<td class="num" style="white-space:nowrap">{% if w.status == 'open' %}<form class="inline" method="post" action="/maintenance/workorders/{{ w.id }}/start">{{ csrf() }}<button class="btn sm">Start</button></form>
+      {% elif w.status == 'in_progress' %}<form class="inline" method="post" action="/maintenance/workorders/{{ w.id }}/complete">{{ csrf() }}{% if w.job_type == 'other' %}<input name="actual_cost" type="number" min="0" step="0.01" placeholder="Cost" aria-label="Cost" style="width:90px"> {% endif %}<input name="notes" maxlength="300" placeholder="Notes" aria-label="Notes" style="width:130px"> <button class="btn primary sm" title="Pays for it from the company account">Done</button></form>{% endif %}
+      {% if w.status in ('open', 'in_progress') %}<form class="inline" method="post" action="/maintenance/workorders/{{ w.id }}/cancel">{{ csrf() }}<button class="btn ghost sm" data-confirm="Cancel this work order?">Cancel</button></form>{% endif %}</td>{% endif %}</tr>
+  {% else %}<tr><td colspan="7" class="empty">No work orders here.</td></tr>{% endfor %}</tbody></table></div></div>
+
+{% elif tab == 'parts' %}
+<div class="grid g3" style="margin-bottom:16px">{{ stat('Parts', parts|length) }}{{ stat('Running low', low) }}{{ stat('On the shelf', value|money) }}</div>
+<div class="card flush" id="maint-parts" style="margin-bottom:16px"><div class="card-head pad"><h2>Parts on the shelf</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Part</th><th>Supplier</th><th class="num">On hand</th><th class="num">Reorder at</th><th class="num">Each</th>{% if can('admin') %}<th></th>{% endif %}</tr></thead><tbody>
+  {% for p in parts %}<tr><td><b>{{ p.name }}</b>{% if p.part_number %} <span class="small muted">{{ p.part_number }}</span>{% endif %}{% if p.low %} <span class="badge warn">low</span>{% endif %}</td><td>{{ p.supplier or '—' }}</td><td class="num">{{ '%g'|format(p.qty_on_hand or 0) }}</td><td class="num">{{ '%g'|format(p.reorder_point or 0) }}</td><td class="num">{{ p.unit_cost|money(2) }}</td>
+    {% if can('admin') %}<td class="num" style="white-space:nowrap"><form class="inline" method="post" action="/maintenance/parts/{{ p.id }}/adjust">{{ csrf() }}<input name="delta" type="number" step="any" required placeholder="+ / −" aria-label="Add or take away" style="width:80px"> <button class="btn sm">Adjust</button></form></td>{% endif %}</tr>
+  {% else %}<tr><td colspan="6" class="empty">No parts yet.</td></tr>{% endfor %}</tbody></table></div>
+  <p class="small muted" style="padding:0 18px 14px">Separate from the Repair Shop's parts kits.</p></div>
+{% if can('admin') %}<div class="card"><h2>Add or update a part</h2>
+  <form method="post" action="/maintenance/parts/add">{{ csrf() }}<div class="fields">
+    <div class="field"><label>Name</label><input name="name" maxlength="80" required placeholder="Oil filter"></div><div class="field"><label>Part number</label><input name="part_number" maxlength="60" placeholder="Optional"></div>
+    <div class="field"><label>On hand</label><input name="qty_on_hand" type="number" min="0" step="any" value="0"></div><div class="field"><label>Reorder at</label><input name="reorder_point" type="number" min="0" step="any" value="1"></div>
+    <div class="field"><label>Cost each</label><input name="unit_cost" type="number" min="0" step="any" value="0"></div><div class="field"><label>Supplier</label><input name="supplier" maxlength="80" placeholder="Optional"></div>
+  </div><p class="small muted">A name that's already on the list updates that part.</p><button class="btn primary">Save part</button></form></div>{% endif %}
+
+{% else %}
+<div class="grid g3" style="margin-bottom:16px">{{ stat('Total downtime', '%.1f days'|format(total)) }}{{ stat('Trucks with downtime', down|length) }}{{ stat('Off the road now', now_down) }}</div>
+{% for t in down %}<div class="card flush maint-down" style="margin-bottom:16px"><div class="card-head pad"><h2>{{ t.name }}{% if t.plate %} <span class="small muted">{{ t.plate }}</span>{% endif %}</h2><span class="right">{{ '%.1f'|format(t.days) }} days{% if t.now %} <span class="badge warn">ongoing</span>{% endif %}</span></div>
+  <div class="table-wrap"><table><thead><tr><th>Reason</th><th>From</th><th>To</th><th class="num">Days</th></tr></thead><tbody>
+  {% for r in t.rows %}<tr><td>{{ r.reason or r.kind or '—' }}{% if r.notes %}<div class="small muted">{{ r.notes }}</div>{% endif %}</td><td>{{ r.started_at|dt('%b %d, %Y') }}</td><td>{{ r.ended_at|dt('%b %d, %Y') if r.ended_at else '—' }}</td><td class="num">{{ '%.1f'|format(r.days) }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% else %}<div class="card"><p class="muted">No downtime yet. It's counted from when a work order is started until it's done or cancelled.</p></div>{% endfor %}
+{% endif %}
+{% endblock %}

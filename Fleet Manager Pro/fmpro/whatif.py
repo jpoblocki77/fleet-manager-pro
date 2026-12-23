@@ -103,7 +103,9 @@ def plan(s, now=None):
         # the first loan instalment is due a week after it's taken: every week of the forecast pays one
         weeks.append({"end": w["end"], "base": w["balance"], "new": round(w["balance"] + today + weekly * (i + 1), 2)})
     inc, other, _days = cashflow._history(now)
-    fixed = sum(cashflow._scheduled(now, now + 4 * WEEK).values()) / 4
+    from . import terminals
+    fixed = sum(v for k, v in cashflow._scheduled(now, now + 4 * WEEK).items() if k != "Terminal rent") / 4
+    fixed += terminals.weekly_rent()       # monthly: four weeks can hold no 1st of the month, or one
     month = 52 / 12
     base_month = round((inc - other - fixed) * month, 2)
     sc1 = credit.score(now, extra_owed=owed_new, balance_delta=today)

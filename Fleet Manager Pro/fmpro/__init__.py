@@ -202,6 +202,11 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     app.jinja_env.globals.update(kudos=kudos, dotm=dotm, referral=referral, milestones=milestones)
     from . import roles
     app.register_blueprint(roles.bp)
+    from . import driver_views, drivers, maint_schedule, maint_views   # driver records; work orders, parts, downtime
+    drivers.init()
+    maint_schedule.init()
+    app.register_blueprint(driver_views.bp)
+    app.register_blueprint(maint_views.bp)
     roles.install(app)
     pwa.install()                       # notifications go to members' phones too
     auth.install(app)
