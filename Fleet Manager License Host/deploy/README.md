@@ -62,7 +62,8 @@ the signing key, config and purchase records already on the server are **never o
 
 ## Buyer IPs and the rate limit
 
-Each IP address may make 60 requests a minute. Behind Caddy, the server reads the buyer's real IP from the
+Each IP address may make 60 requests a minute. Update downloads (30 a minute) and the join-code polling of a company
+that has signed in (1,200 a minute) are counted apart from that. Behind Caddy, the server reads the buyer's real IP from the
 `X-Forwarded-For` header, but **only when the request comes from Caddy on the same machine (127.0.0.1)**. It uses
 the address Caddy added (the last one in the header), so a buyer can't dodge the limit by sending a fake header.
 Requests from anywhere else are judged by their real connection address.
