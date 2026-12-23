@@ -1,0 +1,608 @@
+"""Best next load: the freight-market jobs in your newest save, ranked by what they should earn per mile once the
+empty drive to reach them is counted.
+
+The game's own job offers come from the save (every company's job_offer list). For each one we know the pickup
+company and city, the delivery company and city, the cargo, the game's route distance, the urgency and when it
+expires. The game doesn't write the pay into the save, so the pay is an estimate from this company's own history:
+what loads of that cargo paid per kilometre (falling back to the average of all loads), a little more for urgent jobs.
+
+Your hired drivers count too: the save keeps a log of what each of them earned and how far they drove loaded, so
+their loads are added to yours (savemoney.hired_loads).
+
+Costs per kilometre come from the company's own figures too: fuel (litres per km x what a litre has cost), repairs
+and services per km, and driver pay per km on the loaded part. The empty drive from where you are to the pickup is
+estimated from the map (straight line x the road factor measured on real saves).
+
+Cities the bundled map doesn't have (newer DLC, smaller towns) are placed from the save itself: every offer gives
+the game's road distance between two cities, so a city with distances to three or more placed cities is located the
+way GPS does it (place_cities). The scale between road km and map units is measured on the pairs already on the map.
+
+Where you are: the truck's live position when the game is running, else where your last load was delivered, else
+the city you pick on the page.
+
+Two loads ahead (chain): for each of the best loads, the best job on offer from where it delivers, among those that
+won't have expired by the time you get there (both drives at EMPTY_KMH, plus HANDLING hours at each end). The pairs
+are ranked by what both loads earn per km together, empty drives included, so a short first load that ends next to
+a great second one can beat the single best load.
+"""
+import logging
+import math
+import time
+
+from flask import Blueprint, current_app, flash, g, redirect, render_template, request
+
+from . import RES, db, savegame
+from .auth import login_required, user
+
+log = logging.getLogger(__name__)
+bp = Blueprint("nextload", __name__)
+DAY = 86400
+KM = "COALESCE(NULLIF(driven_km, 0), planned_km, 0)"
+URGENCY = {0: 1.0, 1: 1.05, 2: 1.1}           # the game pays a bit more for important / urgent jobs
+EMPTY_KMH = 75                                 # average speed driving empty to a pickup, for "can I get there in time"
+HANDLING = 1.0                                 # hours to load and unload one job, for when the second pickup is reached
+PAIRS = 5                                      # two-load plans shown
+HISTORY_DAYS = 180
+SAVE_UNITS = {"economy", "company", "job_offer_data"} | {"player", "driver_ai", "profit_log", "profit_log_entry"}
+_static = {}
+
+
+def _lists():
+    if not _static:
+        _static["lists"], _static["xy"] = savegame.load_static(RES)
+    return _static["lists"], _static["xy"]
+
+
+def _names(game):
+    """City, company and cargo names by game id, and city positions: the bundled map plus the places this company's
+    drivers have been (learned by the tracker)."""
+    lists, xy = _lists()
+    pos = dict(xy.get(game, {}))
+    for r in db.q("SELECT name, x, z FROM map_places WHERE game=?", (game,)):
+        pos.setdefault((r["name"] or "").lower(), (r["x"], r["z"]))
+    return ({c["id"]: c["name"] for c in lists.get("cities", {}).get(game, [])},
+            {c["id"]: c["name"] for c in lists.get("companies", {}).get(game, [])},
+            {c["id"]: c["name"] for c in lists.get(game, [])}, pos)
+
+
+def nice(token):
+    """A readable name for a game id the bundled lists don't know (newer DLC): 'p_tea' -> 'Tea'."""
+    words = (token or "").replace("_", " ").split()
+    if len(words) > 1 and len(words[0]) == 1:
+        words = words[1:]
+    return " ".join(w.capitalize() for w in words)
+
+
+def rates(game, now=None, hired=None):
+    """What loads paid per km, by cargo name (lower case): {name: (rate, your loads, hired drivers' loads)}, and on
+    average; costs per km. Your deliveries from the last 180 days, plus your hired drivers' loads from the save
+    (hired = savemoney.hired_loads(...))."""
+    since = (now or time.time()) - HISTORY_DAYS * DAY
+    own, tot_r, tot_k, n_own = {}, 0.0, 0.0, 0
+    for r in db.q(f"""SELECT LOWER(cargo) c, SUM(COALESCE(NULLIF(revenue, 0), income, 0)) r, SUM({KM}) k, COUNT(*) n
+                      FROM jobs WHERE status='delivered' AND game=? AND COALESCE(finished_at, started_at) >= ? GROUP BY LOWER(cargo)""",  # nosec B608
+                  (game, since)):
+        if r["k"] and r["k"] > 0 and r["r"]:
+            own[r["c"] or ""] = [r["r"], r["k"], r["n"], 0]
+            tot_r += r["r"]
+            tot_k += r["k"]
+            n_own += r["n"]
+    hired = hired or {}
+    if hired.get("km") and hired.get("revenue"):
+        cargos = _names(game)[2]
+        for cid, (hr, hk, hn) in (hired.get("cargo") or {}).items():
+            row = own.setdefault((cargos.get(cid) or nice(cid)).lower(), [0.0, 0.0, 0, 0])
+            row[0] += hr
+            row[1] += hk
+            row[3] += hn
+        tot_r += hired["revenue"]
+        tot_k += hired["km"]
+    by_cargo = {c: (r_ / k_, n_, h_) for c, (r_, k_, n_, h_) in own.items() if k_ > 0}
+    avg = tot_r / tot_k if tot_k else None
+    f = db.one(f"SELECT SUM(fuel_used) l, SUM({KM}) k FROM jobs WHERE status='delivered' AND fuel_used > 0 AND game=? "  # nosec B608
+               "AND COALESCE(finished_at, started_at) >= ?", (game, since))
+    l_per_km = (f["l"] / f["k"]) if f and f["k"] else 0.35
+    from .analysis import _fuel_price
+    price = _fuel_price(since) or 0.0
+    km_all = db.val(f"SELECT SUM({KM}) FROM jobs WHERE status='delivered' AND COALESCE(finished_at, started_at) >= ?",  # nosec B608
+                    (since,), 0) or 0
+    upkeep = db.val("SELECT SUM(cost) FROM maintenance WHERE created_at >= ?", (since,), 0) or 0
+    wear = upkeep / km_all if km_all else 0.0
+    pay = db.val("SELECT pay_per_km FROM users WHERE id=?", (user()["id"],)) if user() else None
+    pay = db.setting_f("driver_pay_per_km", 0.4) if pay is None else pay
+    return {"cargo": by_cargo, "avg": avg, "fuel": l_per_km * price, "wear": wear, "pay": pay, "loads": n_own,
+            "hired_loads": hired.get("loads", 0) if hired.get("km") else 0, "hired_drivers": hired.get("drivers", 0)}
+
+
+def _split(target):
+    """'"company.city"' -> (company id, city id)."""
+    t = (target or "").strip().strip('"')
+    if "." not in t:
+        return None, None
+    a, b = t.split(".", 1)
+    return a, b
+
+
+def _city_at(game, x, z, within=None):
+    """The nearest bundled city to a game position (None if it's further than `within` game metres)."""
+    _c, _co, _ca, xy = _names(game)
+    best, bd = None, None
+    for name, p in xy.items():
+        d = math.hypot(p[0] - x, p[1] - z)
+        if bd is None or d < bd:
+            best, bd = name, d
+    return best if within is None or (bd is not None and bd <= within) else None
+
+
+def where_am_i(game, uid):
+    """(city name lower case, how we know) or (None, None)."""
+    from .telemetry.service import HUB
+    e = HUB.get(uid)
+    f = (e["frame"].get("values") or {}) if e else None
+    if f and f.get("game") == game and isinstance(f.get("x"), (int, float)) and (f.get("x") or f.get("z")):
+        c = _city_at(game, f["x"], f["z"])
+        if c:
+            return c, "live"
+    r = db.one("""SELECT destination_city c FROM jobs WHERE user_id=? AND game=? AND status='delivered' AND destination_city!=''
+                  ORDER BY COALESCE(finished_at, started_at) DESC LIMIT 1""", (uid, game))
+    if r and r["c"]:
+        return r["c"].lower(), "last delivery"
+    return None, None
+
+
+def offers_from_save(path):
+    """[(offer dict, source company id, source city id)] from a save's game.sii."""
+    return offers_from_text(savegame.read_sii(path, binary=True, units=SAVE_UNITS))
+
+
+def offers_from_text(text):
+    s = savegame.Save(text)
+    out = []
+    for name, o in s.real_offers().items():
+        owner = s.owner.get(name)
+        if owner:
+            out.append((dict(o, _game_time=s.game_time), owner[0], owner[1]))
+    return out
+
+
+MIN_LINKS = 3            # distances to this many placed cities place a new one
+MAX_MISFIT = 0.25        # ...when the distances agree with the position to within 25% on average
+NEAREST = 12             # only the nearest placed cities are used: short road distances are the most direct
+
+
+def _pairs(game, offers):
+    """{(city a, city b): road km} (names in lower case, a < b) from the offers' route distances."""
+    cities = _names(game)[0]
+    seen = {}
+    for o, _co, src_city in offers:
+        _dco, dst_city = _split(o.get("target"))
+        try:
+            km = int(o.get("shortest_distance_km", "0"))
+        except ValueError:
+            continue
+        if km <= 0 or not dst_city or dst_city == src_city:
+            continue
+        a = (cities.get(src_city) or nice(src_city)).lower()
+        b = (cities.get(dst_city) or nice(dst_city)).lower()
+        if a != b:
+            seen.setdefault((a, b) if a < b else (b, a), []).append(km)
+    return {k: sorted(v)[len(v) // 2] for k, v in seen.items()}
+
+
+def place_cities(game, offers, xy=None):
+    """City positions: the known ones plus those placed from the offers' road distances. Returns (positions,
+    names of the placed cities)."""
+    xy = dict(xy if xy is not None else _names(game)[3])
+    pairs = _pairs(game, offers)
+    ratios = sorted(km / d for (a, b), km in pairs.items() if a in xy and b in xy
+                    for d in [math.hypot(xy[a][0] - xy[b][0], xy[a][1] - xy[b][1])] if d > 1)
+    per_unit = ratios[len(ratios) // 2] if len(ratios) >= 10 else savegame.MAP_SCALE[game] / 1000 * savegame.ROAD_FACTOR
+    links = {}
+    for (a, b), km in pairs.items():
+        links.setdefault(a, []).append((b, km / per_unit))
+        links.setdefault(b, []).append((a, km / per_unit))
+    placed = set()
+    for _round in range(6):
+        new = {}
+        for city, ls in links.items():
+            if city in xy:
+                continue
+            anchors = [(xy[o], d) for o, d in ls if o in xy]
+            if len(anchors) < MIN_LINKS:
+                continue
+            p = _locate(anchors)
+            if p:
+                new[city] = p
+        if not new:
+            break
+        xy.update(new)
+        placed |= set(new)
+    return xy, placed
+
+
+def _locate(anchors):
+    """Position from [((x, z), distance)]: least squares on the nearest ones, again without the distances that
+    disagree most (a ferry, a mountain detour). None when they don't agree on one place."""
+    anchors = sorted(anchors, key=lambda t: t[1])[:NEAREST]
+    p = _solve(anchors)
+    if p and len(anchors) > 4:
+        rel = [abs(math.hypot(p[0] - q[0], p[1] - q[1]) - d) / max(d, 1.0) for q, d in anchors]
+        cut = sorted(rel)[len(rel) // 2] * 2.5 + 0.02
+        kept = [a for a, e in zip(anchors, rel) if e <= cut]
+        if len(kept) >= MIN_LINKS:
+            anchors = kept
+            p = _solve(anchors) or p
+    if not p:
+        return None
+    x, z = p
+    misfit = sum(abs(math.hypot(x - px, z - pz) - d) / max(d, 1.0) for (px, pz), d in anchors) / len(anchors)
+    return (x, z) if misfit <= MAX_MISFIT else None
+
+
+def _solve(anchors):
+    w = [1.0 / max(d, 50.0) ** 2 for _p, d in anchors]
+    x = sum(p[0] * wi for (p, _d), wi in zip(anchors, w)) / sum(w)
+    z = sum(p[1] * wi for (p, _d), wi in zip(anchors, w)) / sum(w)
+    wt = [1.0 / max(d, 50.0) for _p, d in anchors]           # nearer cities count for more
+    for _i in range(30):
+        a11 = a12 = a22 = b1 = b2 = 0.0
+        for ((px, pz), d), wi in zip(anchors, wt):
+            r = math.hypot(x - px, z - pz) or 1e-6
+            jx, jz = (x - px) / r, (z - pz) / r
+            res = r - d
+            a11 += wi * jx * jx
+            a12 += wi * jx * jz
+            a22 += wi * jz * jz
+            b1 += wi * jx * res
+            b2 += wi * jz * res
+        det = a11 * a22 - a12 * a12
+        if abs(det) < 1e-12:
+            return None                                       # the anchors are in a line: two answers
+        dx = (a22 * b1 - a12 * b2) / det
+        dz = (a11 * b2 - a12 * b1) / det
+        x -= dx
+        z -= dz
+        if abs(dx) + abs(dz) < 0.5:
+            break
+    return x, z
+
+
+def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, placed=(), start_h=0.0, exclude=()):
+    """Score each offer: estimated pay, empty km to the pickup, costs, profit and profit per km. With a starting
+    point, offers whose pickup isn't on the map, or that would expire before you could get there, are left out
+    (counted in skipped: {"unknown": n, "too far": n}). start_h: game hours from the save until you set off from
+    `here` (a second load: after the first one); exclude: offer keys already taken."""
+    cities, companies, cargos, known = _names(game)
+    xy = known if xy is None else xy
+    r = r or rates(game)
+    skipped = {"unknown": 0, "too far": 0} if skipped is None else skipped
+    out = []
+    for o, src_co, src_city in offers:
+        key = (src_co, src_city, o.get("target"), o.get("cargo"))
+        if key in exclude:
+            continue
+        dst_co, dst_city = _split(o.get("target"))
+        try:
+            loaded = int(o.get("shortest_distance_km", "0"))
+        except ValueError:
+            loaded = 0
+        if loaded <= 0 or not dst_city:
+            continue
+        cargo_id = (o.get("cargo") or "").replace("cargo.", "", 1)
+        cargo = cargos.get(cargo_id) or nice(cargo_id)
+        src_name, dst_name = cities.get(src_city) or nice(src_city), cities.get(dst_city) or nice(dst_city)
+        empty = 0
+        rough = bool(placed) and bool(here) and (here in placed or src_name.lower() in placed)
+        if here and here != src_name.lower():
+            empty = savegame._game_km(game, here, src_name, xy)
+            if empty is None:
+                skipped["unknown"] += 1
+                continue
+        hit = r["cargo"].get(cargo.lower()) or (None, 0)
+        rate, n, nh = hit[0], hit[1], (hit[2] if len(hit) > 2 else 0)
+        basis = ("cargo" if n else "hired") if rate else "average"
+        rate = rate or r["avg"]
+        if not rate:
+            continue
+        try:
+            urgency = int(o.get("urgency", "0"))
+        except ValueError:
+            urgency = 0
+        pay = loaded * rate * URGENCY.get(urgency, 1.0)
+        cost = loaded * (r["fuel"] + r["wear"] + r["pay"]) + empty * (r["fuel"] + r["wear"])
+        profit = pay - cost
+        try:
+            hours = (int(o.get("expiration_time", "0")) - o["_game_time"]) / 60
+        except (ValueError, KeyError):
+            hours = None
+        if hours is not None and hours - start_h <= empty / EMPTY_KMH:
+            if empty:
+                skipped["too far"] += 1
+            continue
+        out.append({"from_company": companies.get(src_co) or nice(src_co), "from_city": src_name,
+                    "to_company": companies.get(dst_co) or nice(dst_co), "to_city": dst_name, "cargo": cargo,
+                    "loaded_km": loaded, "empty_km": empty, "pay": round(pay, 2), "cost": round(cost, 2),
+                    "profit": round(profit, 2), "per_km": profit / (loaded + empty), "basis": basis, "loads": n, "hired": nh,
+                    "rough": rough,
+                    "urgency": urgency, "hours": hours, "key": key})
+    out.sort(key=lambda x: (-round(x["per_km"], 2), -x["profit"]))
+    return out[:limit]
+
+
+def chain(game, offers, rows, r, xy=None, placed=()):
+    """Two loads ahead: give each row its best follow-up from where it delivers ("then", None when nothing on offer
+    there can still be reached), with "pair_profit" / "pair_per_km" for both together. Returns the best pairs."""
+    for row in rows:
+        set_off = (row["empty_km"] + row["loaded_km"]) / EMPTY_KMH + HANDLING
+        nxt = rank(game, offers, row["to_city"].lower(), r, limit=1, xy=xy, placed=placed, start_h=set_off,
+                   exclude={row["key"]})
+        row["then"] = nxt[0] if nxt else None
+        if row["then"]:
+            km = row["empty_km"] + row["loaded_km"] + row["then"]["empty_km"] + row["then"]["loaded_km"]
+            row["pair_profit"] = round(row["profit"] + row["then"]["profit"], 2)
+            row["pair_per_km"] = row["pair_profit"] / km if km else 0.0
+    pairs = [row for row in rows if row.get("then")]
+    pairs.sort(key=lambda x: (-round(x["pair_per_km"], 2), -x["pair_profit"]))
+    return pairs[:PAIRS]
+
+
+def _route(xy, names):
+    """A Fleet Map link drawing the route through these cities (lower-case names), or "" when one isn't placed."""
+    names = [n for i, n in enumerate(names) if n and (i == 0 or n != names[i - 1])]   # no stop twice in a row
+    pts = [(n, xy.get(n)) for n in names]
+    if len(pts) < 2 or any(p is None for _n, p in pts):
+        return ""
+    return "route=" + ";".join(f"{round(p[0])},{round(p[1])}" for _n, p in pts) + "&names=" + "|".join(
+        n.title().replace("|", " ").replace("&", " ") for n, _p in pts)
+
+
+def compute(u, game, pdir="", pick="", limit=15):
+    """Everything the page and the Dashboard card show: {rows, err, save, here, how, skipped, rt, profiles, pdir}."""
+    from . import savemoney
+    profiles = savegame.list_profiles(game, current_app.config.get("SAVE_DIRS"))
+    pdir = _pick_profile(u, game, profiles, pdir)
+    here, how = where_am_i(game, u["id"])
+    if pick:
+        here, how = pick.lower(), "chosen"
+    out = {"rows": [], "pairs": [], "err": None, "save": None, "here": here, "how": how,
+           "skipped": {"unknown": 0, "too far": 0}, "rt": None, "profiles": profiles, "pdir": pdir}
+    if not pdir:
+        out["err"] = f"No {game.upper()} profiles with a save were found on this PC."
+        return out
+    save = out["save"] = savemoney.newest_save(pdir)
+    if not save:
+        out["err"] = "That profile has no saves yet."
+        return out
+    try:
+        text = savegame.read_sii(save["path"], binary=True, units=SAVE_UNITS)
+        rt = out["rt"] = rates(game, hired=savemoney.hired_loads(text))
+        offers = offers_from_text(text)
+        xy, placed = place_cities(game, offers)
+        rows = out["rows"] = rank(game, offers, here, rt, limit=limit, skipped=out["skipped"], xy=xy, placed=placed)
+        for r in rows:
+            r["route"] = _route(xy, [here if here and here != r["from_city"].lower() else None,
+                                     r["from_city"].lower(), r["to_city"].lower()])
+        out["pairs"] = chain(game, offers, rows, rt, xy=xy, placed=placed)
+        for r in out["pairs"]:
+            r["pair_route"] = _route(xy, [here, r["from_city"].lower(), r["to_city"].lower(),
+                                          r["then"]["from_city"].lower(), r["then"]["to_city"].lower()])
+        if not rt["avg"]:
+            out["err"] = ("Deliver a few loads first, or hire drivers in the game: the pay estimate comes from what "
+                          "your loads and your hired drivers' loads have paid.")
+        elif not rows:
+            out["err"] = "No open job offers were found in that save. Save the game near some companies and look again."
+    except (savegame.SaveError, OSError, ValueError) as e:
+        out["err"] = f"Couldn't read the save: {e}"
+    except Exception as e:  # noqa: BLE001  # e.g. 'cryptography' missing in a source copy
+        log.exception("next load: reading %s failed", save["path"])
+        out["err"] = f"Couldn't read the save ({e})."
+    return out
+
+
+def _pick_profile(u, game, profiles, pdir=""):
+    """The profile to read: the one asked for, else the one linked to this user (or the company, for the owner), else
+    the newest."""
+    from . import savemoney
+    if pdir in {p["dir"] for p in profiles}:
+        return pdir
+    linked = next((l for l in savemoney.links() if l["game"] == game and
+                   (l["user_id"] == u["id"] or (l["account"] == "company" and u["role"] == "owner"))), None)
+    return linked["profile"] if linked and any(p["dir"] == linked["profile"] for p in profiles) else (
+        profiles[0]["dir"] if profiles else "")
+
+
+def _games():
+    from .auth import game_scope
+    return [game_scope()] if game_scope() else ["ats", "ets2"]
+
+
+LOCAL_ONLY = "Best next load reads the save game, so it only works in a browser on the PC where the game is installed."
+
+
+@bp.route("/next-load")
+@login_required
+def page():
+    from .pages import _is_local
+    u = user()
+    games = _games()
+    game = request.args.get("game") if request.args.get("game") in games else games[0]
+    cities = sorted({c["name"] for c in _lists()[0].get("cities", {}).get(game, [])})
+    pick = (request.args.get("from") or "").strip()
+    pick = pick if pick and pick.lower() in {c.lower() for c in cities} else ""
+    if _is_local():
+        d = compute(u, game, request.args.get("profile", ""), pick)
+    else:
+        here, how = where_am_i(game, u["id"])
+        d = {"rows": [], "pairs": [], "err": LOCAL_ONLY, "save": None, "here": pick.lower() or here, "how": "chosen" if pick else how,
+             "skipped": {"unknown": 0, "too far": 0}, "rt": None, "profiles": [], "pdir": ""}
+    from .reports import _units
+    unit, per = _units()
+    return render_template("next_load.html", game=game, games=games, cities=cities, unit=unit, per=per,
+                           local=_is_local(), alert_on=db.setting("nl_alert", "1") == "1", great=round((GREAT - 1) * 100), **d)
+
+
+@bp.route("/next-load/alert", methods=["POST"])
+@login_required
+def alert_switch():
+    """The great-load alert on this PC: on or off."""
+    from .pages import _is_local
+    if _is_local():
+        on = request.form.get("on") == "1"
+        db.set_setting("nl_alert", "1" if on else "0")
+        flash("You'll be told when a great load shows up in your save." if on else "Great-load alerts are off.", "success")
+    return redirect("/next-load")
+
+
+_top = {}            # (user, game) -> (profile, save path, save time, starting city, when, answer)
+TOP_FOR = 120        # seconds a Dashboard answer is reused while the save doesn't change
+
+
+@bp.route("/next-load/top")
+@login_required
+def top():
+    """The Dashboard card: the best 3, as JSON. Kept while the save and the starting point don't change."""
+    from .pages import _is_local
+    from . import savemoney
+    from .reports import _units
+    u = user()
+    if not _is_local():
+        return {"show": False}
+    games = _games()
+    game = request.args.get("game") if request.args.get("game") in games else (
+        db.setting("default_game", "ats") if db.setting("default_game", "ats") in games else games[0])
+    here, _how = where_am_i(game, u["id"])
+    key = (u["id"], game)
+    hit = _top.get(key)
+    profiles = savegame.list_profiles(game, current_app.config.get("SAVE_DIRS"))
+    if not profiles:
+        return {"show": False}
+    d = None
+    if hit and time.time() - hit[4] < TOP_FOR and hit[3] == here:
+        newest = savemoney.newest_save(hit[0])
+        if newest and newest["path"] == hit[1] and newest["mtime"] == hit[2]:
+            d = hit[5]
+    if d is None:
+        c = compute(u, game, limit=3)
+        unit, per = _units()
+        d = {"show": True, "game": game, "err": c["err"] if not c["rows"] else None,
+             "from": (c["here"] or "").title(), "how": c["how"], "unit": unit,
+             "save": c["save"]["name"] if c["save"] else None,
+             "rows": [{"from": r["from_city"], "to": r["to_city"], "cargo": r["cargo"], "pay": round(r["pay"]),
+                       "profit": round(r["profit"]), "per": round(r["per_km"] * per, 2), "empty": round(r["empty_km"] / per),
+                       "loaded": round(r["loaded_km"] / per), "rough": r["rough"], "urgency": r["urgency"],
+                       "route": r.get("route", "")} for r in c["rows"]]}
+        if c["save"]:
+            _top[key] = (c["pdir"], c["save"]["path"], c["save"]["mtime"], here, time.time(), d)
+    return d
+
+
+# ------------------------------------------------------------------------------------------- road distances
+_pair_cache = {}     # game -> (save path, save time, {(a, b): km})
+
+
+def save_pairs(game):
+    """The game's road km between city pairs (lower-case names, a < b), from the offers in the company's linked
+    save, else the newest save on this PC. {} when there's none."""
+    from . import savemoney
+    link = next((l for l in savemoney.links() if l["game"] == game and l["account"] == "company"), None)
+    s = savemoney.newest_save(link["profile"]) if link else None
+    if not s:
+        profs = savegame.list_profiles(game, current_app.config.get("SAVE_DIRS"))
+        s = savemoney.newest_save(profs[0]["dir"]) if profs else None
+    if not s:
+        return {}
+    hit = _pair_cache.get(game)
+    if hit and hit[0] == s["path"] and hit[1] == s["mtime"]:
+        return hit[2]
+    try:
+        pairs = _pairs(game, offers_from_save(s["path"]))
+    except Exception:  # noqa: BLE001  # a save we can't read just means no road distances
+        log.info("road distances: couldn't read %s", s["path"], exc_info=True)
+        pairs = {}
+    _pair_cache[game] = (s["path"], s["mtime"], pairs)
+    return pairs
+
+
+def road_km(game, a, b):
+    """The game's road distance in km between two cities (from the save's job offers), or None."""
+    a, b = (a or "").strip().lower(), (b or "").strip().lower()
+    if not a or not b or a == b:
+        return None
+    return save_pairs(game).get((a, b) if a < b else (b, a))
+
+
+# ------------------------------------------------------------------------------------------- great-load alert
+_APP = []            # the app, for the telemetry loop (which runs outside any request)
+
+
+@bp.record_once
+def _keep_app(state):
+    _APP.append(state.app)
+
+
+ALERT_EVERY = 60     # seconds between looks at the save
+GREAT = 1.25         # a great load earns this much more per distance than the company's average load
+FRESH = 6 * 3600     # a save older than this isn't news
+_alert = {"t": 0.0}
+
+
+def avg_profit_per_km(game):
+    """What the company's delivered loads in this game made per km (the last 180 days), or None."""
+    r = db.one(f"SELECT SUM(profit) p, SUM({KM}) k FROM jobs WHERE status='delivered' AND game=? "  # nosec B608
+               "AND COALESCE(finished_at, started_at) >= ?", (game, time.time() - HISTORY_DAYS * DAY))
+    return r["p"] / r["k"] if r and r["k"] and r["k"] > 0 and r["p"] else None
+
+
+def watch(force=False):
+    """The telemetry loop calls this every few seconds: when the save on this PC changes and its best job earns at
+    least GREAT times the company's average per distance, the driver at this PC gets a notification (the bell, and
+    Windows' if the tray is on). Once per save. Returns the text, or None. Never raises."""
+    if not force and time.time() - _alert["t"] < ALERT_EVERY:
+        return None
+    _alert["t"] = time.time()
+    if not _APP or db.setting("nl_alert", "1") != "1":
+        return None
+    from . import savemoney
+    from .reports import _units, money_txt
+    from .telemetry.service import HUB, local_user
+    try:
+        uid = local_user()
+        u = db.one("SELECT * FROM users WHERE id=? AND status!='removed'", (uid,)) if uid else None
+        if not u:
+            return None
+        live = (((HUB.get(uid) or {}).get("frame") or {}).get("values") or {})
+        game = live.get("game") if live.get("game") in ("ats", "ets2") else (db.setting("default_game", "ats") or "ats")
+        if game not in ("ats", "ets2"):
+            game = "ats"
+        app = _APP[-1]
+        with app.test_request_context("/next-load"):
+            g.user = u
+            profiles = savegame.list_profiles(game, app.config.get("SAVE_DIRS"))
+            pdir = _pick_profile(u, game, profiles)
+            save = savemoney.newest_save(pdir) if pdir else None
+            if not save:
+                return None
+            key = f"{game}|{save['path']}|{save['mtime']}"
+            if db.setting("nl_alert_seen", "") == key:
+                return None
+            db.set_setting("nl_alert_seen", key)
+            if time.time() - save["mtime"] > FRESH:
+                return None
+            avg = avg_profit_per_km(game)
+            if not avg or avg <= 0:
+                return None
+            d = compute(u, game, pdir, limit=3)
+            best = d["rows"][0] if d["rows"] else None
+            if not best or best["profit"] <= 0 or best["per_km"] < avg * GREAT:
+                return None
+            unit, per = _units()
+            text = (f"Great load in your save: {best['from_city']} → {best['to_city']}, {best['cargo']}. About "
+                    f"{money_txt(best['profit'])} ({money_txt(best['per_km'] * per, 2)}/{unit}, "
+                    f"{round((best['per_km'] / avg - 1) * 100)}% above your average), "
+                    f"{'~' if best.get('rough') else ''}{round(best['empty_km'] / per):,} {unit} empty.")
+            db.notify(uid, text, "/next-load", "success")
+            log.info("great load: %s", text)
+            return text
+    except Exception:  # noqa: BLE001  # the telemetry loop must keep going
+        log.exception("great-load alert failed")
+        return None

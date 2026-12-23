@@ -1,0 +1,44 @@
+FLEET MANAGER PRO - GETTING STARTED
+Free. No licence key, no account. Windows 10 or 11, 64-bit.
+
+Download:  https://github.com/jpoblocki77/fleet-manager-pro/releases/latest/download/Fleet-Manager-Pro-Windows.zip
+Website and full guide:  http://fleetmanager.servehttp.com:8080
+
+
+1. INSTALL
+   Unzip the download and double-click  Fleet Manager Pro Setup.exe .
+   No administrator password is needed.
+
+   If Windows says "Windows protected your PC":
+   the program is new and not code-signed, so Windows warns about it at first.
+   Click  More info , then  Run anyway .
+
+   If Microsoft Defender removes it (a false alarm): open Windows Security >
+   Virus & threat protection > Protection history, click the Fleet Manager Pro
+   entry and choose  Restore  or  Allow on device .
+
+   When the Setup finishes, your browser opens Fleet Manager Pro. Create your
+   company and owner account, and keep that password safe.
+
+
+2. INSTALL THE GAME PLUGIN (so it sees your truck and logs your jobs)
+   In Fleet Manager Pro: Settings > Telemetry > Game plugin, click  Install
+   next to American Truck Simulator and/or Euro Truck Simulator 2.
+   Start the game. When it asks about "advanced SDK features", click  OK .
+   Settings > Telemetry should now say "connected".
+
+
+3. SET THE SAVE FORMAT (so your company money follows your game save)
+   With the game closed, open this file in Notepad:
+     Documents\American Truck Simulator\config.cfg
+     (or Documents\Euro Truck Simulator 2\config.cfg)
+   Find the line  uset g_save_format  and change it to:
+     uset g_save_format "2"
+   Save the file, start the game and save once (an autosave counts too).
+   Then in Fleet Manager Pro open Save game (in the menu) and link your game profile.
+
+
+That's it: drive as normal and your deliveries, fuel, fines and pay are logged
+by themselves. Start Fleet Manager Pro before you drive. It runs in the background:
+its icon is in the system tray by the clock. Click it to open the app, or
+right-click it to stop it.

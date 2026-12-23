@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What's new - Fleet Manager Pro</title>
+<meta name="description" content="Every Fleet Manager Pro update and what it added or fixed, newest first.">
+<style>
+:root{--bg:#f4f7fb;--card:#fff;--ink:#1b2a41;--muted:#4c6283;--line:#d3dcea;--accent:#c8102e}
+@media (prefers-color-scheme:dark){:root{--bg:#071327;--card:#0d203d;--ink:#e8eef8;--muted:#93a7c6;--line:#1d3a66;--accent:#f0556d}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Segoe UI",system-ui,sans-serif}a{color:var(--accent)}
+header{background:linear-gradient(135deg,#050e1c,#15325e);border-bottom:5px solid #c8102e;color:#fff;padding:44px 20px;text-align:center}
+header h1{margin:0;font-size:clamp(28px,5vw,42px);line-height:1.15}header p{margin:8px auto 0;color:#b9cbe6;max-width:62ch}header a{color:#fff}
+main{max-width:860px;margin:0 auto;padding:24px 20px}
+article{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 26px;margin:0 0 14px}
+article h2{margin:0;font-size:22px;color:var(--accent)}.meta{margin:2px 0 10px;color:var(--muted);font-size:14px}
+article ul{margin:0;padding-left:22px}article li{margin:4px 0}
+footer{text-align:center;color:var(--muted);font-size:13px;padding:10px 20px 40px}
+.site-links{margin:16px auto 0!important;max-width:none!important;font-size:14.5px;line-height:2}.site-links a,.site-links b{margin:0 9px;white-space:nowrap}header .site-links a,header .site-links b{color:#fff}.site-links a{text-decoration:none;border-bottom:1px solid currentColor}.site-links a:hover,.site-links a:focus-visible{border-bottom-width:2px}footer .site-links{margin:0 auto 8px!important}footer .site-links a{color:var(--accent)}footer .site-links b{color:var(--ink)}
+</style>
+</head>
+<body>
+<header><h1>What's new</h1>
+<p>Every update, newest first. Fleet Manager Pro checks for updates by itself and shows these notes when one arrives.</p>
+<p class="site-links"><a href="index.html">Home</a> <a href="features.html">Features guide</a> <a href="install.html">Installation guide</a> <a href="faq.html">FAQ &amp; troubleshooting</a> <b aria-current="page">What's new</b> <a href="downloads/">Downloads</a></p>
+<p><a href="https://discord.gg/uZF8HbfyUD" target="_blank" rel="noopener">Join our Discord</a></p></header>
+<main>
+<article id="v2-2-29"><h2>2.2.29</h2><p class="meta">December 22, 2026</p>
+<ul>
+<li><b>Told when you are fired</b>: the person fired now gets a pop-up too, on their open page and in the game or stream overlay, and a message on the sign-in page if they were away</li>
+<li><b>Fill-ups and loaded saves</b>: loading an older save now takes back any fill-up the game no longer has (the charge, fuel card lines, savings and fuel contract litres), and the driver gets a notice</li>
+</ul></article>
+<article id="v2-2-26"><h2>2.2.26</h2><p class="meta">December 20, 2026</p>
+<ul>
+<li><b>Hire and fire toasts</b>: the Owner and Managers get a pop-up on any open page, in the game overlay and as a Windows notification whenever someone is hired, fired or leaves the company</li>
+<li><b>Registration and permits</b>: trucks now need a registration renewed on time, and overweight permits let a truck haul heavy loads without weigh-station fines</li>
+<li><b>Emissions</b>: a new page works out each load&#x27;s CO2, and loads at or under your target earn a green bonus</li>
+<li><b>Parts auto-reorder</b>: the shop can buy more kits by itself when stock runs low</li>
+<li><b>Reputation</b>: clean roadside inspections raise it; violations, out-of-service orders, overweight weigh-station stops and cargo claims lower it</li>
+<li><b>On-time badge</b>: short and mid-length loads no longer show likely late. The clock starts at the pickup, the badge assumes you start rested, and it compares with the time the game gave your own past loads of a similar length</li>
+<li><b>Rest first</b>: when your logbook is nearly out, the on-time badge says (rest first) so you know to sleep before taking the load</li>
+<li><b>Likely-late warning on the Dispatch Board</b>: each open or assigned contract shows Likely late, Tight or On time under its deadline, worked out from the distance left and how fast your drivers really drive</li>
+<li><b>Best next load</b>: Best next load, Best short loads and the Dashboard card update by themselves when the game saves</li>
+<li><b>Approve all expense claims</b>: the Owner approves every waiting claim at once, their own included; each is paid with that person&#x27;s next pay</li>
+<li><b>Own expense claims</b>: the Owner can now approve or reject their own claims (others still can&#x27;t decide their own)</li>
+<li><b>My companies</b>: a company you left drops off the list, and rejoining replaces the old entry</li>
+<li><b>Driver connect files open once</b>: Fleet Manager Pro no longer starts each Connect-to-&lt;company&gt;.bat twice when it opens</li>
+<li><b>Sign in with Discord fix</b>: Settings lists the addresses join-code drivers use, and a sign-in from an address missing from the Discord app&#x27;s Redirects says which address to add instead of Discord&#x27;s &quot;Invalid OAuth2 redirect_uri&quot;</li>
+<li><b>Urgent loads on time</b>: urgent and high-priority loads are no longer cut twice for urgency, so urgent short loads show tight or on time instead of likely late</li>
+</ul></article>
+<article id="v2-2-17"><h2>2.2.17</h2><p class="meta">December 17, 2026</p>
+<ul>
+<li><b>Connect drivers with a join code</b>: the Owner presses Invite, the driver types the code into Team &#8594; Join a company, with no port forwarding, firewall or certificate steps (end-to-end encrypted through the Fleet Manager server; the direct connection stays under &quot;advanced&quot;)</li>
+<li><b>Delivery reputation</b>: on-time deliveries, cargo damage and accidents now shape the deals you&#x27;re offered and what you&#x27;re paid</li>
+<li><b>Reputation can improve</b>: a perfect load adds +1, every 5th in a row adds +3, and gains double while you&#x27;re under 50</li>
+<li><b>On-time badges</b>: Best loads, Best short loads and their Cargo Market sections show whether you can deliver on time, counting the 30-minute break and 10-hour sleep</li>
+<li><b>Buy out another player&#x27;s company</b>: turn on &quot;Open to buyout offers&quot; in Settings and other players can offer the app&#x27;s valuation from Mergers (VTC Finder or company ID); when the Owner accepts, everything moves over, encrypted, and the seller&#x27;s Owner and managers join the buyer as Drivers</li>
+<li><b>Best Cargo Market loads</b>: Best next load also lists the best jobs for your own trailer, to take in the game&#x27;s Cargo Market, under their own heading</li>
+<li><b>Cargo Market on Best short loads</b>: Best short loads lists the best short jobs for your own trailer under a Cargo Market heading</li>
+<li><b>Connection files at start</b>: Fleet Manager Pro runs every driver connection file in its folder when it starts, so your truck goes to each company; turn it off in Settings &gt; Auto start</li>
+<li><b>More drivers at once</b>: the app now serves 32 requests at the same moment, up from 12</li>
+<li><b>Fee saves</b>: a Fees paid or Fees Received slot replaced by a newer one before it was loaded now goes to the Recycle Bin too, so it can&#x27;t take the fees out twice</li>
+<li><b>ATS-only miles on VTC profiles</b>: VTC profile pages show miles instead of km when ATS only is selected</li>
+</ul></article>
+<article id="v2-2-13"><h2>2.2.13</h2><p class="meta">December 16, 2026</p>
+<ul>
+<li><b>Mod cargo on Dispatch</b>: Scan for map mods also finds the cargo your cargo mods add (and mod cargo in your save&#x27;s jobs) and lists it as Mod cargo in the New contract cargo list</li>
+<li><b>Put into game with mod cargo</b>: contracts with a mod cargo can be sent to the game like any other cargo</li>
+<li><b>Fees Received save gets every earning</b>: broker premiums, customer and contract bonuses, hazard pay, terminal bonuses, market premiums, fuel, insurance, warranty and holiday pay all go into the save in full, never with charges taken off first</li>
+<li><b>Fees paid goes out on its own</b>: the Save game page shows the money to put in and the fees to take out separately, each with its own button</li>
+<li><b>Missed money added once</b>: earnings from the 30 days before the save was linked go into the Fees Received save one time</li>
+<li><b>Save sync</b>: the save is no longer synced back; fees paid and fees received still are</li>
+<li><b>Delete returned trucks</b>: a Delete returned button on Fleet &amp; Garages and Trucks, and a Delete button on each returned truck&#x27;s row</li>
+<li><b>Delete sold trucks</b>: a Delete sold trucks button that clears only the sold ones, and a Delete button on each sold truck&#x27;s row</li>
+<li><b>Sell unused garages</b>: a garage with no truck, trailer or driver based there shows Sell, and Sell unused sells them all for what they cost</li>
+<li><b>Units everywhere</b>: every page shows miles under ATS only and kilometres under ETS2 only, including driver pay, fuel, leasing and how-to tips</li>
+<li><b>ATS only / ETS2 only everywhere</b>: Rivals, buyouts, fuel contracts, scorecards, Insights, accident reports, customer contracts, Marketing and hired drivers&#x27; trucks show only the picked game</li>
+<li><b>Settings search</b>: find any setting by name, in your own units</li>
+<li><b>Settings changes</b>: changed settings are marked, each with a Reset to default</li>
+<li><b>Settings export and import</b>: copy your settings to another company; secrets like webhooks and passwords are never included</li>
+<li><b>Settings history</b>: see who changed what and when, with Undo</li>
+<li><b>Cargo Market send fix</b>: a loaded company trailer left in your save no longer blocks the job; it goes on your own empty trailer</li>
+<li><b>Insurance mods</b>: marked compatible with your installed game version so the game no longer shows them as outdated</li>
+</ul></article>
+<article id="v2-2-08"><h2>2.2.08</h2><p class="meta">December 14, 2026</p>
+<ul>
+<li><b>Driving scorecard and trip replay</b>: every delivered load gets a 0-100 drive score for harsh braking, speeding and bumps, with a replay of the trip&#x27;s key moments, dispatcher coaching notes and an optional safe-trip bonus</li>
+<li><b>Roadside events</b>: weigh-station checks, breakdowns that need a tow and cargo theft on long stops can happen on the road, each with its own costs</li>
+<li><b>Safety rating</b>: roadside events and drive scores set a CSA-style Satisfactory, Conditional or Unsatisfactory rating that raises or lowers what shippers pay per load</li>
+<li><b>Rival buyouts</b>: when the company is in the red a rival may offer to buy some of your trucks, and you can bid to take over a struggling rival after due diligence</li>
+<li><b>IPO and shares</b>: take the company public, follow a weekly share price, grant drivers stock options and declare quarterly dividends</li>
+<li><b>Weekly newsletter</b>: an auto-drafted company newsletter with loads, top drivers, the safest driver, achievements, new members, roadside events, rivals and money, held for review and optionally posted to Discord</li>
+<li><b>Home garage or terminal</b>: assign each driver a home garage or terminal from their profile; it shows on the Drivers page and the Fleet garages table</li>
+<li><b>Shipper tenders</b>: the Tenders page follows the game filter, so ATS-only no longer shows ETS2 lanes</li>
+<li><b>Deleted jobs</b>: removing a job now clears its drive moments, coaching notes and bonus records so a new job never picks them up</li>
+<li><b>Company Finder</b>: a new page that searches every company in the game and your map mods and shows which cities each one is in, linked from the menu and from Dispatch</li>
+<li><b>Map mods by name</b>: Scan for map mods now reads the mods active in your game profile and shows each mod&#x27;s real city, state and company names instead of internal codes</li>
+<li><b>Trip planner with dispatcher loads</b>: picking a dispatcher contract for a leg fills in its cargo, cities, pay and weight and locks them so the plan matches the contract</li>
+<li><b>Link Discord fixed</b>: the Link Discord button on My Profile no longer gets blocked by the browser&#x27;s security policy</li>
+<li><b>Secrets hidden in the logs</b>: Twitch and Discord codes and tokens are masked in the app&#x27;s log files</li>
+<li><b>Safer Fees save clean-up</b>: a loaded Fees save goes to the Recycle Bin only if it still holds what the app wrote, so a save you played on is left alone</li>
+<li><b>Look and feel</b>: cleaner cards, tables, badges and forms, fixed Shop and Terminals grids, currency in the Shop total and a more readable side menu in the light theme</li>
+<li><b>Branch offices 2.0</b>: pin terminals on the map, turn a terminal into a garage, give branch managers power over their own drivers&#x27; jobs and expense claims, set branch goals with standings, and move trucks between branches</li>
+<li><b>Company search on Dispatch</b>: find any company by name and see its depots straight away</li>
+<li><b>Map-mod depots</b>: Dispatch can scan your installed map mods and list their companies and depots (on the PC that runs the game)</li>
+<li><b>Garage parts discount</b>: trucks based at a garage terminal use 10% fewer parts kits on repairs</li>
+<li><b>Shop repairs in Fees Received</b>: money saved by repairing in your own shop is booked back to the game under Fleet Manager Pro Fees Received (needs a linked save)</li>
+<li><b>Mechanic hiring pool</b>: choose from 10 candidates a week, each with a skill level (1 to 5), a speed and a specialty (engine, transmission, cabin, chassis or wheels); pay rises with speed, and each waiting truck goes to the fastest free mechanic for it</li>
+<li><b>Mechanic training</b>: send a mechanic on a 2-day course to go up a level, making them faster</li>
+<li><b>Bulk parts discount</b>: 10% off 50 kits or more, 15% off 100 and 20% off 250, with a running total on the Buy parts card and the tiers set in Settings</li>
+<li><b>Sign in with Discord</b>: link your Discord account once on My Profile, then sign in with one click from the sign-in page; your password keeps working</li>
+<li><b>Discord sign-in setup</b>: the Owner pastes the Discord app&#x27;s Client ID and Client Secret in Settings &gt; Integrations, with the redirect addresses to copy into the Developer Portal</li>
+<li><b>Join our Discord</b>: a larger button that is always in view, in the top bar, at the bottom of the sidebar and on the sign-in page</li>
+<li><b>Delete a player&#x27;s records</b>: the Owner can delete one player&#x27;s loads, expenses, fuel, pay lines, logs and XP from their profile, and nobody else&#x27;s records are touched</li>
+<li><b>Company balance kept</b>: one adjustment line keeps the company account exactly the same after deleting a player&#x27;s records</li>
+<li><b>Former driver clean-up</b>: the Drivers page can delete the loads and pay kept as Former driver after firing someone</li>
+</ul></article>
+<article id="v2-2-02"><h2>2.2.02</h2><p class="meta">December 12, 2026</p>
+<ul>
+<li><b>Rival companies</b>: 3-5 computer-run rivals per game compete for broker offers in their home regions; a new Rivals page shows market share, your deliveries push them back, and a rival that goes broke can be bought out with its trucks</li>
+<li><b>Customer contract renewals</b>: a missed week now costs a penalty and reputation, renewals let you accept, counter-offer once or walk away, and the dashboard shows contract loads due this week</li>
+<li><b>VTC seasons</b>: quarterly standings for loads, distance, revenue, safety and kudos, with medals, XP, a Hall of Fame and an optional cash bonus paid only after the Owner approves it</li>
+<li><b>Budget planner</b>: a monthly budget per category with budget against actual, a month-end projection, alerts at 80% and 100%, a copy-last-month button and a 12-month trend</li>
+<li><b>Multi-stop trip planner</b>: chain 2-5 loads with fuel stops, breaks and rests, deadhead, whole-trip profit and a deadline check, then save the trip, assign it to a driver and track it leg by leg</li>
+<li><b>Regional terminals</b>: rent yards in cities with parking slots, rent and a branch manager; trucks and drivers get a home terminal, loads to or from a terminal city earn a bonus, and each terminal has its own monthly profit and loss</li>
+<li><b>Shipper tenders</b>: shippers put lanes out to tender and you bid a rate per mile or km against the rival companies; won lanes pay at least your bid, with penalties for loads short of the volume or a low on-time rate</li>
+<li><b>Repair shop</b>: hire mechanics and stock parts to fix trucks in-house for less than the dealer; a truck in the shop is off the road until it&#x27;s done and the credit comes off the next in-game repair bill</li>
+<li><b>Weather and road events</b>: every region gets a daily forecast with rain, fog, snow, storms or roadworks; loads in bad weather earn hazard pay and XP, and the trip planner warns about them</li>
+<li><b>Freight market</b>: each region has a weekly rate index, busy regions pay a market premium, and broker offers, Best Next Load, the trip planner and a Best lanes this week list all use it</li>
+<li><b>Owner-operator for the Owner</b>: the Owner can get a truck of their own on My Bank and use the truck and trailer markets even when drivers can&#x27;t become owner-operators</li>
+<li><b>In-game calendar</b>: the dashboard calendar runs on the game clock and highlights the in-game day of the week, with dates like Sept. 25</li>
+<li><b>Schedule calendar</b>: a real-date month calendar on the dashboard shows who has time off, the last day of each VTC season and, for the Owner and Managers, the days brokers have to pay by</li>
+<li><b>Accident reports</b>: the Owner can now review their own reports, since nobody ranks above them; everyone else still needs someone else to review theirs</li>
+<li><b>Next Load diesel tip</b>: now says &quot;less than the most expensive on the way&quot; instead of &quot;dearest&quot;, so it&#x27;s clearer what the saving is compared with</li>
+<li><b>Fuel tax</b>: picking a quarter that isn&#x27;t on the list now always falls back to the latest quarter</li>
+<li><b>Security pass</b>: every warning from a full code security scan was reviewed and resolved, with no vulnerabilities found</li>
+</ul></article>
+<article id="v2-1-36"><h2>2.1.36</h2><p class="meta">December 12, 2026</p>
+<ul>
+<li><b>Company polls</b>: ask the whole company a question, anonymous if you like, with the results posted to Discord</li>
+<li><b>Accident reports</b>: drivers report crashes and a reviewer decides fault, which affects Safety and can charge part of the repair</li>
+<li><b>Company handbook</b>: write the company rules; members sign them and get a reminder until they do</li>
+<li><b>Welcome checklist</b>: new members get their first steps to tick off, with XP for finishing</li>
+<li><b>Role permissions</b>: choose which roles may run recruitment, polls, accident reviews and other Manager tasks</li>
+<li><b>Renamed roles</b>: the built-in roles can be renamed in Settings &gt; Roles and the new names show everywhere</li>
+<li><b>Load Brokers</b>: with ATS only or ETS2 only picked in the Game box, you see only that game&#x27;s offers and deals</li>
+<li><b>Updates and uninstall</b>: in-app updates run the Setup, and uninstalling closes the running app and removes the desktop launchers</li>
+<li><b>Features guide</b>: 36 new step-by-step guides for the newest features</li>
+</ul></article>
+<article id="v2-1-33"><h2>2.1.33</h2><p class="meta">December 11, 2026</p>
+<ul>
+<li><b>Trailer Market</b>: the company can list its trailers for sale, and owner-operators can buy them, just like the Truck Market</li>
+<li><b>Leave the company</b>: every member except the Owner has a link under Team to leave the company on their own, without being fired</li>
+<li><b>Side menu stays put</b>: clicking a link in the left-hand menu no longer jumps the menu back to the top</li>
+<li><b>Role colours and pay</b>: every built-in role (Trainee, Driver, Dispatcher, Manager, Owner) can now have its own name-tag colour and default pay rate, under Settings &gt; Roles</li>
+<li><b>Profile pay rate</b>: a member&#x27;s profile now shows the rate they are really paid, including their role&#x27;s rate</li>
+</ul></article>
+<article id="v2-1-28"><h2>2.1.28</h2><p class="meta">December 10, 2026</p>
+<ul>
+<li><b>Drive for several companies</b>: run each company&#x27;s connection file and one window sends your truck to all of them (up to 8)</li>
+<li><b>Owner-operators on the online Apply page</b>: the public Apply link and VTC Finder offer &quot;Owner-operator on contract&quot; with your terms and a truck box, and those applications reach Recruitment as owner-operators</li>
+<li><b>Owner-operator applications</b>: the Apply page offers &quot;Owner-operator on contract&quot; whenever applying on contract is allowed, even with owner-operators turned off (they&#x27;re paid as a company driver until you turn them on)</li>
+<li><b>Uninstaller cleanup</b>: uninstalling removes every program file, including ones added by updates, then asks whether to also delete your company data (No is the default)</li>
+</ul></article>
+<article id="v2-1-23"><h2>2.1.23</h2><p class="meta">December 10, 2026</p>
+<ul>
+<li><b>Truck trade-in</b>: put an old truck&#x27;s value toward a new one when you buy</li>
+<li><b>Retirement cash-out</b>: take retirement savings out without the early penalty once you qualify</li>
+<li><b>Owner dividends</b>: pay yourself a dividend from company profit</li>
+<li><b>Fuel card limits</b>: set a weekly spending limit on each driver&#x27;s fuel card</li>
+<li><b>Truck Market</b>: browse used trucks for sale and buy one for your fleet</li>
+<li><b>Pay raises</b>: give a driver a raise by a percentage from their profile</li>
+<li><b>Truck warranties</b>: buy a warranty that covers repair bills on a truck</li>
+<li><b>Diesel price alerts</b>: get told when diesel drops below a price you set</li>
+<li><b>Performance reviews</b>: rate each driver once a quarter on safety, on-time delivery and fuel, with suggested scores</li>
+<li><b>Overtime pay</b>: driving past a weekly hours limit pays extra</li>
+<li><b>Cargo damage claims</b>: badly damaged loads bring a customer claim, optionally shared with the driver</li>
+<li><b>Paid time off</b>: drivers earn paid days off from driving hours and can use them when booking time off</li>
+<li><b>Expense claims</b>: drivers send meal, parking, lodging and other costs for the Owner to approve, paid on payday</li>
+<li><b>Annual truck inspections</b>: trucks need an inspection every year, with overdue and due-soon badges and a roadside fine when overdue</li>
+<li><b>Fuel-efficiency bonus</b>: drivers earn a bonus on loads that use less fuel than the fleet average</li>
+</ul></article>
+<article id="v2-1-22"><h2>2.1.22</h2><p class="meta">December 10, 2026</p>
+<ul>
+<li><b>Trucks page</b>: a new page lists every truck in the company, with its driver, garage, wear and loads, plus hired drivers&#x27; trucks from the save</li>
+<li><b>Delete old trucks</b>: trucks that were sold or returned can now be deleted from the Trucks page</li>
+<li><b>Savegame spending</b>: garage upkeep, insurance, corporate tax and fuel tax charged by Fleet Manager Pro now come out of the game&#x27;s bank through the Fees paid save, along with maintenance, repairs and fines</li>
+<li><b>My Bank spending</b>: a driver&#x27;s income tax and household bills now come out of their own save the same way</li>
+<li><b>Hand-entered expenses</b>: expenses you enter by hand are never taken out of the game&#x27;s bank, only kept on top of it</li>
+<li><b>Automatic Fees paid save</b>: written by itself once 100 or more is owed, no longer waiting for the Dashboard reminder amount</li>
+</ul></article>
+<article id="v2-1-21"><h2>2.1.21</h2><p class="meta">December 9, 2026</p>
+<ul>
+<li><b>Allow through firewall</b>: now works when Windows started Fleet Manager Pro through a short folder name (like FLEETM~1), because the rule and the check use the program&#x27;s full path</li>
+<li><b>Firewall errors</b>: when Windows refuses the firewall rule, you now see Windows&#x27; own reason instead of only an error number</li>
+</ul></article>
+<article id="v2-1-20"><h2>2.1.20</h2><p class="meta">December 9, 2026</p>
+<ul>
+<li><b>Firewall check fixed</b>: the Connect a driver page reads Windows Firewall again instead of failing with &quot;The handle is invalid&quot;, so it shows whether drivers can get through</li>
+</ul></article>
+<article id="v2-1-19"><h2>2.1.19</h2><p class="meta">December 9, 2026</p>
+<ul>
+<li><b>Bring in your company from another copy</b>: when a new copy of Fleet Manager Pro starts with no company, the first screen lists the other copies on this PC that have one, with their members, jobs and when they were last used, and brings the one you pick in with one click (your old copy is left untouched)</li>
+<li><b>Safer move files</b>: a move file&#x27;s company database is checked for damage before it is restored</li>
+</ul></article>
+<article id="v2-1-18"><h2>2.1.18</h2><p class="meta">December 9, 2026</p>
+<ul>
+<li><b>Kudos</b>: give a teammate a &#128079; with a short note on their delivered load or their profile (five a day), with Team Player and Crowd Favourite achievements</li>
+<li><b>Driver of the Month</b>: everyone except trainees votes in the last days of each month; the winner gets XP, a &#127942; badge and a Discord post</li>
+<li><b>Milestones and anniversaries</b>: notices and Discord posts for the 100th load, distance and revenue milestones and work anniversaries, plus a Celebrations card on the dashboard</li>
+<li><b>Referral bonus</b>: each member gets a referral link; when the driver they bring in is hired and delivers a few loads, the referrer gets XP and a cash bonus on payday</li>
+<li><b>Profit share</b>: after a profitable month a share of the profit is split among the drivers, paid on payday only after a Manager approves it (off by default, Settings &gt; Economy)</li>
+<li><b>Search</b>: Ctrl+K or / finds any page, job, driver, truck, customer, event or city in one box</li>
+<li><b>Custom roles</b>: add your own roles (Senior Driver, Night Dispatcher...) with a name, colour and pay rate in Settings &gt; Roles</li>
+<li><b>Clean-run streaks</b>: Records shows loads in a row with under 1% damage and no fines, with new streak achievements</li>
+<li><b>Trainee promotion and mentors</b>: trainees see their progress to Driver, Managers are told when they&#x27;re ready, and mentors earn XP for their trainees&#x27; clean loads</li>
+<li><b>Time off</b>: book days away on your profile; Dispatch won&#x27;t assign loads to someone who&#x27;s off</li>
+<li><b>Calendar feed</b>: add company events and your load deadlines to Google, Outlook or Apple Calendar</li>
+<li><b>Explored cities</b>: the Fleet Map shows which cities the company has visited and which nobody has, with a First visit notice</li>
+<li><b>Co-driver voice</b>: the co-driver screen can speak speed limits, low fuel, rest breaks and cargo damage</li>
+<li><b>Owner-operators on contract</b>: owner-operators can apply to join the company on a contract, with renew and end reminders</li>
+<li><b>Safety ranking</b>: the leaderboard can rank by Safety (time within the speed limit times cargo condition)</li>
+<li><b>VTC profile</b>: the distance you ask of drivers is now per month instead of per week</li>
+</ul></article>
+<article id="v2-1-17"><h2>2.1.17</h2><p class="meta">December 9, 2026</p>
+<ul>
+<li><b>Always-on start</b>: Settings &gt; Auto start can now start Fleet Manager Pro when you sign in to Windows, so the phone app, tablet and Discord bot work even with no game open</li>
+<li><b>Episode notes</b>: every delivered job has a ready-to-copy YouTube title, description, tags and a Discord/X post, with pay left out unless you add it</li>
+<li><b>Stream chat commands</b>: viewers type !load, !route, !eta, !truck or !fmp in your Twitch or YouTube live chat and your own account answers from the live game (Settings &gt; Discord &gt; Stream chat commands)</li>
+<li><b>Co-driver screen</b>: a new full-screen page of big readings (speed, route, time left, fuel, hours) for a tablet or phone beside the wheel that keeps the screen awake</li>
+<li><b>Tablet home screen</b>: Add to home screen now works on Android tablets whose browser hid the install option</li>
+</ul></article>
+<article id="v2-1-16"><h2>2.1.16</h2><p class="meta">December 8, 2026</p>
+<ul>
+<li><b>Hand-entered expenses</b>: expenses you add under Expenses or Finance are now taken out of the game&#x27;s bank too, through the Fees paid save slot written at save sync</li>
+</ul></article>
+<article id="v2-1-15"><h2>2.1.15</h2><p class="meta">December 8, 2026</p>
+<ul>
+<li><b>Phone app on tablets</b>: a tablet that can&#x27;t install the app now says why (it doesn&#x27;t trust this PC&#x27;s certificate yet) and points to the phone certificate that fixes it</li>
+<li><b>iPad</b>: recognised properly, so it gets the Add to Home Screen steps and the right notification help</li>
+<li><b>Install help</b>: steps for Android tablets, where the Share button is on iPad, and the Samsung path for installing the phone certificate</li>
+<li><b>Connect a Tablet</b>: the last step now explains that the phone certificate is needed to install the app</li>
+</ul></article>
+<article id="v2-1-14"><h2>2.1.14</h2><p class="meta">December 8, 2026</p>
+<ul>
+<li><b>Not paid yet</b>: the Dashboard shows a banner when abandoned loads were in fact delivered in the game and still need paying, with a button to check and pay them</li>
+<li><b>Save check</b>: the Check button says how many abandoned loads it found delivered in the save</li>
+<li><b>Close lost loads</b>: loads the save doesn&#x27;t show delivered are listed under Not in the save, and can be closed as not delivered in one go</li>
+<li><b>Owner-operator break-even</b>: the comparison card says above what distance a week owning a truck pays more, or that it never does at these rates</li>
+<li><b>Drivers page comparison</b>: Dispatchers, Managers and the Owner see company pay against owner-operator pay for every driver, over the last 30 or 90 days</li>
+<li><b>Sort by owner-operator gain</b>: the Drivers page can be sorted by who&#x27;d gain most as an owner-operator</li>
+<li><b>Owner-operator notification</b>: with owner-operators on, a company driver whose own truck would have paid more in each of the last 4 weeks is told about it, at most once a month</li>
+</ul></article>
+<article id="v2-1-13"><h2>2.1.13</h2><p class="meta">December 8, 2026</p>
+<ul>
+<li><b>Customer penalties and bonuses</b>: customer penalties are now taken out of the game&#x27;s bank through the Fees paid save, and customer and contract bonuses are put in through the Fees Received save</li>
+<li><b>Fees paid slot</b>: a new setting writes the Fees paid save by itself at every game save once your fees reach the reminder amount</li>
+<li><b>Dashboard banners</b>: the dashboard tells you when a fee save is waiting to be loaded in the game, and when money Fleet Manager Pro earned isn&#x27;t in the game&#x27;s bank yet, with a button to put it in the save</li>
+<li><b>Abandoned loads paid from the save</b>: a load the tracker gave up on but that the save shows delivered is paid by itself within 7 days, or from the job page with &quot;Look in the save&quot;</li>
+<li><b>Why a load was abandoned</b>: the job&#x27;s history now says why the tracker gave up on it (another job started, or you were off the job too long)</li>
+<li><b>Fee save history</b>: the Save game page lists every fee save written, with its amount and whether it was loaded, replaced or undone</li>
+<li><b>Recycle Bin for fee saves</b>: a fee save the game has loaded is moved to the Recycle Bin, so you can still get it back</li>
+<li><b>Driver savings on the driver&#x27;s profile</b>: savings interest, retirement growth and the company match are now kept on the driver&#x27;s own profile</li>
+<li><b>Company driver vs owner-operator</b>: the driver page compares what the driver made as a company driver with what they would make as an owner-operator over the last 30 days</li>
+<li><b>Join our Discord</b>: a Join our Discord link in the menu under Community and on the sign-in page</li>
+</ul></article>
+<article id="v2-1-12"><h2>2.1.12</h2><p class="meta">December 7, 2026</p>
+<ul>
+<li><b>Best Short Loads</b>: a page of its own in the menu, under Best Next Load, ranking only jobs with a loaded drive under 500 mi (800 km), with the same filters (starting city, max distance, heading home, state, fits my hours)</li>
+<li><b>Best Next Load</b>: the short-loads table at the bottom is replaced by a card naming the best short load, with a button to Best Short Loads</li>
+<li><b>Dashboard</b>: the best short load on the Best next load card now links to Best Short Loads</li>
+</ul></article>
+<article id="v2-1-11"><h2>2.1.11</h2><p class="meta">December 6, 2026</p>
+<ul>
+<li><b>Income page</b>: every bit of money coming into the company in one place (freight, sales and money by hand), with filters and a CSV export</li>
+<li><b>Money Calendar</b>: each payment the company has coming, on the day it falls due, with the expected balance for every day and a warning before it goes below zero</li>
+<li><b>What-if Planner</b>: try buying a truck, hiring a driver, taking a loan or opening a garage and see what it does to the next 4 weeks of cash, the monthly profit and the credit score, without changing anything</li>
+<li><b>Break-even rate</b>: what a load has to pay per mile or km to make the company money, fixed costs included; Next Load jobs and broker offers below it are marked &quot;loses money&quot;</li>
+<li><b>In-game overlay</b>: new Expected profit and Break-even fields show what the current load will make and whether it pays above your break-even</li>
+<li><b>Idle trucks</b>: the Fleet page lists trucks that sat without a load in the last 30 days, what those days cost and whether to give them a driver, return the lease or sell them</li>
+<li><b>Overlay fix</b>: the in-game overlay no longer stops working when it is opened with an overlay key during a job</li>
+<li><b>Release notes</b>: a blank line between features so they are easier to read</li>
+</ul></article>
+<article id="v2-1-10"><h2>2.1.10</h2><p class="meta">December 6, 2026</p>
+<ul>
+<li>Fuel contracts in American Truck Simulator are now bought and shown in US gallons, with a price per gallon (Euro Truck Simulator 2 stays in litres)</li>
+</ul></article>
+<article id="v2-1-9"><h2>2.1.9</h2><p class="meta">December 5, 2026</p>
+<ul>
+<li><b>Cash-flow forecast on Finance</b>: the next 4 weeks of money in and out (load income, loan and lease payments, garage upkeep, truck insurance and the usual running costs), with a warning to the Owner when the company account is heading below zero.</li>
+<li><b>Fuel tax (Finance, Fuel tax)</b>: an IFTA report for each quarter in American Truck Simulator, with the distance driven and diesel bought in each state and what is owed or refunded; the Owner files a closed quarter and the company pays or gets the difference. In Euro Truck Simulator 2 the same report shows each country&#x27;s fuel duty.</li>
+<li><b>Savings account on My Bank</b>: move money in and out, earn a little interest every Friday (Settings, Economy), have a share of each payday saved automatically, and keeping a balance helps your credit score. Savings also count toward an own truck&#x27;s down payment.</li>
+<li><b>Per diem (Settings, Economy, off to start)</b>: a daily allowance on payday for each day that ends away from your home city&#x27;s state or country. It isn&#x27;t taxed, and it shows on pay slips and the yearly tax summary.</li>
+<li><b>Off-site backups (System)</b>: each daily backup can also be saved, encrypted with your passphrase, to a folder you pick, such as a USB drive or a OneDrive, Google Drive or Dropbox folder. Restore a copy from the same page.</li>
+<li>Customer invoices (Settings, Economy, Paid at delivery to start): with payment terms, a delivered load&#x27;s pay comes in when the shipper pays its invoice. Trusted customers pay on time and poor ones late; the Owner is told when one is past due and can get paid now for a small factoring fee on the Invoices page, and the cash-flow forecast counts what&#x27;s due.</li>
+<li><b>Retirement plan (My Bank, Retirement)</b>: put up to 15% of each payday in before income tax, the company matches part of it (Settings, Economy), and it grows every week. The match is the driver&#x27;s after 26 weeks; taking money out early costs income tax and a 10% penalty.</li>
+<li><b>Load brokers (Load Brokers)</b>: brokers offer extra pay for a load on a lane your company already runs. Accept, decline or ask for more; push a little and they may meet you, push too hard and they walk away. A booked load pays its extra when it&#x27;s delivered within 72 hours and the broker pays the invoice on its own terms; with a linked save the extra is kept on top of the save, and the Save game page puts it in the in-game bank as a new numbered save.</li>
+<li><b>Phone app</b>: install Fleet Manager Pro on a phone or tablet from the new Phone App page. It opens like an app, shows pages you already opened when there&#x27;s no signal, and every notification also goes to the phone, encrypted, even when the app is closed (Settings, Company). Phones on your own network need the Owner&#x27;s phone certificate once, which the same page makes and explains.</li>
+<li><b>Company Growth</b>: a new menu section with new ways to spend the company&#x27;s money (Settings, Economy turns it off). With a linked save, all of this spending is kept on top of the save like the other company costs.</li>
+<li><b>Training (Company Growth)</b>: put drivers through courses. Defensive driving takes a quarter off their fines and lowers truck insurance as more of the fleet holds it, eco-driving saves 5% on fuel, and the hazmat and heavy-haul endorsements open broker loads that pay about half again as much, which only a certified driver can deliver.</li>
+<li><b>Marketing (Company Growth)</b>: local, regional and national campaigns make brokers offer more loads, more often and for more, and the page shows what each campaign brought in.</li>
+<li><b>Sponsorships (Company Growth, Marketing)</b>: sponsoring a charity or a community cause builds a reputation that raises every broker&#x27;s premium for a few months.</li>
+<li><b>Upgrades (Company Growth)</b>: a second dispatcher, a load board subscription and route-planning software for the office, and aero kits, APUs and a tire program for each truck. Each one shows what it has saved.</li>
+<li><b>Fuel contracts (Company Growth)</b>: buy diesel ahead at 8% under today&#x27;s pump price, good for 60 days in one game.</li>
+<li><b>Driver perks (Company Growth)</b>: a weekly safety bonus for a clean week, a sign-on bonus for new drivers and a holiday bonus for everyone, paid with the driver&#x27;s pay.</li>
+<li><b>Investments (Company Growth)</b>: fixed deposits at 3 to 5% a year and an index fund whose price moves every week.</li>
+<li><b>Emergency reserve (Company Growth, Investments)</b>: money set aside that pays the week&#x27;s repairs and fines, with 10% off truck insurance while it is at its target.</li>
+</ul></article>
+<article id="v2-1-8"><h2>2.1.8</h2><p class="meta">December 5, 2026</p>
+<ul>
+<li>The Discord /nextload command and the great-load alert now follow Best next load&#x27;s Jobs choice (All jobs, Picked up in my state, Stay in my state). Household: a Where you live home city in each game, which Best next load heads you home to; a home time bonus on payday for a week that ends in your home state (Settings, Economy); and a serious accident now brings a medical bill and your car insurance deductible. Owner-operators (Settings, Economy, off to start): from My Bank a driver buys or lease-purchases their own truck, keeps a share of each load&#x27;s pay (72% to start) and pays their own fuel, repairs and truck insurance. Drivers now have their own credit score (300 to 850) on My Bank: loan and truck payments made and weeks ending in the black raise it, going below zero lowers it, and it sets the interest on personal loans and truck leases. Customer reputation: every company you load from or deliver to starts at 50 and goes up with on-time, damage-free loads and down with late or damaged ones. Trusted customers give bigger contract bonuses and longer contracts; Poor ones stop offering contracts. Badges show on Customers, the Dispatch Board and Best next load. Truck insurance premiums: while an insurance policy is in force the company pays a weekly premium for each truck every Friday (Settings, Economy; more cover costs more). Taxes: income tax on drivers&#x27; pay, withheld each payday (Settings, Economy, 0 to start) and shown on pay slips; a printable yearly tax summary for each driver from My Bank; and a company tax return on the Finance page that the Owner files once a year has ended.</li>
+</ul></article>
+<article id="v2-1-7"><h2>2.1.7</h2><p class="meta">December 4, 2026</p>
+<ul>
+<li>A load you delivered while the app was not watching now finishes by itself: when the game saves, the app looks for the delivery in the save&#x27;s own log and pays what the game paid, with the distance. A load still in progress after an hour, that the game is not running, shows on the Dashboard with a link to finish it from the save or close it. New Household page (Finance &amp; Expenses, and a card on My Bank): pick where you live, home insurance, medical insurance, food, car, car insurance, utilities and phone, 4 choices each. When the Owner turns on Drivers pay household bills (Settings, Economy, off to start), each bill comes out of the member&#x27;s own bank account every Friday after payday, and Fridays missed while the app was closed are made up. Best next load: Only jobs in my state is now a choice. All jobs, Picked up in my state (going anywhere, as before) or Stay in my state, for loads picked up and delivered in it, two loads ahead too (in ETS2, the country).</li>
+</ul></article>
+<article id="v2-1-6"><h2>2.1.6</h2><p class="meta">December 4, 2026</p>
+<ul>
+<li>Best next load can list only the jobs picked up in the state you are in (in ETS2, the country), wherever they go. Tick Only jobs in my state next to Heading home to: the best loads and the short loads both follow it, and so does the Dashboard card. It stays ticked until you untick it. A load you delivered in the game that the app still shows in progress can be finished by hand: open it from the Logbook and click Look in the save to take what it paid from the game&#x27;s own log, or type the pay in (a manager approves it then). It wasn&#x27;t delivered closes it unpaid.</li>
+</ul></article>
+<article id="v2-1-5"><h2>2.1.5</h2><p class="meta">December 4, 2026</p>
+<ul>
+<li><b>Best next load does more. It checks your Hours of Service</b>: each job says whether it fits in the driving time you have left today or where you would need to rest, and you can show only the ones that fit. Pick a city you are heading home to and the jobs that end closer to it rank higher, with the drive home counted. Each job shows the cheapest diesel on its route, from the game&#x27;s own prices. The page now checks its pay estimates against what the loads you delivered from it really paid, and after 5 deliveries it can adjust the estimates to match. And you can set what counts as a short load in Settings, Economy.</li>
+</ul></article>
+<article id="v2-1-4"><h2>2.1.4</h2><p class="meta">December 3, 2026</p>
+<ul>
+<li><b>Best next load now lists the best short loads apart</b>: jobs with a loaded drive under 500 mi (800 km). Long loads rank higher on the main list because the empty drive counts for less on them, so the short ones get a table of their own, and the Dashboard card adds the best short load when its top 3 are all long.</li>
+</ul></article>
+<article id="v2-1-3"><h2>2.1.3</h2><p class="meta">December 2, 2026</p>
+<ul>
+<li><b>Easier to find</b>: the Dispatch page now has a box that shows how to send a contract to your game, in the freight market or as a Cargo Market job with the cargo already on your own trailer. With no open contracts it has a New contract button, and after you post one the message points to Send to game.</li>
+</ul></article>
+<article id="v2-1-2"><h2>2.1.2</h2><p class="meta">December 2, 2026</p>
+<ul>
+<li><b>New</b>: send a contract into the game as a Cargo Market job. Pick Cargo Market in the Send to game window and the job is already running when you load the save, with the cargo loaded on your own trailer, so you drive straight to the delivery. Fleet Manager Pro reads each company&#x27;s real loading and parking spots from the game&#x27;s own map files (the game needs to be installed on this PC). Sending a contract now shows miles and pounds for ATS and kilometres and tonnes for ETS2. Right after an update, Fleet Manager Pro now opens on these release notes.</li>
+</ul></article>
+<article id="v2-1-1"><h2>2.1.1</h2><p class="meta">December 2, 2026</p>
+<ul>
+<li><b>New</b>: company repair insurance as a game mod (set the deductible and your share of the bill on the Insurance page, then install it into the game), rests that move the game&#x27;s clock on (Fleet Manager Pro quick-saves and loads for you), a log of every insurance claim, repair reminders from your trucks&#x27; real wear, a Max distance box on Best next load, and this What&#x27;s new window after each update.</li>
+</ul></article>
+<article id="v2-1-0"><h2>2.1.0</h2><p class="meta">December 2, 2026</p>
+<ul>
+<li>Fleet Manager Pro now speaks German and Polish (pick your language on your profile; the Owner sets the company&#x27;s default). New: commands through your own Discord bot, customer contracts, a credit score for loans, truck resale value, a printable Year in Review report, moving to a new PC with one file, Remember me on the login page, and switches to turn off HOS, DVIR and roadside inspections. Also security fixes.</li>
+</ul></article>
+<article id="v2-0-15"><h2>2.0.15</h2><p class="meta">December 2, 2026</p>
+<ul>
+<li>Setup now closes Fleet Manager Pro by itself when Auto start is on, instead of stopping with &#x27;unable to close all applications&#x27;. Deleting a sold truck no longer fails when it has empty-driving records.</li>
+</ul></article>
+<article id="v2-0-14"><h2>2.0.14</h2><p class="meta">December 2, 2026</p>
+<ul>
+<li>Fixes updates that only half-installed when Auto start was on (the app said it was up to date but kept running the old version): if that happened to you, run the Setup from the website once. My Bank now says when it shares the company&#x27;s save, and Finance shows how the game&#x27;s bank adds up.</li>
+</ul></article>
+<article id="v2-0-13"><h2>2.0.13</h2><p class="meta">December 2, 2026</p>
+<ul>
+<li><b>One save for the company and your My Bank</b>: link your My Bank to the company&#x27;s profile and the game&#x27;s bank holds both. What the game does goes to the company; pay moving to you, My Bank&#x27;s fines and loans don&#x27;t change the game&#x27;s bank. Your fines are among the fees taken out of the save.</li>
+</ul></article>
+</main>
+<footer><p class="site-links"><a href="index.html">Home</a> <a href="features.html">Features guide</a> <a href="install.html">Installation guide</a> <a href="faq.html">FAQ &amp; troubleshooting</a> <b aria-current="page">What's new</b> <a href="downloads/">Downloads</a></p>
+<a href="https://discord.gg/uZF8HbfyUD" target="_blank" rel="noopener">Join our Discord</a> &middot; Fleet Manager Pro is (c) 2026 Jeff Poblocki. American Truck Simulator and Euro Truck Simulator 2 are trademarks of SCS Software, which is not affiliated with Fleet Manager Pro.</footer>
+</body>
+</html>

@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf, rep %}
+{% block title %}{{ "Best short loads" if short_view else "Best next load" }}{% endblock %}
+{% block content %}
+{% macro job_row(r, n) %}
+    <tr><td>{{ n }}</td>
+      <td><b>{{ r.from_city }}</b><div class="small muted">{{ r.from_company }} {{ rep(r.rep_from) }}</div></td>
+      <td><b>{{ r.to_city }}</b><div class="small muted">{{ r.to_company }} {{ rep(r.rep_to) }}</div>{% if r.home_km is defined and r.home_km is not none %}<div class="small faint nl-home">{% if r.home_km %}{{ r.home_km|dist }} from home{% else %}home{% endif %}</div>{% endif %}</td>
+      <td>{{ r.cargo }}{% if be and be.per_km is not none and r.pay < be.per_km * (r.loaded_km + r.empty_km) %} <span class="badge bad nl-loses" title="Pays {{ (r.pay / ((r.loaded_km + r.empty_km) or 1) * per)|money(2) }}/{{ unit }} with the empty drive, under the break-even rate of {{ be.per_unit|money(2) }}/{{ unit }} (fixed costs included)">loses money</span>{% endif %}{% if r.urgency %} <span class="badge warn">{{ 'urgent' if r.urgency == 2 else 'important' }}</span>{% endif %}{% if r.hos %} {% if r.hos.fits %}<span class="badge ok nl-hos" title="About {{ (r.hos.need / 60)|round(1) }} h of driving, empty drive included">fits your hours</span>{% else %}<span class="badge warn nl-hos" title="About {{ (r.hos.need / 60)|round(1) }} h of driving, empty drive included. Daily rests on the way: {{ r.hos.rests }}">rest after ~{{ r.hos.rest_km|dist }}</span>{% endif %}{% endif %}{% if r.deal %} <a class="badge ok" href="/customers" title="Counts for your contract with {{ r.deal.company }}: the estimate includes its +{{ '%g'|format(r.deal.pct) }}% bonus ({{ r.deal.bonus|money }}) for arriving on time and damage-free">contract +{{ '%g'|format(r.deal.pct) }}%</a>{% endif %}
+        {% if r.then %}<div class="small muted nl-then">Then {{ r.then.from_city }} → {{ r.then.to_city }}: {{ (r.pair_per_km * per)|money(2) }}/{{ unit }} for both</div>{% endif %}
+        <div class="small faint">{% if r.basis == 'average' %}your average rate{% elif r.loads and r.hired %}your and your drivers' rate for this cargo{% elif r.hired %}your drivers' rate for this cargo{% else %}your rate for this cargo{% endif %}</div>
+        {% if r.fuel %}<div class="small muted nl-fuel" title="The game's diesel prices in the states or countries on the way">Cheapest diesel: {{ r.fuel.state }}{% if r.fuel.near %}, around {{ r.fuel.near }}{% endif %} ({{ (r.fuel.price * 3.785411784)|money(2) if gal else r.fuel.price|money(2) }}/{{ 'gal' if gal else 'L' }}, {{ (r.fuel.less * 3.785411784)|money(2) if gal else r.fuel.less|money(2) }} less than the dearest on the way)</div>{% endif %}</td>
+      <td class="num">{% if r.rough %}<span title="Estimated: the pickup or your starting city isn't on the bundled map, so it was placed from the save's road distances">~</span>{% endif %}{{ r.empty_km|dist }}</td><td class="num">{{ r.loaded_km|dist }}</td>
+      <td class="num">{{ r.pay|money }}</td><td class="num {{ 'neg' if r.profit < 0 else 'pos' }}">{{ r.profit|money }}</td>
+      <td class="num"><b>{{ (r.get('home_per_km', r.per_km) * per)|money(2) }}</b></td>
+      <td class="num small">{% if r.hours is none %}—{% elif r.hours < 1 %}&lt; 1 h{% else %}{{ '%d'|format(r.hours) }} h{% endif %}</td>
+      <td>{% if r.route %}<a class="btn sm ghost" href="/map?game={{ game }}&amp;{{ r.route }}" title="Show the route on the Fleet Map">{{ icon('route') }}Map</a>{% endif %}</td></tr>
+{% endmacro %}
+<div class="page-head">{% if short_view %}<div><h1>Best short loads</h1>
+  <p>The jobs on offer in your newest save with a loaded drive under {{ short_label }}, for a shorter trip, ranked by what
+    they should earn per {{ unit }} once the empty drive to the pickup is counted. Pay is estimated from what your own loads,
+    and your hired drivers' loads, of that cargo have paid.</p></div>
+  <div class="actions"><a class="btn" href="/next-load{{ '?' ~ same_args if same_args }}">{{ icon('route') }}Best Next Load</a></div>
+  {% else %}<div><h1>Best next load</h1>
+  <p>The jobs on offer in your newest save, ranked by what they should earn per {{ unit }} once the empty drive to the
+    pickup is counted. Pay is estimated from what your own loads, and your hired drivers' loads, of that cargo have paid.</p></div>
+  <div class="actions"><a class="btn" id="nl-short-link" href="/short-loads{{ '?' ~ same_args if same_args }}">{{ icon('route') }}Best Short Loads</a></div>{% endif %}</div>
+
+<form method="get" class="card row" style="gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:16px">
+  {% if games|length > 1 %}<div class="field" style="margin:0"><label>Game</label><select name="game" onchange="if (this.form.home) this.form.home.disabled = true; this.form.submit()">
+    {% for g in games %}<option value="{{ g }}" {{ 'selected' if g == game }}>{{ 'ATS' if g == 'ats' else 'ETS2' }}</option>{% endfor %}</select></div>{% endif %}
+  {% if profiles %}<div class="field" style="margin:0"><label>Profile</label><select name="profile" onchange="this.form.submit()">
+    {% for p in profiles %}<option value="{{ p.dir }}" {{ 'selected' if p.dir == pdir }}>{{ p.name }} (saved {{ p.latest|ago }})</option>{% endfor %}</select></div>{% endif %}
+  <div class="field" style="margin:0"><label>Starting from</label>
+    <input name="from" list="nl-cities" value="{{ here|title if here else '' }}" placeholder="Pick a city" autocomplete="off">
+    <datalist id="nl-cities">{% for c in cities %}<option value="{{ c }}">{% endfor %}</datalist></div>
+  <div class="field" style="margin:0"><label for="nl-max">Max distance ({{ unit }})</label>
+    <input id="nl-max" name="max" type="number" min="1" max="100000" step="1" inputmode="numeric" value="{{ max_dist or '' }}"
+      placeholder="Any" style="width:110px" title="The most you want to drive for one load: the empty drive to the pickup plus the loaded drive"></div>
+  <div class="field" style="margin:0"><label for="nl-home">Heading home to</label>
+    <input id="nl-home" name="home" list="nl-cities" value="{{ home|title if home else '' }}" placeholder="Anywhere" autocomplete="off"
+      title="Loads that end closer to this city rank higher: the drive home counts. Kept until you clear it."></div>
+  <div class="field" style="margin:0"><label for="nl-st">Jobs</label>
+    <select id="nl-st" name="st" title="Picked up in the state or country you're in, going anywhere, or staying in it (two loads ahead too). Kept until you change it.">
+      <option value="0"{{ ' selected' if not only_state }}>All jobs</option>
+      {% if game == 'ats' %}<option value="1"{{ ' selected' if only_state == 1 }}>Picked up in my state</option>
+      <option value="2"{{ ' selected' if only_state == 2 }}>Stay in my state</option>
+      {% else %}<option value="1"{{ ' selected' if only_state == 1 }}>Picked up in my country</option>
+      <option value="2"{{ ' selected' if only_state == 2 }}>Stay in my country</option>{% endif %}
+    </select></div>
+  {% if hos %}<label class="row small" style="gap:6px;align-items:center;margin-bottom:8px"><input type="checkbox" name="fit" value="1" {{ 'checked' if fit_asked }}> Only loads that fit my hours</label>{% endif %}
+  <button class="btn primary">{{ icon('refresh') }}Rank the jobs</button>
+  <span class="small muted" style="margin-left:auto">{% if here %}From <b>{{ here|title }}</b> ({{ {'live': 'where your truck is now', 'last delivery': 'where your last load was delivered', 'chosen': 'chosen'}[how] }}){% else %}No starting point: empty miles are left out{% endif %}
+    {% if max_dist %}<br>Jobs up to {{ max_dist }} {{ unit }}, empty drive included{% endif %}
+    {% if hos %}<br><span id="nl-hours">{% if hos.left %}{{ hos.left // 60 }} h {{ '%02d'|format(hos.left % 60) }} min of driving left ({{ hos.label }}){% else %}Out of driving time: take your rest first ({{ hos.label }}){% endif %}</span>{% endif %}
+    {% if home_bad %}<br><span class="neg">{{ home_bad }} isn't a city in the game: home not changed</span>{% elif home and home_err %}<br><span class="neg">{{ home|title }} isn't on the map yet: ranked as usual</span>{% elif home %}<br>Heading home to <b>{{ home|title }}</b>{% endif %}
+    {% if state_err %}<br><span class="neg">Couldn't tell which state or country you're in: every job is listed</span>{% elif state and stay %}<br>Only jobs that stay in <b>{{ state }}</b>{% elif state %}<br>Only jobs picked up in <b>{{ state }}</b>{% endif %}
+    {% if save %}<br>Save: {{ save.name }}, {{ save.mtime|ago }}{% endif %}</span>
+</form>
+
+{% if err %}<div class="flash {{ 'error' if not rows else 'info' }}">{{ err }}</div>{% endif %}
+{% if pairs %}
+<div class="card flush" style="margin-bottom:16px"><div class="card-head" style="padding:12px 16px 0"><h2>Two loads ahead</h2>
+  <span class="right small muted">both loads together, empty drives included</span></div>
+  <div class="table-wrap"><table id="two-loads">
+  <thead><tr><th>#</th><th>First load</th><th>Then</th><th class="num">Total {{ unit }}</th><th class="num">Est. profit</th>
+    <th class="num">Profit / {{ unit }}</th><th></th></tr></thead>
+  <tbody>{% for r in pairs %}{% set t = r.then %}
+    <tr><td>{{ loop.index }}</td>
+      <td><b>{{ r.from_city }} → {{ r.to_city }}</b><div class="small muted">{{ r.cargo }} · {{ r.profit|money }}</div></td>
+      <td><b>{{ t.from_city }} → {{ t.to_city }}</b><div class="small muted">{{ t.cargo }} · {{ t.profit|money }}{% if t.empty_km %} · {{ t.empty_km|dist }} empty first{% else %} · same city{% endif %}</div></td>
+      <td class="num">{{ (r.empty_km + r.loaded_km + t.empty_km + t.loaded_km)|dist }}</td>
+      <td class="num {{ 'neg' if r.pair_profit < 0 else 'pos' }}">{{ r.pair_profit|money }}</td>
+      <td class="num"><b>{{ (r.pair_per_km * per)|money(2) }}</b>{% if r.pair_per_km > r.per_km %} <span class="small pos" title="Better than the first load alone">▲</span>{% endif %}</td>
+      <td>{% if r.pair_route %}<a class="btn sm ghost" href="/map?game={{ game }}&amp;{{ r.pair_route }}" title="Show both loads on the Fleet Map">{{ icon('route') }}Map</a>{% endif %}</td></tr>
+  {% endfor %}</tbody></table></div>
+  <p class="small muted" style="margin:8px 16px 12px">The second load is the best job on offer where the first one delivers that won't have
+    expired by the time you get there. Offers change as the game goes on, so look again when you deliver the first one.</p></div>
+{% endif %}
+{% if rows %}
+<div class="card flush"><div class="table-wrap"><table id="{{ 'short-loads' if short_view else 'next-load' }}">
+  <thead><tr><th>#</th><th>Pickup</th><th>Delivery</th><th>Cargo</th><th class="num">Empty</th><th class="num">Loaded</th>
+    <th class="num">Est. pay</th><th class="num">Est. profit</th><th class="num"{% if home %} title="The drive home after the delivery is counted too"{% endif %}>Profit / {{ unit }}{% if home %} <span class="faint">incl. home</span>{% endif %}</th><th class="num">Expires</th><th></th></tr></thead>
+  <tbody>{% for r in rows %}{{ job_row(r, loop.index) }}{% endfor %}</tbody></table></div></div>
+{% if short %}
+<div class="card row" id="nl-short" style="gap:12px;align-items:center;margin-top:16px">
+  <div style="flex:1"><b>Want a shorter trip?</b> <span class="small muted">The best of these with a loaded drive under {{ short_label }}:
+    {{ short[0].from_city }} → {{ short[0].to_city }}, {{ short[0].cargo }}, {{ short[0].profit|money }}.</span></div>
+  <a class="btn sm" href="/short-loads{{ '?' ~ same_args if same_args }}">{{ icon('route') }}Best Short Loads</a></div>
+{% endif %}
+<p class="small muted" style="margin-top:10px" id="nl-basis">{% if rt %}Pay estimates use {{ rt.loads }} of your loads{% if rt.hired_loads %} and
+  {{ rt.hired_loads }} paid loads from your {{ rt.hired_drivers }} hired driver{{ 's' if rt.hired_drivers != 1 }} in the save{% endif %}.
+  {% if not rt.hired_drivers %}Hire drivers in the game and their loads count too.{% endif %}{% endif %}
+  {% if be and be.per_unit is not none %}Break-even: {{ be.per_unit|money(2) }}/{{ unit }} (fixed costs spread over the distance you drive in a week, plus fuel, repairs, pay and tolls); a load paying less is marked <span class="badge bad">loses money</span>.{% endif %}
+  Estimates: the game doesn't store the pay in the save. Costs per {{ unit }} are your own fuel,
+  repairs and driver pay; the empty drive is measured on the map{% if rows|selectattr('rough')|list %} (<b>~</b> = a city that isn't on the
+  bundled map, placed from the road distances in your save, so the empty drive is rougher){% endif %}. Expiry is in game hours at the time of the save.
+  Take a job in the game's freight market at the pickup company.
+  {% if skipped.unknown or skipped['too far'] %}Left out: {% if skipped.unknown %}{{ skipped.unknown }} at pickups that couldn't be placed on the map yet (drive there once and they will be){% endif %}{% if skipped.unknown and skipped['too far'] %}, {% endif %}{% if skipped['too far'] %}{{ skipped['too far'] }} that would expire before you could reach them{% endif %}.{% endif %}
+  {% if skipped.get('long') %}{{ skipped.long }} longer than {{ max_dist }} {{ unit }} left out.{% endif %}
+  {% if skipped.get('state') %}{{ skipped.state }} picked up outside {{ state }} left out.{% endif %}
+  {% if skipped.get('leaves') %}{{ skipped.leaves }} delivered outside {{ state }} left out.{% endif %}
+  {% if skipped.get('hours') %}{{ skipped.hours }} that won't fit in the driving time you have left today left out.{% endif %}
+  {% if hos %}Driving time assumes about {{ (kmh / per)|round|int }} {{ unit }}/h on average.{% endif %}</p>
+{% endif %}
+{% if acc and not short_view %}<div class="card row" id="nl-acc" style="gap:12px;align-items:center;margin-top:14px">
+  <div style="flex:1"><b>How close the estimates come</b>
+    <div class="small muted">{% if acc.n == 1 %}On the one load you delivered from this list so far, the pay came to {{ acc.pct }}% of the estimate.{% else %}On the last {{ acc.n }} loads you delivered from this list, the pay came to {{ acc.pct }}% of the estimate
+      (typically {{ acc.off }}% off).{% endif %}{% if not acc.factor %} After {{ calib_min }} deliveries you can have the estimates adjusted to match.{% endif %}</div></div>
+  {% if acc.factor and local %}<form method="post" action="/next-load/calibrate" style="margin:0">{{ csrf() }}
+    <span class="badge {{ 'ok' if calib_on else '' }}">{{ 'adjusted' if calib_on else 'not adjusted' }}</span>
+    <input type="hidden" name="on" value="{{ '0' if calib_on else '1' }}">
+    <button class="btn sm" title="The estimates become {{ (acc.factor * 100)|round|int }}% of what they are now">{{ 'Stop adjusting' if calib_on else 'Adjust the estimates' }}</button></form>{% endif %}</div>
+{% endif %}
+{% if local and not short_view %}<form method="post" action="/next-load/alert" class="card row" id="nl-alert" style="gap:12px;align-items:center;margin-top:14px">{{ csrf() }}
+  <div style="flex:1"><b>Great-load alert</b> <span class="badge {{ 'ok' if alert_on else '' }}">{{ 'on' if alert_on else 'off' }}</span>
+    <div class="small muted">When you save the game and the best job earns {{ great }}% more per {{ unit }} than your average load, you get a notification (and a Windows one if the clock icon's notifications are on).</div></div>
+  <input type="hidden" name="on" value="{{ '0' if alert_on else '1' }}"><button class="btn sm">{{ 'Turn off' if alert_on else 'Turn on' }}</button></form>{% endif %}
+{% endblock %}

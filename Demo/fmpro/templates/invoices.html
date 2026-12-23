@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf, stat %}
+{% block title %}Invoices{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Invoices</h1><p>{% if terms %}Customers pay for a delivered load {{ terms }} days after it's delivered (Settings → Economy → Payment terms).{% else %}Customers pay at delivery (Settings → Economy → Payment terms is off).{% endif %}
+    Load brokers always pay on their own terms. Trusted customers pay on time; Fair and Poor ones often pay late.</p></div>
+  <div class="actions"><a class="btn" href="/finance#forecast">{{ icon('money') }}Cash-flow forecast</a></div>
+</div>
+
+<div class="grid g3" style="margin-bottom:16px">
+  {{ stat('Waiting to be paid', s.total|money, (s.open|length) ~ ' open invoice' ~ ('' if s.open|length == 1 else 's')) }}
+  {{ stat('Past due', s.overdue|money, 'not paid on the due date') }}
+  {{ stat('Get paid now', '%g'|format(fpct) ~ '%', 'factoring fee on an open invoice') }}
+</div>
+
+<h2 class="section-title">Open</h2>
+<div class="card flush" style="margin-bottom:16px" id="inv-open"><div class="table-wrap"><table>
+  <thead><tr><th>#</th><th>From</th><th>For</th><th class="num">Amount</th><th>Due</th><th></th></tr></thead>
+  <tbody>{% for i in s.open %}<tr><td>{{ i.id }}</td><td><b>{{ i.payer }}</b> <span class="badge">{{ (i.game or 'ats')|upper }}</span>{% if i.kind == 'broker' %} <span class="badge info">Broker</span>{% endif %}</td>
+    <td class="small">{{ i.description }}{% if i.job_id %} <a href="/jobs/{{ i.job_id }}">#{{ i.job_id }}</a>{% endif %}</td>
+    <td class="num">{{ i.amount|money(2) }}</td>
+    <td class="small">{% if i.overdue %}<span class="neg">{{ i.days_late }} day{{ '' if i.days_late == 1 else 's' }} late</span>{% else %}{{ i.due_at|ago }}{% endif %}</td>
+    <td class="num">{% if can('owner') %}<form method="post" action="/invoices/{{ i.id }}/factor" style="display:inline">{{ csrf() }}<button class="btn sm" data-confirm="Sell invoice #{{ i.id }} to a factoring company? You get {{ (i.amount * (1 - fpct / 100))|money(2) }} now and pay {{ (i.amount * fpct / 100)|money(2) }} in fees.">Get paid now</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="6" class="empty">No open invoices.</td></tr>{% endfor %}</tbody></table></div></div>
+
+<div class="grid g2">
+  <div class="card flush"><div class="card-head pad"><h2>Paid</h2><span class="right small muted">latest 30</span></div>
+    <div class="table-wrap"><table><thead><tr><th>#</th><th>From</th><th class="num">Amount</th><th>Paid</th></tr></thead><tbody>
+    {% for i in done %}<tr><td>{{ i.id }}</td><td>{{ i.payer }}</td><td class="num">{{ i.amount|money(2) }}{% if i.fee %}<div class="small neg">fee {{ i.fee|money(2) }}</div>{% endif %}</td>
+      <td class="small">{{ (i.paid_at or i.issued_at)|dt('%b %d') }}{% if i.status == 'factored' %} <span class="badge">factored</span>{% elif i.late %} <span class="badge warn">{{ i.late }} days late</span>{% else %} <span class="badge ok">on time</span>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="4" class="empty">None yet.</td></tr>{% endfor %}</tbody></table></div></div>
+  <div class="card flush"><div class="card-head pad"><h2>Who pays on time</h2></div>
+    <div class="table-wrap"><table><thead><tr><th>Payer</th><th class="num">Invoices</th><th class="num">Paid late</th><th class="num">Days to pay</th></tr></thead><tbody>
+    {% for p in payers %}<tr><td>{{ p.payer }}{% if p.kind == 'broker' %} <span class="badge info">Broker</span>{% endif %}</td><td class="num">{{ p.n }}</td>
+      <td class="num {{ 'neg' if p.late }}">{{ p.late or 0 }}</td><td class="num">{{ '%.0f'|format(p.days) if p.days is not none else '—' }}</td></tr>
+    {% else %}<tr><td colspan="4" class="empty">No invoices yet.</td></tr>{% endfor %}</tbody></table></div></div>
+</div>
+<p class="small muted" style="margin-top:12px">A linked save game isn't affected: the game pays a load at delivery, and Fleet Manager Pro counts invoices not paid yet as the company's money. A factoring fee is kept on top of the save like Fleet Manager Pro's other fees.</p>
+{% endblock %}

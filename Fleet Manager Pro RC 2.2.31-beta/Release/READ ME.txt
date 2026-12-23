@@ -1,0 +1,81 @@
+FLEET MANAGER PRO 2.1.8
+Virtual trucking company manager for American Truck Simulator and Euro Truck Simulator 2
+==========================================================================================
+
+Fleet Manager Pro is free: no licence key, no activation, no account.
+
+
+WHAT'S IN THIS ZIP
+------------------
+  Fleet Manager Pro Setup.exe                  the installer (the whole program in one file)
+  Fleet Manager Pro - Installation Guide.pdf   step-by-step setup and troubleshooting
+  READ ME.txt                                  this file
+
+
+WHAT YOU NEED
+-------------
+  - Windows 10 or 11, 64-bit
+  - American Truck Simulator and/or Euro Truck Simulator 2
+  - Edge, Chrome or Firefox (Fleet Manager Pro opens in your browser)
+  - Internet only for updates and the online features. The program itself runs offline.
+
+
+INSTALL IN 4 STEPS
+------------------
+  1. Unzip this folder, then double-click  Fleet Manager Pro Setup.exe .
+     No administrator password is needed.
+  2. Accept the licence agreement and click Install, then Finish.
+     Fleet Manager Pro starts in the background (its icon appears in the system tray by the
+     clock) and your browser opens http://127.0.0.1:8760
+  3. Create your company and the owner account. Keep the owner password safe.
+  4. Install the game plugin: Settings > Telemetry > Install next to each game.
+     Start the game and click OK on the "advanced SDK features" message.
+
+The Installation Guide has the details, plus adding more drivers on your network.
+
+
+"WINDOWS PROTECTED YOUR PC"?
+----------------------------
+Fleet Manager Pro is new and not code-signed, so Windows may warn you the first time.
+Click  More info , then  Run anyway .
+
+If Microsoft Defender blocks or removes it, this is a false alarm. Open Windows Security >
+Virus & threat protection > Protection history, click the Fleet Manager Pro entry and choose
+Restore or Allow on device. The Installation Guide shows each step.
+
+
+CHECK YOUR DOWNLOAD (optional)
+------------------------------
+The SHA-256 fingerprint of  Fleet Manager Pro Setup.exe  2.1.8 is:
+
+  37922f36e38bb4e150531ad2b3e42265cc225b0b4b86fa4828996e27f3f3e82c
+
+To check it, open PowerShell in the unzipped folder and type:
+
+  Get-FileHash "Fleet Manager Pro Setup.exe"
+
+If the Hash shown is different, don't run the file. Download it again from the GitHub releases page (below).
+
+
+UPDATES
+-------
+Fleet Manager Pro updates itself. When a new version is out, a banner appears; the owner
+installs it from the Updates page. Your company data is kept.
+
+
+HELP
+----
+  Downloads and releases:      https://github.com/jpoblocki77/fleet-manager-pro/releases
+  Website and FAQ:             http://fleetmanager.servehttp.com:8080
+  Troubleshooting:             http://fleetmanager.servehttp.com:8080/faq.html
+  Installation guide online:   http://fleetmanager.servehttp.com:8080/install.html
+
+
+LICENCE
+-------
+Copyright (c) 2026 Jeff Poblocki. All rights reserved.
+Free to use under the licence agreement shown when you install. You may give other people an
+unchanged copy, free of charge.
+
+Fleet Manager Pro is not made, endorsed or supported by SCS Software. American Truck Simulator
+and Euro Truck Simulator 2 are trademarks of SCS Software.

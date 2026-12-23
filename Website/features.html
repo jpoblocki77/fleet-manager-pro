@@ -1,0 +1,871 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Features - Fleet Manager Pro</title>
+<meta name="description" content="What every Fleet Manager Pro feature does and how to use it, for American Truck Simulator and Euro Truck Simulator 2.">
+<style>
+:root{--bg:#f4f7fb;--card:#fff;--ink:#1b2a41;--muted:#4c6283;--line:#d3dcea;--pale:#eef2f8;--accent:#c8102e;--mark:#ffe08a}
+@media (prefers-color-scheme:dark){:root{--bg:#071327;--card:#0d203d;--ink:#e8eef8;--muted:#93a7c6;--line:#1d3a66;--pale:#12294c;--accent:#f0556d;--mark:#6b5200}}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:100px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Segoe UI",system-ui,sans-serif}a{color:var(--accent)}
+header{background:linear-gradient(135deg,#050e1c,#15325e);border-bottom:5px solid #c8102e;color:#fff;padding:44px 20px;text-align:center}
+header h1{margin:0;font-size:clamp(28px,5vw,42px);line-height:1.15}header p{margin:8px auto 0;color:#b9cbe6;max-width:62ch}header a{color:#fff}
+.search{display:none}.js .search{display:block;position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 20px}
+.search div{max-width:1080px;margin:0 auto;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+.search input{flex:1 1 220px;min-width:0;padding:11px 14px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px}
+.search label{font-weight:600}.search p{margin:0;color:var(--muted);font-size:14px;flex:0 0 100%;min-height:1.6em}
+.wrap{max-width:1120px;margin:0 auto;padding:24px 20px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:28px;align-items:start}
+nav{position:sticky;top:110px;max-height:calc(100vh - 130px);overflow-y:auto;font-size:14.5px}
+nav b{display:block;margin:12px 0 4px}nav b:first-child{margin-top:0}
+nav a{display:block;padding:3px 10px;color:var(--ink);text-decoration:none;border-left:3px solid var(--line)}
+nav a:hover,nav a:focus-visible{border-color:var(--accent);color:var(--accent)}
+main{min-width:0}h2{font-size:25px;margin:30px 0 12px}h2:first-child,section:first-child h2{margin-top:0}
+article{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 26px;margin:0 0 14px}
+article h3{margin:0;font-size:20px;color:var(--accent)}article h4{margin:14px 0 2px;font-size:15px}
+.meta{margin:2px 0 10px;color:var(--muted);font-size:14px}article p{margin:6px 0}ol,ul{margin:4px 0;padding-left:24px}li{margin:4px 0}li::marker{color:var(--accent);font-weight:700}
+code{font-family:Consolas,monospace;font-size:.92em;overflow-wrap:anywhere}[hidden]{display:none!important}
+::highlight(found){background-color:var(--mark)}
+footer{text-align:center;color:var(--muted);font-size:14px;padding:0 20px 34px}
+@media (max-width:760px){.wrap{grid-template-columns:minmax(0,1fr);padding:16px}nav{position:static;max-height:260px;border:1px solid var(--line);border-radius:10px;padding:10px}article{padding:16px}}
+@media print{nav,.search{display:none!important}.wrap{display:block;padding:0}article{border:0;break-inside:avoid}}
+.site-links{margin:16px auto 0!important;max-width:none!important;font-size:14.5px;line-height:2}.site-links a,.site-links b{margin:0 9px;white-space:nowrap}header .site-links a,header .site-links b{color:#fff}.site-links a{text-decoration:none;border-bottom:1px solid currentColor}.site-links a:hover,.site-links a:focus-visible{border-bottom-width:2px}footer .site-links{margin:0 auto 8px!important}footer .site-links a{color:var(--accent)}footer .site-links b{color:var(--ink)}
+</style>
+</head>
+<body>
+<header><h1>Features</h1><p><b>Not just a manager, a business simulator.</b> What every Fleet Manager Pro feature does, and how to use it.</p>
+<p>Installing? See the <a href="install.html">installation guide</a>. Something wrong? See the <a href="faq.html">FAQ &amp; troubleshooting</a>. Questions or ideas? <a href="https://discord.gg/uZF8HbfyUD" target="_blank" rel="noopener">Join our Discord</a>. Latest changes: <a href="whats-new.html">What's new</a>.</p>
+<p class="site-links"><a href="index.html">Home</a> <b aria-current="page">Features guide</b> <a href="install.html">Installation guide</a> <a href="faq.html">FAQ &amp; troubleshooting</a> <a href="whats-new.html">What's new</a> <a href="downloads/">Downloads</a></p></header>
+<div class="search" role="search"><div><label for="q">Search</label>
+<input id="q" type="search" placeholder="For example: overlay, lease, loan, backup" autocomplete="off"><p id="found" role="status"></p></div></div>
+<div class="wrap">
+<nav aria-label="Features"><b data-area="a-start">Getting around</b><a href="#menu">Menu and page help</a><a href="#game-box">Game box (ATS, ETS2 or both)</a><a href="#status">Connection status</a><a href="#notifications">Notifications</a><a href="#theme">Light and dark look</a><a href="#phoneapp">Phone app</a><a href="#roles">Roles</a><a href="#search">Search</a><a href="#permissions">Role permissions</a><a href="#customroles">Custom roles</a><a href="#leave">Leave the company</a><b data-area="a-drive">While you drive</b><a href="#dashboard">Dashboard</a><a href="#live">Live Cockpit</a><a href="#advisor">Job advisor</a><a href="#fluids">Fuel &amp; AdBlue</a><a href="#sessions">Play Sessions</a><a href="#map">Fleet Map</a><a href="#fuelmap">Diesel prices on the map</a><a href="#telemetry">Telemetry Data</a><a href="#overlay">In-game overlay</a><a href="#stream">Stream overlay (OBS)</a><a href="#tablet">Connect a Tablet</a><a href="#codriver">Co-driver Screen</a><a href="#chatcmd">Stream chat commands</a><b data-area="a-jobs">Jobs and dispatch</b><a href="#logbook">Logbook</a><a href="#job">Job details</a><a href="#replay">Trip replay</a><a href="#manual">Log a job by hand</a><a href="#score">Driving score, XP, levels and ranks</a><a href="#dispatch">Dispatch Board</a><a href="#send">Send to game</a><a href="#planner">Route Planner</a><a href="#brokers">Load brokers</a><a href="#nextload">Best next load</a><a href="#episode">Episode notes</a><a href="#shortloads">Best Short Loads</a><a href="#customers">Customer contracts and reputation</a><a href="#trips">Multi-stop trip planner</a><a href="#tenders">Shipper tenders</a><a href="#weather">Weather and road events</a><a href="#market">Freight market</a><a href="#accidents">Accident reports</a><b data-area="a-eld">ELD &amp; Compliance</b><a href="#hos">Electronic logbook (Hours of Service)</a><a href="#rest">Simulate rest</a><a href="#bank">Driver bank accounts</a><a href="#ploans">Personal loans</a><a href="#household">Household bills</a><a href="#ownerop">Owner-operators</a><a href="#credit">Driver credit score</a><a href="#taxes">Taxes</a><a href="#savings">Savings account</a><a href="#retirement">Retirement plan</a><a href="#perdiem">Per diem</a><a href="#cdl">Driver's licences: CDL &amp; Points</a><a href="#dvir">Vehicle inspections (DVIR)</a><a href="#roadside">Roadside inspections</a><a href="#reset-eld">Reset compliance records</a><b data-area="a-fleet">Trucks, trailers and leasing</b><a href="#trucks">Trucks</a><a href="#maintenance">Maintenance</a><a href="#service">Service reminders</a><a href="#truckpnl">Profit and loss per truck</a><a href="#garages">Garages</a><a href="#trailers">Trailers</a><a href="#lease">Truck Leasing</a><a href="#trucklist">Trucks page</a><a href="#truckmarket">Truck Market and trade-ins</a><a href="#trailermarket">Trailer Market</a><a href="#inspections">Annual truck inspections</a><a href="#trailer-lease">Trailer Leasing</a><b data-area="a-money">Money and results</b><a href="#finance">Finance</a><a href="#forecast">Cash-flow forecast</a><a href="#invoices">Customer invoices</a><a href="#fueltax">Fuel tax (IFTA)</a><a href="#loans">Loans</a><a href="#expenses">Expenses</a><a href="#insights">Insights</a><a href="#analysis">Truck costs, fuel economy, damage and fines</a><a href="#fuelweight">Fuel by load weight</a><a href="#emptymiles">Empty miles</a><a href="#paytrends">Pay trends</a><a href="#reports">Reports, CSV and Excel</a><a href="#statement">Monthly statement (PDF)</a><a href="#budgets">Budgets and targets</a><a href="#budgetplanner">Budget planner</a><a href="#digest">Weekly digest and year in review</a><a href="#recap">Weekly Discord recap</a><a href="#savegame">Save game money sync</a><a href="#performance">Driver Performance</a><a href="#income">Income</a><a href="#moneycal">Money Calendar</a><a href="#whatif">What-if Planner</a><a href="#claims">Expense claims</a><a href="#insurance">Insurance and cargo claims</a><a href="#dividends">Owner dividends</a><a href="#profitshare">Profit share</a><a href="#driverpay">Raises, overtime, PTO and bonuses</a><b data-area="a-growth">Company Growth</b><a href="#growth">Company Growth</a><a href="#training">Training</a><a href="#marketing">Marketing and sponsorships</a><a href="#upgrades">Upgrades</a><a href="#fuelcontracts">Fuel contracts</a><a href="#perks">Driver perks</a><a href="#investments">Investments and emergency reserve</a><a href="#rivals">Rival companies</a><a href="#terminals">Regional terminals</a><a href="#shop">Repair shop</a><b data-area="a-people">Drivers and recruitment</b><a href="#drivers">Drivers and divisions</a><a href="#profile">Profiles</a><a href="#connect">Connect a driver (their own PC)</a><a href="#lan">Let other PCs in (LAN mode)</a><a href="#recruitment">Recruitment</a><a href="#vtcprofile">VTC Profile</a><a href="#handbook">Company Handbook</a><a href="#welcome">Welcome Checklist</a><a href="#timeoff">Time off and calendar feed</a><a href="#mentors">Trainee promotion and mentors</a><a href="#referral">Referral bonus</a><a href="#owneropapply">Owner-operators on contract</a><a href="#multico">Drive for several companies</a><b data-area="a-community">Community</b><a href="#events">Events &amp; Convoys</a><a href="#findvtc">Find a VTC</a><a href="#leaderboard">Leaderboard</a><a href="#global">Global Leaderboard</a><a href="#achievements">Achievements</a><a href="#announcements">Announcements</a><a href="#messages">Messages</a><a href="#discord">Discord posts</a><a href="#polls">Company Polls</a><a href="#kudos">Kudos</a><a href="#dotm">Driver of the Month</a><a href="#seasons">VTC seasons</a><a href="#milestones">Milestones and anniversaries</a><a href="#explored">Explored cities and streaks</a><b data-area="a-admin">Settings and admin</b><a href="#set-company">Company settings and colours</a><a href="#set-economy">Economy settings</a><a href="#set-telemetry">Telemetry settings and game plugin</a><a href="#gamestart">Start with the game</a><a href="#autostart">Auto start</a><a href="#tracker">Tracker stopped banner</a><a href="#demo">Demo simulator</a><a href="#set-compliance">Compliance settings</a><a href="#about">About</a><a href="#traynotify">Windows notifications</a><a href="#updates">Updates</a><a href="#backups">Backups</a><a href="#offsite">Off-site backups</a><a href="#logs">Logs and health</a><a href="#audit">Audit log</a><a href="#clear">Clear all data</a><a href="#dissolve">Dissolve the company</a><a href="#newvtc">Start a new VTC</a><a href="#alwayson">Always-on start</a><a href="#bringin">Bring in your company from another copy</a></nav>
+<main>
+<section id="a-start"><h2>Getting around</h2>
+<article id="menu"><h3>Menu and page help</h3><p class="meta"><b>Where:</b> Left side of every page &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>The menu keeps Dashboard and Live Cockpit at the top and groups the other pages under Driving, Fleet &amp; Leasing, Finance &amp; Expenses, Company Growth, Reports, Team, Community and Setup. Click a group's heading to fold it away; the group of the page you're on stays open. Each page opens with a <b>How to use this page</b> panel with short steps that fit your role.</p>
+<h4>How to use it</h4><ol><li>Click a page in the menu on the left.</li><li>Read <b>How to use this page</b> at the top.</li><li>Fold the panel away when you know the page. Your browser remembers that for each page.</li></ol>
+<h4>Good to know</h4><ul><li>Admin pages only show for Managers and the Owner.</li><li>Click a driver, a job or a truck on most pages to see its details.</li></ul>
+</article>
+<article id="game-box"><h3>Game box (ATS, ETS2 or both)</h3><p class="meta"><b>Where:</b> Top bar &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Chooses which game's data you see and in which units: ATS in miles and pounds, ETS2 in kilometres and tonnes, or both games.</p>
+<h4>How to use it</h4><ol><li>Open the <b>Game</b> box at the top.</li><li>Pick <b>ATS only</b>, <b>ETS2 only</b> or <b>Both games</b>.</li></ol>
+<h4>Good to know</h4><ul><li>It filters the logbook, dashboard, dispatch, events, leaderboard, driver figures, garages, trucks and map.</li><li>Money (Finance) is for the whole company.</li><li>If jobs seem to be missing, check this box first.</li></ul>
+</article>
+<article id="status"><h3>Connection status</h3><p class="meta"><b>Where:</b> Top bar &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Shows whether Fleet Manager Pro can see your game, and your truck and speed while you drive.</p>
+<h4>How to use it</h4><ol><li>Start the game and get into your truck.</li><li>Look at the top bar: your speed and truck appear.</li></ol>
+<h4>Good to know</h4><ul><li><b>waiting for game</b>: the game plugin isn't loaded. Install it in <b>Settings &gt; Telemetry</b>.</li><li><b>game not running</b>: the game is closed or still in its menus.</li></ul>
+</article>
+<article id="notifications"><h3>Notifications</h3><p class="meta"><b>Where:</b> Bell in the top bar &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Tells you about things meant for you: a contract assigned to you, a level up, low fuel, an event that changed, a new application.</p>
+<h4>How to use it</h4><ol><li>Click the bell. The red number counts unread ones.</li><li>Click a notification to open what it is about.</li><li>Click <b>x</b> to delete one, <b>Mark all read</b> to clear the number, or <b>Delete all</b>.</li></ol>
+</article>
+<article id="theme"><h3>Light and dark look</h3><p class="meta"><b>Where:</b> Sun button in the top bar &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Switches between the dark and light look.</p>
+<h4>How to use it</h4><ol><li>Click the sun button. Click it again to go back.</li></ol>
+<h4>Good to know</h4><ul><li>Company colours are a separate setting: see <b>Company settings</b>.</li></ul>
+</article>
+<article id="phoneapp"><h3>Phone app</h3><p class="meta"><b>Where:</b> Setup &gt; Phone App &middot; <b>Who:</b> Everyone; the Owner makes the phone certificate</p>
+<h4>What it does</h4><p>Installs Fleet Manager Pro on a phone or tablet like an app. It opens from the home screen, shows pages you already opened when there's no signal, and your notifications also go to the phone, encrypted, even when the app is closed.</p>
+<h4>How to use it</h4><ol><li>Owner, once: open <b>Phone App</b> and press <b>Make a phone certificate</b>.</li><li>On the phone, download the <b>Phone certificate</b> from the same page and install it, as the page explains for Android and iPhone.</li><li>Open <b>Phone App</b> on the phone and add it to the home screen from the browser menu.</li><li>Allow notifications when the phone asks.</li></ol>
+<h4>Good to know</h4><ul><li>Push notifications are turned on or off in <b>Settings &gt; Company</b>.</li><li>iPhone notifications need iOS 16.4 or later and only work from the home-screen icon.</li><li>The phone needs to reach this PC: the same Wi-Fi, or your own way in from outside.</li></ul>
+</article>
+<article id="roles"><h3>Roles</h3><p class="meta"><b>Where:</b> Drivers &middot; <b>Who:</b> Managers and the Owner set them</p>
+<h4>What it does</h4><p>A member's role decides what they can do: <b>Owner</b> (everything), <b>Manager</b> (fleet, finance, members, recruitment and settings), <b>Dispatcher</b> (contracts, events and announcements), <b>Driver</b> and <b>Trainee</b> (drive, claim contracts, log jobs, sign up for events).</p>
+<h4>How to use it</h4><ol><li>Open <b>Drivers</b> and click the member.</li><li>Under <b>Management</b>, choose the role and press <b>Save</b>.</li></ol>
+<h4>Good to know</h4><ul><li>Only the Owner can make someone a Manager, take loans, or dissolve the company.</li><li>Rename roles, add your own and choose what each one may do in <b>Settings &gt; Roles</b> (see <a href="#customroles">Custom roles</a> and <a href="#permissions">Role permissions</a>).</li><li>A Manager can't edit or remove anyone at their own level or above.</li></ul>
+</article>
+<article id="search"><h3>Search</h3><p class="meta"><b>Where:</b> Top bar, or press Ctrl+K or / on any page &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>One box that finds any page, job, driver, truck, customer, event or city.</p>
+<h4>How to use it</h4><ol><li>Press <b>Ctrl+K</b> or <b>/</b>, or click the search box.</li><li>Type a page name, a job number (#123), a cargo, a city or a name.</li><li>Use the arrow keys to pick and <b>Enter</b> to open. <b>Esc</b> closes it.</li></ol>
+<h4>Good to know</h4><ul><li>You only find what your role is allowed to open.</li></ul>
+</article>
+<article id="permissions"><h3>Role permissions</h3><p class="meta"><b>Where:</b> Settings &gt; Roles &middot; <b>Who:</b> The Owner</p>
+<h4>What it does</h4><p>Choose exactly which roles may do each Manager task: recruitment, the VTC profile, polls, accident reviews, the welcome checklist and more.</p>
+<h4>How to use it</h4><ol><li>Open <b>Settings &gt; Roles</b> and scroll to the permission grid.</li><li>Tick a task under each role that may do it, or use <b>Quick fill</b> to set a whole column from a preset (Nothing, Driver, Dispatcher, Manager) or copy another role.</li><li>Press <b>Save</b>.</li></ol>
+<h4>Good to know</h4><ul><li>The Owner can always do everything.</li></ul>
+</article>
+<article id="customroles"><h3>Custom roles, colours and pay</h3><p class="meta"><b>Where:</b> Settings &gt; Roles &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>Add your own roles (Senior Driver, Night Dispatcher...) and give every role, built-in or your own, a name, a name-tag colour and a default pay rate.</p>
+<h4>How to use it</h4><ol><li>Open <b>Settings &gt; Roles</b>.</li><li>Rename a built-in role, or press <b>Add role</b> and pick the built-in level it works at.</li><li>Pick a colour and pay rate and press <b>Save</b>.</li></ol>
+<h4>Good to know</h4><ul><li>The new names show everywhere in the app.</li><li>Only the Owner can add or hand out a role on the Manager level.</li><li>A member's profile shows the rate they're really paid, including their role's rate.</li></ul>
+</article>
+<article id="leave"><h3>Leave the company</h3><p class="meta"><b>Where:</b> Team &gt; Leave the company &middot; <b>Who:</b> Every member except the Owner</p>
+<h4>What it does</h4><p>Lets a member leave on their own, without a Manager having to remove them.</p>
+<h4>How to use it</h4><ol><li>Open <b>Team &gt; Leave the company</b>.</li><li>Type your password and press <b>Leave the company</b>.</li></ol>
+<h4>Good to know</h4><ul><li>Leaving is for good: your account is deleted. Your deliveries and pay stay in the books as <i>Former driver</i>.</li><li>The Owner is told you left.</li></ul>
+</article>
+</section>
+<section id="a-drive"><h2>While you drive</h2>
+<article id="dashboard"><h3>Dashboard</h3><p class="meta"><b>Where:</b> Dashboard &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Your company at a glance: the last 14 days of revenue and distance, who is driving now, recent jobs, top drivers, your wallet and level, news, upcoming events and open contracts.</p>
+<h4>How to use it</h4><ol><li>Open it when you start a session.</li><li>Look at <b>Open contracts</b> for work and <b>Announcements</b> for news.</li><li>Click any job, driver or event to open it.</li></ol>
+<h4>Good to know</h4><ul><li>Managers also see jobs awaiting approval and new applications.</li><li>A load still <b>in progress</b> after an hour, that the game isn't running, shows as <b>Load in progress</b> with <b>Finish it</b>. Most of the time you don't need it: when the game saves, the app finds the delivery in the save's own log and pays what the game paid, by itself.</li><li>An abandoned load the game's save shows delivered, and not paid yet, shows as <b>Not paid yet</b> with what it paid and a <b>Check and pay</b> button.</li><li>The <b>calendar</b> runs on the game clock and highlights the in-game day of the week. The <b>schedule calendar</b> shows real dates: who has time off, the last day of each VTC season and, for Managers and the Owner, the days brokers have to pay by.</li></ul>
+</article>
+<article id="live"><h3>Live Cockpit</h3><p class="meta"><b>Where:</b> Live Cockpit &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>A live dashboard for your truck that updates 4 times a second: speed and limit, RPM, gear, cruise control, current job, fluids, damage, your pedals and steering, lights, warnings, navigation, Hours of Service, trailers and wheels.</p>
+<h4>How to use it</h4><ol><li>Start the game and get into your truck. The page fills in by itself.</li><li>Put it on a second screen, or on a tablet with <b>Connect a Tablet</b>.</li><li>Press <b>Stream overlay</b> for OBS, or <b>All data points</b> for every value.</li></ol>
+</article>
+<article id="advisor"><h3>Job advisor</h3><p class="meta"><b>Where:</b> Live Cockpit &gt; Current job &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>While you haul a load it works out what the load will really earn you: the pay minus driver pay, fuel, tolls, and the fines and cargo damage your company usually has, whether you will make the deadline, whether the fuel in the tank gets you there, and the cheapest diesel on the way.</p>
+<h4>How to use it</h4><ol><li>Take a job in the game.</li><li>Look at <b>Job advisor</b> in the <b>Current job</b> card.</li><li>Red means a loss, a late arrival or not enough fuel. Follow the hint, such as where to fill up.</li></ol>
+<h4>Good to know</h4><ul><li>Fuel use comes from your truck's own trip computer, or from your past loads.</li><li>Tolls, fines and damage are averages from your company's own deliveries, so the more you drive the better it gets.</li><li>Managers and Dispatchers see it for the driver they pick.</li></ul>
+</article>
+<article id="fluids"><h3>Fuel &amp; AdBlue</h3><p class="meta"><b>Where:</b> Driving &gt; Fuel &amp; AdBlue &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Live tank levels and a graph of them over time, the diesel price in the state you are in, what filling up would cost, and a list of every fill-up with its price and cost.</p>
+<h4>How to use it</h4><ol><li>Drive: the bars and graph fill in by themselves.</li><li>Pick 1 hour, 6 hours, 24 hours or 7 days.</li><li>Scroll down for the fill-ups.</li></ol>
+<h4>Good to know</h4><ul><li>Diesel is charged at the game's own price in each state or country.</li><li>The games have no AdBlue price: set yours in <b>Settings &gt; Economy</b>.</li><li>Readings are kept for 30 days.</li><li>Managers can pick another driver at the top.</li><li>The driver, Managers and the Owner are told when fuel or AdBlue runs low. Turn that off in <b>Settings &gt; Compliance</b>.</li></ul>
+</article>
+<article id="sessions"><h3>Play Sessions</h3><p class="meta"><b>Where:</b> Driving &gt; Play Sessions &middot; <b>Who:</b> Everyone sees their own; Managers and the Owner see everyone's</p>
+<h4>What it does</h4><p>Every time you drive is a session, numbered Day 1, Day 2 and on: how long you drove, the loads, the route, what you earned and the profit, with an episode summary ready to paste into a video description or Discord.</p>
+<h4>How to use it</h4><ol><li>Drive with Fleet Manager Pro running. Sessions are made by themselves.</li><li>Open <b>Play Sessions</b> and click <b>Episode summary</b> on a day.</li><li>Press <b>Copy</b> and paste it where you want.</li></ol>
+<h4>Good to know</h4><ul><li>A break of 30 minutes or more starts a new session.</li><li>Short sessions with no loads are left out.</li><li>Managers pick a driver at the top.</li></ul>
+</article>
+<article id="map"><h3>Fleet Map</h3><p class="meta"><b>Where:</b> Driving &gt; Fleet Map &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>A real map of borders and cities. Roads your company drives are drawn in and remembered, places you visit are marked, and drivers on the road show live.</p>
+<h4>How to use it</h4><ol><li>Scroll to zoom and drag to move.</li><li>Choose ATS or ETS2.</li><li>Press <b>Whole map</b> to see everything, or <b>Fit drivers</b> to zoom to the trucks driving now.</li></ol>
+<h4>Good to know</h4><ul><li>The map starts empty and fills in as your drivers haul.</li><li>Cities become exact once you have been there; unvisited UK cities in ETS2 are approximate.</li></ul>
+</article>
+<article id="fuelmap"><h3>Diesel prices on the map</h3><p class="meta"><b>Where:</b> Fleet Map &gt; Diesel prices &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Puts the game's diesel price on every state or country of the map, green where it is cheap and red where it is dear.</p>
+<h4>How to use it</h4><ol><li>Open the Fleet Map and tick <b>Diesel prices</b>.</li><li>Press <b>Whole map</b> to see every price.</li><li>Plan your fill-ups in the green.</li></ol>
+<h4>Good to know</h4><ul><li>Prices are per gallon in miles and per litre in kilometres.</li><li>Your browser remembers whether the layer is on.</li><li>It shows when diesel is charged at the game's own prices (<b>Settings &gt; Economy</b>).</li></ul>
+</article>
+<article id="telemetry"><h3>Telemetry Data</h3><p class="meta"><b>Where:</b> Reports &gt; Telemetry Data &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Every value the game sends, grouped and searchable: truck, engine, lights, damage, job, navigation, wheels and trailers. Values that change flash red.</p>
+<h4>How to use it</h4><ol><li>Type part of a name to find a value, or pick a group.</li><li>Press <b>Pause</b> to hold the list still.</li><li>Press <b>Download snapshot</b> to save everything as a JSON file.</li></ol>
+<h4>Good to know</h4><ul><li>Managers also get a raw view for troubleshooting.</li></ul>
+</article>
+<article id="overlay"><h3>In-game overlay</h3><p class="meta"><b>Where:</b> Setup &gt; Overlays &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>A small panel that floats over the game with the values you choose, plus pop-ups for breaks due, drive time running out, violations, inspections, defects and low fuel.</p>
+<h4>How to use it</h4><ol><li>Run the game in <b>windowed</b> or <b>borderless</b> mode.</li><li>Tick the values you want: driving, job, fuel and truck, or Hours of Service.</li><li>Choose alerts, position, opacity, size and the hide/show key.</li><li>Press <b>Save</b>, then <b>Open the overlay</b>.</li><li>In the game, press <b>Ctrl + I</b> (or your key) to hide or show it.</li></ol>
+<h4>Good to know</h4><ul><li>Clicks go straight through it to the game.</li><li>Exclusive full screen hides it, like every other window.</li><li>It can open by itself when Fleet Manager Pro starts, and hide when the game is closed.</li></ul>
+</article>
+<article id="stream"><h3>Stream overlay (OBS)</h3><p class="meta"><b>Where:</b> Setup &gt; Overlays &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>A see-through panel for OBS, a second screen or a tablet: company and driver, speed, gear, trip, deadline, fuel, Hours of Service, damage, clock, your chosen values and alerts.</p>
+<h4>How to use it</h4><ol><li>Choose a layout: wide bar, column or compact.</li><li>Tick what to show, set the size and watch the preview.</li><li>Press <b>Copy</b> to copy your link.</li><li>In OBS: <b>Sources &gt; + &gt; Browser</b>, paste the link, width 1920, height 220, OK.</li><li>Drag it where you want it.</li></ol>
+<h4>Good to know</h4><ul><li>Keep the link private: it signs in by itself. If it leaks, press <b>New token</b> on your profile.</li><li>Use <b>Solid background</b> for a second screen; leave it off for OBS.</li></ul>
+</article>
+<article id="tablet"><h3>Connect a Tablet</h3><p class="meta"><b>Where:</b> Setup &gt; Connect a Tablet &middot; <b>Who:</b> Everyone; Managers and the Owner turn it on</p>
+<h4>What it does</h4><p>Opens Fleet Manager Pro on a tablet or phone by scanning a code. You are signed in as yourself.</p>
+<h4>How to use it</h4><ol><li>A Manager presses <b>Turn on tablet access</b>. If Windows asks, choose <b>Private networks</b> and <b>Allow</b>.</li><li>Put the tablet on the same Wi-Fi as the PC.</li><li>Scan the code with the camera and tap the link.</li><li>The browser warns about the certificate the first time. iPad: <b>Show Details &gt; visit this website</b>. Android: <b>Advanced &gt; Proceed</b>.</li><li>Use <b>Add to Home Screen</b> to open it like an app.</li></ol>
+<h4>Good to know</h4><ul><li>Each code works once and for a few minutes. Keep it private.</li><li>Press <b>Turn off tablet access</b> when you don't need it.</li></ul>
+</article>
+<article id="codriver"><h3>Co-driver Screen</h3><p class="meta"><b>Where:</b> Driving &gt; Co-driver Screen &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>A full-screen page of big readings (speed, route, time left, fuel, hours) for a tablet or phone beside the wheel. It keeps the screen awake, and with <b>Voice on</b> it speaks speed limits, low fuel, rest breaks and cargo damage.</p>
+<h4>How to use it</h4><ol><li>Open <b>Co-driver Screen</b> on the tablet or phone.</li><li>Tap <b>Voice on</b> if you want it to talk.</li></ol>
+<h4>Good to know</h4><ul><li>Browsers need one tap before they will speak: tap the screen once if it stays quiet.</li></ul>
+</article>
+<article id="chatcmd"><h3>Stream chat commands</h3><p class="meta"><b>Where:</b> Settings &gt; Discord &gt; Stream chat commands &middot; <b>Who:</b> The Owner sets them up</p>
+<h4>What it does</h4><p>Viewers type <code>!load</code>, <code>!route</code>, <code>!eta</code>, <code>!truck</code> or <code>!fmp</code> in your Twitch or YouTube live chat, and your own account answers from the live game.</p>
+<h4>How to use it</h4><ol><li>Open <b>Settings &gt; Discord</b>.</li><li>Under <b>Stream chat commands</b>, connect your Twitch or YouTube channel and pick the commands.</li><li>Go live.</li></ol>
+<h4>Good to know</h4><ul><li>Pay is left out of the answers unless you choose to show it.</li></ul>
+</article>
+</section>
+<section id="a-jobs"><h2>Jobs and dispatch</h2>
+<article id="logbook"><h3>Logbook</h3><p class="meta"><b>Where:</b> Driving &gt; Logbook &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Every delivery. A job you drive is logged the moment you deliver it, with route, cargo, distance, pay, costs, profit and driving score.</p>
+<h4>How to use it</h4><ol><li>Start Fleet Manager Pro <i>before</i> you drive.</li><li>Take a job in the game and deliver it.</li><li>Use search, driver, status and game, then <b>Filter</b>.</li><li>Click a job to open it.</li><li>Press <b>Export CSV</b> for a spreadsheet.</li></ol>
+<h4>Good to know</h4><ul><li>Jobs from the demo simulator are marked <i>demo</i> and can be cleared.</li></ul>
+</article>
+<article id="job"><h3>Job details</h3><p class="meta"><b>Where:</b> Logbook &gt; click a job &middot; <b>Who:</b> Everyone; Managers and the Owner approve and delete</p>
+<h4>What it does</h4><p>One delivery in full: the route you drove, a timeline, every cost, anything the game took off the pay, damage, speeding, fuel and the driving score.</p>
+<h4>How to use it</h4><ol><li>Open a job from the Logbook.</li><li>Managers: press <b>Approve &amp; pay</b> or <b>Reject</b> on a held job, or <b>Clear flags</b>.</li><li>Managers: <b>Delete job</b> removes it.</li><li>Delivered in the game, but still <b>in progress</b> here? The app finds it in your next save and finishes it by itself. To do it now, open the load and press <b>Look in the save</b>: it takes what the game paid, and the distance, from the game's own log, then <b>Mark delivered with these</b>. If it isn't in the save, type in what it paid (a manager approves it before it's paid), or press <b>It wasn't delivered</b> to close it unpaid.</li><li>Closed as <b>abandoned</b> but delivered in the game? Open the load and press <b>Look in the save</b> the same way. Its history says why the tracker closed it: another job started in the game, or the job was gone from the game for 15 seconds (a profile change, say).</li><li><b>Check abandoned loads in the save</b> on the Logbook (with how many it found, say <b>(2 found)</b>) looks for every load closed as abandoned in the last 90 days at once (drivers see their own; Managers and the Owner see everyone's). Tick the ones found and press <b>Pay the ticked loads</b>. The ones the save doesn't show are listed under <b>Not in the save</b>: tick them and press <b>Close the ticked as not delivered</b>, and they aren't asked about again.</li></ol>
+<h4>Good to know</h4><ul><li>A load the game is still running can't be finished by hand: deliver it in the game.</li><li>A load the tracker closed as abandoned in the last week is found in the save and paid by itself. Two loads of the same run never share one pay: the newer one takes it.</li><li>Pay is held when the checks find something odd: a position jump without a ferry or train, too much distance, a trip finished too fast, a drive the app barely saw, or pay far above the offer.</li></ul>
+</article>
+<article id="replay"><h3>Trip replay</h3><p class="meta"><b>Where:</b> Logbook &gt; click a job &gt; Replay trip &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Watch a delivery again on the map: the truck drives the route it took, with its speed, and the fines, tolls, refuels and ferries appear where they happened.</p>
+<h4>How to use it</h4><ol><li>Open a job from the Logbook.</li><li>Press <b>Play</b> under the map. Pick 20 seconds, 1 minute or 3 minutes for the whole trip.</li><li>Drag the slider to jump to any point. The line under the map shows the time, the distance and the speed there.</li></ol>
+<h4>Good to know</h4><ul><li>It needs a job driven with telemetry: jobs logged by hand have no route to replay.</li></ul>
+</article>
+<article id="manual"><h3>Log a job by hand</h3><p class="meta"><b>Where:</b> Logbook &gt; Log a job &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Adds a delivery you drove without telemetry.</p>
+<h4>How to use it</h4><ol><li>Press <b>Log a job</b>.</li><li>Fill in the cargo, route, distance and pay. Add fuel, tolls, fines and damage if you know them.</li><li>Put a screenshot link in <b>Notes / proof</b> if your company wants one.</li><li>Press <b>Submit job</b>.</li></ol>
+<h4>Good to know</h4><ul><li>Drivers' manual jobs wait for a Manager unless that is turned off in <b>Settings &gt; Economy</b>.</li></ul>
+</article>
+<article id="score"><h3>Driving score, XP, levels and ranks</h3><p class="meta"><b>Where:</b> Logbook and your profile &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Each delivery gets a score from 0 to 100. You start at 100 and lose points for cargo damage, truck wear, fines, speeding and arriving late. Distance and weight earn XP, and a better score earns more.</p>
+<h4>How to use it</h4><ol><li>Drive carefully and on time.</li><li>See a job's score on its page.</li><li>See your level and next rank on your profile.</li></ol>
+<h4>Good to know</h4><ul><li>The most you can lose: cargo damage 40, fines 30 (8 each), truck wear 25, speeding 25, late 15.</li><li>Special transport adds 25% of the base XP and a company contract adds 20%.</li><li>Ranks: Rookie, Driver (level 5), Senior Driver (10), Road Captain (20), Veteran (35), Elite (50), Legend (75).</li><li>XP rates and how much speeding is forgiven are in <b>Settings &gt; Economy</b>.</li></ul>
+</article>
+<article id="dispatch"><h3>Dispatch Board</h3><p class="meta"><b>Where:</b> Driving &gt; Dispatch &middot; <b>Who:</b> Everyone can claim; Dispatchers, Managers and the Owner post</p>
+<h4>What it does</h4><p>Contracts the company wants driven, with a bonus, priority and deadline. A matching delivery completes the contract by itself.</p>
+<h4>How to use it</h4><ol><li>Dispatchers: press <b>New contract</b>.</li><li>Choose the game, cities, companies and cargo from the lists. Only the destination city is required.</li><li>Set the bonus, deadline, priority and who it is for, then <b>Post contract</b>.</li><li>Drivers: press <b>Claim</b>. <b>Release</b> gives it back.</li><li>Pick up the matching load in the game and deliver it.</li></ol>
+<h4>Good to know</h4><ul><li>Company lists only show companies that are in the city you picked.</li><li>It matches even when the driver plays in another language.</li><li>Dispatchers can press <b>Done</b>, <b>Cancel</b> or <b>Reopen</b>.</li><li>You can't claim when you are out of hours or your truck is on hold.</li><li>Every company you load from or deliver to has a reputation that starts at 50: on-time, damage-free loads raise it, late or damaged ones lower it. <b>Trusted</b> customers give bigger contract bonuses and longer contracts; <b>Poor</b> ones stop offering contracts. Badges show on Customers, the Dispatch Board and Best Next Load.</li></ul>
+</article>
+<article id="send"><h3>Send to game</h3><p class="meta"><b>Where:</b> Dispatch &gt; Send to game &middot; <b>Who:</b> Everyone, in a browser on the game PC</p>
+<h4>What it does</h4><p>Puts a contract into the game's freight market so you can pick it up in the truck.</p>
+<h4>How to use it</h4><ol><li>Save your game.</li><li>Press <b>Send to game</b> on the contract and pick the save to start from.</li><li>In the game, load <b>Fleet Manager Pro - Contract #N</b>.</li><li>Drive to the pickup company, take the job and deliver it.</li></ol>
+<h4>Good to know</h4><ul><li>It makes a new save and never changes your others.</li><li>The contract needs a From city, To city and Cargo from the lists.</li><li>Single-player only: TruckersMP doesn't use your saves.</li><li>The job stays in the market for about a game day.</li></ul>
+</article>
+<article id="planner"><h3>Route Planner</h3><p class="meta"><b>Where:</b> Driving &gt; Route Planner &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Tells you whether a lane pays before you take it, using your company's own deliveries: average pay, costs, profit, time on the road and where to go next.</p>
+<h4>How to use it</h4><ol><li>Choose a From city and a To city. Cargo is optional.</li><li>Press <b>Check this lane</b>.</li><li>New lane? The distance comes from the game's road distances in your save, or type it yourself.</li><li>Look at <b>Best next legs</b> and <b>Most profitable lanes</b>.</li></ol>
+<h4>Good to know</h4><ul><li>It needs some deliveries before it has anything to show.</li><li>It shows what tolls and fines a load on the lane usually costs, with tolls in the estimate and in the best lanes.</li></ul>
+</article>
+<article id="brokers"><h3>Load brokers</h3><p class="meta"><b>Where:</b> Driving &gt; Load Brokers &middot; <b>Who:</b> Everyone can look; Managers and the Owner accept, decline and negotiate</p>
+<h4>What it does</h4><p>Brokers offer extra pay for a load on a lane your company already runs. You can take the offer, turn it down or ask for more.</p>
+<h4>How to use it</h4><ol><li>Open <b>Load Brokers</b> to see the offers.</li><li>Press <b>Accept</b>, <b>Decline</b> or ask for more. Push a little and they may meet you; push too hard and they walk away.</li><li>Deliver the load within 72 hours of booking it.</li></ol>
+<h4>Good to know</h4><ul><li>The extra comes in when the broker pays its invoice, on its own terms.</li><li>Hazmat and heavy-haul offers pay about half again as much, but only a driver with that endorsement can deliver them (<a href="#training">Training</a>).</li><li><a href="#marketing">Marketing</a> brings more and better offers; sponsorships raise every broker's premium for a few months.</li><li>With <b>ATS only</b> or <b>ETS2 only</b> picked in the Game box, you see only that game's offers and deals.</li><li>With a linked save, the extra is kept on top of the save. The <b>Save game</b> page can put it into the in-game bank as a new numbered save; your other saves are never changed.</li></ul>
+</article>
+<article id="nextload"><h3>Best next load</h3><p class="meta"><b>Where:</b> Driving &gt; Best Next Load &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Reads the jobs on offer in your newest save and ranks them by what they should earn per mile or kilometre, counting the empty drive to the pickup.</p>
+<h4>How to use it</h4><ol><li>Save the game, or let it autosave.</li><li>Open <b>Best Next Load</b> on the PC where the game is installed.</li><li>It starts from where your truck is now, or where your last load was delivered. Type a city under <b>Starting from</b> to start somewhere else.</li><li>Take the job at the top in the game's freight market at the pickup company.</li><li><b>Two loads ahead</b> pairs each top load with the best job on offer where it delivers (one that won't have expired by the time you get there) and ranks the pairs by what both earn per mile together.</li><li>Press <b>Map</b> to see the job on the Fleet Map: dashed for the empty drive, solid for the loaded leg, with the diesel price in each state on the way and where it's cheapest. While you're driving, it also says where to fill up on the fuel in your tank: the cheapest state you reach with 15% to spare, updated every 30 seconds as you drive.</li><li>Under <b>Jobs</b>, pick <b>All jobs</b>, <b>Picked up in my state</b> (wherever they deliver) or <b>Stay in my state</b> (picked up and delivered in the state you're in, two loads ahead too). In ETS2 it's the country. The best loads, the short loads, the Dashboard card, the great-load alert and the Discord <b>/nextload</b> command all follow it, and it's kept until you change it.</li><li>Leave the <b>Great-load alert</b> on: when you save and the best job earns 25% more per distance than your average load, you get a notification, on Windows too.</li></ol>
+<h4>Good to know</h4><ul><li>The game doesn't put the pay in the save, so pay is estimated from what your own loads of that cargo paid, and what your hired drivers earned (the save keeps a log of their loads). Hiring a few drivers in the game makes the estimates better without you driving more.</li><li>Jobs that would expire before you could reach them are left out.</li><li>Cities that aren't on the bundled map are placed from the road distances in your save, so nearly every job can be ranked. Their empty distances are marked <b>~</b>: they can be some 50 miles out.</li><li>Text and binary saves both work: no need to change <code>g_save_format</code>.</li><li>The Dashboard shows the best 3 jobs, read again when the save changes.</li><li>The map draws straight lines between the cities, not the roads.</li><li>It only works in a browser on the PC with the game, because it reads the save from that PC.</li></ul>
+</article>
+<article id="episode"><h3>Episode notes</h3><p class="meta"><b>Where:</b> A delivered job's page &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Every delivered load has a ready-to-copy YouTube title, description and tags, plus a Discord or X post, for your video of the drive.</p>
+<h4>How to use it</h4><ol><li>Open the job from the <b>Logbook</b>.</li><li>Scroll to <b>Episode notes</b> and press <b>Copy</b> on the part you want.</li></ol>
+<h4>Good to know</h4><ul><li>Pay is left out unless you add it.</li></ul>
+</article>
+<article id="shortloads"><h3>Best Short Loads</h3><p class="meta"><b>Where:</b> Driving &gt; Best Short Loads &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Ranks only jobs with a loaded drive under 500 mi (800 km), with the same filters as Best Next Load.</p>
+<h4>How to use it</h4><ol><li>Open <b>Best Short Loads</b>.</li><li>Set the starting city, max distance, heading home, state or fits my hours.</li></ol>
+<h4>Good to know</h4><ul><li>The Dashboard's Best next load card links here for its best short load.</li></ul>
+</article>
+<article id="customers"><h3>Customer contracts and reputation</h3><p class="meta"><b>Where:</b> Driving &gt; Customer Contracts &middot; <b>Who:</b> Everyone can look; Dispatchers, Managers and the Owner make changes</p>
+<h4>What it does</h4><p>Every company you load from or deliver to has a reputation that goes up with on-time, damage-free loads. Trusted customers give bigger contract bonuses and longer contracts.</p>
+<h4>How to use it</h4><ol><li>Open <b>Customer Contracts</b>.</li><li>Pick a customer to see its reputation, its contract and its loads.</li></ol>
+<h4>Good to know</h4><ul><li>Badges show on the Dispatch Board and Best Next Load too.</li><li>Poor customers stop offering contracts.</li><li>Customers offer lane contracts of 4, 8 or 12 weeks at a rate above spot. Each week needs its loads; a missed week costs a penalty and reputation.</li><li>Near the end a customer offers to renew: accept, walk away, or counter once for a better rate.</li><li>Contract loads due this week show on the dashboard.</li></ul>
+</article>
+<article id="trips"><h3>Multi-stop trip planner</h3><p class="meta"><b>Where:</b> Driving &gt; Trip Planner &middot; <b>Who:</b> Everyone plans; Dispatchers, Managers and the Owner assign trips</p>
+<h4>What it does</h4><p>Chain 2 to 5 loads into one trip and see the whole thing before anyone drives it: deadhead between loads, Hours of Service breaks and rests, fuel stops, driver pay, the whole-trip profit and whether every deadline is met.</p>
+<h4>How to use it</h4><ol><li>Open <b>Trip Planner</b> and add a leg for each load: pick an open contract or type the cities.</li><li>Press <b>Work it out</b> to see the profit, the stops and the deadline check.</li><li>Dispatchers and above: <b>Save</b> the trip and assign it to a driver, who is told.</li></ol>
+<h4>Good to know</h4><ul><li>Each leg is ticked off by itself when the driver delivers a job between the same cities, or the contract the leg came from.</li><li>The planner shows the cheapest diesel on the way, and warns about bad weather on the route.</li><li>When every leg is delivered the trip is done and the planner is told.</li></ul>
+</article>
+<article id="tenders"><h3>Shipper tenders</h3><p class="meta"><b>Where:</b> Driving &gt; Shipper Tenders &middot; <b>Who:</b> Everyone can look; Dispatchers, Managers and the Owner bid</p>
+<h4>What it does</h4><p>Shippers put lanes out to tender: a number of loads between two cities over a few weeks. You bid a rate per mile (or km) against the rival companies, and the winner hauls the lane.</p>
+<h4>How to use it</h4><ol><li>Open <b>Shipper Tenders</b> and look at the open lanes.</li><li>Type your rate per mile or km and press <b>Bid</b>. You can change or withdraw it until bidding closes.</li><li>Bidding stays open for 3 days; then the lane goes to the winner.</li></ol>
+<h4>Good to know</h4><ul><li>The lowest rate wins; a company with a good on-time record gets a small edge.</li><li>Won lanes pay at least your bid rate.</li><li>At the end the company owes a penalty for each load short of the volume and for an on-time rate under the target.</li></ul>
+</article>
+<article id="weather"><h3>Weather and road events</h3><p class="meta"><b>Where:</b> Driving &gt; Weather &amp; Roads &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Every region gets a forecast: clear, rain, fog, snow, storms or roadworks.</p>
+<h4>How to use it</h4><ol><li>Open <b>Weather &amp; Roads</b> to see each region's forecast.</li><li>Plan around it, or take the bad-weather loads for the extra pay.</li></ol>
+<h4>Good to know</h4><ul><li>Loads that start or end in bad weather earn hazard pay and XP, but are more likely to run late.</li><li>The trip planner warns about bad weather on a trip's legs.</li></ul>
+</article>
+<article id="market"><h3>Freight market</h3><p class="meta"><b>Where:</b> Driving &gt; Freight Market &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Each region has a weekly freight rate index that moves with the season and how much the company hauls there. Busy regions pay a market premium.</p>
+<h4>How to use it</h4><ol><li>Open <b>Freight Market</b> to see each region's rate this week.</li><li>Look at <b>Best lanes this week</b> for the routes into the busiest regions.</li></ol>
+<h4>Good to know</h4><ul><li>Broker offers, Best Next Load, the trip planner and the budget all use these rates.</li></ul>
+</article>
+<article id="accidents"><h3>Accident reports</h3><p class="meta"><b>Where:</b> Driving &gt; Accident Reports &middot; <b>Who:</b> Everyone reports; reviewers are set in Settings &gt; Roles</p>
+<h4>What it does</h4><p>Drivers report crashes and rough loads; a reviewer decides who was at fault. An at-fault accident lowers the driver's Safety score and can charge them part of the repair.</p>
+<h4>How to use it</h4><ol><li>Press <b>New report</b>: where, what happened and whose fault. A load with a lot of damage asks you to.</li><li>A reviewer opens the report and ticks <b>Driver was at fault</b>, or not, and closes it.</li></ol>
+<h4>Good to know</h4><ul><li>Nobody reviews their own report, except the Owner, since nobody ranks above them.</li><li>The at-fault repair share is set in Settings and comes out of the driver's bank account.</li></ul>
+</article>
+</section>
+<section id="a-eld"><h2>ELD &amp; Compliance</h2>
+<article id="hos"><h3>Electronic logbook (Hours of Service)</h3><p class="meta"><b>Where:</b> ELD &amp; Compliance &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Records your duty status on in-game time and shows how long you can still drive. ATS uses US rules and ETS2 uses EU rules, each with its own log.</p>
+<h4>How to use it</h4><ol><li>Drive: driving and on-duty time record themselves. Sleeping in the game logs as sleeper berth.</li><li>Press <b>Off duty</b>, <b>Sleeper</b> or <b>On duty</b> when you stop for the day.</li><li>Use <b>Previous day</b> and <b>Next day</b> to look back.</li></ol>
+<h4>Good to know</h4><ul><li>US: 11 h driving, 14 h window, 30-minute break after 8 h, 70 h in 8 days or 60 h in 7.</li><li>EU: 9 h driving, 45-minute break after 4.5 h, 56 h a week.</li><li>Breaking a rule is a violation with a fine.</li></ul>
+</article>
+<article id="rest"><h3>Simulate rest</h3><p class="meta"><b>Where:</b> ELD &amp; Compliance &middot; <b>Who:</b> Each driver, for themselves</p>
+<h4>What it does</h4><p>Takes a break, a sleeper berth or a full restart now, without waiting in the game.</p>
+<h4>How to use it</h4><ol><li>Press the rest you need: break, sleeper berth or restart.</li><li>Your clocks update and the rest shows in green on the graph.</li></ol>
+<h4>Good to know</h4><ul><li>Only you can simulate your own rest.</li></ul>
+</article>
+<article id="bank"><h3>Driver bank accounts</h3><p class="meta"><b>Where:</b> Finance &amp; Expenses &gt; My Bank &middot; <b>Who:</b> Everyone for themselves; Managers and the Owner see the drivers they manage</p>
+<h4>What it does</h4><p>Each driver has a bank account of their own, separate from the company account. Pay is deposited every Friday at noon.</p>
+<h4>How to use it</h4><ol><li>Deliver loads: the pay shows under <b>Next payday</b> until Friday.</li><li>Fines, tickets and licence fines come out of it. Open <b>Statement</b> to see each one.</li><li>Open a <b>Pay slip</b> to see the loads in it.</li></ol>
+<h4>Good to know</h4><ul><li>Every account opens with 3,000; change it in <b>Settings &gt; Economy</b>.</li><li>Noon is the clock of the PC Fleet Manager Pro runs on. If it was closed, the payday is made up when it next runs.</li><li>The company pays at delivery, so the week's payroll is always set aside.</li></ul>
+</article>
+<article id="ploans"><h3>Personal loans</h3><p class="meta"><b>Where:</b> Finance &amp; Expenses &gt; My Bank &gt; Personal loans &middot; <b>Who:</b> Everyone for themselves</p>
+<h4>What it does</h4><p>Borrow at one of four APRs. The money goes straight into your own bank account and is paid back from it every Friday.</p>
+<h4>How to use it</h4><ol><li>Press <b>Take a loan</b>.</li><li>Pick a plan, type the amount and look at the weekly payment.</li><li>Press <b>Borrow</b>. Press <b>Pay off now</b> any time.</li></ol>
+<h4>Good to know</h4><ul><li>Short 4 weeks 4.9%, Starter 12 weeks 6.9%, Standard 26 weeks 8.9%, Extended 52 weeks 11.5%.</li><li>500 to 25,000, up to three loans at once.</li><li>They work like the company's loans but never touch the company's money. They can be turned off in <b>Settings &gt; Economy</b>.</li></ul>
+</article>
+<article id="household"><h3>Household bills</h3><p class="meta"><b>Where:</b> Finance &amp; Expenses &gt; Household &middot; <b>Who:</b> Everyone for themselves; Managers and the Owner can look at their drivers'</p>
+<h4>What it does</h4><p>Your life off the road: where you live, home insurance, medical insurance, food, car, car insurance, utilities and phone, with 4 choices each, from a room in a shared house to a house. When it's on, the week's bills come out of your own bank account every Friday, right after payday.</p>
+<h4>How to use it</h4><ol><li>Open <b>Household</b>, or press <b>Change</b> on the Household card in My Bank.</li><li>Pick one of each and press <b>Save</b>. It shows the bills a week, your average pay a week and what is left over.</li><li>Owner: turn on <b>Drivers pay household bills</b> in <b>Settings &gt; Economy</b> (off to start). <b>Household costs &times;</b> makes every bill cheaper or dearer: 0.5 is half, 2 double.</li></ol>
+<h4>Good to know</h4><ul><li>Until you pick, you're on the cheapest of each.</li><li>Changes count from the next Friday. Each bill is a line on your Statement.</li><li>Fridays missed while the app was closed are made up. Turned off and on again, it starts afresh from the next Friday.</li><li>If the bills take your account below zero you get a notification, and your next pay covers it.</li><li>Pick <b>Where you live</b>, a home city in each game: Best Next Load can head you home. A week that ends in your home state can earn a home time bonus on payday (set in <b>Settings &gt; Economy</b>).</li><li>A serious accident brings a medical bill and your car insurance deductible.</li></ul>
+</article>
+<article id="ownerop"><h3>Owner-operators</h3><p class="meta"><b>Where:</b> My Bank &middot; <b>Who:</b> Drivers, once the Owner turns it on</p>
+<h4>What it does</h4><p>A driver buys or lease-purchases their own truck, keeps a share of each load's pay (72% to start) and pays their own fuel, repairs and truck insurance.</p>
+<h4>How to use it</h4><ol><li>Owner: turn on owner-operators in <b>Settings &gt; Economy</b> (off to start) and set the share.</li><li>Driver: open <b>My Bank</b> and buy a truck outright or lease-purchase it with a down payment.</li></ol>
+<h4>Good to know</h4><ul><li>One truck at a time.</li><li>The lease interest comes from your credit score.</li><li>Not sure it pays? Your own profile has <b>Company driver or owner-operator?</b>: what your loads of the last 30 days (or 90: press <b>90 days</b>) would have paid you each way at today's settings, with fuel, repairs, insurance and each truck's lease. Dispatchers, Managers and the Owner see it on every driver's profile.</li><li>The same card says above what distance a week owning a truck pays more (and how far you drove a week), or that it never does at these rates.</li><li>A company driver whose own truck would have paid more in each of the last 4 weeks gets a notification linking to the card, at most once a month.</li><li>Dispatchers, Managers and the Owner can sort the <b>Drivers</b> page by who'd gain most as an owner-operator.</li><li>The Owner can get a truck of their own on My Bank, and use the Truck and Trailer Market, even when drivers can't become owner-operators.</li></ul>
+</article>
+<article id="credit"><h3>Driver credit score</h3><p class="meta"><b>Where:</b> My Bank &middot; <b>Who:</b> Every driver</p>
+<h4>What it does</h4><p>Each driver has their own credit score, from 300 to 850. It sets the interest on personal loans and truck leases.</p>
+<h4>How to use it</h4><ol><li>Open <b>My Bank</b> to see your score.</li></ol>
+<h4>Good to know</h4><ul><li>You start at 670 (Good), which pays a loan plan's own interest.</li><li>Loan and truck payments made, and weeks ending in the black, raise it. Going below zero lowers it.</li><li>A Poor score can't lease a truck.</li></ul>
+</article>
+<article id="taxes"><h3>Taxes</h3><p class="meta"><b>Where:</b> My Bank, Finance &amp; Expenses &middot; <b>Who:</b> Drivers see their own; the Owner files the company return</p>
+<h4>What it does</h4><p>Income tax on drivers' pay, withheld each payday and shown on pay slips, a printable yearly tax summary for each driver, and a company tax return.</p>
+<h4>How to use it</h4><ol><li>Owner: set income tax in <b>Settings &gt; Economy</b> (0 to start).</li><li>Driver: open <b>My Bank</b> and press the tax summary for a year, then print it.</li><li>Owner: once a year has ended, file the company tax return on the <b>Finance</b> page.</li></ol>
+<h4>Good to know</h4><ul><li>The return can only be filed once for each year, and not for the year still running.</li></ul>
+</article>
+<article id="savings"><h3>Savings account</h3><p class="meta"><b>Where:</b> Finance &amp; Expenses &gt; My Bank &middot; Savings &middot; <b>Who:</b> Every driver for themselves</p>
+<h4>What it does</h4><p>A savings account next to each driver's bank account. It earns a little interest every Friday.</p>
+<h4>How to use it</h4><ol><li>Open <b>My Bank</b> and move money into or out of savings.</li><li>To save without thinking about it, choose a share of each payday to go to savings by itself.</li></ol>
+<h4>Good to know</h4><ul><li>The Owner sets the interest in <b>Settings &gt; Economy</b>.</li><li>Keeping a balance helps your <a href="#credit">credit score</a>.</li><li>Savings count toward an own truck's down payment.</li></ul>
+</article>
+<article id="retirement"><h3>Retirement plan</h3><p class="meta"><b>Where:</b> Finance &amp; Expenses &gt; Retirement &middot; <b>Who:</b> Every driver for themselves; Managers and the Owner see the plan</p>
+<h4>What it does</h4><p>A retirement plan paid from each payday before income tax. The company matches part of it and the plan grows every week.</p>
+<h4>How to use it</h4><ol><li>Open <b>Retirement</b>.</li><li>Choose how much of each payday to put in, up to 15%.</li><li>Watch the balance grow on the same page.</li></ol>
+<h4>Good to know</h4><ul><li>The Owner sets the company match in <b>Settings &gt; Economy</b>.</li><li>The company's match is yours after 26 weeks.</li><li>Taking money out early costs income tax and a 10% penalty.</li></ul>
+</article>
+<article id="perdiem"><h3>Per diem</h3><p class="meta"><b>Where:</b> My Bank and pay slips &middot; turned on in Settings &gt; Economy &middot; <b>Who:</b> Every driver; the Owner turns it on</p>
+<h4>What it does</h4><p>A daily allowance paid on payday for each day that ends away from your home city's state (or country in ETS2).</p>
+<h4>How to use it</h4><ol><li>Owner: turn on per diem in <b>Settings &gt; Economy</b> (off to start) and set the daily amount.</li><li>Driver: pick your home city on <b>Household</b>.</li><li>Drive: the days away are counted and paid on Friday.</li></ol>
+<h4>Good to know</h4><ul><li>Per diem isn't taxed.</li><li>It shows on pay slips and on the yearly tax summary.</li></ul>
+</article>
+<article id="cdl"><h3>Driver's licences: CDL &amp; Points</h3><p class="meta"><b>Where:</b> Driving &gt; CDL &amp; Points &middot; <b>Who:</b> Everyone for themselves; Managers and the Owner see all</p>
+<h4>What it does</h4><p>Drivers pass a drivers test of two in-game hours to get a licence with 12 points. Breaking the law costs points and a ticket.</p>
+<h4>How to use it</h4><ol><li>Managers: turn it on in <b>Settings &gt; Compliance</b>. <b>Issue licences to all current drivers</b> skips the test for your existing team.</li><li>Drivers: sit in your truck with the game running and press <b>Start the drivers test</b>.</li><li>Work through pre-trip, control skills, the road drive and parking. The page shows your marks live; 80 of 100 pass.</li><li>At zero points the licence is suspended: wait, or press <b>Pay</b> to clear your points, then retake the test.</li></ol>
+<h4>Good to know</h4><ul><li>One point comes back every real day.</li><li>Every 5 real minutes of speeding costs a point.</li><li>Without a licence a driver can't claim contracts, and new loads are held until a manager approves them.</li><li>Off until you turn it on.</li></ul>
+</article>
+<article id="dvir"><h3>Vehicle inspections (DVIR)</h3><p class="meta"><b>Where:</b> ELD &amp; Compliance &gt; DVIR &middot; <b>Who:</b> Everyone; Managers and the Owner mark repairs</p>
+<h4>What it does</h4><p>A pre-trip or post-trip report of eight items. Telemetry hints help you spot problems.</p>
+<h4>How to use it</h4><ol><li>Choose pre-trip or post-trip and your truck.</li><li>Mark each item <b>OK</b> or <b>Defect</b> and add notes.</li><li>Tick the signature box and press <b>Submit report</b>.</li><li>Managers: mark the report <b>Repaired</b> when it is fixed.</li></ol>
+<h4>Good to know</h4><ul><li>Picking up a load without a pre-trip in the last 24 game-hours is a violation.</li><li>A defect puts the truck on hold until it is repaired, and repairs cost a set price per defect.</li></ul>
+</article>
+<article id="roadside"><h3>Roadside inspections</h3><p class="meta"><b>Where:</b> ELD &amp; Compliance &gt; Inspections &middot; <b>Who:</b> Everyone sees them; Dispatchers and above can start one</p>
+<h4>What it does</h4><p>On some loads an inspector checks you at a stop on the way. Level 1 checks driver, vehicle and load; level 2 driver and vehicle; level 3 hours and reports.</p>
+<h4>How to use it</h4><ol><li>Keep your hours legal, do your pre-trip and fix defects.</li><li>Read the results and pass rate here.</li><li>Dispatchers: pick a driver who is driving and a level to inspect them now.</li></ol>
+<h4>Good to know</h4><ul><li>Serious findings put you out of service with a bigger fine.</li><li>The chance per load starts at 15%. Change it in <b>Settings &gt; Compliance</b>.</li></ul>
+</article>
+<article id="reset-eld"><h3>Reset compliance records</h3><p class="meta"><b>Where:</b> ELD &amp; Compliance &gt; Reset &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>Clears logbooks, violations, reports or inspections for one driver or all, for example for a new season.</p>
+<h4>How to use it</h4><ol><li>Press <b>Reset</b>.</li><li>Choose the driver, game and what to clear.</li><li>Type <b>RESET</b> and confirm.</li></ol>
+<h4>Good to know</h4><ul><li>It can't be undone. Fines already charged stay in the books.</li></ul>
+</article>
+</section>
+<section id="a-fleet"><h2>Trucks, trailers and leasing</h2>
+<article id="trucks"><h3>Trucks</h3><p class="meta"><b>Where:</b> Fleet &amp; Leasing &gt; Fleet &amp; Garages &middot; <b>Who:</b> Everyone can look; Managers and the Owner make changes</p>
+<h4>What it does</h4><p>Your trucks with plate, driver, garage, odometer, condition and jobs. A truck is added by itself the first time it is driven.</p>
+<h4>How to use it</h4><ol><li>Drive, and the truck appears. Or press <b>Truck</b> to buy one from the dealer list.</li><li>Click a truck for its condition, jobs and maintenance.</li><li>Press <b>Edit</b> to change its plate, driver, garage or service interval.</li><li>Press <b>Sell</b> in the truck's row, or on its page, to take it out of the fleet and bank the money.</li><li><b>Delete sold</b> clears sold trucks from the list.</li><li>A truck the game lends for a quick job is marked <b>quick job</b>: no repairs or maintenance are charged for it, it can't be sold, and it leaves the fleet when the job ends (or press <b>Hand back</b>).</li></ol>
+<h4>Good to know</h4><ul><li>A purchase can't take the company account below zero.</li><li>Suggested resale is 60% of what you paid, or of the dealer price for a truck that was added by telemetry.</li><li>A leased truck can't be sold: buy it out first.</li></ul>
+</article>
+<article id="maintenance"><h3>Maintenance</h3><p class="meta"><b>Where:</b> Fleet &amp; Garages &gt; Maintenance log &gt; Record &middot; <b>Who:</b> Everyone can look; Managers and the Owner make changes</p>
+<h4>What it does</h4><p>Records services, repairs, tyres, inspections, washes and upgrades. Repairs you do in the game are noticed by themselves.</p>
+<h4>How to use it</h4><ol><li>Press <b>Record</b>, pick the truck and the type.</li><li>Check the cost, add notes and press <b>Save</b>.</li></ol>
+<h4>Good to know</h4><ul><li>Prices come from <b>Settings &gt; Economy</b> and can't be changed here. A repair costs the truck's wear times the repair rate.</li><li>A service clears the <i>service due</i> reminder.</li></ul>
+</article>
+<article id="service"><h3>Service reminders</h3><p class="meta"><b>Where:</b> Dashboard, and each truck's page &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>Warns you when a truck is nearly due for a service (within 10% of its interval, or about a week at its recent pace) and when it is due, on the dashboard and as a notice to you and the truck's driver.</p>
+<h4>How to use it</h4><ol><li>Set a truck's service interval with <b>Edit</b> on its page.</li><li>Watch for <b>Service soon</b> and <b>Service due</b> on the dashboard.</li><li>Press <b>Log service</b> to record the service at the standard price.</li></ol>
+<h4>Good to know</h4><ul><li>Each warning is sent once; logging a service starts the count again.</li><li>The days left come from how far the fleet drove in the last 30 days.</li></ul>
+</article>
+<article id="truckpnl"><h3>Profit and loss per truck</h3><p class="meta"><b>Where:</b> Fleet &amp; Garages &gt; click a truck; Reports &gt; Insights &middot; <b>Who:</b> Dispatchers, Managers and the Owner</p>
+<h4>What it does</h4><p>What each truck earned against every cost: fuel on loads and driving empty, tolls, fines, ferries, driver pay, repairs and its lease, with profit per mile or kilometre and when a bought truck has paid for itself.</p>
+<h4>How to use it</h4><ol><li>Open a truck and scroll to <b>Profit and loss</b>.</li><li>Pick 30 days, 90 days, a year or all time.</li><li>On <b>Insights</b>, compare every truck in <b>Profit and loss per truck</b>.</li></ol>
+<h4>Good to know</h4><ul><li>Fines a driver paid out of their own pocket don't count against the truck.</li></ul>
+</article>
+<article id="garages"><h3>Garages</h3><p class="meta"><b>Where:</b> Fleet &amp; Leasing &gt; Fleet &amp; Garages &middot; <b>Who:</b> Everyone can look; Managers and the Owner make changes</p>
+<h4>What it does</h4><p>Home bases for your trucks, in any garage location in either game.</p>
+<h4>How to use it</h4><ol><li>Press <b>Garage</b> and choose a location and size.</li><li>Leave the price blank for the standard price, then <b>Buy garage</b>.</li><li>Use <b>Edit</b> to change it, or <b>Delete</b> to sell it.</li></ol>
+<h4>Good to know</h4><ul><li>Small: 1 truck, 100,000, 500 a week. Medium: 3 trucks, 250,000, 1,500 a week. Large: 5 trucks, 450,000, 2,500 a week.</li></ul>
+</article>
+<article id="trailers"><h3>Trailers</h3><p class="meta"><b>Where:</b> Fleet &amp; Leasing &gt; Fleet &amp; Garages &middot; <b>Who:</b> Everyone can look; Managers and the Owner make changes</p>
+<h4>What it does</h4><p>Trailers the company owns or leases.</p>
+<h4>How to use it</h4><ol><li>Press <b>Trailer</b> and choose a model: name, brand and price fill in.</li><li>Set its type, plate and garage, then <b>Add trailer</b>.</li><li>Press <b>Sell</b> or <b>Delete</b> when you no longer need it.</li></ol>
+<h4>Good to know</h4><ul><li>Suggested resale is 60% of what you paid.</li></ul>
+</article>
+<article id="lease"><h3>Truck Leasing</h3><p class="meta"><b>Where:</b> Fleet &amp; Leasing &gt; Truck Leasing &middot; <b>Who:</b> Everyone can look; Managers and the Owner make changes</p>
+<h4>What it does</h4><p>Use a truck for a small down payment and a weekly payment, with a set number of miles included. Every cost is shown before you sign.</p>
+<h4>How to use it</h4><ol><li>Pick a new truck, or one you own, under <b>Compare lease plans</b>.</li><li>Compare length, miles, interest, down payment, weekly payment and buyout price.</li><li>Press <b>Lease on</b> under the plan you want.</li><li>Click the lease to see miles used, your pace and what ending it today would cost.</li><li>After the last payment: <b>Buy it</b>, <b>Return</b> or <b>Renew</b>.</li></ol>
+<h4>Good to know</h4><ul><li>Payments are taken from the company account every week.</li><li>Built-in plans: Short Haul (12 weeks), Regional (26), Long Haul (52), Owner-Operator (104).</li><li>Extra miles are charged when you return it. Ending early costs a share of the payments left.</li><li>Managers add or change plans with <b>New plan</b> and <b>Edit</b>; signed leases keep their terms.</li></ul>
+</article>
+<article id="trucklist"><h3>Trucks page</h3><p class="meta"><b>Where:</b> Fleet &amp; Leasing &gt; Trucks &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Every truck in the company in one list, with its driver, garage, wear and loads, plus hired drivers' trucks from the save.</p>
+<h4>How to use it</h4><ol><li>Open <b>Trucks</b>.</li><li>Click a truck for its details.</li></ol>
+<h4>Good to know</h4><ul><li>Trucks that were sold or returned can be deleted here.</li><li>The Fleet page lists idle trucks: those that sat without a load in the last 30 days, and what those days cost.</li></ul>
+</article>
+<article id="truckmarket"><h3>Truck Market and trade-ins</h3><p class="meta"><b>Where:</b> Fleet &amp; Leasing &gt; Truck Market &middot; <b>Who:</b> Everyone can look; Managers and the Owner make changes</p>
+<h4>What it does</h4><p>Browse used trucks for sale and buy one for the fleet, putting an old truck's value toward it as a trade-in.</p>
+<h4>How to use it</h4><ol><li>Open <b>Truck Market</b>.</li><li>Pick a truck, choose a trade-in if you want one, and press <b>Buy</b>.</li></ol>
+<h4>Good to know</h4><ul><li>Owner-operators can buy here for themselves too.</li><li>A truck warranty can be bought to cover repair bills.</li></ul>
+</article>
+<article id="trailermarket"><h3>Trailer Market</h3><p class="meta"><b>Where:</b> Fleet &amp; Leasing &gt; Trailer Market &middot; <b>Who:</b> Everyone can look; Managers and the Owner make changes</p>
+<h4>What it does</h4><p>The company lists its trailers for sale, and owner-operators can buy them, like the Truck Market.</p>
+<h4>How to use it</h4><ol><li>Managers: press <b>List</b> beside a company trailer and set the price.</li><li>Owner-operators: pick a trailer and press <b>Buy</b>.</li></ol>
+</article>
+<article id="inspections"><h3>Annual truck inspections</h3><p class="meta"><b>Where:</b> A truck's page &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Every truck needs an inspection once a year. Badges show trucks that are due soon or overdue.</p>
+<h4>How to use it</h4><ol><li>On <b>Fleet</b>, log maintenance for the truck with the type <b>inspection</b>.</li></ol>
+<h4>Good to know</h4><ul><li>An overdue truck is fined at roadside inspections until it is inspected.</li></ul>
+</article>
+<article id="trailer-lease"><h3>Trailer Leasing</h3><p class="meta"><b>Where:</b> Fleet &amp; Leasing &gt; Trailer Leasing &middot; <b>Who:</b> Everyone can look; Managers and the Owner make changes</p>
+<h4>What it does</h4><p>The same idea for trailers, with no mileage limit.</p>
+<h4>How to use it</h4><ol><li>Pick a trailer under <b>Compare trailer lease plans</b>.</li><li>Compare the plans and press <b>Lease on</b>.</li><li>Click a lease to see what it costs and what ending it would cost.</li><li>At the end: buy it, return it at no charge, or renew.</li></ol>
+<h4>Good to know</h4><ul><li>Built-in plans: Short Term (12 weeks), Seasonal (26), Annual (52), Long Term (104).</li><li>The game doesn't report trailer mileage, so there is no mileage charge.</li></ul>
+</article>
+</section>
+<section id="a-money"><h2>Money and results</h2>
+<article id="finance"><h3>Finance</h3><p class="meta"><b>Where:</b> Finance &amp; Expenses &gt; Finance &middot; <b>Who:</b> Everyone can look; Managers and the Owner make changes</p>
+<h4>What it does</h4><p>The company ledger: freight income, driver pay, fuel, tolls, fines, repairs, garages, leases and loans, with a 30-day cash-flow chart.</p>
+<h4>How to use it</h4><ol><li>Read the balance, income and expenses at the top.</li><li>Look at <b>By category</b> and <b>Driver earnings</b>.</li><li>Managers: press <b>Entry</b> to record money in or out by hand.</li><li>Press <b>CSV</b> for a spreadsheet.</li></ol>
+<h4>Good to know</h4><ul><li>Every company starts with 300,000. That can't be changed.</li><li>Costs from driving are booked by themselves.</li></ul>
+</article>
+<article id="forecast"><h3>Cash-flow forecast</h3><p class="meta"><b>Where:</b> Finance &amp; Expenses &gt; Finance &middot; <b>Who:</b> Everyone can look; the Owner gets the warnings</p>
+<h4>What it does</h4><p>Shows the next 4 weeks of money in and out: load income, loan and lease payments, garage upkeep, truck insurance, the usual running costs and invoices due.</p>
+<h4>How to use it</h4><ol><li>Open <b>Finance</b> and read the forecast.</li><li>Look for a week where the balance dips, and plan loans, leases or spending around it.</li></ol>
+<h4>Good to know</h4><ul><li>The Owner gets a warning when the company account is heading below zero.</li><li>Income and everyday costs are the average of the last four weeks; loans, leases, upkeep and insurance are counted on the day they fall due.</li></ul>
+</article>
+<article id="invoices"><h3>Customer invoices</h3><p class="meta"><b>Where:</b> Finance &amp; Expenses &gt; Invoices &middot; turned on in Settings &gt; Economy &middot; <b>Who:</b> Managers and the Owner; the Owner gets paid early</p>
+<h4>What it does</h4><p>With payment terms on, a delivered load's pay comes in when the shipper pays its invoice, not at delivery.</p>
+<h4>How to use it</h4><ol><li>Owner: choose payment terms in <b>Settings &gt; Economy</b> (<b>Paid at delivery</b> to start).</li><li>Open <b>Invoices</b> to see what is due and what is late.</li><li>Owner: press <b>Get paid now</b> on an invoice to have it paid at once, for a small factoring fee.</li></ol>
+<h4>Good to know</h4><ul><li>Trusted customers pay on time; poor ones pay late.</li><li>The Owner is told when an invoice is past due.</li><li>The <a href="#forecast">cash-flow forecast</a> counts what's due.</li></ul>
+</article>
+<article id="fueltax"><h3>Fuel tax (IFTA)</h3><p class="meta"><b>Where:</b> Finance &gt; Fuel tax &middot; <b>Who:</b> Managers and the Owner look; the Owner files</p>
+<h4>What it does</h4><p>In American Truck Simulator, an IFTA report for each quarter: the distance driven and diesel bought in each state, and what is owed or refunded. In Euro Truck Simulator 2 the same report shows each country's fuel duty.</p>
+<h4>How to use it</h4><ol><li>Open <b>Finance</b> and press <b>Fuel tax</b>.</li><li>Pick a quarter to see each state's distance, fuel and tax.</li><li>Owner: once an ATS quarter has ended, file it. The company pays or gets back the difference.</li></ol>
+<h4>Good to know</h4><ul><li>A quarter can only be filed once.</li><li>The ETS2 fuel duty is shown for reference; only the IFTA return is filed.</li></ul>
+</article>
+<article id="loans"><h3>Loans</h3><p class="meta"><b>Where:</b> Finance &gt; Take a loan &middot; <b>Who:</b> The Owner</p>
+<h4>What it does</h4><p>Borrows money for the company and pays it back every week.</p>
+<h4>How to use it</h4><ol><li>Press <b>Take a loan</b>.</li><li>Choose a plan: Starter (12 weeks, 6.9%), Standard (26 weeks, 8.9%) or Expansion (52 weeks, 11.5%).</li><li>Type an amount from 10,000 to 5,000,000 and press <b>Borrow</b>.</li><li>Press <b>Pay off now</b> to finish early.</li></ol>
+<h4>Good to know</h4><ul><li>Up to 3 loans at a time. There is no penalty for paying off early.</li></ul>
+</article>
+<article id="expenses"><h3>Expenses</h3><p class="meta"><b>Where:</b> Finance &amp; Expenses &gt; Expenses &middot; <b>Who:</b> Everyone can look; Managers and the Owner make changes</p>
+<h4>What it does</h4><p>Every cost the company has paid, with search, filters and totals by category.</p>
+<h4>How to use it</h4><ol><li>Filter by category, truck, driver, source or words.</li><li>Managers: press <b>Add expense</b> for costs the game doesn't know, such as insurance, parking, food or showers.</li><li>Use <b>Edit</b> or <b>Delete</b> to fix an expense entered by hand.</li></ol>
+<h4>Good to know</h4><ul><li>The page shows the newest 500. Press <b>CSV</b> for all of them.</li></ul>
+</article>
+<article id="insights"><h3>Insights</h3><p class="meta"><b>Where:</b> Reports &gt; Insights &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>How the company really makes money: profit margin, pay, cost and profit per mile or kilometre, 12-month trends, and the best lanes, cargo, trucks and drivers.</p>
+<h4>How to use it</h4><ol><li>Pick a period at the top.</li><li>Compare profit with cost per distance.</li><li>Use the best lanes and cargo to choose your next loads.</li><li>Scroll to <b>Hired drivers</b> to see what each AI driver in the game earns and costs.</li><li><b>Where to hire next</b> compares your garages by profit per driver and says where the next driver should go.</li></ol>
+<h4>Good to know</h4><ul><li>Only delivered loads count.</li><li>Hired drivers come from the company's linked save (link it on <b>Save game</b>), from the game's own log of their recent loads.</li></ul>
+</article>
+<article id="analysis"><h3>Truck costs, fuel economy, damage and fines</h3><p class="meta"><b>Where:</b> Reports &gt; Insights, lower down &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>What each truck nets a month after its repairs and services, flagged when it is <b>losing money</b> or its <b>repairs are rising</b>; each truck's fuel economy and fuel cost per distance; and what cargo damage and fines cost, by cargo, offence and driver.</p>
+<h4>How to use it</h4><ol><li>Open <b>Insights</b> and scroll to <b>Truck costs over time</b>.</li><li>A flagged truck may be due for replacement.</li><li>Use <b>Cargo damage &amp; fines</b> to see which loads and habits cost the most.</li></ol>
+<h4>Good to know</h4><ul><li>Truck costs cover the last 6 months.</li><li>Fuel economy needs loads with fuel readings.</li></ul>
+</article>
+<article id="fuelweight"><h3>Fuel by load weight</h3><p class="meta"><b>Where:</b> Reports &gt; Insights &gt; Fuel by load weight &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Your mpg (or L/100 km) grouped by cargo weight, from empty up to heavy haul, so you can see what heavy loads really cost in fuel.</p>
+<h4>How to use it</h4><ol><li>Open <b>Insights</b> and pick a period.</li><li>Compare each weight band with the first row: the last column shows how much more fuel it burns.</li></ol>
+<h4>Good to know</h4><ul><li>Empty is measured while you drive with no cargo, from this version on.</li><li>Fuel per distance uses what you paid for diesel.</li></ul>
+</article>
+<article id="emptymiles"><h3>Empty miles</h3><p class="meta"><b>Where:</b> Reports &gt; Insights &gt; Empty miles &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>How far your trucks drive with no cargo between loads, what that costs in fuel and repairs, and which deliveries leave you stranded far from the next load.</p>
+<h4>How to use it</h4><ol><li>Open <b>Insights</b> and scroll to <b>Empty miles</b>.</li><li>Check <b>Drop-offs that strand you</b> before taking a load to that city.</li></ol>
+<h4>Good to know</h4><ul><li>Empty miles are each truck's odometer between a drop-off and its next pickup.</li><li>Repairs are the truck's repair and service spend per distance.</li></ul>
+</article>
+<article id="paytrends"><h3>Pay trends</h3><p class="meta"><b>Where:</b> Reports &gt; Insights &gt; Pay trends &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Pay per mile or kilometre over the months, by job market and by cargo: whether jobs are paying better or worse, and which market to work.</p>
+<h4>How to use it</h4><ol><li>Open <b>Insights</b> and scroll to <b>Pay trends</b>.</li><li>Compare the last 90 days with the 90 before, per market and per cargo.</li></ol>
+<h4>Good to know</h4><ul><li>Only delivered loads count.</li></ul>
+</article>
+<article id="reports"><h3>Reports, CSV and Excel</h3><p class="meta"><b>Where:</b> Reports &gt; Reports &middot; <b>Who:</b> Everyone can look; Managers and the Owner set budgets and post to Discord</p>
+<h4>What it does</h4><p>A report for each month: profit, income and expenses compared with the month before, where the money came from and went, distance, damage-free loads, on-time rate and the top drivers, trucks, cargo and lanes.</p>
+<h4>How to use it</h4><ol><li>Open <b>Reports</b>. The arrow changes the month.</li><li>Press <b>CSV</b> or <b>Excel</b> to download the month: a summary, every ledger line and every job.</li></ol>
+<h4>Good to know</h4><ul><li>The Excel file opens in Excel, LibreOffice and Google Sheets. Nothing extra to install.</li></ul>
+</article>
+<article id="statement"><h3>Monthly statement (PDF)</h3><p class="meta"><b>Where:</b> Reports &gt; Reports &gt; Statement (PDF) &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>A clean, printable statement for the month: income and expenses by category, the company account at the start and end, loans, drivers, trucks and the month's operations.</p>
+<h4>How to use it</h4><ol><li>Open <b>Reports</b> and pick the month with the arrow.</li><li>Press <b>Statement (PDF)</b>. It opens in a new tab.</li><li>Press <b>Print or save as PDF</b> and choose <i>Save as PDF</i> as the printer.</li></ol>
+<h4>Good to know</h4><ul><li>The menu and buttons are left off the printed page.</li></ul>
+</article>
+<article id="budgets"><h3>Budgets and targets</h3><p class="meta"><b>Where:</b> Reports &gt; Set budgets and targets &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>Monthly targets for profit, loads, distance, damage-free loads and fines, and a budget for any kind of expense, with bars that show whether you are ahead of the month or behind it.</p>
+<h4>How to use it</h4><ol><li>Press <b>Set budgets and targets</b>.</li><li>Type the targets and budgets you want. Leave a box empty for none.</li><li>Press <b>Save</b> and watch the bars through the month.</li></ol>
+<h4>Good to know</h4><ul><li><b>Behind pace</b> means the month is further along than the target.</li></ul>
+</article>
+<article id="budgetplanner"><h3>Budget planner</h3><p class="meta"><b>Where:</b> Reports &gt; Budget &middot; <b>Who:</b> Members who can see reports or finance; Dispatchers, Managers and the Owner set budgets</p>
+<h4>What it does</h4><p>A monthly budget for each expense category, with what has been spent so far, where the month is heading at this pace, and a 12-month table of spending by category.</p>
+<h4>How to use it</h4><ol><li>Open <b>Budget</b>.</li><li>Type a budget for any category and press <b>Save</b>; leave it blank for no budget.</li><li>Or press <b>Copy last month</b> to use last month's actual spending as this month's budget.</li></ol>
+<h4>Good to know</h4><ul><li>Managers are told once when a category reaches 80% of its budget and again at 100%.</li></ul>
+</article>
+<article id="digest"><h3>Weekly digest and year in review</h3><p class="meta"><b>Where:</b> Reports &gt; Reports &middot; <b>Who:</b> Everyone can copy; Managers and the Owner post to Discord</p>
+<h4>What it does</h4><p>A summary of the last 7 days and of the whole year, written ready to share: loads, distance, money, damage-free loads, driver of the week, best month, top cargo and best lane.</p>
+<h4>How to use it</h4><ol><li>Scroll to <b>Weekly digest</b> or <b>Year in review</b>.</li><li>Press <b>Copy</b>, or <b>Post to Discord</b>.</li><li>Change the year with the arrow.</li></ol>
+<h4>Good to know</h4><ul><li><b>Post to Discord</b> uses the webhook in <b>Settings &gt; Discord</b>.</li></ul>
+</article>
+<article id="recap"><h3>Weekly Discord recap</h3><p class="meta"><b>Where:</b> Setup &gt; Settings &gt; Discord &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>Posts the week in review to your Discord channel by itself every week: loads, distance, money, driver of the week, and any records broken, like a record week for profit or the longest load yet.</p>
+<h4>How to use it</h4><ol><li>Open <b>Settings &gt; Discord</b> and set the webhook.</li><li>Tick <b>Post the week in review every week</b> and pick the day.</li><li>Press <b>Save</b>.</li></ol>
+<h4>Good to know</h4><ul><li>It posts from 9:00 on that day while Fleet Manager Pro is running, or as soon as it starts after that.</li><li>The weekly digest on <b>Reports</b> shows the same text.</li></ul>
+</article>
+<article id="savegame"><h3>Save game money sync</h3><p class="meta"><b>Where:</b> Finance &amp; Expenses &gt; Save game &middot; <b>Who:</b> Managers and the Owner look; the Owner links profiles</p>
+<h4>What it does</h4><p>Treats the game's own save as the truth about money. Each time the game saves (autosaves too), the bank balance in the save is compared with the account, and any difference is booked as a <b>save game</b> entry. The company account can follow the Owner's profile, and each driver who plays on this PC can have their My Bank follow their own profile.</p>
+<h4>How to use it</h4><ol><li>Open <b>Save game</b>.</li><li>Owner: pick your game profile under <b>Company account</b> and press <b>Save and match now</b>.</li><li>For a driver on this PC, pick their profile and press <b>Save</b>.</li><li>Read <b>What your save says</b>: loans, hired drivers, garages and trucks in the save.</li></ol>
+<h4>Good to know</h4><ul><li>A backup of the database is saved before the first adjustment.</li><li>Anything the game doesn't know about (other drivers' loads, upkeep, wages, leases) is undone by the next save, because the save wins.</li><li>Entries made by hand, the company's maintenance and wear charges and Fleet Manager Pro's own fines (ELD and HOS violations, inspections, licence fines, traffic tickets) stay on top of the save: a save never refunds them. Fines the game gives are already in the save.</li><li><b>Fleet</b> lists your hired drivers' trucks from the save with their permanent wear (what a repair can't fix), and flags the worn-out ones.</li><li><b>One save for the company and your My Bank</b>: link your My Bank to the company's profile and the game's bank holds both; pay moving to you doesn't change it. Finance shows how the game's bank adds up.</li><li><b>Take them out of the save</b> writes a save slot, Fleet Manager Pro - Fees paid, with those fees taken out of the game's own bank. Load it in the game; Fleet Manager Pro sees it at your next save (and <b>That wasn't the Fees paid slot</b> undoes a wrong guess). The Dashboard reminds you when the fees reach an amount you choose.</li><li><b>Fee saves written</b> lists every Fees paid and Fees Received slot, its amount and whether the game loaded it.</li><li>Once the game has loaded a Fees paid or Fees Received slot, it goes to the Windows Recycle Bin, so it can't be loaded twice by mistake. A slot you've saved over since is left alone.</li><li>Encrypted and binary saves are read too. The save is only read, never changed.</li></ul>
+</article>
+<article id="performance"><h3>Driver Performance</h3><p class="meta"><b>Where:</b> Reports &gt; Driver Performance &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Each driver's loads, distance, on-time rate, score, revenue, damage and fines.</p>
+<h4>How to use it</h4><ol><li>Pick a period.</li><li>Click a driver to see each load's deadline and arrival time.</li></ol>
+</article>
+<article id="income"><h3>Income</h3><p class="meta"><b>Where:</b> Finance &amp; Expenses &gt; Income &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>Every bit of money coming into the company in one place: freight, sales and money by hand, with filters and a CSV export.</p>
+<h4>How to use it</h4><ol><li>Open <b>Income</b>.</li><li>Filter by kind, driver or period, or press <b>CSV</b>.</li></ol>
+</article>
+<article id="moneycal"><h3>Money Calendar</h3><p class="meta"><b>Where:</b> Finance &amp; Expenses &gt; Money Calendar &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>Each payment the company has coming, on the day it falls due, with the expected balance for every day and a warning before it goes below zero.</p>
+<h4>How to use it</h4><ol><li>Open <b>Money Calendar</b> and look ahead.</li></ol>
+</article>
+<article id="whatif"><h3>What-if Planner</h3><p class="meta"><b>Where:</b> Finance &amp; Expenses &gt; What-if Planner &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>Try buying a truck, hiring a driver, taking a loan or opening a garage and see what it does to the next 4 weeks of cash, the monthly profit and the credit score, without changing anything.</p>
+<h4>How to use it</h4><ol><li>Open <b>What-if Planner</b>.</li><li>Add the changes you're thinking about and read the result.</li></ol>
+<h4>Good to know</h4><ul><li>The break-even rate (what a load must pay per mile or km to make money) marks losing loads on Best Next Load and Load Brokers.</li></ul>
+</article>
+<article id="claims"><h3>Expense claims</h3><p class="meta"><b>Where:</b> Finance &amp; Expenses &gt; Expense Claims &middot; <b>Who:</b> Drivers send them; the Owner approves</p>
+<h4>What it does</h4><p>Drivers send meal, parking, lodging and other costs. The Owner approves or rejects each one, and approved claims are paid on payday.</p>
+<h4>How to use it</h4><ol><li>Drivers: press <b>New claim</b>, pick the kind and the amount.</li><li>Owner: press <b>Approve</b> or <b>Reject</b>.</li></ol>
+<h4>Good to know</h4><ul><li>Each driver's fuel card can have a weekly spending limit.</li></ul>
+</article>
+<article id="insurance"><h3>Insurance and cargo claims</h3><p class="meta"><b>Where:</b> Finance &amp; Expenses &gt; Insurance &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>Truck insurance with a weekly premium per truck, a log of insurance claims, and customer claims when a load arrives badly damaged.</p>
+<h4>How to use it</h4><ol><li>Open <b>Insurance</b> to pick a policy and see claims.</li></ol>
+<h4>Good to know</h4><ul><li>A cargo claim can be shared with the driver (Settings &gt; Economy).</li></ul>
+</article>
+<article id="dividends"><h3>Owner dividends</h3><p class="meta"><b>Where:</b> Finance &amp; Expenses &gt; Owner Dividends &middot; <b>Who:</b> The Owner</p>
+<h4>What it does</h4><p>Pay yourself a dividend from the company's profit.</p>
+<h4>How to use it</h4><ol><li>Open <b>Owner Dividends</b>, enter the amount and press <b>Pay</b>.</li></ol>
+</article>
+<article id="profitshare"><h3>Profit share</h3><p class="meta"><b>Where:</b> Finance &amp; Expenses &gt; Profit Share &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>After a month with a profit, a share of it is split among the drivers who delivered that month, by loads, revenue or equally.</p>
+<h4>How to use it</h4><ol><li>Turn it on in <b>Settings &gt; Economy</b> and set the share.</li><li>After the month ends, open <b>Profit Share</b> and press <b>Approve &amp; pay</b> or <b>Skip</b>.</li></ol>
+<h4>Good to know</h4><ul><li>Nothing is paid without your approval.</li><li>The Owner and owner-operators aren't included. Each driver's share lands on their next payday.</li></ul>
+</article>
+<article id="driverpay"><h3>Raises, overtime, PTO and bonuses</h3><p class="meta"><b>Where:</b> A driver's profile and Settings &gt; Economy &middot; <b>Who:</b> Everyone can look; Managers and the Owner make changes</p>
+<h4>What it does</h4><p>Give a driver a raise by a percentage, pay overtime past a weekly hours limit, let drivers earn paid days off, and pay a fuel-efficiency bonus on loads that use less fuel than the fleet average.</p>
+<h4>How to use it</h4><ol><li>Raises: open the driver's profile and use the pay raise form.</li><li>Overtime, paid time off and the fuel bonus: <b>Settings &gt; Economy</b>.</li></ol>
+<h4>Good to know</h4><ul><li>Paid days off are used when booking time off on your profile.</li><li>A quarterly performance review rates each driver on safety, on-time delivery and fuel, with suggested scores.</li></ul>
+</article>
+</section>
+<section id="a-growth"><h2>Company Growth</h2>
+<article id="growth"><h3>Company Growth</h3><p class="meta"><b>Where:</b> Menu &gt; Company Growth &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>A menu section with new ways to spend the company's money to make more of it: training, marketing, upgrades, fuel contracts, driver perks and investments.</p>
+<h4>How to use it</h4><ol><li>Open any page under <b>Company Growth</b> in the menu.</li><li>Each page shows what the spending has brought in or saved, so you can see whether it pays off.</li></ol>
+<h4>Good to know</h4><ul><li>It's on to start. Turn it off in <b>Settings &gt; Economy</b> to hide the section.</li><li>With a linked save, all of this spending is kept on top of the save like the other company costs.</li></ul>
+</article>
+<article id="training"><h3>Training</h3><p class="meta"><b>Where:</b> Company Growth &gt; Training &middot; <b>Who:</b> Everyone can look; Managers and the Owner spend</p>
+<h4>What it does</h4><p>Puts drivers through courses that cut costs or open better-paid loads.</p>
+<h4>How to use it</h4><ol><li>Open <b>Training</b>.</li><li>Pick a driver and a course, then pay for it.</li></ol>
+<h4>Good to know</h4><ul><li><b>Defensive driving</b>: a quarter off the driver's HOS and inspection fines, and up to 15% off truck insurance as more of the fleet holds it.</li><li><b>Eco-driving</b>: 5% off fuel.</li><li><b>Hazmat</b> and <b>heavy haul</b> endorsements open <a href="#brokers">broker loads</a> that pay about half again as much. Only a certified driver can deliver them.</li><li>A certificate lasts until it runs out; then the driver needs the course again.</li></ul>
+</article>
+<article id="marketing"><h3>Marketing and sponsorships</h3><p class="meta"><b>Where:</b> Company Growth &gt; Marketing &middot; <b>Who:</b> Everyone can look; Managers and the Owner spend</p>
+<h4>What it does</h4><p>Campaigns that make brokers offer more loads, more often and for more, and sponsorships that build the company's reputation.</p>
+<h4>How to use it</h4><ol><li>Open <b>Marketing</b>.</li><li>Start a local, regional or national campaign.</li><li>Or sponsor a charity or a community cause.</li></ol>
+<h4>Good to know</h4><ul><li>The page shows what each campaign brought in, so you can compare it with what it cost.</li><li>A sponsorship raises every broker's premium for a few months.</li></ul>
+</article>
+<article id="upgrades"><h3>Upgrades</h3><p class="meta"><b>Where:</b> Company Growth &gt; Upgrades &middot; <b>Who:</b> Everyone can look; Managers and the Owner spend</p>
+<h4>What it does</h4><p>Buys improvements for the office and for each truck.</p>
+<h4>How to use it</h4><ol><li>Open <b>Upgrades</b>.</li><li>Start an office upgrade, or pick a truck for a truck upgrade and press <b>Fit</b>.</li></ol>
+<h4>Good to know</h4><ul><li>Office: a second dispatcher, a load board subscription and route-planning software.</li><li>Trucks: aero kits, APUs and a tire program.</li><li>Some office upgrades cost a little every week until you stop them.</li><li>Each upgrade shows what it has saved.</li></ul>
+</article>
+<article id="fuelcontracts"><h3>Fuel contracts</h3><p class="meta"><b>Where:</b> Company Growth &gt; Fuel Contracts &middot; <b>Who:</b> Everyone can look; Managers and the Owner spend</p>
+<h4>What it does</h4><p>Buys diesel ahead at 8% under today's pump price.</p>
+<h4>How to use it</h4><ol><li>Open <b>Fuel Contracts</b>.</li><li>Choose how much diesel to buy ahead and pay for it.</li></ol>
+<h4>Good to know</h4><ul><li>A contract is good for 60 days, in one game.</li><li>Company fill-ups in that game draw on the contract first.</li><li>Litres not used by the end are lost, so buy what the fleet will burn.</li></ul>
+</article>
+<article id="perks"><h3>Driver perks</h3><p class="meta"><b>Where:</b> Company Growth &gt; Driver Perks &middot; <b>Who:</b> Everyone can look; Managers and the Owner spend</p>
+<h4>What it does</h4><p>Bonuses that reward and keep your drivers.</p>
+<h4>How to use it</h4><ol><li>Open <b>Driver Perks</b>.</li><li>Set the weekly safety bonus and the sign-on bonus, then press <b>Save</b>.</li><li>To pay a holiday bonus, type the amount and pay it: every active driver gets it at once.</li></ol>
+<h4>Good to know</h4><ul><li>A weekly safety bonus for a clean week, a sign-on bonus for new drivers and a holiday bonus for everyone.</li><li>The safety bonus goes to every driver who delivered a load in the week with no HOS violation and no fines. The sign-on bonus is paid after a new driver's first delivered load.</li><li>Perks are paid with the driver's pay, with income tax like the rest of it.</li></ul>
+</article>
+<article id="investments"><h3>Investments and emergency reserve</h3><p class="meta"><b>Where:</b> Company Growth &gt; Investments &middot; <b>Who:</b> Everyone can look; Managers and the Owner spend</p>
+<h4>What it does</h4><p>Puts spare company money to work, and keeps some aside for bad weeks.</p>
+<h4>How to use it</h4><ol><li>Open <b>Investments</b>.</li><li>Open a fixed deposit, or buy units of the index fund.</li><li>Move money into the <b>emergency reserve</b>. Its target is set in <b>Settings &gt; Economy</b>.</li></ol>
+<h4>Good to know</h4><ul><li>Fixed deposits run 4, 12 or 26 weeks at 3 to 5% a year. Broken early, the money comes back but not the interest.</li><li>The index fund's price moves every week, up or down, so it can lose money too.</li><li>The emergency reserve pays the week's repairs, maintenance and fines, and gives 10% off truck insurance while it is at its target.</li></ul>
+</article>
+<article id="rivals"><h3>Rival companies</h3><p class="meta"><b>Where:</b> Company Growth &gt; Rivals &middot; <b>Who:</b> Everyone can look; the Owner buys a rival out</p>
+<h4>What it does</h4><p>Three to five computer-run companies compete with yours in each game, each with a home region. The Rivals page shows each region's market share.</p>
+<h4>How to use it</h4><ol><li>Open <b>Rivals</b> to see who holds which region.</li><li>Deliver loads from a rival's region to push it back.</li></ol>
+<h4>Good to know</h4><ul><li>Where a rival holds a big share, brokers offer fewer premium loads there and pay less for them.</li><li>A rival that runs out of money goes broke. The Owner can buy it out within a few weeks, and its trucks join your fleet.</li><li>Rivals also bid against you on shipper tenders.</li></ul>
+</article>
+<article id="terminals"><h3>Regional terminals</h3><p class="meta"><b>Where:</b> Company Growth &gt; Terminals &middot; <b>Who:</b> Everyone can look; Managers and the Owner make changes</p>
+<h4>What it does</h4><p>Rent yards in cities. Each terminal has parking slots, a monthly rent and a branch manager, and shows its own loads, bonuses, rent and profit for the month.</p>
+<h4>How to use it</h4><ol><li>Press <b>Open a terminal</b> and pick the city.</li><li>Give trucks and drivers a home terminal below. A truck needs a free parking slot.</li></ol>
+<h4>Good to know</h4><ul><li>A load that starts or ends in a terminal's city earns the terminal bonus.</li></ul>
+</article>
+<article id="shop"><h3>Repair shop</h3><p class="meta"><b>Where:</b> Company Growth &gt; Repair Shop &middot; <b>Who:</b> Everyone can look; Managers and the Owner make changes</p>
+<h4>What it does</h4><p>The company's own repair shop fixes trucks for less than the dealer, using parts from stock.</p>
+<h4>How to use it</h4><ol><li>Hire mechanics and buy parts.</li><li>Send a truck in; it's off the road until the work is done.</li></ol>
+<h4>Good to know</h4><ul><li>Each mechanic fixes a set amount of wear an hour, and is paid every week, busy or not.</li><li>The saving comes off the truck's next repair bill in the game.</li></ul>
+</article>
+</section>
+<section id="a-people"><h2>Drivers and recruitment</h2>
+<article id="drivers"><h3>Drivers and divisions</h3><p class="meta"><b>Where:</b> Team &gt; Drivers &middot; <b>Who:</b> Everyone can look; Managers and the Owner make changes</p>
+<h4>What it does</h4><p>Everyone in the company: role, division, level, jobs, distance, hours left and who is on the road. Managers and the Owner also see, for each driver, whether a company driver's pay or owning a truck would have paid them more in the last 30 days (or 90: press <b>90 days</b> above the cards). Open a driver for the full breakdown.</p>
+<h4>How to use it</h4><ol><li>Press <b>Add member</b>, type a username and temporary password, choose a role and press <b>Add</b>.</li><li>Give the driver their username and password.</li><li>Press <b>Divisions</b> to make teams, then set a member's division on their profile.</li></ol>
+<h4>Good to know</h4><ul><li>Passwords need at least 8 characters.</li></ul>
+</article>
+<article id="profile"><h3>Profiles</h3><p class="meta"><b>Where:</b> Drivers &gt; click a member &middot; <b>Who:</b> Everyone edits their own; Managers and the Owner manage others</p>
+<h4>What it does</h4><p>A member's level, recent jobs, favourite cargo, destinations, achievements, records and contact names.</p>
+<h4>How to use it</h4><ol><li>Open your own profile to change your name, colour, country, bio or password.</li><li>Managers: change role, status, division or pay, or reset a password.</li><li><b>New token</b> makes a fresh key for remote telemetry and the stream overlay.</li></ol>
+<h4>Good to know</h4><ul><li><b>Leave the company</b> deletes your account for good.</li><li>Forgot your password? There's no email, so press <b>Forgot your password?</b> on the sign-in page and use a one-time code: a <b>recovery code</b> you made on your profile, a <b>reset code</b> from a Manager (it lasts 24 hours), or, on the PC that runs Fleet Manager Pro, a code written to a file in the data folder. The Owner should make recovery codes, since nobody outranks them: the Dashboard reminds the Owner and Managers until they have.</li><li>Forgot your username? Leave it empty on that page and use your code: you're told your username. It's also on every profile as @username, and the PC that runs Fleet Manager Pro can list everyone's.</li><li><b>Fire</b> (Managers) deletes a member for good. Deliveries and pay stay in the books as "Former driver".</li></ul>
+</article>
+<article id="connect"><h3>Connect a driver (their own PC)</h3><p class="meta"><b>Where:</b> Drivers &gt; Connect a driver &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>Lets a driver play on their own PC, at home or anywhere, and have their jobs logged here.</p>
+<h4>How to use it</h4><ol><li>Press <b>Let other PCs in</b> (once).</li><li>Save your internet address, or press <b>Find it for me</b>.</li><li>Press <b>Open the port for me</b>, or forward the port on your router yourself.</li><li>Pick the driver and press <b>Download file</b> (or <b>Copy the line</b>). Send it only to them.</li><li>The driver installs Fleet Manager Pro and the game plugin, puts the file in their Fleet Manager Pro folder, double-clicks it and leaves it open.</li></ol>
+<h4>Good to know</h4><ul><li>The driver needs no key or company of their own.</li><li>The file holds their private token. If it leaks, make a <b>New token</b> and send a new file.</li><li>Keep your PC on, with Fleet Manager Pro open, while they drive.</li><li>Drivers on your own Wi-Fi don't need the router step.</li></ul>
+</article>
+<article id="lan"><h3>Let other PCs in (LAN mode)</h3><p class="meta"><b>Where:</b> Drivers &gt; Connect a driver &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>Lets other PCs on your network open your company in a browser, encrypted.</p>
+<h4>How to use it</h4><ol><li>Press <b>Let other PCs in</b>. It works at once and at every start.</li><li>Allow it if Windows Firewall asks. If other PCs time out, the page says when Windows Firewall is blocking them: press <b>Allow through firewall</b> and click <b>Yes</b>.</li><li>On the other PC, open the <code>https://</code> address the page shows.</li><li>Accept the certificate warning the first time, then sign in.</li></ol>
+<h4>Good to know</h4><ul><li>While it is off (and tablet access is too), only your own PC can open it.</li><li><b>Stop letting other PCs in</b> disconnects everyone.</li><li>If it's on but other PCs can't connect (the port is in use, say), the page and the Dashboard say why, with <b>Try again</b>.</li></ul>
+</article>
+<article id="recruitment"><h3>Recruitment</h3><p class="meta"><b>Where:</b> Team &gt; Recruitment &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>An online Apply page for your company. It works even when your PC is off, and applications arrive here.</p>
+<h4>How to use it</h4><ol><li>Copy your Apply link and share it on Discord, TruckersMP or your website.</li><li>Press <b>Check now</b>, or wait about 10 minutes.</li><li>Choose <b>Accept</b>, <b>Interview</b> or <b>Reject</b>.</li><li>Accepting makes the driver's account: send them their username and password.</li></ol>
+<h4>Good to know</h4><ul><li>Open or close applications and change the page's text in <b>Settings &gt; Recruitment</b>.</li><li><b>Clean up old applications</b> deletes ones you have already decided.</li><li>At most 300 can wait at once, so open the app regularly.</li><li>A blue <b>New application</b> banner shows on every page until you review it or press <b>Hide</b>.</li></ul>
+</article>
+<article id="vtcprofile"><h3>VTC Profile</h3><p class="meta"><b>Where:</b> Community &gt; VTC Profile &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>Your company's public page in the VTC Finder, where drivers look for a company to join.</p>
+<h4>How to use it</h4><ol><li>Write about your company and choose its game, region, style and languages.</li><li>Say what you ask for and offer, and add links and up to 5 questions of your own.</li><li>Tick <b>List my company in the VTC Finder</b> and press <b>Save</b>.</li></ol>
+<h4>Good to know</h4><ul><li>Not listed until you tick the box. Untick and save to take it off at once.</li><li>Names, money and your PC's address are never shown.</li><li>Answers to your questions show on the Recruitment page, with where the driver found you.</li></ul>
+</article>
+<article id="handbook"><h3>Company Handbook</h3><p class="meta"><b>Where:</b> Team &gt; Company Handbook &middot; <b>Who:</b> Everyone reads and signs; the Owner writes it</p>
+<h4>What it does</h4><p>Write the company rules and have every member sign them. A new version asks everyone to sign again.</p>
+<h4>How to use it</h4><ol><li>Owner: write the handbook and press <b>Publish</b>.</li><li>Members: read it and press <b>Sign</b>.</li></ol>
+<h4>Good to know</h4><ul><li>Anyone who hasn't signed after 3 days (Settings &gt; Recruitment) gets one reminder, and whoever sees the sign-off list is told who.</li><li>A small fix (spelling) doesn't need everyone to sign again.</li></ul>
+</article>
+<article id="welcome"><h3>Welcome Checklist</h3><p class="meta"><b>Where:</b> Team &gt; Welcome Checklist &middot; <b>Who:</b> New members; the Owner picks the steps</p>
+<h4>What it does</h4><p>New members get a getting-started checklist (connect the game, sign the handbook, set up their bank, deliver a first load) with an XP reward.</p>
+<h4>How to use it</h4><ol><li>New members follow the checklist on their Dashboard.</li><li>The Owner switches built-in steps on or off and adds up to 6 of their own at the bottom of the page.</li></ol>
+<h4>Good to know</h4><ul><li>The XP for finishing is set in Settings &gt; Recruitment.</li></ul>
+</article>
+<article id="timeoff"><h3>Time off and calendar feed</h3><p class="meta"><b>Where:</b> Your profile, and Events &gt; Add to my calendar &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Book the days you're away; Dispatch won't assign loads to someone who's off. A private calendar link puts company events and your load deadlines in Google, Outlook or Apple Calendar.</p>
+<h4>How to use it</h4><ol><li>On your profile, press <b>Book time off</b> and pick the days.</li><li>On Events, press <b>Add to my calendar</b> and add the link to your calendar app.</li></ol>
+<h4>Good to know</h4><ul><li>A Manager can book or remove time off for anyone.</li><li><b>New link</b> turns an old calendar link off.</li></ul>
+</article>
+<article id="mentors"><h3>Trainee promotion and mentors</h3><p class="meta"><b>Where:</b> A trainee's profile &middot; <b>Who:</b> Everyone can look; Managers and the Owner make changes</p>
+<h4>What it does</h4><p>Trainees see their progress to Driver; Managers are told when they're ready. A mentor earns XP for each clean load their trainee delivers.</p>
+<h4>How to use it</h4><ol><li>A Manager picks a trainee's mentor on the trainee's profile.</li><li>When the trainee is ready, a Manager presses <b>Promote</b>.</li></ol>
+<h4>Good to know</h4><ul><li>The promotion rules are in Settings &gt; Recruitment.</li></ul>
+</article>
+<article id="referral"><h3>Referral bonus</h3><p class="meta"><b>Where:</b> Your own profile &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Each member gets a referral link. When the driver they bring in is hired and delivers a few loads, the referrer gets XP and a cash bonus on payday.</p>
+<h4>How to use it</h4><ol><li>Copy <b>Your referral link</b> from your profile and send it to a driver you know.</li></ol>
+<h4>Good to know</h4><ul><li>The Apply page never shows member names.</li><li>Turned on and off in Settings.</li></ul>
+</article>
+<article id="owneropapply"><h3>Owner-operators on contract</h3><p class="meta"><b>Where:</b> Recruitment and the Apply page &middot; <b>Who:</b> Everyone can look; Managers and the Owner make changes</p>
+<h4>What it does</h4><p>Owner-operators can apply to join on a contract with their own truck, from the in-app or online Apply page and the VTC Finder, with renew and end reminders.</p>
+<h4>How to use it</h4><ol><li>Turn on applying on contract in <b>Settings &gt; Recruitment</b>.</li><li>Applications show in <b>Recruitment</b> as owner-operators.</li></ol>
+<h4>Good to know</h4><ul><li>They're paid as company drivers until owner-operators are turned on.</li></ul>
+</article>
+<article id="multico"><h3>Drive for several companies</h3><p class="meta"><b>Where:</b> Connect a driver &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>One PC can send its truck to up to 8 companies at once.</p>
+<h4>How to use it</h4><ol><li>Run each company's connection file.</li><li>One window then sends your truck to all of them.</li></ol>
+</article>
+</section>
+<section id="a-community"><h2>Community</h2>
+<article id="events"><h3>Events &amp; Convoys</h3><p class="meta"><b>Where:</b> Community &gt; Events &amp; Convoys &middot; <b>Who:</b> Everyone can look; Dispatchers, Managers and the Owner make changes</p>
+<h4>What it does</h4><p>Convoys, meetings, training, public events and races, with sign-up and XP for showing up.</p>
+<h4>How to use it</h4><ol><li>Dispatchers: press <b>New event</b> and fill in the time, game, server, meet-up and route.</li><li>Everyone: open the event and choose your RSVP.</li><li>Afterwards the organiser ticks who attended and presses <b>Save attendance &amp; award XP</b>.</li></ol>
+<h4>Good to know</h4><ul><li>You can set required DLC, a minimum level and slots.</li><li>Drivers who signed up are told when the time, place or route changes.</li></ul>
+</article>
+<article id="findvtc"><h3>Find a VTC</h3><p class="meta"><b>Where:</b> Community &gt; Find a VTC &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Search every listed company by name, game, language, region, style or size, read its profile and apply. A public web page: no account or app needed.</p>
+<h4>How to use it</h4><ol><li>Press <b>Open the VTC Finder</b>.</li><li>Search, then click a company.</li><li>Press <b>Apply</b> and fill in the form.</li></ol>
+<h4>Good to know</h4><ul><li>Only companies open to drivers show unless you choose <b>Everyone</b>.</li><li>Owner and Managers: the page also shows whether your own company is listed, with a <b>List my company</b> button.</li><li>Use <b>Report this company</b> on a profile if something is wrong with it.</li></ul>
+</article>
+<article id="leaderboard"><h3>Leaderboard</h3><p class="meta"><b>Where:</b> Community &gt; Leaderboard &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Ranks your drivers by distance, revenue, deliveries, tonnage, score, XP or realism.</p>
+<h4>How to use it</h4><ol><li>Pick what to rank by and the period.</li></ol>
+<h4>Good to know</h4><ul><li>Realism rewards careful driving: distance weighted by driving score and cargo condition.</li></ul>
+</article>
+<article id="global"><h3>Global Leaderboard</h3><p class="meta"><b>Where:</b> Leaderboard &gt; Global &middot; <b>Who:</b> Everyone can look; Managers and the Owner choose what is shared</p>
+<h4>What it does</h4><p>Ranks every Fleet Manager Pro company together, and the drivers of companies that share their names. A public page shows the same board.</p>
+<h4>How to use it</h4><ol><li>Press <b>Global</b> on the Leaderboard.</li><li>Pick what to rank by, the period and the game.</li><li>Press <b>Update now</b> to refresh, at most once every 30 seconds.</li><li>Managers: untick <b>Show my company on the global leaderboard</b> to leave, or tick <b>Show my drivers' names too</b>.</li></ol>
+<h4>Good to know</h4><ul><li>It updates every 10 minutes while the app runs.</li><li>Shared: your company name, currency and totals, including revenue. Driver names only if you tick the box.</li><li>Leaving removes your company straight away, and so does dissolving the company.</li><li>Simulator drives don't count. Companies that don't update for 30 days drop off.</li><li>Each company reports its own numbers, so treat it as friendly competition.</li></ul>
+</article>
+<article id="achievements"><h3>Achievements</h3><p class="meta"><b>Where:</b> Community &gt; Achievements &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Badges that unlock as you drive, each worth 250 XP: first delivery, long hauls, heavy loads, perfect scores, ferries, trains, special transport, convoys and contracts.</p>
+<h4>How to use it</h4><ol><li>Drive. They unlock by themselves.</li><li>Open the page to see what each one still needs.</li></ol>
+</article>
+<article id="announcements"><h3>Announcements</h3><p class="meta"><b>Where:</b> Team &gt; Announcements &middot; <b>Who:</b> Everyone can look; Dispatchers, Managers and the Owner make changes</p>
+<h4>What it does</h4><p>Company news for everyone.</p>
+<h4>How to use it</h4><ol><li>Dispatchers: write a title and message, choose Info, Important or Event, and press <b>Post</b>.</li><li>Tick <b>Pin to top</b> to keep it first.</li></ol>
+<h4>Good to know</h4><ul><li>Posts also go to Discord when a webhook is set.</li></ul>
+</article>
+<article id="messages"><h3>Messages</h3><p class="meta"><b>Where:</b> Team &gt; Messages &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Company chat for everyone, and private messages to one member.</p>
+<h4>How to use it</h4><ol><li>Pick <b>Company chat</b> or a member.</li><li>Type your message and press <b>Send</b>.</li></ol>
+<h4>Good to know</h4><ul><li>The menu shows how many you haven't read.</li></ul>
+</article>
+<article id="discord"><h3>Discord posts</h3><p class="meta"><b>Where:</b> Settings &gt; Discord &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>Posts deliveries, announcements, events, contracts and new applications to your Discord server.</p>
+<h4>How to use it</h4><ol><li>In Discord: <b>Server Settings &gt; Integrations &gt; Webhooks &gt; New Webhook &gt; Copy URL</b>.</li><li>Paste it into <b>Settings &gt; Discord</b> and tick what to post.</li><li>Press <b>Save</b>, then <b>Send test message</b>.</li></ol>
+<h4>Good to know</h4><ul><li>Applications can use their own webhook, for a staff-only channel.</li></ul>
+</article>
+<article id="polls"><h3>Company Polls</h3><p class="meta"><b>Where:</b> Community &gt; Company Polls &middot; <b>Who:</b> Everyone votes; poll managers are set in Settings &gt; Roles</p>
+<h4>What it does</h4><p>Ask the company a question. Polls can be anonymous, and the result can be posted to Discord when the poll closes.</p>
+<h4>How to use it</h4><ol><li>Press <b>New poll</b>, write the question and answers, and tick <b>Anonymous</b> if you want.</li><li>Everyone votes; you can change your vote until it closes.</li></ol>
+<h4>Good to know</h4><ul><li>On an anonymous poll nobody, managers included, ever sees who voted for what.</li></ul>
+</article>
+<article id="kudos"><h3>Kudos</h3><p class="meta"><b>Where:</b> A delivered job or a member's profile &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Give a teammate a 👏 with a short note. The leaderboard shows who got the most this month.</p>
+<h4>How to use it</h4><ol><li>Open someone else's delivered job or profile and press <b>👏 Kudos</b>.</li><li>Write a short note.</li></ol>
+<h4>Good to know</h4><ul><li>Five a day, one per load.</li><li>Team Player and Crowd Favourite achievements.</li></ul>
+</article>
+<article id="dotm"><h3>Driver of the Month</h3><p class="meta"><b>Where:</b> Community &gt; Driver of the Month &middot; <b>Who:</b> Everyone except trainees votes</p>
+<h4>What it does</h4><p>In the last days of each month everyone votes for a driver who delivered that month. The winner gets XP, a 🏆 badge and a Discord post.</p>
+<h4>How to use it</h4><ol><li>Open <b>Driver of the Month</b> while voting is open.</li><li>Pick a driver and press <b>Vote</b>.</li></ol>
+<h4>Good to know</h4><ul><li>Vote counts stay hidden until the month is over.</li><li>A tie goes to more loads that month.</li></ul>
+</article>
+<article id="seasons"><h3>VTC seasons</h3><p class="meta"><b>Where:</b> Community &gt; Seasons &middot; <b>Who:</b> Everyone; the Owner approves any cash bonus</p>
+<h4>What it does</h4><p>Each quarter is a season, with standings for loads, distance, revenue, Safety and kudos.</p>
+<h4>How to use it</h4><ol><li>Open <b>Seasons</b> to see this season's standings.</li><li>When a season ends, the top three in each category get a medal, XP and a place in the <b>Hall of Fame</b>.</li></ol>
+<h4>Good to know</h4><ul><li>Safety only ranks drivers with 3 loads or more.</li><li>If Settings sets a season cash bonus, the Owner approves or skips it; nothing is paid without that click.</li><li>The last day of each season is marked on the dashboard's schedule calendar.</li></ul>
+</article>
+<article id="milestones"><h3>Milestones and anniversaries</h3><p class="meta"><b>Where:</b> Dashboard &gt; Celebrations &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>Notices and Discord posts for the 100th load, distance and revenue milestones and work anniversaries.</p>
+<h4>How to use it</h4><ol><li>Look at the <b>Celebrations</b> card on the Dashboard.</li></ol>
+</article>
+<article id="explored"><h3>Explored cities and streaks</h3><p class="meta"><b>Where:</b> Fleet Map and Records &middot; <b>Who:</b> Everyone</p>
+<h4>What it does</h4><p>The Fleet Map shows which cities the company has visited and which nobody has, with a First visit notice. Records shows clean-run streaks: loads in a row with under 1% damage and no fines.</p>
+<h4>How to use it</h4><ol><li>On the <b>Fleet Map</b>, open <b>Explored</b>.</li><li>On a profile, look at <b>Records</b>.</li></ol>
+<h4>Good to know</h4><ul><li>The leaderboard can also rank by Safety.</li></ul>
+</article>
+</section>
+<section id="a-admin"><h2>Settings and admin</h2>
+<article id="set-company"><h3>Company settings and colours</h3><p class="meta"><b>Where:</b> Settings &gt; Company &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>Company name, tag, motto, main game, units, currency symbol and colours.</p>
+<h4>How to use it</h4><ol><li>Change what you need.</li><li>Pick a main and accent colour, or a ready-made pair. You see a preview straight away.</li><li>Press <b>Save</b>.</li></ol>
+<h4>Good to know</h4><ul><li>Everyone sees the colours, including on the sign-in page. <b>Reset</b> brings back navy and crimson.</li></ul>
+</article>
+<article id="set-economy"><h3>Economy settings</h3><p class="meta"><b>Where:</b> Settings &gt; Economy &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>Fuel price, driver pay and commission, repair and service prices, XP rates and how much speeding is forgiven.</p>
+<h4>How to use it</h4><ol><li>Type the new values and press <b>Save</b>.</li></ol>
+<h4>Good to know</h4><ul><li>Values use your units.</li><li>Here you also choose whether in-game repairs are charged and whether manual jobs need approval.</li><li>Also here: owner-operators (off to start), income tax on drivers' pay (0 to start), the home time bonus, and truck insurance premiums: while an insurance policy is in force the company pays a weekly premium for each truck every Friday. More cover costs more.</li><li>New in 2.1.9: customer payment terms, per diem, the savings interest, the retirement match, and Company Growth on or off.</li></ul>
+</article>
+<article id="set-telemetry"><h3>Telemetry settings and game plugin</h3><p class="meta"><b>Where:</b> Settings &gt; Telemetry &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>Installs the plugin that reads the game, and chooses where the data comes from and which driver this PC's game is credited to.</p>
+<h4>How to use it</h4><ol><li>Close the game and press <b>Install</b> next to it.</li><li>Start the game and click <b>OK</b> on the "advanced SDK features" message.</li><li>Choose the driver under <b>Credit this PC's telemetry to</b> and press <b>Save</b>.</li></ol>
+<h4>Good to know</h4><ul><li>The plugin only reads data.</li><li>Not listed? Type the game's folder and press <b>Install here</b>.</li><li>You can hold every remote driver's delivery for approval, and list allowed host names.</li></ul>
+</article>
+<article id="gamestart"><h3>Start with the game</h3><p class="meta"><b>Where:</b> Settings &gt; Telemetry &gt; Start with the game &middot; <b>Who:</b> The Owner</p>
+<h4>What it does</h4><p>A small batch file that starts Fleet Manager Pro in the background (if it isn't running yet) and then the game, so you never forget to start it.</p>
+<h4>How to use it</h4><ol><li>Press <b>Put it on my Desktop</b> next to ATS or ETS2, or <b>Download</b> it.</li><li>Double-click it instead of the game.</li><li>Or copy the Steam launch option, and in Steam: right-click the game &gt; <b>Properties</b> &gt; <b>Launch options</b>, paste it, and press <b>Play</b> as usual.</li></ol>
+<h4>Good to know</h4><ul><li>Moved the file? Put it on the Desktop again, or change the path in Steam.</li></ul>
+</article>
+<article id="autostart"><h3>Auto start</h3><p class="meta"><b>Where:</b> Settings &gt; Auto start &middot; <b>Who:</b> The Owner, from the PC that runs Fleet Manager Pro</p>
+<h4>What it does</h4><p>Fleet Manager Pro starts by itself, in the background, when you start American Truck Simulator or Euro Truck Simulator 2. Nothing to double-click and nothing to set in Steam.</p>
+<h4>How to use it</h4><ol><li>Open <b>Settings &gt; Auto start</b>.</li><li>Tick ATS, ETS2 or both and press <b>Turn auto start on</b>.</li><li>Start the game as usual: Fleet Manager Pro's icon appears by the clock.</li><li>Tick <b>Open the dashboard in the browser when the game starts</b> to have the Dashboard open too.</li></ol>
+<h4>Good to know</h4><ul><li>Turn it off on the same tab.</li><li>No admin rights needed: it adds one entry to your Windows start-up list (Task Manager &gt; Startup apps).</li><li>Closed Fleet Manager Pro while playing? It starts again the next time you start a game.</li></ul>
+</article>
+<article id="tracker"><h3>Tracker stopped banner</h3><p class="meta"><b>Where:</b> Every page &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>If the tracker that reads the game and logs your jobs stops, hangs or keeps failing, a banner says so on every page, with a button to restart it.</p>
+<h4>How to use it</h4><ol><li>Press <b>Restart the tracker</b> on the banner.</li><li>Or use <b>Restart the tracker</b> on Settings &gt; Telemetry at any time.</li></ol>
+<h4>Good to know</h4><ul><li>Restarting it doesn't restart Fleet Manager Pro or lose any data.</li></ul>
+</article>
+<article id="demo"><h3>Demo simulator</h3><p class="meta"><b>Where:</b> Settings &gt; Telemetry &gt; Source &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>Drives a truck between real ATS cities so you can try everything without the game.</p>
+<h4>How to use it</h4><ol><li>Set <b>Source</b> to <b>Demo simulator</b> and press <b>Save</b>.</li><li>Watch Live Cockpit and the Logbook.</li><li>Set it back to <b>Game</b> when you are done.</li></ol>
+<h4>Good to know</h4><ul><li>Its jobs and money go into your real books. Clear them from the Logbook with <b>Clear demo jobs</b>.</li></ul>
+</article>
+<article id="set-compliance"><h3>Compliance settings</h3><p class="meta"><b>Where:</b> Settings &gt; Compliance &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>Turns the logbook, inspections, roadside checks and low-fuel alerts on or off, and sets the rules, chances and fines.</p>
+<h4>How to use it</h4><ol><li>Tick what you want, set the numbers and press <b>Save</b>.</li></ol>
+<h4>Good to know</h4><ul><li>Starting fines: 500 per hours violation, 250 for no pre-trip, 1,500 out of service.</li></ul>
+</article>
+<article id="about"><h3>About</h3><p class="meta"><b>Where:</b> Settings &gt; About &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>Shows the version, when the licence agreement was accepted, and your company's online ID.</p>
+<h4>How to use it</h4><ol><li>Moving to another PC? Close the app, copy the <b>data</b> folder into the same place on the new PC and start it there.</li></ol>
+<h4>Good to know</h4><ul><li>Fleet Manager Pro is free: no key, no activation, and it works without internet.</li><li>Run the company on one PC at a time.</li></ul>
+</article>
+<article id="traynotify"><h3>Windows notifications</h3><p class="meta"><b>Where:</b> Settings &gt; About &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>Shows Fleet Manager Pro's notifications (level ups, new trucks, approvals, low fuel and more) as Windows notifications from the tray icon, for the driver on this PC.</p>
+<h4>How to use it</h4><ol><li>Tick <b>Windows notifications</b>. It saves at once.</li></ol>
+<h4>Good to know</h4><ul><li>They also stay in the bell at the top of every page.</li></ul>
+</article>
+<article id="updates"><h3>Updates</h3><p class="meta"><b>Where:</b> Setup &gt; Updates &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>Finds and installs new versions. Your data is never touched.</p>
+<h4>How to use it</h4><ol><li>Press <b>Check for updates</b>.</li><li>Read <b>What's new</b> and press <b>Update now</b>. The app closes and reopens.</li><li>New companies have <b>Install updates automatically</b> on: updates install by themselves when nobody is driving. Press <b>Turn off automatic updates</b> to choose when.</li></ol>
+<h4>Good to know</h4><ul><li>Automatic updates wait until nobody is driving.</li><li>Every update is signed and checked before it installs.</li><li>Every version's changes, newest first, are on the website's <a href="whats-new.html">What's new</a> page.</li></ul>
+</article>
+<article id="backups"><h3>Backups</h3><p class="meta"><b>Where:</b> Setup &gt; System &amp; Backups &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>Saves copies of your company database.</p>
+<h4>How to use it</h4><ol><li>Press <b>Back up now</b>.</li><li>Leave <b>Automatic backups</b> on for one copy a day.</li></ol>
+<h4>Good to know</h4><ul><li>The newest 14 automatic copies are kept in <code>data\backups</code>. Your own are kept until deleted.</li><li>Only the Owner can download or delete them.</li><li>To keep a copy off this PC too, turn on <a href="#offsite">Off-site backups</a>.</li><li>Safest of all: close the app and copy the whole <b>data</b> folder. <b>READ ME - Your Data.txt</b> explains how to go back to a backup.</li></ul>
+</article>
+<article id="offsite"><h3>Off-site backups</h3><p class="meta"><b>Where:</b> Setup &gt; System &amp; Backups &middot; <b>Who:</b> The Owner</p>
+<h4>What it does</h4><p>Keeps a copy of each daily backup somewhere other than this PC, encrypted with your passphrase.</p>
+<h4>How to use it</h4><ol><li>Open <b>System &amp; Backups</b> and turn on <b>Off-site backups</b>.</li><li>Pick a folder: a USB drive, a network drive, or a OneDrive, Google Drive or Dropbox folder.</li><li>Type a passphrase of at least 8 characters and write it down.</li><li>To go back to a copy, restore it from the same page.</li></ol>
+<h4>Good to know</h4><ul><li>Without the passphrase the copies can't be opened, by anyone.</li><li>A new passphrase is only used for new copies; older copies still need the old one.</li></ul>
+</article>
+<article id="logs"><h3>Logs and health</h3><p class="meta"><b>Where:</b> Setup &gt; System &amp; Backups &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>Shows how this copy is doing and what it has been doing, for when you need help.</p>
+<h4>How to use it</h4><ol><li>Pick a log and type a word to filter it.</li><li>Press <b>Download all logs</b> to send them with a question about a problem.</li></ol>
+<h4>Good to know</h4><ul><li>Passwords, tokens and secrets are hidden in the logs.</li></ul>
+</article>
+<article id="audit"><h3>Audit log</h3><p class="meta"><b>Where:</b> Settings &gt; Audit log &middot; <b>Who:</b> Managers and the Owner</p>
+<h4>What it does</h4><p>A list of who changed what, and when.</p>
+<h4>How to use it</h4><ol><li>Open the tab and read the newest lines.</li></ol>
+</article>
+<article id="clear"><h3>Clear all data</h3><p class="meta"><b>Where:</b> Settings &gt; Clear data &middot; <b>Who:</b> The Owner</p>
+<h4>What it does</h4><p>Starts the company over: deletes jobs, money, fleet and records, and keeps your account and settings.</p>
+<h4>How to use it</h4><ol><li>Press <b>Clear all data</b>.</li><li>Choose whether to keep the members, tick the box, type the word shown and your password.</li></ol>
+<h4>Good to know</h4><ul><li>A backup is saved to <code>data\backups</code> first.</li></ul>
+</article>
+<article id="dissolve"><h3>Dissolve the company</h3><p class="meta"><b>Where:</b> Settings &gt; Clear data &middot; <b>Who:</b> The Owner</p>
+<h4>What it does</h4><p>Ends the company: every other member is removed for good and recruiting closes.</p>
+<h4>How to use it</h4><ol><li>Press <b>Dissolve the company</b>.</li><li>Choose to keep your books or erase everything.</li><li>Tick the box, type the word shown and your password.</li></ol>
+<h4>Good to know</h4><ul><li>This can't be undone in the app. Erasing saves a backup first.</li><li>The company also leaves the Global Leaderboard and the VTC Finder.</li></ul>
+</article>
+<article id="newvtc"><h3>Start a new VTC</h3><p class="meta"><b>Where:</b> Settings &gt; Clear data, after dissolving &middot; <b>Who:</b> The Owner</p>
+<h4>What it does</h4><p>After the company is dissolved, starts a new one: a new name, tag, motto, game, units and currency, with fresh books or the old ones.</p>
+<h4>How to use it</h4><ol><li>Dissolve the company first.</li><li>Under <b>Start a new VTC</b>, fill in the new company.</li><li>Choose <b>Fresh books</b> (a new 300,000 start, the old books backed up first) or keep the old books.</li><li>Type your password and press <b>Start the new VTC</b>.</li></ol>
+<h4>Good to know</h4><ul><li>You stay the Owner. The new company gets its own online ID and recruiting opens again.</li></ul>
+</article>
+<article id="alwayson"><h3>Always-on start</h3><p class="meta"><b>Where:</b> Settings &gt; Auto start &middot; <b>Who:</b> The Owner</p>
+<h4>What it does</h4><p>Starts Fleet Manager Pro when you sign in to Windows, so the phone app, tablet and Discord bot work even with no game open.</p>
+<h4>How to use it</h4><ol><li>Open <b>Settings &gt; Auto start</b>.</li><li>Turn on <b>Start when I sign in to Windows</b>.</li></ol>
+<h4>Good to know</h4><ul><li>Uninstalling closes every running copy and removes the Auto start entry.</li></ul>
+</article>
+<article id="bringin"><h3>Bring in your company from another copy</h3><p class="meta"><b>Where:</b> First start of a new copy &middot; <b>Who:</b> The Owner</p>
+<h4>What it does</h4><p>When a new copy starts with no company, the first screen lists the other copies on this PC that have one and brings the one you pick in with one click.</p>
+<h4>How to use it</h4><ol><li>Start the new copy.</li><li>Pick the copy to bring in and press <b>Bring it in</b>.</li></ol>
+<h4>Good to know</h4><ul><li>Your old copy is left untouched.</li></ul>
+</article>
+</section>
+</main>
+</div>
+<footer><p class="site-links"><a href="index.html">Home</a> <b aria-current="page">Features guide</b> <a href="install.html">Installation guide</a> <a href="faq.html">FAQ &amp; troubleshooting</a> <a href="whats-new.html">What's new</a> <a href="downloads/">Downloads</a></p>
+<a href="whats-new.html">What's new</a> &middot; <a href="https://discord.gg/uZF8HbfyUD" target="_blank" rel="noopener">Join our Discord</a> &middot; Fleet Manager Pro is (c) 2026 Jeff Poblocki. American Truck Simulator and Euro Truck Simulator 2 are trademarks of SCS Software, which is not affiliated with Fleet Manager Pro.</footer>
+<script>
+(function () {
+  document.documentElement.classList.add("js");
+  var box = document.getElementById("q"), found = document.getElementById("found"), nav = document.querySelector("nav");
+  var arts = [].slice.call(document.querySelectorAll("article")), areas = [].slice.call(document.querySelectorAll("section"));
+  var texts = arts.map(function (a) { return a.textContent.toLowerCase(); });
+  function mark(words) {
+    if (!window.CSS || !CSS.highlights || typeof Highlight === "undefined") return;
+    CSS.highlights.delete("found");
+    if (!words.length) return;
+    var h = new Highlight();
+    arts.forEach(function (a) {
+      if (a.hidden) return;
+      var w = document.createTreeWalker(a, NodeFilter.SHOW_TEXT), n;
+      while ((n = w.nextNode())) {
+        var t = n.nodeValue.toLowerCase();
+        words.forEach(function (word) {
+          for (var i = t.indexOf(word); i >= 0; i = t.indexOf(word, i + word.length)) {
+            var r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + word.length); h.add(r);
+          }
+        });
+      }
+    });
+    CSS.highlights.set("found", h);
+  }
+  function run() {
+    var words = box.value.toLowerCase().split(/\s+/).filter(Boolean), count = 0;
+    arts.forEach(function (a, i) {
+      a.hidden = !words.every(function (w) { return texts[i].indexOf(w) >= 0; });
+      if (!a.hidden) count++;
+      nav.querySelector('a[href="#' + a.id + '"]').hidden = a.hidden;
+    });
+    areas.forEach(function (s) {
+      s.hidden = !s.querySelector("article:not([hidden])");
+      nav.querySelector('[data-area="' + s.id + '"]').hidden = s.hidden;
+    });
+    found.textContent = !words.length ? arts.length + " features" : count ? count + (count === 1 ? " feature found" : " features found") : "Nothing found. Try another word.";
+    mark(words);
+  }
+  box.addEventListener("input", run);
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && box.value) { box.value = ""; run(); }
+    if (e.key === "/" && document.activeElement !== box) { e.preventDefault(); box.focus(); }
+  });
+  run();
+})();
+</script>
+</body>
+</html>

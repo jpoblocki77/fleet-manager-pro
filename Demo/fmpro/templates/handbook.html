@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "_macros.html" import who, csrf %}
+{% block title %}Company Handbook{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>📘 Company Handbook</h1><p>The company's rules and how we work. Read it and press I've read and agree.</p></div>
+  {% if can('owner') %}<div class="actions"><a class="btn primary" href="/handbook/edit">{{ 'Edit the handbook' if v else 'Write the handbook' }}</a></div>{% endif %}
+</div>
+{% if not v %}<div class="card"><p class="empty">There's no company handbook yet.{% if can('owner') %} Write one with the button above.{% endif %}</p></div>
+{% else %}
+<div class="card handbook" id="handbook-text" style="max-width:900px">
+  <p class="small muted">Version {{ v.id }}, {{ v.created_at|dt('%b %d, %Y') }}{% if v.note %}: {{ v.note }}{% endif %}{% if v.edited_at %} · small fixes {{ v.edited_at|dt('%b %d, %Y') }}{% endif %}</p>
+  {{ html }}
+  <hr>
+  {% if mine %}<p><span class="badge ok">Signed</span>{% if my_at %} <span class="small muted">on {{ my_at|dt('%b %d, %Y') }}</span>{% endif %}</p>
+  {% else %}<form method="post" action="/handbook/sign">{{ csrf() }}<input type="hidden" name="version" value="{{ v.id }}">
+    <button class="btn primary">I've read and agree</button></form>{% endif %}
+</div>
+{% if rows is not none %}<div class="card" id="signed" style="max-width:900px;margin-top:16px"><h2>Who has signed version {{ v.id }}</h2>
+  {% set waiting = rows|selectattr('at', 'none')|list %}<p class="small muted">{{ rows|length - waiting|length }} of {{ rows|length }} active members have signed.</p>
+  <ul class="feed">{% for r in rows %}<li>{{ who(r.id, r.display_name, r.color) }}<span style="margin-left:auto">{% if r.at %}<span class="small muted">{{ r.at|dt('%b %d, %Y') }}</span>{% else %}<span class="badge warn">Not signed</span>{% endif %}</span></li>{% endfor %}</ul></div>{% endif %}
+{% if versions|length > 1 %}<div class="card" style="max-width:900px;margin-top:16px"><h2>Versions</h2>
+  <ul class="feed">{% for x in versions %}<li>Version {{ x.id }}{% if x.note %}: {{ x.note }}{% endif %}<span style="margin-left:auto" class="small muted">{{ x.created_at|dt('%b %d, %Y') }}</span></li>{% endfor %}</ul></div>{% endif %}
+{% endif %}
+{% endblock %}

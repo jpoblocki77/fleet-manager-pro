@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}File an Accident Report{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>⚠️ File an Accident Report</h1><p>Say what happened. Honest reports help everyone drive safer.</p></div></div>
+<form method="post" action="/accidents/new" class="card" style="max-width:800px">{{ csrf() }}
+  <div class="fields">
+    <div class="field"><label>Load</label><select name="job"><option value="">Not on a load</option>
+      {% for j in jobs %}<option value="{{ j.id }}"{% if j.id == pick %} selected{% endif %}>#{{ j.id }} {{ j.source_city }} → {{ j.destination_city }} ({{ '%.0f'|format(job_damage(j)) }}% damage)</option>{% endfor %}</select></div>
+    <div class="field"><label>Where</label><input name="location" maxlength="120" placeholder="I-80 near Elko"></div>
+    <div class="field"><label>Damage % (blank = from the load)</label><input name="damage_pct" type="number" min="0" max="100" step="0.1"></div>
+    <div class="field"><label>Whose fault?</label><select name="at_fault">{% for k, v in FAULT.items() %}<option value="{{ k }}"{% if k == 'unsure' %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+  </div>
+  <div class="field"><label>What happened *</label><textarea name="what" rows="6" maxlength="2000" required></textarea></div>
+  <button class="btn primary">File report</button> <a class="btn ghost" href="/accidents">Cancel</a>
+</form>
+{% endblock %}

@@ -1,0 +1,84 @@
+FLEET MANAGER PRO - END USER LICENCE AGREEMENT
+Copyright (c) 2026 Jeff Poblocki. All rights reserved.
+
+Please read this agreement before using Fleet Manager Pro. By ticking "I agree" when Fleet Manager Pro first starts,
+or by installing or using the software, you agree to these terms. If you don't agree, don't install or use it.
+
+1. WHO THIS IS BETWEEN
+   This agreement is between you (the person using the software, or the company you use it for) and Jeff Poblocki
+   ("the author"), the author and owner of Fleet Manager Pro ("the software").
+
+2. WHAT YOU MAY DO
+   The software is free. The author gives you a personal, non-exclusive, free licence to:
+   a) install and run the software on your own computers;
+   b) let the drivers and staff of your own virtual trucking company sign in to it and use it, including from
+      other PCs on your network or over the internet;
+   c) make backup copies of the software and of your own data for your own use;
+   d) give other people an unchanged copy of the software, free of charge and with this agreement included.
+   You receive a licence to use the software, not the software itself.
+
+3. WHAT YOU MAY NOT DO
+   Unless the law where you live allows it in spite of this agreement, you may not:
+   a) sell, rent, lease or sub-license the software or any part of it, charge anyone for it, or bundle it with
+      something you sell;
+   b) copy, reuse or publish the software's source code, or any part of it, anywhere other than the official
+      Fleet Manager Pro repository on GitHub, except where GitHub's terms allow viewing and forking it there;
+   c) change the software, share a changed copy, or make other programs based on it;
+   d) remove, bypass or tamper with the software's update checks or other protections, or pass off a changed or
+      unofficial copy as Fleet Manager Pro;
+   e) remove or change the copyright notices, this agreement, or the author's name in the software;
+   f) use the software, or its online features, to break the law or anyone else's rights.
+
+4. OWNERSHIP
+   The software, including its code, design, pages, graphics and documentation, is owned by the author and is
+   protected by copyright law and international treaties. All rights not expressly given to you are kept by the
+   author. The source code is published on GitHub so that it can be read; that does not give anyone any rights
+   beyond this agreement.
+
+5. YOUR DATA
+   Your company data (drivers, jobs, money, logs and so on) stays on your own computer, in the data folder, and
+   belongs to you. Back it up: the author can't recover it for you.
+
+6. ONLINE FEATURES
+   The software needs no licence key and no activation, and works without internet. Some features use the Fleet
+   Manager server: checking for and downloading updates; your company's online Apply page; the Global Leaderboard;
+   and the VTC Finder. For these it sends the server your company's own ID (a random code made by the software,
+   not your name), a machine ID (a code made from your PC, not your name) and the product name, plus what you
+   choose to publish: for example your company name, profile and totals, and the applications people send you.
+   The Apply page, the Global Leaderboard and the VTC Finder can each be switched off in the software. The author
+   may remove content from, or block a company from, the online features if they are misused or used against this
+   agreement. The online features may change or stop at any time.
+
+7. OTHER PEOPLE'S SOFTWARE
+   The software includes components made by others (for example Python, Flask, Waitress, cryptography and the
+   SCS telemetry plugin). Each comes with its own licence, shipped with it, and those licences apply to those
+   parts. Fleet Manager Pro is not made, endorsed or supported by SCS Software. American Truck Simulator and Euro
+   Truck Simulator 2 are trademarks of SCS Software; other names belong to their owners.
+
+8. UPDATES AND SUPPORT
+   The author may offer updates and help, but doesn't have to. Updates are covered by this agreement unless they
+   come with a new one.
+
+9. NO WARRANTY
+   The software is provided free and "as is", without any warranty of any kind, express or implied, including
+   warranties of merchantability, fitness for a particular purpose and non-infringement. The author doesn't promise
+   that it will be free of errors or work without interruption. Some places don't allow these limits, so they may
+   not all apply to you.
+
+10. LIMIT OF LIABILITY
+   As far as the law allows, the author is not liable for any direct, indirect, incidental, special or
+   consequential damages, or for lost data, profits or game progress, arising from the use of, or inability to
+   use, the software or its online features, even if told such damage was possible. The software is free, so as
+   far as the law allows, the author's total liability is nothing.
+
+11. ENDING THIS AGREEMENT
+   This agreement lasts until it ends. It ends automatically if you break it. When it ends you must stop using the
+   software and delete every copy. Sections 3, 4, 9, 10 and 12 continue after it ends.
+
+12. GENERAL
+   This is the whole agreement about the software. If a court finds part of it can't be enforced, the rest still
+   applies. Not enforcing a term straight away doesn't mean giving it up. Nothing in this agreement takes away
+   rights that consumer law where you live gives you and that can't be taken away by agreement.
+
+Questions about this agreement: contact the author through the Fleet Manager Pro website,
+http://fleetmanager.servehttp.com:8080

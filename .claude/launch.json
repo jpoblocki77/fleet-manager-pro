@@ -1,0 +1,27 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "fmp-preview",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "C:\\Users\\jeffp\\AppData\\Local\\Temp\\claude\\c5a94dc9c43641c3\\a5df0dd2-2173-4b3f-843b-a650ef4d4d4d\\scratchpad\\preview_server.py"
+      ],
+      "port": 8796
+    },
+    {
+      "name": "website",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8797",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "D:\\Fleet Manager Pro\\Website"
+      ],
+      "port": 8797
+    }
+  ]
+}

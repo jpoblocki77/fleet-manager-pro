@@ -1,0 +1,60 @@
+Fleet Manager Pro - DEMO copy (2.1.34)
+======================================
+
+This is a ready-to-show copy of Fleet Manager Pro, pre-loaded with a demo
+company (McCoy Trucking Co.) that already has three months of history,
+ending today (12 December 2026): 18 members, 10 trucks, 5 trailers, a
+garage, 264 deliveries, about 1,500 money entries, contracts, convoys, job
+applications, a company handbook, polls, kudos, accident reports and
+time off. Use it to show the software off without setting anything up.
+
+HOW TO RUN
+  Double-click  Start Demo.bat
+  It opens in your browser at  http://127.0.0.1:8770
+  The first time after an update it may show the licence agreement once:
+  read it and press I agree.
+
+LOG IN
+  Owner (full access):   username  demo    password  demo-owner-26
+  A driver (to show the member view):
+                         username  tina    password  demo-driver-26
+  Every other member uses the same driver password:
+    manager     hank
+    dispatchers rosa, carla, nora
+    drivers     marcus, vic, deej, priya, boomer, lucia, jt, mei, gus
+    trainees    earl, shane, rico
+  (rico and shane haven't signed the handbook yet, so their welcome
+  checklist is still open.)
+
+GOOD THINGS TO SHOW
+  - Dashboard: the company at a glance, money, recent deliveries and the
+    welcome checklist
+  - Finance / Expenses: three months of income, fuel, tolls, wages, upkeep
+    and weekly expenses
+  - Reports: the monthly reports, budgets, PDF statement, CSV / Excel
+  - Insights: profit per truck, empty miles, pay trends, best lanes
+  - Fleet & Garages: trucks bought and leased, trucks added as the
+    company grew
+  - Drivers / Driver Performance: the team, their stats, kudos and
+    accident counts
+  - Accident Reports: 6 reports, some reviewed, some still waiting
+  - Company Handbook (with sign-off), Polls (open and closed), Kudos
+  - Dispatch: open contracts (and "Send to game" on a PC with the game)
+  - ELD & Compliance: the Hours of Service logbook and inspections
+  - Events & Convoys, Leaderboard, Recruitment (10 applications)
+  - Save game and Best Next Load need a real game profile, so they show
+    their setup pages here
+
+NOTES
+  - Fleet Manager Pro is free, so this copy needs no licence key.
+  - It runs on port 8770, so it won't clash with your real copy on 8760.
+  - This copy contains the program's source code. It's for YOUR OWN demos
+    (screen-sharing or recording). Send other people the normal download:
+    https://github.com/jpoblocki77/fleet-manager-pro/releases/latest
+  - The history ends on 12 December 2026, so "this week" and "this month"
+    look busy for now and get quieter as time goes on.
+  - To put the demo back to how it was before this refill (2.0.15, one
+    month of history), copy the folders from
+      Fleet Manager Pro RC 1.5.29-beta\Backups\
+      Demo 2.0.15 (before the 2026-12-12 refill)
+    over this one.

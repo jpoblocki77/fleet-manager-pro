@@ -1,0 +1,261 @@
+{% from "_macros.html" import icon, logo, avatar %}<!doctype html>
+<html lang="{{ HTML_LANG }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf" content="{{ csrf_token() }}">
+<title>{% block title %}{% endblock %} · {{ S.company_name or APP_NAME }}</title>
+<script>try{var t=localStorage.getItem("fmp-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath d='M24 2 44 10v13c0 12-8.5 20-20 23C12.5 43 4 35 4 23V10z' fill='%230a1a33' stroke='%23c8102e' stroke-width='3'/%3E%3Cpath d='M11 27h15v-9h5.5l5 5v4h1.5v3h-27z' fill='%23fff'/%3E%3C/svg%3E">
+{% if S.pwa_on != '0' %}<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0a1a33">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="{{ (S.company_name or APP_NAME)[:14] }}">
+<link rel="apple-touch-icon" href="{{ url_for('static', filename='img/apple-touch-icon.png') }}">{% endif %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}?v={{ VERSION }}">
+{% if THEME_CSS %}<style id="company-colours">{{ THEME_CSS }}</style>{% endif %}
+{% block head %}{% endblock %}
+</head>
+<body data-units="{{ current_units() }}" data-currency="{{ S.currency }}">
+{% set u = current_user() %}
+{% set ep = request.endpoint or '' %}
+<div class="shell">
+  <aside class="side">
+    <a class="brand" href="/">{{ logo() }}<span class="brand-name">{{ S.company_name or APP_NAME }}<small>{% if S.company_tag %}[{{ S.company_tag }}] · {% endif %}Fleet Manager Pro</small></span></a>
+    {% set admin = can('admin') %}
+    {% set NAV = [
+      ('', [
+        ('/', ep == 'pages.dashboard', 'dash', 'Dashboard', true, ''),
+        ('/compliance', ep.startswith('comp.'), 'shield', 'ELD &amp; Compliance', true, ''),
+        ('/live', ep == 'pages.live', 'live', 'Live Cockpit', true, ''),
+      ]),
+      ('Driving', [
+        ('/codriver', ep == 'pages.codriver', 'tablet', 'Co-driver Screen', true, ''),
+        ('/jobs', ep.startswith('pages.job'), 'jobs', 'Logbook', true, ''),
+        ('/dispatch', ep.startswith('pages.dispatch'), 'dispatch', 'Dispatch', true, ''),
+        ('/accidents', ep.startswith('accidents.'), 'help', 'Accident Reports', true, ''),
+        ('/customers', ep.startswith('customers.'), 'apply', 'Customer Contracts', true, ''),
+        ('/brokers', ep.startswith('brokers.'), 'megaphone', 'Load Brokers', S.brokers_on != '0', ''),
+        ('/next-load', ep == 'nextload.page', 'route', 'Best Next Load', true, ''),
+        ('/short-loads', ep == 'nextload.short_page', 'route', 'Best Short Loads', true, ''),
+        ('/planner', ep == 'insights.planner', 'route', 'Route Planner', true, ''),
+        ('/map', ep == 'pages.live_map', 'map', 'Fleet Map', true, ''),
+        ('/fuel', ep == 'fluids.page', 'fuel', 'Fuel &amp; AdBlue', true, ''),
+        ('/sessions', ep.startswith('sessions.'), 'cal', 'Play Sessions', true, ''),
+        ('/cdl', ep.startswith('cdl.'), 'medal', 'CDL &amp; Points', S.licence_enabled == '1' or admin, ''),
+      ]),
+      ('Fleet & Leasing', [
+        ('/fleet', ep in ('pages.fleet', 'pages.truck_detail'), 'truck', 'Fleet &amp; Garages', true, ''),
+        ('/trucks', ep == 'pages.trucks_page', 'truck', 'Trucks', true, ''),
+        ('/leasing', ep in ('lease.page', 'lease.detail'), 'truck', 'Truck Leasing', true, ''),
+        ('/truck-market', ep.startswith('truckmarket.'), 'truck', 'Truck Market', true, ''),
+        ('/trailer-leasing', ep in ('tlease.page', 'tlease.detail'), 'truck', 'Trailer Leasing', true, ''),
+        ('/trailer-market', ep.startswith('trailermarket.'), 'truck', 'Trailer Market', true, ''),
+      ]),
+      ('Finance & Expenses', [
+        ('/finance', ep == 'pages.finance', 'money', 'Finance', true, ''),
+        ('/income', ep.startswith('income.'), 'money', 'Income', true, ''),
+        ('/money-calendar', ep.startswith('moneycal.'), 'cal', 'Money Calendar', perm('finance'), ''),
+        ('/what-if', ep.startswith('whatif.'), 'chart', 'What-if Planner', perm('finance'), ''),
+        ('/expenses', ep.startswith('ops.expense'), 'download', 'Expenses', true, ''),
+        ('/expense-claims', ep.startswith('expclaims.'), 'money', 'Expense Claims', true, ''),
+        ('/invoices', ep.startswith('invoices.'), 'download', 'Invoices', admin, ''),
+        ('/bank', ep == 'bank.page', 'money', 'My Bank', true, ''),
+        ('/retirement', ep.startswith('retirement.'), 'money', 'Retirement', true, ''),
+        ('/household', ep == 'bank.household_page', 'home', 'Household', true, ''),
+        ('/savegame', ep.startswith('saves.'), 'data', 'Save game', admin, ''),
+        ('/insurance', ep.startswith('insurance.'), 'shield', 'Insurance', true, ''),
+        ('/dividends', ep.startswith('dividends.'), 'money', 'Owner Dividends', can('owner'), ''),
+        ('/profit-share', ep.startswith('profitshare.'), 'money', 'Profit Share', admin and S.profit_share_on == '1', ''),
+      ]),
+      ('Company Growth', [
+        ('/training', ep.startswith('training.'), 'medal', 'Training', S.growth_on != '0', ''),
+        ('/marketing', ep.startswith('marketing.'), 'megaphone', 'Marketing', S.growth_on != '0', ''),
+        ('/upgrades', ep.startswith('upgrades.'), 'cog', 'Upgrades', S.growth_on != '0', ''),
+        ('/fuel-contracts', ep.startswith('fuelcontracts.'), 'fuel', 'Fuel Contracts', S.growth_on != '0', ''),
+        ('/perks', ep.startswith('perks.'), 'trophy', 'Driver Perks', S.growth_on != '0', ''),
+        ('/investments', ep.startswith('investments.'), 'chart', 'Investments', S.growth_on != '0', ''),
+      ]),
+      ('Reports', [
+        ('/reports', ep.startswith('reports.'), 'chart', 'Reports', true, ''),
+        ('/insights', ep == 'insights.page', 'chart', 'Insights', true, ''),
+        ('/performance', ep == 'ops.performance', 'trophy', 'Driver Performance', true, ''),
+        ('/telemetry', ep == 'pages.telemetry', 'data', 'Telemetry Data', true, ''),
+      ]),
+      ('Team', [
+        ('/drivers', ep in ('pages.drivers', 'pages.driver_profile', 'pages.drivers_connect'), 'users', 'Drivers', true, ''),
+        ('/recruitment', ep == 'pages.recruitment', 'apply', 'Recruitment', perm('recruitment'),
+          '<span class="pill" id="nav-app-pill"' ~ ('' if NEW_APPS else ' style="display:none"') ~ '>' ~ (NEW_APPS.n if NEW_APPS else 0) ~ '</span>'),
+        ('/messages', ep == 'pages.messages', 'chat', 'Messages', true, '<span class="pill" id="nav-msg-pill" style="display:none">0</span>'),
+        ('/announcements', ep == 'pages.announcements', 'megaphone', 'Announcements', true, ''),
+        ('/handbook', ep.startswith('handbook.'), 'shield', 'Company Handbook', true, ''),
+        ('/welcome', ep == 'welcome.status', 'user', 'Welcome Checklist', perm('welcome_status'), ''),
+        ('/profile#leave', false, 'out', 'Leave the company', u and u.role != 'owner', ''),
+      ]),
+      ('Community', [
+        ('/vtc-profile', ep == 'vtc.page', 'shield', 'VTC Profile', perm('vtc_profile'), ''),
+        ('/find-vtc', ep == 'vtc.find', 'users', 'Find a VTC', true, ''),
+        ('/events', ep.startswith('pages.event'), 'cal', 'Events &amp; Convoys', true, ''),
+        ('/leaderboard', ep == 'pages.leaderboard', 'trophy', 'Leaderboard', true, ''),
+        ('/achievements', ep == 'pages.achievements', 'medal', 'Achievements', true, ''),
+        ('/driver-of-the-month', ep.startswith('dotm.'), 'trophy', 'Driver of the Month', S.dotm_on != '0', ''),
+        ('/polls', ep.startswith('polls.'), 'chart', 'Company Polls', true, ''),
+        (DISCORD_URL, false, 'chat', 'Join our Discord', true, ''),
+      ]),
+      ('Setup', [
+        ('/overlay/setup', ep == 'pages.overlay_setup', 'live', 'Overlays', true, ''),
+        ('/tablet', ep == 'tablet.page', 'tablet', 'Connect a Tablet', true, ''),
+        ('/app', ep == 'pwa.page', 'bell', 'Phone App', S.pwa_on != '0', ''),
+        ('/settings', ep == 'pages.settings', 'cog', 'Settings', admin, ''),
+        ('/updates', ep == 'pages.updates', 'download', 'Updates', admin, '<span class="pill">new</span>' if UPDATE and UPDATE.available else ''),
+        ('/system', ep == 'insights.system', 'server', 'System &amp; Backups', admin, ''),
+      ]),
+    ] %}
+    <nav class="nav">
+      {% for title, items in NAV %}{% set ns = namespace(n=0, on=false) %}
+      {% for it in items if it[4] %}{% set ns.n = ns.n + 1 %}{% if it[1] %}{% set ns.on = true %}{% endif %}{% endfor %}
+      {% if ns.n %}
+      {% if title %}<details class="nav-grp" data-grp="{{ title.split(' ')[0]|lower }}"{% if ns.on %} open data-here="1"{% endif %}><summary class="nav-sec">{{ title }}</summary>{% endif %}
+      {% for href, on, ic, label, show, extra in items if show %}<a href="{{ href }}" class="{{ 'active' if on }}"{% if href.startswith('http') %} target="_blank" rel="noopener"{% endif %}>{{ icon(ic) }}{{ label|safe }}{{ extra|safe }}</a>
+      {% endfor %}
+      {% if title %}</details>{% endif %}
+      {% endif %}{% endfor %}
+    </nav>
+    <div class="side-foot">{{ APP_NAME }} {{ VERSION }}<br><span class="copyright">{{ COPYRIGHT }}</span> · <a href="/licence-agreement">Licence agreement</a></div>
+  </aside>
+  <div class="side-scrim" aria-hidden="true"></div>
+  <div class="main">
+    <header class="top">
+      <button class="btn ghost sm menu-btn" aria-label="Menu">{{ icon('menu') }}</button>
+      <span class="tele-chip" id="tele-chip" title="Local telemetry"><span class="dot"></span><span class="txt">Checking telemetry…</span></span>
+      <button type="button" class="btn ghost sm search-btn" id="search-btn" title="Search (Ctrl+K)" aria-label="Search">{{ icon('search') }}<span class="small muted">Search</span><kbd>Ctrl K</kbd></button>
+      <span class="spacer"></span>
+      {% set gp = game_pref() %}
+      <label class="game-pick" title="The game you play: pages show only that game's jobs, contracts, events, trucks and garages, in its units. Money and Hours of Service are company-wide.">
+        <span class="small muted">Game</span>
+        <select id="game-pick" aria-label="Game you play">
+          <option value="ats" {{ 'selected' if gp == 'ats' }}>ATS only · mi, mph, lb</option>
+          <option value="ets2" {{ 'selected' if gp == 'ets2' }}>ETS2 only · km, km/h, t</option>
+          <option value="both" {{ 'selected' if gp == 'both' }}>Both games · {{ 'mi, mph' if S.units == 'imperial' else 'km, km/h' }}</option>
+        </select>
+      </label>
+      {% if UPDATE and UPDATE.available %}{% if can('admin') %}<a class="update-chip" href="/updates" title="Fleet Manager Pro {{ UPDATE.version }} is available - open Updates">{{ icon('download') }}<span>Update available</span></a>
+      {% else %}<span class="update-chip" title="Fleet Manager Pro {{ UPDATE.version }} is available - ask your Owner or a Manager to install it">{{ icon('download') }}<span>Update available</span></span>{% endif %}{% endif %}
+      <button class="btn ghost sm" onclick="FMP.toggleTheme()" title="Light / dark">{{ icon('sun') }}</button>
+      <span class="rel">
+        <button class="btn ghost sm bell" id="bell" title="Notifications">{{ icon('bell') }}<span class="pill" style="display:none">0</span></button>
+        <div class="dropdown" id="notif-dd">
+          <div class="between" style="padding:10px 14px;border-bottom:1px solid var(--line)"><b>Notifications</b>
+            <span class="notif-actions"><form method="post" action="/notifications/read" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn ghost sm">Mark all read</button></form>
+            <form method="post" action="/notifications/clear" class="inline" id="notif-clear"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn ghost sm" data-confirm="Delete all your notifications? This can't be undone.">Delete all</button></form></span></div>
+          <div id="notif-list" style="max-height:360px;overflow:auto"></div>
+        </div>
+      </span>
+      <a class="who" href="/profile" title="My profile">{{ avatar(u.display_name, u.color, 'sm') }}<span class="small">{{ u.display_name }}</span></a>
+      <form method="post" action="/logout" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn ghost sm" title="Sign out">{{ icon('out') }}</button></form>
+    </header>
+    <main class="content">
+      {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs if not cat.startswith(('loan-', 'oo-', 'tax-', 'sav-', 'ifta-', 'off-')) %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}{% endwith %}
+      {% if u and request.endpoint and not request.endpoint.startswith('handbook.') %}{% set hb = handbook.needs_sign(u) %}{% if hb %}<div class="update-banner app-banner" role="status" id="handbook-banner">
+        <span class="ub-tag">📘 Handbook</span><span class="ub-text"><b>Please read and sign the company handbook</b>{% if hb.note %} <span class="small muted">{{ hb.note }}</span>{% endif %}</span>
+        <a class="btn sm" href="/handbook">Read it</a></div>{% endif %}{% endif %}
+      {% if UPDATE and UPDATE.notice %}
+      <div class="update-banner notice-banner" role="alert">
+        <span class="ub-tag">{{ icon('download') }}Please update</span>
+        <span class="ub-text"><b>Fleet Manager Pro {{ VERSION }} needs updating.</b> {{ UPDATE.notice }}
+          {% if not UPDATE.available %}<span class="small muted">The fixed version will show here as soon as it's ready.</span>
+          {% elif S.get('auto_update') == '1' %}<span class="small muted">Fleet Manager Pro {{ UPDATE.version }} will install by itself as soon as nobody is driving.</span>
+          {% elif not can('admin') %}<span class="small muted">Ask your Owner or a Manager to install Fleet Manager Pro {{ UPDATE.version }}.</span>{% endif %}</span>
+        {% if can('admin') %}<span class="ub-actions">
+          <a class="btn sm ghost" href="/updates">Details</a>
+          {% if UPDATE.available %}<form method="post" action="/settings/update" class="inline">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="install">
+            <button class="btn sm primary" data-confirm="Download and install Fleet Manager Pro {{ UPDATE.version }} now? The app will close and reopen automatically.">Update now</button>
+          </form>{% endif %}</span>{% endif %}
+      </div>
+      {% elif UPDATE and UPDATE.available %}
+      <div class="update-banner" role="status">
+        <span class="ub-tag">{{ icon('download') }}Update available</span>
+        <span class="ub-text"><b>Fleet Manager Pro {{ UPDATE.version }}</b> is ready (you have {{ VERSION }}).{% if UPDATE.notes %} <span class="small muted">{{ UPDATE.notes|truncate(160) }}</span>{% endif %}
+          {% if S.get('auto_update') == '1' %}<span class="small muted">It will install by itself as soon as nobody is driving.</span>
+          {% elif not can('admin') %}<span class="small muted">Ask your Owner or a Manager to install it.</span>{% endif %}</span>
+        {% if can('admin') %}<span class="ub-actions">
+          <a class="btn sm ghost" href="/updates">Details</a>
+          <form method="post" action="/settings/update" class="inline">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="install">
+            <button class="btn sm primary" data-confirm="Download and install Fleet Manager Pro {{ UPDATE.version }} now? The app will close and reopen automatically.">Update now</button>
+          </form></span>{% endif %}
+      </div>
+      {% endif %}
+      {% if TRACKER and can('admin') %}
+      <div class="update-banner notice-banner" id="tracker-banner" role="alert">
+        <span class="ub-tag">{{ icon('live') }}Tracker {{ 'stuck' if TRACKER.kind == 'stuck' else 'stopped' }}</span>
+        <span class="ub-text"><b>The tracker isn't running{% if TRACKER.kind == 'failing' %} properly{% endif %}.</b>
+          Fleet Manager Pro can't read the game right now: deliveries, fuel and live data aren't being logged.
+          {% if TRACKER.detail %}<span class="small muted">({{ TRACKER.detail|truncate(120) }})</span>{% endif %}</span>
+        <span class="ub-actions">
+          <a class="btn sm ghost" href="/settings?tab=telemetry">Details</a>
+          <form method="post" action="/telemetry/restart" class="inline">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}">
+            <button class="btn sm primary">{{ icon('refresh') }}Restart the tracker</button></form></span>
+      </div>
+      {% endif %}
+      {% if can('admin') %}
+      <div class="update-banner app-banner" id="app-banner" role="status" data-upto="{{ NEW_APPS.upto if NEW_APPS }}"{% if not NEW_APPS or ep == 'pages.recruitment' %} hidden{% endif %}{% if ep == 'pages.recruitment' %} data-off="1"{% endif %}>
+        <span class="ub-tag">{{ icon('apply') }}New application</span>
+        <span class="ub-text" id="app-banner-text">{% if NEW_APPS %}{% if NEW_APPS.n == 1 %}<b>{{ NEW_APPS.name }}</b> has applied to drive for you.{% else %}<b>{{ NEW_APPS.n }} drivers</b> have applied to drive for you. Newest: {{ NEW_APPS.name }}.{% endif %}{% endif %}</span>
+        <span class="ub-actions">
+          <form method="post" action="/recruitment/banner/hide" class="inline" id="app-banner-hide">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <input type="hidden" name="upto" value="{{ NEW_APPS.upto if NEW_APPS }}">
+            <button class="btn sm ghost" title="Hide this until another driver applies">Hide</button></form>
+          <a class="btn sm primary" href="/recruitment">Review</a></span>
+      </div>
+      {% endif %}
+      {% if WHATS_NEW and request.endpoint != 'pages.whats_new' %}
+      <dialog id="dlg-whats-new" aria-labelledby="wn-title"><form method="post" action="/whats-new/seen" id="wn-form">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}">
+        <div class="dhead"><h2 id="wn-title">What's new in Fleet Manager Pro {{ VERSION }}</h2><button class="btn ghost sm" aria-label="Close">✕</button></div>
+        <div class="dbody">
+          <p class="muted">Fleet Manager Pro was updated. Here's what changed:</p>
+          {% for v, notes in WHATS_NEW %}<h3 style="margin:14px 0 4px">Version {{ v }}</h3>{% set items = notes|note_items %}{% if items|length > 1 %}<ul class="rn-list" style="margin:0;padding-left:20px">{% for n in items %}<li style="margin:10px 0">{{ n }}</li>{% endfor %}</ul>{% else %}<p style="margin:0">{{ items[0] if items else '' }}</p>{% endif %}{% endfor %}
+          <p class="small" style="margin-top:16px"><a href="/whats-new" id="wn-all">Changes in every version</a></p></div>
+        <div class="dfoot"><button class="btn primary">Got it</button></div></form></dialog>
+      <script>(function () {
+        var d = document.getElementById("dlg-whats-new"), f = document.getElementById("wn-form"), sent = false;
+        function done() {               // remember it was seen, even when they press Esc or follow the link
+          if (sent) return; sent = true;
+          try { fetch(f.action, { method: "POST", body: new FormData(f), credentials: "same-origin", keepalive: true,
+                                  headers: { "X-CSRF": f.elements.csrf.value } }).catch(function () {}); } catch (e) {}
+        }
+        f.addEventListener("submit", function (e) { e.preventDefault(); done(); d.close(); });
+        d.addEventListener("close", done);
+        document.getElementById("wn-all").addEventListener("click", done);
+        if (d.showModal) d.showModal(); else d.setAttribute("open", "");
+      })();</script>
+      {% endif %}
+      {% set guide = howto() %}{% if guide %}
+      <details class="howto" data-howto="{{ request.endpoint }}" open>
+        <summary>{{ icon('help') }}<span>{{ HOWTO_TITLE }}</span><span class="howto-hint"><span class="h-open">Hide</span><span class="h-closed">Show</span></span></summary>
+        <ol>{% for step in guide %}<li>{{ step }}</li>{% endfor %}</ol>
+      </details>
+      {% endif %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+<dialog id="search-dlg" class="search-dlg" aria-label="Search">
+  <input id="search-q" type="search" placeholder="Search jobs, drivers, trucks, customers, events, cities, pages…" autocomplete="off" aria-label="Search" aria-controls="search-res">
+  <div id="search-res" class="search-res" role="listbox"></div>
+  <div class="search-foot small muted">↑ ↓ to pick · Enter to open · Esc to close</div>
+</dialog>
+<script src="{{ url_for('static', filename='js/app.js') }}?v={{ VERSION }}"></script>
+<script src="{{ url_for('static', filename='js/search.js') }}?v={{ VERSION }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

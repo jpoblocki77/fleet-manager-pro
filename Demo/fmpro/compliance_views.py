@@ -1,0 +1,305 @@
+"""Compliance pages: ELD logbook, DVIR, roadside inspections, violations."""
+import json
+import time
+
+from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, url_for
+
+from . import compliance, db, economy
+from .auth import can, login_required, user
+from .telemetry.service import HUB
+
+bp = Blueprint("comp", __name__)
+
+
+def _uid_arg():
+    a = request.args.get("driver", "") or request.args.get("user", "")
+    if a.isdecimal() and db.val("SELECT id FROM users WHERE id=?", (int(a),)):
+        return int(a)
+    return user()["id"]
+
+
+def _live_values(uid):
+    e = HUB.get(uid)
+    return e["frame"]["values"] if e else None
+
+
+def _game(uid):
+    """Which game's logbook: ?game=, else the game being driven, else the top-bar choice, else the default."""
+    from .auth import game_scope
+    a = request.args.get("game", "") if request else ""
+    if a in ("ats", "ets2"):
+        return a
+    v = _live_values(uid)
+    if v and v["game"] in ("ats", "ets2"):
+        return v["game"]
+    return game_scope() or db.setting("default_game", "ats")
+
+
+def _now_min(uid, game=None):
+    game = game or _game(uid)
+    v = _live_values(uid)
+    if v and v["game"] == game and v.get("game_time_abs"):
+        return compliance.log_min(uid, game, v["game_time_abs"])
+    return compliance.last_game_min(uid, game)
+
+
+@bp.route("/compliance")
+@login_required
+def page():
+    uid = _uid_arg()
+    who = db.one("SELECT id, display_name, color FROM users WHERE id=?", (uid,))
+    tab = request.args.get("tab", "logbook")
+    game = _game(uid)
+    now_min = _now_min(uid, game)
+    ctx = {"tab": tab, "who": who, "drivers": db.q("SELECT id, display_name FROM users WHERE status!='removed' ORDER BY display_name"),
+           "game": game, "now_min": now_min, "STATUSES": compliance.STATUSES, "RULESETS": compliance.RULESETS,
+           "live": bool(_live_values(uid)), "on": switches()}
+    if tab == "logbook":
+        c = compliance.clocks(uid, now_min, game) if now_min else None
+        day = request.args.get("day", "")
+        day = int(day) if day.lstrip("-").isdecimal() else ((now_min or 0) // 1440)
+        start, end = day * 1440, day * 1440 + 1440
+        segs = db.q("SELECT * FROM hos_logs WHERE user_id=? AND COALESCE(game,'ats')=? AND COALESCE(end_min,start_min) >= ? "
+                    "AND start_min < ? ORDER BY start_min, id", (uid, game, start, end))
+        bars, totals = [], {k: 0 for k in compliance.STATUSES}
+        for s in segs:
+            a, b = max(s["start_min"], start), min(s["end_min"] or s["start_min"], end, now_min or end)
+            if b > a:
+                bars.append({"status": s["status"], "a": a - start, "b": b - start, "note": s["note"], "auto": s["auto"],
+                             "sim": bool(s["sim_rest"])})
+                totals[s["status"]] += b - a
+        viol = db.q("SELECT * FROM hos_violations WHERE user_id=? AND COALESCE(game,'ats')=? AND game_min BETWEEN ? AND ? "
+                    "ORDER BY game_min", (uid, game, start, end))
+        ctx.update(clocks=c, day=day, bars=bars, totals=totals, segs=segs, day_viol=viol,
+                   holds=compliance.holds(uid, game))
+    elif tab == "dvir":
+        truck = db.one("SELECT * FROM trucks WHERE assigned_user_id=? AND status NOT IN ('sold','returned') ORDER BY last_seen DESC", (uid,))
+        live = _live_values(uid)
+        if live:
+            t2 = db.one("SELECT * FROM trucks WHERE game_truck_id=? AND plate=? AND status NOT IN ('sold','returned')",
+                        (live["truck_id"], live["license_plate"]))
+            truck = t2 or truck
+        ctx.update(items=compliance.DVIR_ITEMS, truck=truck, hints=compliance.telemetry_hints(live),
+                   trucks=db.q("SELECT * FROM trucks WHERE status NOT IN ('sold','returned') ORDER BY brand"),
+                   rows=db.q("""SELECT d.*, u.display_name, t.brand, t.model, t.plate FROM dvirs d
+                                JOIN users u ON u.id=d.user_id LEFT JOIN trucks t ON t.id=d.truck_id
+                                ORDER BY d.created_at DESC LIMIT 60"""),
+                   pretrip_ok=compliance.has_pretrip(uid, truck["id"] if truck else None, now_min, game))
+        for r in ctx["rows"]:
+            r["items"] = json.loads(r["items"])
+    elif tab == "inspections":
+        rows = db.q("""SELECT i.*, u.display_name, u.color, t.brand, t.model, t.plate FROM inspections i
+                       JOIN users u ON u.id=i.user_id LEFT JOIN trucks t ON t.id=i.truck_id
+                       ORDER BY i.created_at DESC LIMIT 100""")
+        for r in rows:
+            r["findings"] = json.loads(r["findings"])
+        stats = db.one("""SELECT COUNT(*) n, SUM(result='passed') passed, SUM(result='oos') oos, COALESCE(SUM(fine),0) fines
+                          FROM inspections""")
+        ctx.update(rows=rows, stats=stats)
+    elif tab == "violations":
+        ctx.update(rows=db.q("""SELECT v.*, u.display_name, u.color FROM hos_violations v JOIN users u ON u.id=v.user_id
+                                ORDER BY v.created_at DESC LIMIT 200"""))
+    return render_template("compliance.html", **ctx)
+
+
+SWITCHES = (("hos_enabled", "Hours of Service (ELD logbook)"), ("dvir_required", "DVIR pre-trip inspections"),
+            ("inspections_enabled", "Roadside inspections"))
+
+
+def switches():
+    return {k: db.setting(k, "1") == "1" for k, _ in SWITCHES}
+
+
+@bp.route("/compliance/switches", methods=["POST"])
+@login_required(role="admin")
+def set_switches():
+    """Turn Hours of Service, DVIR and roadside inspections on or off (the same switches as Settings > Compliance)."""
+    was = switches()
+    for k, _ in SWITCHES:
+        db.set_setting(k, "1" if request.form.get(k) == "1" else "0")
+    now = switches()
+    changed = [(k, label) for k, label in SWITCHES if now[k] != was[k]]
+    for k, label in changed:
+        flash(f"Turned on: {label}." if now[k] else f"Turned off: {label}.", "success")
+    if changed:
+        db.audit(user()["id"], "settings", "compliance")
+    else:
+        flash("Nothing changed.", "info")
+    return redirect(url_for("comp.page", tab=request.form.get("tab") or None))
+
+
+@bp.route("/compliance/status", methods=["POST"])
+@login_required
+def set_status():
+    st = request.form.get("status")
+    if st not in ("off", "sleeper", "on"):
+        abort(400)
+    uid = user()["id"]
+    v = _live_values(uid)
+    if v and abs(v["speed"]) > 1.5:
+        flash("You can't change duty status while the truck is moving.", "error")
+    else:
+        game = request.form.get("game") if request.form.get("game") in ("ats", "ets2") else _game(uid)
+        gm = _now_min(uid, game)
+        if gm is None:
+            flash("No game time yet — drive with telemetry first so the logbook knows the in-game clock.", "error")
+        else:
+            compliance.set_status(uid, st, gm, request.form.get("note", "")[:120], game)
+            HUB.tracker(uid).hos.status = None      # let the live tracker pick the new row up
+            flash(f"Duty status: {compliance.STATUSES[st]}.", "success")
+    return redirect(url_for("comp.page", tab="logbook", game=request.form.get("game") or None))
+
+
+@bp.route("/compliance/simulate", methods=["POST"])
+@login_required
+def simulate():
+    kind = request.form.get("kind")
+    if kind not in ("break", "sleeper", "restart"):
+        abort(400)
+    uid = user()["id"]
+    game = request.form.get("game") if request.form.get("game") in ("ats", "ets2") else _game(uid)
+    v = _live_values(uid)
+    gm = _now_min(uid, game)
+    if v and v["game"] == game and abs(v["speed"]) > 1.5:
+        flash("Stop the truck first: a break can't be taken while it's moving.", "error")
+    elif gm is None:
+        flash("No game time yet — drive with telemetry first so the logbook knows the in-game clock.", "error")
+    else:
+        length = compliance.simulate_rest(uid, kind, gm, game)
+        what = {"break": f"{length}-minute break", "sleeper": f"{length // 60}-hour sleeper berth"}.get(
+            kind, f"{length // 60}-hour restart")
+        db.audit(uid, "simulated rest", f"{what} ({game.upper()})")
+        flash(f"Simulated a {what}: it's in your logbook as {'sleeper-berth' if kind == 'sleeper' else 'off-duty'} "
+              f"time, and your logbook clock has moved on by {length // 60}h {length % 60:02d}m."
+              + {"restart": " Driving, window and cycle clocks are reset.",
+                 "sleeper": " Your driving and on-duty window clocks are reset, and so is the break clock."}.get(
+                  kind, " The break clock is reset."), "success")
+        _rest_into_game(uid, game, kind, length, v)
+    return redirect(url_for("comp.page", tab="logbook", game=request.form.get("game") or None))
+
+
+def _rest_into_game(uid, game, kind, length, v):
+    """Write the simulated rest into the game's save too (restsave.py), and load it there when the game runs here."""
+    from flask import current_app
+    from . import restsave, savegame
+    if request.form.get("save", "1") != "1":
+        return
+    log_id = db.val("SELECT MAX(id) FROM hos_logs WHERE user_id=? AND COALESCE(game,'ats')=? AND sim_rest > 0",
+                    (uid, game))
+    live = v["game_time_abs"] if v and v["game"] == game and v.get("game_time_abs") else None
+    try:
+        r = restsave.write(uid, game, log_id, length, kind, live, current_app.config.get("DATA_DIR"),
+                           autoload=request.form.get("autoload") == "1")
+    except (restsave.RestError, savegame.SaveError) as e:
+        flash(f"The game's own clock didn't move: {e}", "info")
+        return
+    except OSError as e:
+        flash(f"Couldn't write the rest save ({e.strerror or e}).", "error")
+        return
+    t, src = restsave.TITLE, r["source"]
+    if r["reason"] == "quicksave":
+        msg = ("Switch back to the game: Fleet Manager Pro quick-saves there, makes the rest save from it and loads it "
+               f"(Quick load), so the game's clock moves on {length // 60}h {length % 60:02d}m from exactly where you "
+               "are. If nothing happens, you get a notification saying what to do.")
+    elif r["auto"]:
+        msg = ("Switch back to the game: Fleet Manager Pro loads the rest save there by itself (Quick load), and the "
+               f"game's clock moves on {length // 60}h {length % 60:02d}m. If nothing happens, load \"{t}\" from the "
+               "game's Load menu.")
+    elif r["reason"] == "behind" and r["behind"] > 0:
+        msg = (f"The rest save is made from \"{src}\", {r['behind'] // 60}h {r['behind'] % 60:02d}m of game time "
+               f"behind where you are, so it isn't loaded by itself. To use it anyway, load \"{t}\" from the game's "
+               "Load menu. Next time, quick-save in the game right before you simulate.")
+    elif r["reason"] == "behind":
+        msg = (f"The rest save is made from \"{src}\", {-r['behind'] // 60}h {-r['behind'] % 60:02d}m of game time "
+               f"ahead of where you are, so it isn't loaded by itself. To use it anyway, load \"{t}\" from the "
+               "game's Load menu.")
+    else:
+        msg = f"To move the game's clock on too, load \"{t}\" from the game's Load menu (made from \"{src}\")."
+    flash(msg, "success" if r["auto"] else "info")
+
+
+@bp.route("/compliance/dvir", methods=["POST"])
+@login_required
+def dvir_submit():
+    uid = user()["id"]
+    kind = request.form.get("kind") if request.form.get("kind") in ("pre", "post") else "pre"
+    tid = request.form.get("truck_id", "")
+    tid = int(tid) if tid.isdecimal() and db.val("SELECT id FROM trucks WHERE id=?", (int(tid),)) else None
+    items, defects = {}, []
+    for key, label, _hint in compliance.DVIR_ITEMS:
+        state = request.form.get(f"item_{key}")
+        if state not in ("ok", "defect"):
+            flash("Check every item: OK or defect.", "error")
+            return redirect(url_for("comp.page", tab="dvir"))
+        note = request.form.get(f"note_{key}", "").strip()[:200]
+        items[key] = {"state": state, "note": note}
+        if state == "defect":
+            defects.append(f"{label}{': ' + note if note else ''}")
+    if request.form.get("signed") != "1":
+        flash("Sign the report to submit it.", "error")
+        return redirect(url_for("comp.page", tab="dvir"))
+    v = _live_values(uid)
+    game = request.form.get("game") if request.form.get("game") in ("ats", "ets2") else _game(uid)
+    gm = _now_min(uid, game)
+    did = db.insert("dvirs", user_id=uid, truck_id=tid, kind=kind, game=game, items=json.dumps(items), defects="; ".join(defects),
+                    status="defects" if defects else "ok", odometer=(v or {}).get("odometer"),
+                    game_min=gm, location=(v or {}).get("source_city", "") if kind == "pre" else (v or {}).get("destination_city", ""),
+                    created_at=time.time())
+    if defects and tid:
+        db.update("trucks", tid, status="maintenance")
+        for m in db.q("SELECT id FROM users WHERE role IN ('admin','owner')"):
+            db.notify(m["id"], f"DVIR #{did}: {len(defects)} defect(s) reported — truck on maintenance hold.",
+                      "/compliance?tab=dvir", "warning")
+        flash(f"{'Pre' if kind == 'pre' else 'Post'}-trip report saved with {len(defects)} defect(s). "
+              "The truck is on a maintenance hold until a manager marks it repaired.", "error")
+    else:
+        flash(f"{'Pre' if kind == 'pre' else 'Post'}-trip report saved — no defects. Drive safe!", "success")
+    return redirect(url_for("comp.page", tab="dvir"))
+
+
+@bp.route("/compliance/dvir/<int:did>/repair", methods=["POST"])
+@login_required(role="admin")
+def dvir_repair(did):
+    d = db.one("SELECT * FROM dvirs WHERE id=? AND status='defects'", (did,))
+    if not d:
+        abort(404)
+    cost = economy.dvir_repair_price(d["defects"])     # Settings > Economy; a cost sent with the form is never used
+    if d["truck_id"] and db.val("SELECT quick_job FROM trucks WHERE id=?", (d["truck_id"],)):
+        cost = 0.0                                     # a quick job's truck: the game fixes it
+    db.update("dvirs", did, status="repaired", repaired_at=time.time(), repaired_by=user()["id"])
+    if d["truck_id"]:
+        db.insert("maintenance", truck_id=d["truck_id"], kind="repair", cost=cost,
+                  odometer=db.val("SELECT odometer FROM trucks WHERE id=?", (d["truck_id"],)),
+                  notes=f"DVIR #{did} defects repaired: {d['defects'][:200]}", user_id=user()["id"], created_at=time.time())
+        if not db.val("SELECT COUNT(*) FROM dvirs WHERE truck_id=? AND status='defects'", (d["truck_id"],), 0):
+            db.update("trucks", d["truck_id"], status="active")
+        if cost:
+            economy.post("maintenance", -cost, f"DVIR #{did} repair")
+    db.notify(d["user_id"], f"Defects on DVIR #{did} were repaired — the truck is back in service.", "/compliance?tab=dvir", "success")
+    flash("Marked repaired; the truck is back in service.", "success")
+    return redirect(url_for("comp.page", tab="dvir"))
+
+
+@bp.route("/compliance/inspect", methods=["POST"])
+@login_required(role="dispatcher")
+def inspect_now():
+    uid = request.form.get("driver", "")
+    uid = int(uid) if uid.isdecimal() else user()["id"]
+    v = _live_values(uid)
+    if not v:
+        flash("That driver has no live telemetry — the inspection needs the truck's current data.", "error")
+        return redirect(url_for("comp.page", tab="inspections"))
+    tr = HUB.tracker(uid)
+    lvl = request.form.get("level", "")
+    compliance.inspect(uid, v, tr.job_id, tr.truck_id, int(lvl) if lvl in ("1", "2", "3") else None)
+    return redirect(url_for("comp.page", tab="inspections"))
+
+
+@bp.route("/api/hos")
+@login_required
+def api_hos():
+    a = request.args.get("user", "")
+    uid = int(a) if a.isdecimal() else user()["id"]
+    game = _game(uid)
+    c = compliance.clocks(uid, _now_min(uid, game), game)
+    return jsonify(clocks=c, holds=compliance.holds(uid, game), statuses=compliance.STATUSES)
