@@ -137,7 +137,7 @@
   <div class="card-head"><h2>{{ icon('cog') }} Repair shop</h2><span class="small muted" style="margin-left:8px">{{ shop_tile.mechanics }} mechanic{{ '' if shop_tile.mechanics == 1 else 's' }} · {{ shop_tile.kits }} parts kits</span><a class="right small" href="/shop">Shop →</a></div>
   {% if shop_tile.rows %}<div class="table-wrap"><table><tbody>{% for r in shop_tile.rows %}<tr><td><b>{{ r.brand }} {{ r.model }}</b>{% if r.plate %} <span class="small muted">{{ r.plate }}</span>{% endif %}</td><td class="num">{{ r.wear_pct|round(0)|int }}% wear</td>
     <td>{% if r.status == 'working' %}<span class="badge warn">{{ r.left_h }} h left</span>{% else %}<span class="badge">Waiting{% if r.parts_warned %} for parts{% endif %}</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
-  {% else %}<p class="small muted">No trucks in the shop.</p>{% endif %}
+  {% else %}<p class="small muted">Nothing in the shop.</p>{% endif %}
 </div>
 {% endif %}
 {% set best_lanes = market.best_lanes(None, 3) if market.on() else [] %}

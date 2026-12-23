@@ -7184,6 +7184,225 @@ def main():
         check(_d40c.get("/shop").status_code == 200 and "Mo Mechanic" in c.get("/shop").get_data(as_text=True), "the Repair Shop page opens")
         check(post("/shop/999999/cancel", {}).status_code == 404, "an unknown queue entry is refused")
 
+        print("Trailers in the repair shop")
+        from fmpro import trailer_wear as _trw
+        _keep_tr = {r_["id"]: r_["status"] for r_ in db.q("SELECT id, status FROM trailers")}
+        db.ex("UPDATE trailers SET status='sold' WHERE status NOT IN ('sold','returned')")
+        _kits_was = _shp.kits()
+        db.ex("UPDATE parts_stock SET kits=500 WHERE id=1")
+        db.ex("DELETE FROM repair_queue WHERE status IN ('queued','working')")
+        _rate_t = _trw.rate()
+        _auto_t = db.setting("auto_charge_repairs")
+        _reef = db.insert("trailers", name="Box", brand="SCS", body_type="Refrigerated (reefer)", created_at=_n40)
+        _ts = {}
+        _tt = [_time.time()]
+
+        def _hook(wear=(0, 0, 0), clock=1000, secs=30, uid=_boss40, st=None, plate="TRL 1", gid="scs.reefer", **job):
+            """The game shows this trailer hooked up for `secs` seconds."""
+            fr_ = [{"attached": True, "id": gid, "license_plate": plate, "body_type": "refrigerated", "brand": "SCS",
+                    "name": "", "wear_chassis": wear[0], "wear_wheels": wear[1], "wear_body": wear[2]}]
+            for _ in range(int(secs)):
+                _tt[0] += 1
+                _trw.track(_ts if st is None else st, uid, dict({"game": "ats", "game_time_abs": clock, "on_job": False}, **job), fr_, _tt[0])
+
+        def _tr():
+            return db.one("SELECT * FROM trailers WHERE id=?", (_reef,))
+
+        def _credits():
+            return db.q("SELECT * FROM ledger WHERE category='shop repair credit' ORDER BY id")
+        check(_shp.send_trailer(_reef, _boss40)[1].startswith("That trailer's wear isn't known"),
+              "a trailer never hooked up in the game can't go in: its wear isn't known")
+        _n_tr = db.val("SELECT COUNT(*) FROM trailers")
+        _hook((0.3, 0.3, 0.3), on_job=True, job_market="freight_market", plate="GAME 1", gid="scs.other")
+        _hook((0.3, 0.3, 0.3), on_job=True, job_market="quick_job", plate="GAME 2", gid="scs.other")
+        check(db.val("SELECT COUNT(*) FROM trailers") == _n_tr and _tr()["wear_user"] is None,
+              "a freight-market or quick-job trailer is the game's: not added, not linked")
+        _hook((0.05, 0.04, 0.02), secs=10)
+        check(_tr()["wear_user"] is None, "a trailer isn't linked in its first moments")
+        _hook((0.05, 0.04, 0.02))
+        check(_tr()["plate"] == "TRL 1" and _trw.pct(_tr()) == 11.0 and db.val("SELECT COUNT(*) FROM trailers") == _n_tr,
+              "the player's own trailer is linked to the one added by hand (same type), with its wear")
+        _hook((0.05, 0.04, 0.02), on_job=True, job_market="cargo_market")
+        _hook((0.02, 0, 0), plate="TRL 2", gid="scs.second", st={})
+        _new_t = db.one("SELECT * FROM trailers WHERE plate='TRL 2'")
+        check(_new_t and _new_t["auto_detected"] == 1 and _new_t["body_type"] == "Refrigerated (reefer)", "another one is added by itself")
+        check(db.val("SELECT COUNT(*) FROM trailers") == _n_tr + 1, "and nothing is added twice")
+        check("11.0%" in c.get("/fleet").get_data(as_text=True), "Fleet & Garages shows the trailer's wear")
+
+        check(_d40c.p("/shop/send", {"trailer_id": str(_reef)}).status_code == 403 and _tr()["status"] == "active", "a driver can't send one in")
+        post("/shop/send", {"trailer_id": str(_reef)})
+        _qt = db.one("SELECT * FROM repair_queue WHERE trailer_id=?", (_reef,))
+        check(_qt and _qt["truck_id"] is None and _qt["kits"] == 11 and _qt["status"] == "working" and _tr()["status"] == "maintenance"
+              and _shp.kits() == 489, "the Owner sends the trailer in: a mechanic starts, 11% wear takes 11 kits")
+        check("Box" in c.get("/shop").get_data(as_text=True) and c.get("/").status_code == 200, "it's in the shop's queue")
+        check(_shp.send_trailer(_reef, _boss40)[0] is False, "it can't go in twice")
+        check(_shp.top_part(_tr()) == "chassis" and _shp.top_part(dict(_tr(), wear_body=0.9)) == "", "a chassis specialist is quicker on it")
+        _shp.process(_time.time() + 5 * 86400)
+        check(_tr()["status"] == "active" and _tr()["shop_credit"] == 11.0 and _trw.pct(_tr()) == 0, "when the time is up it's back on the road, fixed")
+        _hook((0.05, 0.04, 0.02), clock=1100)
+        check(_trw.pct(_tr()) == 0 and _shp.send_trailer(_reef, _boss40)[0] is False,
+              "the game still shows the old wear, but the shop doesn't charge for the same wear twice")
+
+        for k_, v_ in (("save_company_game", "ats"), ("save_company_profile", "Z:/nowhere/profiles/40"), ("save_company_linked_at", _time.time() - 60)):
+            db.set_setting(k_, v_)
+        db.set_setting("auto_charge_repairs", "1")
+        _cl_t = next(x for x in _svm40.links() if x["key"] == "company")
+        _fo_t, _led_t = _svm40.fees_owed(_cl_t), db.val("SELECT COUNT(*) FROM ledger WHERE category='repairs'")
+        _hook((0.08, 0.04, 0.02), clock=1200)
+        check(_trw.pct(_tr()) == 3.0, "new wear on top of it does count")
+        _hook((0, 0, 0), clock=1201, secs=3)
+        check(not _credits(), "a moment of zeros while a save loads isn't a repair")
+        _hook((0.08, 0.04, 0.02), clock=1201)
+        _hook((0, 0, 0), clock=1300)
+        check(len(_credits()) == 1 and _credits()[0]["amount"] == round(11 * _rate_t, 2) and _credits()[0]["account"] == "company"
+              and "trailer" in _credits()[0]["description"], "repaired in the game: what it charged for the shop's 11% is refunded")
+        check(round(_fo_t - _svm40.fees_owed(_cl_t), 2) == _credits()[0]["amount"], "through the Fees Received slot")
+        check(db.val("SELECT cost FROM maintenance WHERE trailer_id=? ORDER BY id DESC", (_reef,)) == round(3 * _rate_t, 2)
+              and db.val("SELECT COUNT(*) FROM ledger WHERE category='repairs'") == _led_t and _tr()["shop_credit"] == 0,
+              "the other 3% is logged but not charged again: the linked save already paid it")
+        _hook((0, 0, 0), clock=1310)
+        check(len(_credits()) == 1, "and it's refunded once")
+
+        _hook((0.06, 0, 0), clock=1400)
+        _hook((0.01, 0, 0), clock=900)
+        check(len(_credits()) == 1 and _trw.pct(_tr()) == 1.0, "an older save with less wear isn't a repair")
+        _hook((0.06, 0, 0), clock=1500)
+        post("/shop/send", {"trailer_id": str(_reef)})
+        _hook((0, 0, 0), clock=1600, st={})
+        check(len(_credits()) == 2 and _credits()[1]["amount"] == round(6 * _rate_t, 2),
+              "repaired in the game while the shop works on it (even after a restart): still refunded")
+        _shp.process(_time.time() + 5 * 86400)
+        check(_tr()["shop_credit"] == 0 and _tr()["status"] == "active", "with nothing left to refund when the shop is done")
+
+        _hook((0.05, 0, 0), clock=1700)
+        db.ex("UPDATE parts_stock SET kits=0 WHERE id=1")
+        post("/shop/send", {"trailer_id": str(_reef)})
+        _hook((0, 0, 0), clock=1800)
+        check(db.val("SELECT status FROM repair_queue ORDER BY id DESC LIMIT 1") == "cancelled" and _tr()["status"] == "active"
+              and len(_credits()) == 2, "one still waiting leaves the queue when the game repairs it; the shop did nothing, so no refund")
+        _hook((0.05, 0, 0), clock=1900)
+        post("/shop/send", {"trailer_id": str(_reef)})
+        _qc = db.val("SELECT id FROM repair_queue WHERE trailer_id=? AND status='queued'", (_reef,))
+        post(f"/shop/{_qc}/cancel", {})
+        check(_tr()["status"] == "active" and _trw.pct(_tr()) == 5.0, "a waiting trailer can be taken out again")
+        db.set_setting("save_company_profile", "")
+        _hook((0, 0, 0), clock=2000)
+        check(db.val("SELECT amount FROM ledger WHERE category='repairs' ORDER BY id DESC LIMIT 1") == -round(5 * _rate_t, 2)
+              and len(_credits()) == 2, "with no save linked, a repair the shop didn't do is charged to the books, and nothing is refunded")
+        _hook((0.12, 0, 0), clock=2100)
+        check(db.val("SELECT COUNT(*) FROM notifications WHERE text LIKE '%trailer is 12% worn%' AND user_id=?", (_boss40,)) == 1, "a worn trailer gets one reminder")
+        post("/shop/send", {"trailer_id": str(_reef)})
+        db.ex("UPDATE trailers SET status='sold' WHERE id=?", (_reef,))
+        _shp.process()
+        check(db.val("SELECT status FROM repair_queue WHERE trailer_id=? ORDER BY id DESC", (_reef,)) == "cancelled", "a trailer sold meanwhile leaves the queue")
+        _hook((0.12, 0, 0), clock=2200)
+        check(db.val("SELECT COUNT(*) FROM trailers") == _n_tr + 1, "and a sold one isn't added again")
+        from fmpro.telemetry.service import JobTracker as _JT
+        from fmpro.telemetry import reader as _rd
+        _jt = _JT(_boss40)
+        _jt.feed(_rd.parse(_rd.pack({"sdk_active": True, "game_id": 2, "game_time_abs": 5000}, [
+            {"attached": True, "id": "scs.second", "license_plate": "TRL 2", "body_type": "refrigerated", "wear_chassis": 0.07}])))
+        check(abs((db.val("SELECT wear_chassis FROM trailers WHERE plate='TRL 2'") or 0) - 0.07) < 0.001, "live game data updates a trailer's wear")
+
+        print("Trucks: the shop never charges twice for the same wear")
+        db.set_setting("save_company_profile", "Z:/nowhere/profiles/40")
+        db.set_setting("auto_charge_repairs", "0")
+        db.ex("DELETE FROM ledger WHERE category='shop repair credit'")
+        db.ex("UPDATE parts_stock SET kits=200 WHERE id=1")
+        _rt = db.setting_f("repair_cost_per_pct", 40)
+        _vt = {"sdk_active": True, "game_id": 2, "truck_id": "vehicle.shop", "truck_brand": "Mack", "truck_name": "Anthem", "license_plate": "SHOP 9"}
+        _clk, _real = [_time.time() + 9 * 86400], _time.time
+
+        def _drive(jt, wear, clock, secs=70):
+            """The game shows this truck's engine wear for `secs` seconds."""
+            try:
+                for _ in range(int(secs / 2)):
+                    _clk[0] += 2
+                    _time.time = lambda: _clk[0]
+                    jt._truck(_rd.parse(_rd.pack(dict(_vt, game_time_abs=clock, wear_engine=wear)))["values"], _clk[0])
+            finally:
+                _time.time = _real
+        _j1 = _JT(_boss40)
+        _drive(_j1, 0.10, 6000)
+        _tk = db.val("SELECT id FROM trucks WHERE plate='SHOP 9'")
+
+        def _tkr():
+            return db.one("SELECT * FROM trucks WHERE id=?", (_tk,))
+
+        def _refunds():
+            return [r_["amount"] for r_ in db.q("SELECT amount FROM ledger WHERE category='shop repair credit' ORDER BY id")]
+        check(_shp.send(_tk, _boss40)[0] and _shp.kits() == 190, "a truck with 10% wear takes 10 kits")
+        _shp.process(_time.time() + 5 * 86400)
+        _drive(_j1, 0.10, 6100)
+        check(_shp.wear_pct(_tkr()) == 10.0 and _shp.wear_left(_tkr()) == 0 and "already fixed" in _shp.send(_tk, _boss40)[1] and _shp.kits() == 190,
+              "not yet repaired in the game, it shows its old wear again: the shop refuses to fix it twice")
+        check(_eco.repair_price(_tk) == 0 and "already fixed here" in c.get("/shop").get_data(as_text=True), "nor is there a dealer price for it, and the shop page says why")
+        _drive(_j1, 0.13, 6200)
+        check(_shp.wear_left(_tkr()) == 3.0 and _shp.send(_tk, _boss40)[0] and _shp.kits() == 187, "new wear since then: only that 3% is charged")
+        _drive(_j1, 0, 6300)
+        check(_refunds() == [round(13 * _rt, 2)], "repaired in the game while the shop works on it: all 13% is refunded")
+        _shp.process(_time.time() + 5 * 86400)
+        check(_tkr()["shop_credit"] == 0 and _tkr()["status"] == "active", "and none is left over when the shop is done")
+        _drive(_j1, 0.08, 6400)
+        _shp.send(_tk, _boss40)
+        _shp.process(_time.time() + 5 * 86400)
+        _drive(_j1, 0.08, 6500)
+        _j2 = _JT(_boss40)
+        _drive(_j2, 0, 6600, secs=2)
+        _drive(_j2, 0.08, 6600)
+        check(len(_refunds()) == 1 and _tkr()["shop_credit"] == 8.0, "zeros while a save loads aren't a repair")
+        # (the frame after those zeros is a rise in wear, so nothing was repaired)
+        _drive(_JT(_boss40), 0.02, 5000)
+        check(len(_refunds()) == 1, "an older save with less wear isn't a repair")
+        db.update("trucks", _tk, shop_credit=8.0)
+        _drive(_JT(_boss40), 0.08, 6700)
+        _j3 = _JT(_boss40)
+        _drive(_j3, 0, 6800)
+        check(len(_refunds()) == 2 and _refunds()[1] == round(8 * _rt, 2) and _tkr()["shop_credit"] == 0,
+              "repaired in the game while the app was closed: refunded at the next start")
+        _drive(_JT(_boss40), 0, 6900)
+        check(len(_refunds()) == 2, "once")
+        db.update("trucks", _tk, shop_credit=6.4)
+        _drive(_j3, 0.01, 7000)
+        check(_tkr()["shop_credit"] == 1.0, "old credit for wear the game no longer has is dropped, so it can't hide new wear")
+        db.update("trucks", _tk, shop_credit=0)
+        db.ex("UPDATE parts_stock SET kits=0 WHERE id=1")
+        _drive(_j3, 0.10, 7100)
+        _shp.send(_tk, _boss40)
+        _drive(_j3, 0.04, 7200)
+        _qk = db.one("SELECT * FROM repair_queue WHERE truck_id=? ORDER BY id DESC", (_tk,))
+        check(_qk["status"] == "queued" and _qk["wear_pct"] == 4.0 and _qk["kits"] == 4, "partly repaired in the game while it waits: fewer kits")
+        _drive(_j3, 0, 7300)
+        check(_tkr()["status"] == "active" and db.val("SELECT status FROM repair_queue WHERE id=?", (_qk["id"],)) == "cancelled" and len(_refunds()) == 2,
+              "fully repaired there: it leaves the queue, with nothing to refund")
+        db.ex("DELETE FROM repair_queue WHERE truck_id=?", (_tk,))
+        db.ex("DELETE FROM maintenance WHERE truck_id=?", (_tk,))
+        db.ex("DELETE FROM trucks WHERE id=?", (_tk,))
+
+        # an older database: repair_queue insists on a truck
+        _rows_q = db.q("SELECT id, truck_id, wear_pct, status FROM repair_queue WHERE truck_id IS NOT NULL ORDER BY id")
+        _oc = db.conn()
+        _oc.executescript("""ALTER TABLE repair_queue RENAME TO rq_all; CREATE TABLE repair_queue (id INTEGER PRIMARY KEY, truck_id INTEGER NOT NULL,
+            wear_pct REAL NOT NULL, kits INTEGER NOT NULL, cost REAL NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'queued', mechanic_id INTEGER,
+            prev_status TEXT, parts_warned INTEGER NOT NULL DEFAULT 0, created_by INTEGER, created_at REAL NOT NULL, started_at REAL, done_at REAL);
+            INSERT INTO repair_queue SELECT id, truck_id, wear_pct, kits, cost, status, mechanic_id, prev_status, parts_warned, created_by, created_at,
+            started_at, done_at FROM rq_all WHERE truck_id IS NOT NULL; DROP TABLE rq_all;""")
+        _shp.init()
+        _shp.init()
+        check(len(_rows_q) > 0 and db.q("SELECT id, truck_id, wear_pct, status FROM repair_queue ORDER BY id") == _rows_q
+              and not any(r_[1] == "truck_id" and r_[3] for r_ in _oc.execute("PRAGMA table_info(repair_queue)")),
+              "an older company's shop queue is kept when trailers are added to it")
+        for k_, v_ in _sv40.items():
+            db.set_setting(k_, v_)
+        db.set_setting("auto_charge_repairs", _auto_t)
+        db.ex("DELETE FROM ledger WHERE category='shop repair credit'")
+        db.ex("DELETE FROM ledger WHERE category='repairs' AND description LIKE 'Repair trailer%'")
+        db.ex("DELETE FROM maintenance WHERE trailer_id IS NOT NULL")
+        db.ex("DELETE FROM trailers WHERE id IN (?,?)", (_reef, _new_t["id"]))
+        for id_, st_ in _keep_tr.items():
+            db.update("trailers", id_, status=st_)
+        db.ex("UPDATE parts_stock SET kits=? WHERE id=1", (_kits_was,))
+
         print("Weather and road events")
         db.set_setting("weather_on", "1")
         _wd40 = _wx.week("ats")

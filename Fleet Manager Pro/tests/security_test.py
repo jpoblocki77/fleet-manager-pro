@@ -223,7 +223,7 @@ def main():
                  (f"/terminals/requests/{tq_}/decline", {}),
                  (f"/tenders/{td_}/bid", {"rate": "2"}), (f"/tenders/{td_}/withdraw", {}),
                  ("/shop/hire", {"cand": "1"}), (f"/shop/mechanics/{mc_}/fire", {}), (f"/shop/mechanics/{mc_}/train", {}), ("/shop/parts", {"qty": "5"}),
-                 ("/shop/send", {"truck_id": str(tk_)}), (f"/shop/{rq_}/cancel", {}),
+                 ("/shop/send", {"truck_id": str(tk_)}), ("/shop/send", {"trailer_id": "1"}), (f"/shop/{rq_}/cancel", {}),
                  ("/dispatch/scan-mods", {})]
     led_ = db.val("SELECT COUNT(*) FROM ledger")
     bad = [u for u, d in new_posts if drv.post(u, d).status_code != 403]

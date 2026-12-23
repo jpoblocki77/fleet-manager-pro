@@ -1108,6 +1108,7 @@ def dispatch_action(cid, action):
 @bp.route("/fleet")
 @login_required
 def fleet():
+    from . import trailer_wear
     trucks = db.q("""SELECT t.*, u.display_name driver, g.city garage, tm.name terminal,
                      (SELECT COUNT(*) FROM jobs WHERE truck_id=t.id AND status='delivered') jobs
                      FROM trucks t LEFT JOIN users u ON u.id=t.assigned_user_id LEFT JOIN garages g ON g.id=t.garage_id
@@ -1118,12 +1119,13 @@ def fleet():
     tleases = {r["trailer_id"]: r["id"] for r in db.q("SELECT id, trailer_id FROM trailer_leases WHERE status IN ('active','matured')")}
     for tr in trailers:
         tr["lease_id"] = tleases.get(tr["id"])
+        tr["wear_left"] = trailer_wear.pct(tr) if tr["wear_user"] is not None else None
     garages = db.q("""SELECT g.*, (SELECT COUNT(*) FROM trucks WHERE garage_id=g.id AND status NOT IN ('sold','returned')) used,
                       (SELECT COUNT(*) FROM users WHERE garage_id=g.id AND status!='removed') drivers,
                       (SELECT COUNT(*) FROM trailers WHERE garage_id=g.id AND status NOT IN ('sold','returned')) trailers_here
                       FROM garages g WHERE 1=1""" + game_sql("g.game")[0] + """ ORDER BY city""", game_sql()[1])  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
-    maint = db.q("""SELECT m.*, t.brand, t.model, t.plate, u.display_name FROM maintenance m
-                    LEFT JOIN trucks t ON t.id=m.truck_id LEFT JOIN users u ON u.id=m.user_id
+    maint = db.q("""SELECT m.*, t.brand, t.model, t.plate, tr.name trailer, u.display_name FROM maintenance m
+                    LEFT JOIN trucks t ON t.id=m.truck_id LEFT JOIN trailers tr ON tr.id=m.trailer_id LEFT JOIN users u ON u.id=m.user_id
                     ORDER BY m.created_at DESC LIMIT 15""")
     rate = db.setting_f("repair_cost_per_pct", 40)
     spent = {r["truck_id"]: r["s"] for r in db.q("SELECT truck_id, SUM(cost) s FROM maintenance GROUP BY truck_id")}
@@ -2521,7 +2523,7 @@ SETTING_FIELDS = {
     "driver_pay_per_km": ("num", (0, 100)), "driver_commission_pct": ("num", (0, 100)),
     "xp_per_km": ("num", (0, 100)), "xp_per_tonne": ("num", (0, 100)), "speeding_tolerance_kmh": ("num", (0, 50)),
     "nl_short_km": ("num", (0, 10000)),
-    "repair_cost_per_pct": ("num", (0, 100000)), "wear_soon_pct": ("num", (1, 25)), "worn_truck_pct": ("num", (1, 100)),
+    "repair_cost_per_pct": ("num", (0, 100000)), "trailer_repair_cost_per_pct": ("num", (0, 100000)), "wear_soon_pct": ("num", (1, 25)), "worn_truck_pct": ("num", (1, 100)),
     "maint_price_service": ("num", (0, 1e6)), "maint_price_tyres": ("num", (0, 1e6)),
     "maint_price_inspection": ("num", (0, 1e6)), "maint_price_upgrade": ("num", (0, 1e6)), "maint_price_wash": ("num", (0, 1e6)),
     "dvir_repair_per_defect": ("num", (0, 1e6)),
