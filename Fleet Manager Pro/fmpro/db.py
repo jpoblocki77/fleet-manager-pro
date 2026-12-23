@@ -254,7 +254,7 @@ DEFAULT_SETTINGS = {
     "xp_per_km": "1.0", "xp_per_tonne": "2.0",
     "speeding_tolerance_kmh": "5",
     "nl_short_km": "0",                 # Best next load: a short load's loaded drive is under this (0 = 500 mi / 800 km)
-    "auto_create_trucks": "1", "auto_charge_repairs": "1", "repair_cost_per_pct": "40", "wear_soon_pct": "10", "worn_truck_pct": "15",
+    "auto_create_trucks": "1", "auto_charge_repairs": "1", "repair_cost_per_pct": "40", "trailer_repair_cost_per_pct": "40", "wear_soon_pct": "10", "worn_truck_pct": "15",
     # price list shown in Record maintenance (a repair is priced from the truck's wear instead)
     "maint_price_service": "800", "maint_price_tyres": "2400", "maint_price_inspection": "150",
     "maint_price_upgrade": "0", "maint_price_wash": "40", "dvir_repair_per_defect": "250",

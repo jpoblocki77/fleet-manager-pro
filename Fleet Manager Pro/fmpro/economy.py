@@ -469,12 +469,13 @@ WEAR_COLS = ("wear_engine", "wear_transmission", "wear_cabin", "wear_chassis", "
 
 
 def repair_price(truck_id):
-    """A repair costs the truck's wear (% summed over its five parts) x the repair rate in Settings."""
-    t = db.one("SELECT quick_job, " + ",".join(WEAR_COLS) + " FROM trucks WHERE id=?", (truck_id,)) if truck_id else None  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
+    """A repair costs the truck's wear (% summed over its five parts), less what the company's shop has already fixed,
+    x the repair rate in Settings."""
+    t = db.one("SELECT quick_job, COALESCE(shop_credit,0) shop_credit, " + ",".join(WEAR_COLS) + " FROM trucks WHERE id=?", (truck_id,)) if truck_id else None  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
     if not t or t["quick_job"]:                    # a quick job's truck is the game's: it pays its own repairs
         return 0.0
     from . import upgrades
-    return round(sum(t[c] or 0 for c in WEAR_COLS) * 100 * db.setting_f("repair_cost_per_pct", 40)
+    return round(max(0.0, sum(t[c] or 0 for c in WEAR_COLS) * 100 - t["shop_credit"]) * db.setting_f("repair_cost_per_pct", 40)
                  * upgrades.repair_factor(truck_id), 2)          # the tire program: 10% off
 
 

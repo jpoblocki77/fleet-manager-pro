@@ -48,6 +48,8 @@ class JobTracker:
         self.last_pt_t = 0
         self.off_job_since = None
         self.last_wear = None
+        self.shop_wear = {}          # the truck's wear and shop credit (shop.follow)
+        self.trailer = {}            # the trailer hooked up now (trailer_wear.track)
         self.pending_refuel = None
         self.fuel_hist = []          # (time, litres) over the last 2 minutes, same truck only
         self.fuel_truck = None
@@ -100,6 +102,11 @@ class JobTracker:
                 v = self._reconcile(v)
             if not v["paused"]:
                 self._truck(v, now)
+                try:
+                    from .. import trailer_wear
+                    trailer_wear.track(self.trailer, self.user_id, v, trailers, now)
+                except Exception:  # noqa: BLE001  # a trailer's wear must never stop the tracker
+                    jlog.exception("driver #%s: trailer wear check failed", self.user_id)
                 self.hos.feed(v, self.truck_id, self.job_id)
                 try:
                     from .. import fuelalerts
@@ -278,10 +285,16 @@ class JobTracker:
         if key != getattr(self, "_wear_key", None):
             # another truck (a quick job's, or the driver switched): its wear is not a repair of the last one
             self._wear_key, self.last_wear = key, None
+        if not row.get("quick_job"):
+            from .. import shop
+            try:
+                shop.follow(self.shop_wear, row["id"], self.user_id, v.get("game_time_abs") or 0, sum(wear) * 100, now)
+            except Exception:  # noqa: BLE001  # the shop's credit must never stop the tracker
+                jlog.exception("driver #%s: shop credit check failed", self.user_id)
         # in-game repair: wear drops noticeably (a quick-job truck is the game's: it repairs it for free)
         if self.last_wear and sum(self.last_wear) - sum(wear) > 0.01 and not row.get("quick_job"):
             drop = sum(self.last_wear) - sum(wear)
-            from .. import shop
+            self.shop_wear["wrote"] = 0             # remember the new level with the next frame
             drop = shop.absorb(row["id"], drop * 100, self.user_id) / 100   # what the company's own shop already fixed is free
             bill = round(drop * 100 * db.setting_f("repair_cost_per_pct", 40), 2)
             cost, covered = insurance.claim(v.get("game") or row.get("game"), bill)   # the policy pays its part
