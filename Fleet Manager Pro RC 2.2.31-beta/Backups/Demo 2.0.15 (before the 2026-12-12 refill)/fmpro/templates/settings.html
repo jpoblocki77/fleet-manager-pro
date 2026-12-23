@@ -1,0 +1,382 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, status as status_badge %}
+{% block title %}Settings{% endblock %}
+{% macro check(key, label, hint='') -%}
+<input type="hidden" name="has_{{ key }}" value="1"><label class="check"><input type="checkbox" name="{{ key }}" value="1" {{ 'checked' if S[key] == '1' }}> {{ label }}</label>{% if hint %}<div class="hint" style="margin:-6px 0 10px 26px">{{ hint }}</div>{% endif %}
+{%- endmacro %}
+{% block content %}
+<div class="page-head"><div><h1>Settings</h1><p>Company, economy, telemetry and integrations.</p></div></div>
+<div class="tabs">{% for t, l in [('company','Company'),('economy','Economy'),('telemetry','Telemetry')] + ([('autostart','Auto start')] if can('owner') else []) + [('compliance','Compliance'),('integrations','Discord'),('recruitment','Recruitment'),('about','About'),('audit','Audit log')] + ([('data','Clear data')] if can('owner') else []) %}
+  <a class="{{ 'on' if tab == t }}" href="?tab={{ t }}">{{ l }}</a>{% endfor %}</div>
+
+{% if tab == 'company' %}
+<form method="post" class="card" style="max-width:820px">{{ csrf() }}<input type="hidden" name="section" value="company">
+  <div class="fields">
+    <div class="field" style="grid-column:span 2"><label>Company name</label><input name="company_name" value="{{ S.company_name }}" maxlength="64"></div>
+    <div class="field"><label>Tag</label><input name="company_tag" value="{{ S.company_tag }}" maxlength="8"></div>
+    <div class="field" style="grid-column:1/-1"><label>Motto</label><input name="company_motto" value="{{ S.company_motto }}" maxlength="120"></div>
+    <div class="field"><label>Main game</label><select name="default_game"><option value="ats" {{ 'selected' if S.default_game=='ats' }}>ATS</option><option value="ets2" {{ 'selected' if S.default_game=='ets2' }}>ETS2</option></select></div>
+    <div class="field"><label>Units</label><select name="units"><option value="imperial" {{ 'selected' if S.units=='imperial' }}>Imperial</option><option value="metric" {{ 'selected' if S.units=='metric' }}>Metric</option></select></div>
+    <div class="field"><label>Currency symbol</label><input name="currency" value="{{ S.currency }}" maxlength="4"></div>
+  </div>
+  <div id="company-colours-card" style="border-top:1px solid var(--line);margin:6px 0 14px;padding-top:14px">
+    <h3>Colours</h3>
+    <p class="hint" style="margin-top:0">Swap the navy blue and crimson red for your company's colours. Everyone in the company sees them,
+      on every page and the sign-in screen. Backgrounds stay dark (or light, in the light theme) so text stays readable.</p>
+    <div class="fields">
+      <div class="field"><label>Main colour <span class="faint">(navy)</span></label>
+        <input type="color" name="theme_navy" id="theme-navy" value="{{ S.theme_navy or '#0a1a33' }}"><div class="hint">Sidebar and backgrounds.</div></div>
+      <div class="field"><label>Accent colour <span class="faint">(crimson)</span></label>
+        <input type="color" name="theme_accent" id="theme-accent" value="{{ S.theme_accent or '#c8102e' }}"><div class="hint">Buttons, links, highlights.</div></div>
+    </div>
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px">
+      {% for label, n, a in [('Navy & crimson','#0a1a33','#c8102e'),('Forest & gold','#123220','#e0a800'),('Charcoal & orange','#1f1f22','#ff6a13'),
+                             ('Midnight & teal','#0b1630','#14b8a6'),('Plum & pink','#2a0f2e','#ec4899'),('Black & white','#0b0b0b','#f2f2f2')] %}
+      <button type="button" class="btn sm theme-preset" data-navy="{{ n }}" data-accent="{{ a }}">
+        <i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:{{ n }};border:1px solid var(--line)"></i><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:{{ a }};margin-right:4px"></i>{{ label }}</button>
+      {% endfor %}
+    </div>
+    <p class="hint">Changes show here straight away as a preview; press <b>Save</b> to keep them.</p>
+  </div>
+  <button class="btn primary">Save</button>
+  {% if S.theme_navy or S.theme_accent %}<button class="btn" name="theme_reset" value="1"
+    data-confirm="Go back to the original navy blue and crimson red?">Reset to navy &amp; crimson</button>{% endif %}
+</form>
+<script>
+(function () {
+  const n = document.getElementById("theme-navy"), a = document.getElementById("theme-accent");
+  let st = document.getElementById("company-colours"), seq = 0;
+  if (!st) { st = document.createElement("style"); st.id = "company-colours"; document.head.appendChild(st); }
+  function preview() {   // the app works out the exact shades, the same way it does when you save
+    const my = ++seq, q = new URLSearchParams({ navy: n.value, accent: a.value });
+    fetch("/settings/colours.css?" + q, { credentials: "same-origin" }).then(r => r.ok ? r.text() : null)
+      .then(css => { if (css !== null && my === seq) st.textContent = css; }).catch(() => {});
+  }
+  n.addEventListener("input", preview); a.addEventListener("input", preview);
+  document.querySelectorAll(".theme-preset").forEach(b => b.addEventListener("click", () => {
+    n.value = b.dataset.navy; a.value = b.dataset.accent; preview();
+  }));
+})();
+</script>
+
+{% elif tab == 'economy' %}
+<form method="post" class="card" style="max-width:820px">{{ csrf() }}<input type="hidden" name="section" value="economy"><input type="hidden" name="units" value="{{ current_units() }}">
+  <div class="fields">
+    <div class="field"><label>{{ uf.fuel_price.label }}</label><input name="fuel_price" type="number" step="any" min="0" value="{{ uf.fuel_price.value }}"><div class="hint">Used where the game has no price of its own, or when its prices are turned off below.</div></div>
+    <div class="field"><label>{{ uf.adblue_price.label }}</label><input name="adblue_price" type="number" step="any" min="0" value="{{ uf.adblue_price.value }}"><div class="hint">Charged for every AdBlue / DEF fill-up. The games have no AdBlue price, so this is yours to set. 0 makes it free.</div></div>
+    <div class="field"><label>{{ uf.driver_pay_per_km.label }}</label><input name="driver_pay_per_km" type="number" step="any" min="0" value="{{ uf.driver_pay_per_km.value }}"></div>
+    <div class="field"><label>Driver commission % of revenue</label><input name="driver_commission_pct" type="number" step="0.5" min="0" max="100" value="{{ S.driver_commission_pct }}"></div>
+    <div class="field"><label>Repair cost per 1% wear</label><input name="repair_cost_per_pct" type="number" step="1" min="0" value="{{ S.repair_cost_per_pct }}"><div class="hint">Prices every repair: in-game repairs (per 1% of wear removed) and Record maintenance repairs (the truck's current wear across engine, transmission, cabin, chassis and wheels). Default 40.</div></div>
+    <div class="field"><label>Inspection defect repair</label><input name="dvir_repair_per_defect" type="number" step="0.01" min="0" value="{{ S.dvir_repair_per_defect }}"><div class="hint">Charged per defect when a manager marks a pre/post-trip report repaired. Default 250.</div></div>
+    <div class="field"><label>Service price</label><input name="maint_price_service" type="number" step="0.01" min="0" value="{{ S.maint_price_service }}"><div class="hint">Record maintenance (Fleet page) always charges these prices and they can't be changed there. Default 800.</div></div>
+    <div class="field"><label>Tyres price</label><input name="maint_price_tyres" type="number" step="0.01" min="0" value="{{ S.maint_price_tyres }}"><div class="hint">Default 2,400.</div></div>
+    <div class="field"><label>Inspection price</label><input name="maint_price_inspection" type="number" step="0.01" min="0" value="{{ S.maint_price_inspection }}"><div class="hint">Default 150.</div></div>
+    <div class="field"><label>Wash price</label><input name="maint_price_wash" type="number" step="0.01" min="0" value="{{ S.maint_price_wash }}"><div class="hint">Default 40.</div></div>
+    <div class="field"><label>Upgrade price</label><input name="maint_price_upgrade" type="number" step="0.01" min="0" value="{{ S.maint_price_upgrade }}"><div class="hint">Default 0 (free) - set a price if upgrades should cost money.</div></div>
+    <div class="field"><label>{{ uf.xp_per_km.label }}</label><input name="xp_per_km" type="number" step="any" min="0" value="{{ uf.xp_per_km.value }}"></div>
+    <div class="field"><label>{{ uf.xp_per_tonne.label }}</label><input name="xp_per_tonne" type="number" step="any" min="0" value="{{ uf.xp_per_tonne.value }}"></div>
+    <div class="field"><label>{{ uf.speeding_tolerance_kmh.label }}</label><input name="speeding_tolerance_kmh" type="number" step="any" min="0" max="{{ 31 if current_units() == 'imperial' else 50 }}" value="{{ uf.speeding_tolerance_kmh.value }}"></div>
+  </div>
+  <div class="fields"><div class="field"><label>A driver's bank account starts with</label><input name="bank_opening" type="number" min="0" step="100" value="{{ S.bank_opening }}"><div class="hint">Given once, when a member's account opens. It doesn't come out of the company account.</div></div></div>
+  {{ check('fuel_price_game', "Use the game's own diesel prices", 'Each fill-up is charged at the price in the state or country the truck is in.') }}
+  {{ check('personal_loans', 'Drivers can take personal loans', "The money goes into the driver's own bank account and is paid back from it every Friday. Loans already taken carry on when you turn this off.") }}
+  {{ check('auto_charge_repairs', 'Charge in-game repairs to the company account') }}
+  {{ check('drivers_pay_fines', 'Drivers pay their own fines', "Game fines, Hours of Service, inspection report and roadside inspection fines come out of the driver's bank account. Off: the company pays them.") }}
+  {{ check('require_manual_approval', 'Manual jobs from drivers need manager approval') }}
+  <button class="btn primary">Save</button></form>
+
+{% elif tab == 'telemetry' %}
+<form method="post" action="/telemetry/restart" id="tracker-restart" hidden>{{ csrf() }}<input type="hidden" name="next" value="/settings?tab=telemetry"></form>
+<div class="grid g2">
+<form method="post" class="card">{{ csrf() }}<input type="hidden" name="section" value="telemetry">
+  <h2>Telemetry source</h2>
+  <p class="small muted">Status: <b>{{ status }}</b> · {{ "{:,}".format(frames) }} frames read this session.
+    <button class="btn sm ghost" form="tracker-restart" title="Start the tracker afresh (no need to restart Fleet Manager Pro)">{{ icon('refresh') }}Restart the tracker</button></p>
+  <div class="field"><label>Source</label><select name="telemetry_mode">
+    <option value="auto" {{ 'selected' if S.telemetry_mode=='auto' }}>Game (scs-telemetry.dll)</option>
+    <option value="demo" {{ 'selected' if S.telemetry_mode=='demo' }}>Demo simulator (no game needed)</option>
+    <option value="off" {{ 'selected' if S.telemetry_mode=='off' }}>Off</option></select>
+    <div class="hint">The demo simulator drives a Kenworth W900 between real ATS cities, with tolls, fines, refuels and deliveries — every job and transaction it creates is real data in your logbook.</div></div>
+  <div class="field"><label>Credit this PC's telemetry to</label><select name="telemetry_user_id">{% for d in drivers %}<option value="{{ d.id }}" {{ 'selected' if S.telemetry_user_id == d.id|string }}>{{ d.display_name }}</option>{% endfor %}</select></div>
+  {{ check('auto_create_trucks', 'Add trucks to the fleet automatically when first driven') }}
+  {{ check('agent_jobs_need_approval', "Hold every remote driver's delivery for manager approval",
+           'Deliveries that fail the anti-cheat checks are always held, whoever drove them.') }}
+  <button class="btn primary">Save</button>
+</form>
+{% if can('owner') and game_start %}
+<div class="card" id="game-start"><h2>Start with the game</h2>
+  <p class="small muted">A batch file that starts Fleet Manager Pro in the background (if it isn't running yet) and then
+    the game, so you never forget to start it. Double-click it instead of the game, or set it as the game's launch
+    option in Steam so pressing <b>Play</b> starts both.</p>
+  {% for g in game_start %}
+  <div class="cmd-box" style="padding:8px 0;border-bottom:1px solid var(--line-soft)">
+    <div class="between"><b>{{ g.name }}</b>
+      <div class="row" style="gap:8px">
+        <form method="post" action="/settings/game-start">{{ csrf() }}<input type="hidden" name="game" value="{{ g.game }}">
+          <button class="btn sm {{ 'primary' if not g.path }}">{{ 'Put it on my Desktop again' if g.path else 'Put it on my Desktop' }}</button></form>
+        <a class="btn sm" href="/settings/game-start/{{ g.game }}.bat">{{ icon('download') }}Download</a>
+      </div></div>
+    {% if g.path %}
+    <div class="small faint mono" style="margin-top:4px">{{ g.path }}</div>
+    <p class="small muted" style="margin:6px 0 4px">For Steam: right-click {{ g.short }} in your Library, <b>Properties</b>, <b>General</b>,
+      and paste this into <b>Launch options</b>:</p>
+    <textarea class="cmd-line mono" readonly rows="2" aria-label="{{ g.short }} launch option">{{ g.launch }}</textarea>
+    <button type="button" class="btn sm copy-btn" style="margin-top:4px">Copy the line</button>
+    {% endif %}
+  </div>
+  {% endfor %}
+  <p class="small muted" style="margin-top:8px">Moved the file? Put it on the Desktop again, or change the path in Steam to where it is now.</p>
+</div>
+<script>
+document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventListener("click", () => {
+  const i = b.closest(".cmd-box").querySelector(".cmd-line"); i.select();
+  (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).catch(() => document.execCommand("copy"));
+  b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy the line"; }, 1500);
+}));
+</script>
+{% endif %}
+<div class="card"><h2>Game plugin</h2>
+  <p class="small muted">Fleet Manager Pro reads the bundled <code>plugin\scs-telemetry.dll</code> (MIT licence) through its shared memory. It must be in the game's <code>bin\win_x64\plugins</code> folder.</p>
+  {% for g in plugin.games %}<form method="post" action="/settings/plugin-install" class="between" style="padding:8px 0;border-bottom:1px solid var(--line-soft)">{{ csrf() }}<input type="hidden" name="dir" value="{{ g.dir }}">
+    <div><b>{{ g.name }}</b> {{ status_badge(g.state|replace(' ','_')) }}<div class="small faint mono">{{ g.dir }}</div></div>
+    <button class="btn sm {{ 'primary' if g.state != 'installed' }}">{{ 'Reinstall' if g.state == 'installed' else 'Install' }}</button></form>
+  {% else %}<p class="muted">No Steam copy of ATS or ETS2 found. Copy <code>plugin\scs-telemetry.dll</code> into <code>&lt;game folder&gt;\bin\win_x64\plugins\</code> (create the folder if needed).</p>{% endfor %}
+  <form method="post" action="/settings/plugin-install" class="row" style="margin-top:10px;flex-wrap:nowrap">{{ csrf() }}
+    <input name="game_dir" placeholder="Other game folder, e.g. D:\Games\American Truck Simulator" maxlength="400"><button class="btn sm">Install here</button></form>
+  <p class="small muted" style="margin-top:10px">After installing, start the game and click <b>OK</b> on the "advanced SDK features" message.</p>
+  <h3 style="margin-top:14px">Remote drivers</h3>
+  <p class="small muted">Press <b>Let other PCs in</b> on <a href="/drivers/connect">Connect a driver</a>, once. Other PCs then open
+  <code>https://THIS-PC:8760</code> (encrypted; the browser shows a one-time warning because the certificate is self-made).
+  Each driver's profile page shows the exact agent command with their token and this server's fingerprint.</p>
+  {% if lan_pin %}<p class="small muted">Certificate fingerprint: <span class="mono" style="word-break:break-all">{{ lan_pin }}</span></p>{% endif %}
+  <p class="small muted"><a href="/drivers/connect">Connect a driver</a> walks you through it and builds each driver's command for you.</p>
+  <form method="post" style="margin-top:10px">{{ csrf() }}<input type="hidden" name="section" value="telemetry">
+    <div class="field"><label for="allowed_hosts">Allowed host names</label>
+      <input id="allowed_hosts" name="allowed_hosts" value="{{ S.allowed_hosts or '' }}" maxlength="400" placeholder="e.g. mycompany.ddns.net, fleet.example.com">
+      <div class="hint">Names other PCs may use to reach this PC, separated by commas: for example a free dynamic-DNS name that
+        always points at your home internet address. IP addresses and this PC's own name always work. Anything else is
+        refused, which stops other websites reaching Fleet Manager Pro through your browser.</div></div>
+    <button class="btn sm primary">Save host names</button>
+  </form>
+</div>
+</div>
+
+{% elif tab == 'compliance' %}
+<form method="post" class="card" style="max-width:820px">{{ csrf() }}<input type="hidden" name="section" value="compliance">
+  <h2>ELD / Hours of Service</h2>
+  {{ check('hos_enabled', 'Keep an electronic logbook and enforce Hours of Service', 'Duty status comes from telemetry on in-game time.') }}
+  <div class="fields">
+    <div class="field"><label>ATS rules</label><select name="hos_rules_ats"><option value="us70" {{ 'selected' if S.hos_rules_ats=='us70' }}>US 70-hour / 8-day</option><option value="us60" {{ 'selected' if S.hos_rules_ats=='us60' }}>US 60-hour / 7-day</option></select></div>
+    <div class="field"><label>ETS2 rules</label><select name="hos_rules_ets2"><option value="eu">EU 561/2006</option></select></div>
+    <div class="field"><label>Fine per HOS violation</label><input name="hos_fine" type="number" min="0" step="50" value="{{ S.hos_fine }}"></div>
+  </div>
+  <h2 style="margin-top:8px">DVIR</h2>
+  {{ check('dvir_required', 'Require a pre-trip inspection (DVIR) within 24 game-hours before picking up a load, or in the grace period just after it') }}
+  <div class="fields"><div class="field"><label>Missing pre-trip fine</label><input name="dvir_fine" type="number" min="0" step="50" value="{{ S.dvir_fine }}"></div>
+    <div class="field"><label>Pre-trip grace after a load starts (game minutes)</label><input name="dvir_grace_min" type="number" min="0" max="1440" step="1" value="{{ S.dvir_grace_min or 15 }}">
+      <span class="hint">Quick jobs start with the truck already on the road. A pre-trip report filed this many game minutes after the load starts still counts. 0 = it must be filed before the load.</span></div></div>
+  <h2 style="margin-top:8px">Fuel &amp; AdBlue</h2>
+  {{ check('fluid_alerts', 'Low fuel / AdBlue alerts', "Notify the driver and every Owner and Manager when a truck's fuel or AdBlue drops to the game's warning level.") }}
+  <h2 style="margin-top:8px">Roadside inspections</h2>
+  {{ check('inspections_enabled', 'Random roadside (DOT) inspections during loads') }}
+  <div class="fields">
+    <div class="field"><label>Chance per load (%)</label><input name="inspection_chance_pct" type="number" min="0" max="100" step="1" value="{{ S.inspection_chance_pct }}"></div>
+    <div class="field"><label>Out-of-service fine</label><input name="oos_fine" type="number" min="0" step="100" value="{{ S.oos_fine }}"></div>
+  </div>
+  <h2 style="margin-top:8px">Driver's licences</h2>
+  {{ check('licence_enabled', "Drivers need a driver's licence", 'Drivers pass a two in-game-hour drivers test and get 12 points. Offences cost points; at zero the licence is suspended. Nobody has a licence until they pass the test, or you issue one on the CDL page.') }}
+  {{ check('licence_block', 'Hold back drivers without a licence', "They can't claim contracts, and loads they start are held until a manager approves the pay.") }}
+  {{ check('licence_tickets', 'Drivers pay a traffic ticket for every offence', "Taken from the driver's own bank account. An offence the driver already paid a fine for gets no extra ticket.") }}
+  <div class="fields">
+    <div class="field"><label>Fine to clear all points</label><input name="licence_fine" type="number" min="0" step="100" value="{{ S.licence_fine }}"></div>
+    <div class="field"><label>Real minutes of speeding per point</label><input name="licence_speed_min" type="number" min="1" max="120" step="1" value="{{ S.licence_speed_min }}"></div>
+    <div class="field"><label>Hours to wait after a failed test</label><input name="licence_retest_hours" type="number" min="0" max="720" step="1" value="{{ S.licence_retest_hours }}"></div>
+  </div>
+  <button class="btn primary">Save</button></form>
+
+{% elif tab == 'integrations' %}
+<form method="post" class="card" style="max-width:820px">{{ csrf() }}<input type="hidden" name="section" value="integrations">
+  <h2>Discord webhook</h2>
+  <div class="field"><label>Webhook URL</label><input name="discord_webhook" value="{{ S.discord_webhook }}" placeholder="https://discord.com/api/webhooks/…" maxlength="300">
+    <div class="hint">Discord → Server Settings → Integrations → Webhooks → New Webhook → Copy URL.</div></div>
+  {{ check('webhook_on_delivery', 'Post every delivery') }}
+  {{ check('webhook_on_event', 'Post announcements, events and contracts') }}
+  {{ check('weekly_recap', 'Post the week in review every week (loads, distance, profit, top driver, records broken)') }}
+  <div class="field" style="max-width:260px"><label>Post it on</label><select name="weekly_recap_day">
+    {% for d in ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'] %}<option value="{{ loop.index0 }}" {{ 'selected' if (S.weekly_recap_day or '0') == loop.index0|string }}>{{ d }}</option>{% endfor %}</select>
+    <div class="hint">From 9:00 on that day, while Fleet Manager Pro is running. Reports shows the same text, with a button to post it now.</div></div>
+  <h3 style="margin:18px 0 6px">New driver applications</h3>
+  {{ check('webhook_on_application', 'Post each new driver application') }}
+  <div class="field"><label>Applications webhook URL (optional)</label><input name="webhook_applications" value="{{ S.webhook_applications }}" placeholder="Blank = the webhook above" maxlength="300">
+    <div class="hint">Make a webhook in a staff-only channel so applications aren't posted where every driver sees them.</div></div>
+  <div class="row"><button class="btn primary">Save</button></div></form>
+<div class="row" style="gap:8px;margin-top:10px">
+  <form method="post" action="/settings/webhook-test">{{ csrf() }}<button class="btn">Send test message</button></form>
+  <form method="post" action="/settings/webhook-test">{{ csrf() }}<input type="hidden" name="which" value="applications"><button class="btn">Test the applications webhook</button></form>
+</div>
+
+{% elif tab == 'recruitment' %}
+<form method="post" class="card" style="max-width:820px">{{ csrf() }}<input type="hidden" name="section" value="recruitment">
+  {{ check('recruitment_open', 'Accept applications on your online Apply page (link on the Recruitment page)') }}
+  <div class="field"><label>Text shown on the application page</label><textarea name="recruitment_text" maxlength="1000">{{ S.recruitment_text }}</textarea></div>
+  <button class="btn primary">Save</button></form>
+
+{% elif tab == 'about' %}
+<div class="grid g2">
+<div class="card accent"><div class="card-head"><h2>About Fleet Manager Pro</h2><span class="right badge ok">free</span></div>
+  <dl class="kv">
+    <dt>Version</dt><dd>Fleet Manager Pro {{ VERSION }}</dd>
+    <dt>Licence agreement</dt><dd>{% if S.eula_accepted %}accepted {{ S.eula_accepted[:16] }}{% else %}—{% endif %} · <a href="/licence-agreement">read it</a></dd>
+    <dt>Online company ID</dt><dd class="mono">{{ about.company_id or 'made at the first online sync' }}</dd>
+    <dt>Fleet Manager server</dt><dd class="mono small">{{ about.server }}</dd>
+  </dl>
+  <p class="small muted">Fleet Manager Pro needs no licence key and works fully offline. The server is only used for updates,
+    your online Apply page, the Global Leaderboard and the VTC Finder. The company ID is how the server knows your company;
+    it lives in your company's data, so it moves with it.</p>
+</div>
+<div class="card"><h2>Moving to another PC</h2>
+  <p class="muted">Install Fleet Manager Pro on the new PC, then copy your <code>data</code> folder over (close Fleet Manager Pro
+    on both PCs first). Everything comes with it: your company, members, history, your Apply page and your place on the
+    Global Leaderboard. <b>READ ME - Your Data.txt</b> next to the program explains where the folder is.</p>
+  <p class="muted">Run your company on one PC at a time: two copies of the same data would both answer for it online.</p>
+</div>
+<div class="card"><div class="card-head"><h2>Updates</h2></div>
+  <p class="muted">Checking for and installing new versions has its own page: <a href="/updates">Updates</a>.</p>
+</div>
+<div class="card"><div class="card-head"><h2>Running in the background</h2></div>
+  <p class="muted">Fleet Manager Pro runs without a window. Its icon sits in the system tray by the clock: click it to open
+    Fleet Manager Pro, right-click it to let other PCs in or to stop it. Start it again from the Start menu.</p>
+  {% if can('admin') %}<form method="post" action="/settings/tray-notify" style="margin-bottom:10px">{{ csrf() }}
+    <label class="check"><input type="checkbox" name="on" value="1"{% if S.tray_notifications != '0' %} checked{% endif %} onchange="this.form.submit()">
+      Windows notifications: the driver on this PC also gets Fleet Manager Pro's notifications (level ups, new trucks,
+      save game matches, fines…) as pop-ups by the clock</label><noscript><button class="btn sm">Save</button></noscript></form>{% endif %}
+  {% if can('owner') %}<form method="post" action="/settings/stop">{{ csrf() }}<button class="btn" data-confirm="Stop Fleet Manager Pro? Deliveries stop being logged and drivers on other PCs are disconnected until you start it again from the Start menu.">Stop Fleet Manager Pro</button></form>{% endif %}
+</div>
+</div>
+
+{% elif tab == 'data' %}
+{% if dissolved %}
+<div class="card" id="new-company" style="max-width:820px;border-color:var(--accent, #1f4e9c);margin-bottom:16px">
+  <h2>Start a new VTC</h2>
+  <p>{{ S.company_name or 'Your company' }} is dissolved. Start a new company here: you stay its Owner, with the same
+    sign-in. It gets a new online ID, so the Apply page, global leaderboard and VTC Finder see a new company.
+    Discord channels and recruiting text start empty.</p>
+  <form method="post" action="/settings/new-company" id="newco-form">{{ csrf() }}
+    <div class="fields">
+      <div class="field" style="grid-column:span 2"><label>New company name *</label><input name="company_name" required maxlength="64"></div>
+      <div class="field"><label>Tag</label><input name="company_tag" maxlength="8" placeholder="FMP"></div>
+      <div class="field" style="grid-column:1/-1"><label>Motto</label><input name="company_motto" maxlength="120" placeholder="Safe miles, on time."></div>
+      <div class="field"><label>Main game</label><select name="default_game"><option value="ats"{% if S.default_game != 'ets2' %} selected{% endif %}>American Truck Simulator</option><option value="ets2"{% if S.default_game == 'ets2' %} selected{% endif %}>Euro Truck Simulator 2</option></select></div>
+      <div class="field"><label>Units</label><select name="units"><option value="imperial"{% if S.units != 'metric' %} selected{% endif %}>Imperial (mi, mph, lb)</option><option value="metric"{% if S.units == 'metric' %} selected{% endif %}>Metric (km, km/h, t)</option></select></div>
+      <div class="field"><label>Currency symbol</label><input name="currency" maxlength="4" value="{{ S.currency or '$' }}"></div>
+    </div>
+    <label class="check"><input type="radio" name="books" value="fresh" checked> Fresh books: start from {{ S.currency or '$' }}{{ '{:,}'.format(STARTING_CAPITAL) }} with no jobs, trucks or garages (the old books are backed up first)</label>
+    <label class="check"><input type="radio" name="books" value="keep"> Carry my books, fleet and logbook over to the new company</label>
+    <div class="field" style="max-width:320px"><label>Your password</label><input name="password" type="password" autocomplete="current-password" required></div>
+    <button class="btn primary" data-confirm="Start the new company now?">Start the new VTC</button>
+  </form>
+</div>
+{% endif %}
+<div class="card" style="max-width:820px;border-color:var(--crimson)">
+  <h2>Clear all company data</h2>
+  <p>Deletes every job, ledger entry, expense, contract, truck, trailer, garage, loan, logbook line, inspection, event,
+    message, achievement, learned map road and audit line. Use it to start the company over, e.g. after testing.</p>
+  <p class="muted"><b>Kept:</b> your Owner account and password, and company settings.
+    A full backup of the database is saved to <code>data\backups</code> first, so this can be undone by restoring that file.</p>
+  <table style="max-width:460px;margin:10px 0"><tbody>{% for label, n in data_counts if n %}<tr><td>{{ label|capitalize }}</td><td class="num">{{ '{:,}'.format(n) }}</td></tr>
+  {% else %}<tr><td class="empty">There is nothing to clear.</td></tr>{% endfor %}</tbody></table>
+  <button class="btn danger" data-open="dlg-clear">Clear all data…</button>
+</div>
+<div class="card" id="dissolve" style="max-width:820px;border-color:var(--crimson);margin-top:16px">
+  <h2>Dissolve the company</h2>
+  <p>Ends the VTC. Every member except you leaves for good, as if fired: their accounts and personal records are deleted
+    and their connections from their own PCs stop and close by themselves. Recruiting closes, and if Fleet Manager Pro
+    opened a port on your router, it's closed again. Your internet address and extra host names are forgotten.</p>
+  <p class="muted">Choose whether to keep your own books (jobs, money, fleet; past deliveries show as "Former driver")
+    or erase everything too. Erasing saves a backup to <code>data\backups</code> first. Afterwards you can start a new
+    VTC from this page.</p>
+  {% if dissolved %}<p class="muted"><b>Already dissolved.</b> Start a new VTC at the top of this page.</p>
+  {% else %}<button class="btn danger" data-open="dlg-dissolve">Dissolve the company…</button>{% endif %}
+</div>
+<dialog id="dlg-dissolve"><form method="post" action="/settings/dissolve" id="dissolve-form">{{ csrf() }}
+  <div class="dhead"><h2>Dissolve {{ S.company_name or 'the company' }}?</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
+  <div class="dbody">
+    <div class="flash error">Every member is removed for good. This can't be undone in the app.</div>
+    <label class="check"><input type="radio" name="erase" value="0" checked> Keep my books, fleet and logbook</label>
+    <label class="check"><input type="radio" name="erase" value="1"> Erase all company data too (backup saved first)</label>
+    <label class="check"><input type="checkbox" name="understand" value="1" required> I understand every member will be removed</label>
+    <div class="field"><label>Type <b>{{ dissolve_confirm }}</b> to confirm</label><input name="confirm" autocomplete="off" required placeholder="{{ dissolve_confirm }}"></div>
+    <div class="field"><label>Your password</label><input name="password" type="password" autocomplete="current-password" required></div>
+  </div>
+  <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn danger" id="dissolve-go" disabled>Dissolve</button></div>
+</form></dialog>
+<script>
+(function () {
+  const f = document.getElementById("dissolve-form"), go = document.getElementById("dissolve-go");
+  const ok = () => { go.disabled = !(f.elements["understand"].checked && f.elements["confirm"].value.trim() === {{ dissolve_confirm|tojson }} && f.elements["password"].value); };
+  f.addEventListener("input", ok); f.addEventListener("change", ok);
+  f.addEventListener("submit", (e) => { if (!confirm("Last check: dissolve the company and remove every member now?")) e.preventDefault(); });
+})();
+</script>
+<dialog id="dlg-clear"><form method="post" action="/settings/clear-data" id="clear-form">{{ csrf() }}
+  <div class="dhead"><h2>Delete ALL company data?</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
+  <div class="dbody">
+    <div class="flash error">This removes everything listed on the page for every member. A backup is saved first, but the app
+      itself can't undo it.</div>
+    <label class="check"><input type="checkbox" name="keep_members" value="1" checked> Keep member accounts (drivers, dispatchers, managers) — their XP goes back to 0</label>
+    <label class="check"><input type="checkbox" name="capital" value="1" checked> Start again with the starting capital ({{ S.currency }}{{ '{:,}'.format(STARTING_CAPITAL) }})</label>
+    <label class="check"><input type="checkbox" name="understand" value="1" required> I understand all jobs, money, fleet and records will be deleted</label>
+    <div class="field"><label>Type <b>{{ clear_confirm }}</b> to confirm</label><input name="confirm" autocomplete="off" required placeholder="{{ clear_confirm }}"></div>
+    <div class="field"><label>Your password</label><input name="password" type="password" autocomplete="current-password" required></div>
+  </div>
+  <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn danger" id="clear-go" disabled>Delete everything</button></div>
+</form></dialog>
+<script>
+(function () {
+  const f = document.getElementById("clear-form"), go = document.getElementById("clear-go");
+  const ok = () => { go.disabled = !(f.elements["understand"].checked && f.elements["confirm"].value.trim() === {{ clear_confirm|tojson }} && f.elements["password"].value); };
+  f.addEventListener("input", ok); f.addEventListener("change", ok);
+  f.addEventListener("submit", (e) => { if (!confirm("Last check: delete ALL company data now?")) e.preventDefault(); });
+})();
+</script>
+
+{% elif tab == 'autostart' and autostart %}
+{% set A = autostart %}
+<div class="card" id="autostart" style="max-width:820px">
+  <div class="card-head"><h2>Auto start</h2>
+    <span class="right">{% if A.state == 'this' %}<span class="badge ok">on</span>{% else %}<span class="badge">off</span>{% endif %}</span></div>
+  <p class="small muted">Fleet Manager Pro starts by itself when you start American Truck Simulator or Euro Truck Simulator 2,
+    in the background (open it from the tray icon by the clock). Nothing to double-click and nothing to set in Steam.</p>
+  <form method="post" action="/settings/autostart">{{ csrf() }}
+    <div class="field"><label>Start Fleet Manager Pro with</label>
+      {% for g in A.games %}<label class="check"><input type="checkbox" name="games" value="{{ g.game }}" {{ 'checked' if g.on }}> {{ g.name }}</label>{% endfor %}
+    </div>
+    <div class="field"><label class="check"><input type="checkbox" name="open" value="1" {{ 'checked' if A.open }}> Open the dashboard in the browser when the game starts</label>
+      <div class="small muted">Off: Fleet Manager Pro starts in the background and the tray icon by the clock opens it.</div></div>
+    <div class="row" style="gap:8px">
+      {% if A.state == 'this' %}
+      <button class="btn primary" name="action" value="on">Save</button>
+      <button class="btn danger" name="action" value="off">Turn auto start off</button>
+      {% else %}
+      <button class="btn primary" name="action" value="on">Turn auto start on</button>
+      {% endif %}
+    </div>
+  </form>
+  <dl class="kv" style="margin-top:14px">
+    <dt>Auto start</dt><dd>{% if A.state == 'this' %}On{% elif A.state == 'other' %}Off here (on for another copy of Fleet Manager Pro){% else %}Off{% endif %}</dd>
+    {% if A.state == 'this' %}<dt>Game watcher</dt><dd>{{ 'Running' if A.watching else 'Not running (it starts again when you sign in to Windows, or press Save)' }}</dd>{% endif %}
+    {% if A.state == 'other' %}<dt>Other copy</dt><dd class="small mono">{{ A.other }}</dd>{% endif %}
+  </dl>
+  <p class="small muted">How it works: turning it on adds Fleet Manager Pro to your Windows start-up list (for your Windows
+    account only, no admin needed). A small watcher then checks every few seconds whether a game is running. If you close
+    Fleet Manager Pro while playing, it stays closed until the next time you start a game. Turning it off removes the
+    start-up entry and the watcher ends. You can also see the entry in Task Manager, <b>Startup apps</b>.</p>
+  {% if not A.local %}<p class="small neg">Auto start can only be turned on or off from a browser on the PC that runs Fleet Manager Pro.</p>{% endif %}
+</div>
+
+{% elif tab == 'audit' %}
+<div class="card flush"><div class="table-wrap"><table><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Detail</th></tr></thead><tbody>
+{% for a in audit %}<tr><td class="small">{{ a.created_at|dt }}</td><td>{{ a.display_name or '—' }}</td><td>{{ a.action }}</td><td class="small muted">{{ a.detail }}</td></tr>
+{% else %}<tr><td colspan="4" class="empty">Nothing logged.</td></tr>{% endfor %}</tbody></table></div></div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,641 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, status as status_badge %}
+{% block title %}Settings{% endblock %}
+{% macro check(key, label, hint='') -%}
+<input type="hidden" name="has_{{ key }}" value="1"><label class="check"><input type="checkbox" name="{{ key }}" value="1" {{ 'checked' if S[key] == '1' }}> {{ label }}</label>{% if hint %}<div class="hint" style="margin:-6px 0 10px 26px">{{ hint }}</div>{% endif %}
+{%- endmacro %}
+{% block content %}
+<div class="page-head"><div><h1>Settings</h1><p>Company, economy, telemetry and integrations.</p></div></div>
+<div class="tabs">{% for t, l in [('company','Company'),('economy','Economy'),('telemetry','Telemetry')] + ([('autostart','Auto start')] if can('owner') else []) + [('compliance','Compliance'),('integrations','Discord'),('recruitment','Recruitment'),('roles','Roles'),('about','About'),('audit','Audit log')] + ([('data','Clear data')] if can('owner') else []) %}
+  <a class="{{ 'on' if tab == t }}" href="?tab={{ t }}">{{ l }}</a>{% endfor %}</div>
+
+{% if tab == 'company' %}
+<form method="post" class="card" style="max-width:820px">{{ csrf() }}<input type="hidden" name="section" value="company">
+  <div class="fields">
+    <div class="field" style="grid-column:span 2"><label>Company name</label><input name="company_name" value="{{ S.company_name }}" maxlength="64"></div>
+    <div class="field"><label>Tag</label><input name="company_tag" value="{{ S.company_tag }}" maxlength="8"></div>
+    <div class="field" style="grid-column:1/-1"><label>Motto</label><input name="company_motto" value="{{ S.company_motto }}" maxlength="120"></div>
+    <div class="field"><label>Main game</label><select name="default_game"><option value="ats" {{ 'selected' if S.default_game=='ats' }}>ATS</option><option value="ets2" {{ 'selected' if S.default_game=='ets2' }}>ETS2</option></select></div>
+    <div class="field"><label>Units</label><select name="units"><option value="imperial" {{ 'selected' if S.units=='imperial' }}>Imperial</option><option value="metric" {{ 'selected' if S.units=='metric' }}>Metric</option></select></div>
+    <div class="field"><label>Currency symbol</label><input name="currency" value="{{ S.currency }}" maxlength="4"></div>
+    <div class="field"><label>Language</label><select name="language">{% for code, name in LANGS.items() %}<option value="{{ code }}" {{ 'selected' if (S.language or 'en') == code }}>{{ name }}</option>{% endfor %}</select>
+      <div class="hint">For the sign-in pages, the Discord bot and members who haven't picked their own (My Profile).</div></div>
+  </div>
+  <div id="company-colours-card" style="border-top:1px solid var(--line);margin:6px 0 14px;padding-top:14px">
+    <h3>Colours</h3>
+    <p class="hint" style="margin-top:0">Swap the navy blue and crimson red for your company's colours. Everyone in the company sees them,
+      on every page and the sign-in screen. Backgrounds stay dark (or light, in the light theme) so text stays readable.</p>
+    <div class="fields">
+      <div class="field"><label>Main colour <span class="faint">(navy)</span></label>
+        <input type="color" name="theme_navy" id="theme-navy" value="{{ S.theme_navy or '#0a1a33' }}"><div class="hint">Sidebar and backgrounds.</div></div>
+      <div class="field"><label>Accent colour <span class="faint">(crimson)</span></label>
+        <input type="color" name="theme_accent" id="theme-accent" value="{{ S.theme_accent or '#c8102e' }}"><div class="hint">Buttons, links, highlights.</div></div>
+    </div>
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px">
+      {% for label, n, a in [('Navy & crimson','#0a1a33','#c8102e'),('Forest & gold','#123220','#e0a800'),('Charcoal & orange','#1f1f22','#ff6a13'),
+                             ('Midnight & teal','#0b1630','#14b8a6'),('Plum & pink','#2a0f2e','#ec4899'),('Black & white','#0b0b0b','#f2f2f2')] %}
+      <button type="button" class="btn sm theme-preset" data-navy="{{ n }}" data-accent="{{ a }}">
+        <i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:{{ n }};border:1px solid var(--line)"></i><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:{{ a }};margin-right:4px"></i>{{ label }}</button>
+      {% endfor %}
+    </div>
+    <p class="hint">Changes show here straight away as a preview; press <b>Save</b> to keep them.</p>
+  </div>
+  <div id="phone-app-settings" style="border-top:1px solid var(--line);margin:6px 0 14px;padding-top:14px">
+    <h3>Phone app</h3>
+    {{ check('pwa_on', 'Members can install Fleet Manager Pro on a phone or tablet as an app (works offline for pages already opened)') }}
+    {{ check('push_on', "Send notifications to members' phones", "Each member turns them on for their own phone on the Phone App page. Messages are encrypted end to end; the phone maker's push service only passes them on.") }}
+    <div class="field" style="max-width:420px"><label>Contact for push services <span class="faint">(optional)</span></label>
+      <input name="push_contact" value="{{ S.push_contact }}" maxlength="120" placeholder="you@example.com">
+      <div class="hint">Google, Apple and Mozilla may write here if this PC sends too many notifications. Left empty, a placeholder is used.</div></div>
+  </div>
+  <button class="btn primary">Save</button>
+  {% if S.theme_navy or S.theme_accent %}<button class="btn" name="theme_reset" value="1"
+    data-confirm="Go back to the original navy blue and crimson red?">Reset to navy &amp; crimson</button>{% endif %}
+</form>
+<script>
+(function () {
+  const n = document.getElementById("theme-navy"), a = document.getElementById("theme-accent");
+  let st = document.getElementById("company-colours"), seq = 0;
+  if (!st) { st = document.createElement("style"); st.id = "company-colours"; document.head.appendChild(st); }
+  function preview() {   // the app works out the exact shades, the same way it does when you save
+    const my = ++seq, q = new URLSearchParams({ navy: n.value, accent: a.value });
+    fetch("/settings/colours.css?" + q, { credentials: "same-origin" }).then(r => r.ok ? r.text() : null)
+      .then(css => { if (css !== null && my === seq) st.textContent = css; }).catch(() => {});
+  }
+  n.addEventListener("input", preview); a.addEventListener("input", preview);
+  document.querySelectorAll(".theme-preset").forEach(b => b.addEventListener("click", () => {
+    n.value = b.dataset.navy; a.value = b.dataset.accent; preview();
+  }));
+})();
+</script>
+
+{% elif tab == 'economy' %}
+<form method="post" class="card" style="max-width:820px">{{ csrf() }}<input type="hidden" name="section" value="economy"><input type="hidden" name="units" value="{{ current_units() }}">
+  <div class="fields">
+    <div class="field"><label>{{ uf.fuel_price.label }}</label><input name="fuel_price" type="number" step="any" min="0" value="{{ uf.fuel_price.value }}"><div class="hint">Used where the game has no price of its own, or when its prices are turned off below.</div></div>
+    <div class="field"><label>Fuel card limit a week</label><input name="fuel_card_limit" type="number" step="1" min="0" value="{{ S.fuel_card_limit }}"><div class="hint">Every company driver's fuel card covers this much fuel and AdBlue a pay week. Fill-ups past it are paid from the driver's own bank account. 0 = no limit.</div></div>
+    <div class="field"><label>{{ uf.adblue_price.label }}</label><input name="adblue_price" type="number" step="any" min="0" value="{{ uf.adblue_price.value }}"><div class="hint">Charged for every AdBlue / DEF fill-up. The games have no AdBlue price, so this is yours to set. 0 makes it free.</div></div>
+    <div class="field"><label>{{ uf.driver_pay_per_km.label }}</label><input name="driver_pay_per_km" type="number" step="any" min="0" value="{{ uf.driver_pay_per_km.value }}"></div>
+    <div class="field"><label>Overtime after (hours a pay week)</label><input name="overtime_hours" type="number" step="0.5" min="0" max="168" value="{{ S.overtime_hours }}"><div class="hint">Driving hours past this in a pay week are paid extra, as their own line on the pay stub. Owner-operators get none. 0 = no overtime.</div></div>
+    <div class="field"><label>Overtime extra (%)</label><input name="overtime_pct" type="number" step="1" min="0" max="200" value="{{ S.overtime_pct }}"><div class="hint">How much more an overtime hour pays: 50 = time and a half.</div></div>
+    <div class="field"><label>Cargo claim from damage (%)</label><input name="cargo_claim_pct" type="number" step="0.5" min="0" max="100" value="{{ S.cargo_claim_pct }}"><div class="hint">A load delivered with at least this much cargo damage brings a claim from the customer, on top of what the game takes off the pay. 0 = no claims.</div></div>
+    <div class="field"><label>Cargo claim size (x damaged value)</label><input name="cargo_claim_x" type="number" step="0.1" min="0" max="10" value="{{ S.cargo_claim_x }}"><div class="hint">The claim is the load's pay x the damage x this. 1 = the value of the damaged part.</div></div>
+    <div class="field"><label>Driver's share of a cargo claim (%)</label><input name="cargo_claim_driver_pct" type="number" step="1" min="0" max="100" value="{{ S.cargo_claim_driver_pct }}"><div class="hint">Taken from the driver's bank account (when drivers pay their own fines). 0 = the company pays it all.</div></div>
+    <div class="field"><label>Paid time off: driving hours per paid day</label><input name="pto_hours" type="number" step="1" min="0" max="1000" value="{{ S.pto_hours }}"><div class="hint">Drivers earn a paid day off for every this many hours driven, and can use them when booking time off. 0 = no paid time off.</div></div>
+    <div class="field"><label>Paid day off pays</label><input name="pto_day_pay" type="number" step="1" min="0" max="100000" value="{{ S.pto_day_pay }}"></div>
+    <div class="field"><label>Annual truck inspection every (days)</label><input name="inspection_due_days" type="number" step="1" min="0" max="3650" value="{{ S.inspection_due_days }}"><div class="hint">Counted from the truck's last inspection logged in Fleet. Overdue trucks are flagged and fined at roadside inspections. 0 = off.</div></div>
+    <div class="field"><label>Overdue inspection fine</label><input name="inspection_overdue_fine" type="number" step="1" min="0" max="100000" value="{{ S.inspection_overdue_fine }}"></div>
+    <div class="field"><label>Fuel-efficiency bonus per load</label><input name="fuel_bonus" type="number" step="1" min="0" max="100000" value="{{ S.fuel_bonus }}"><div class="hint">Paid when a load burns less fuel per distance than the fleet's 90-day average. Owner-operators get none. 0 = off.</div></div>
+    <div class="field"><label>{{ uf.fuel_bonus_min_km.label }}</label><input name="fuel_bonus_min_km" type="number" step="any" min="1" value="{{ uf.fuel_bonus_min_km.value }}"></div>
+    <div class="field"><label>Truck warranty price (% of the truck's value)</label><input name="warranty_pct" type="number" step="0.5" min="0" max="50" value="{{ S.warranty_pct }}"><div class="hint">A warranty covers a truck's repairs, after insurance, up to 5 times its price. 0 = no warranties for sale.</div></div>
+    <div class="field"><label>Truck warranty length (months)</label><input name="warranty_months" type="number" step="1" min="1" max="120" value="{{ S.warranty_months }}"></div>
+    <div class="field"><label>Driver commission % of revenue</label><input name="driver_commission_pct" type="number" step="0.5" min="0" max="100" value="{{ S.driver_commission_pct }}"></div>
+    <div class="field"><label>Repair cost per 1% wear</label><input name="repair_cost_per_pct" type="number" step="1" min="0" value="{{ S.repair_cost_per_pct }}"><div class="hint">Prices every repair: in-game repairs (per 1% of wear removed) and Record maintenance repairs (the truck's current wear across engine, transmission, cabin, chassis and wheels). Default 40.</div></div>
+    <div class="field"><label>Repair reminder at % wear</label><input name="wear_soon_pct" type="number" step="1" min="1" max="25" value="{{ S.wear_soon_pct }}"><div class="hint">When a truck's most worn part reaches this, the Owner, Managers and its driver are told to repair it soon; at 25% (where a roadside inspection puts it out of service) they're told to repair it now. Default 10.</div></div>
+    <div class="field"><label>Worn truck at % permanent wear</label><input name="worn_truck_pct" type="number" step="1" min="1" max="100" value="{{ S.worn_truck_pct }}"><div class="hint">Hired drivers' trucks on the Fleet and Trucks pages are flagged "worn: think about replacing it" when any part's permanent wear (what no repair can fix) reaches this. Default 15.</div></div>
+    <div class="field"><label>Inspection defect repair</label><input name="dvir_repair_per_defect" type="number" step="0.01" min="0" value="{{ S.dvir_repair_per_defect }}"><div class="hint">Charged per defect when a manager marks a pre/post-trip report repaired. Default 250.</div></div>
+    <div class="field"><label>Service price</label><input name="maint_price_service" type="number" step="0.01" min="0" value="{{ S.maint_price_service }}"><div class="hint">Record maintenance (Fleet page) always charges these prices and they can't be changed there. Default 800.</div></div>
+    <div class="field"><label>Tyres price</label><input name="maint_price_tyres" type="number" step="0.01" min="0" value="{{ S.maint_price_tyres }}"><div class="hint">Default 2,400.</div></div>
+    <div class="field"><label>Inspection price</label><input name="maint_price_inspection" type="number" step="0.01" min="0" value="{{ S.maint_price_inspection }}"><div class="hint">Default 150.</div></div>
+    <div class="field"><label>Wash price</label><input name="maint_price_wash" type="number" step="0.01" min="0" value="{{ S.maint_price_wash }}"><div class="hint">Default 40.</div></div>
+    <div class="field"><label>Upgrade price</label><input name="maint_price_upgrade" type="number" step="0.01" min="0" value="{{ S.maint_price_upgrade }}"><div class="hint">Default 0 (free) - set a price if upgrades should cost money.</div></div>
+    <div class="field"><label>{{ uf.xp_per_km.label }}</label><input name="xp_per_km" type="number" step="any" min="0" value="{{ uf.xp_per_km.value }}"></div>
+    <div class="field"><label>{{ uf.xp_per_tonne.label }}</label><input name="xp_per_tonne" type="number" step="any" min="0" value="{{ uf.xp_per_tonne.value }}"></div>
+    <div class="field"><label>{{ uf.speeding_tolerance_kmh.label }}</label><input name="speeding_tolerance_kmh" type="number" step="any" min="0" max="{{ 31 if current_units() == 'imperial' else 50 }}" value="{{ uf.speeding_tolerance_kmh.value }}"></div>
+    <div class="field"><label>{{ uf.nl_short_km.label }}</label><input name="nl_short_km" type="number" step="1" min="0" max="{{ 6213 if current_units() == 'imperial' else 10000 }}" value="{{ uf.nl_short_km.value }}"><div class="hint">Best Short Loads lists the jobs with a loaded drive under this, for a shorter trip. 0 = 500 mi (800 km).</div></div>
+  </div>
+  <div class="fields"><div class="field"><label>A driver's bank account starts with</label><input name="bank_opening" type="number" min="0" step="100" value="{{ S.bank_opening }}"><div class="hint">Given once, when a member's account opens. It doesn't come out of the company account.</div></div></div>
+  {{ check('fuel_price_game', "Use the game's own diesel prices", 'Each fill-up is charged at the price in the state or country the truck is in.') }}
+  {{ check('personal_loans', 'Drivers can take personal loans', "The money goes into the driver's own bank account and is paid back from it every Friday. Loans already taken carry on when you turn this off.") }}
+  {{ check('auto_charge_repairs', 'Charge in-game repairs to the company account') }}
+  {{ check('drivers_pay_fines', 'Drivers pay their own fines', "Game fines, Hours of Service, inspection report and roadside inspection fines come out of the driver's bank account. Off: the company pays them.") }}
+  {{ check('household_bills', 'Drivers pay household bills', 'Every Friday after payday, the home, insurance, food, car and other bills each member picks on their Household page come out of their own bank account. Off: nobody pays them.') }}
+  <div class="fields"><div class="field"><label>Household costs ×</label><input name="household_scale" type="number" min="0" max="10" step="0.05" value="{{ S.household_scale }}"><div class="hint">Multiplies every household bill. 1 is the normal price, 0.5 half, 2 double.</div></div>
+  <div class="field"><label>Home time bonus</label><input name="household_home_bonus" type="number" min="0" max="10000" step="5" value="{{ S.household_home_bonus }}"><div class="hint">With household bills on, paid by the company on payday to a member whose last drive of the week ended in the state (country) they live in. 0 = none.</div></div></div>
+  {{ check('owner_operators', 'Drivers can become owner-operators', "From My Bank, a driver buys or leases their own truck. They keep a bigger share of each load and pay their own fuel, repairs and truck insurance.") }}
+  <div class="fields"><div class="field"><label>Owner-operator share of a load (%)</label><input name="oo_share" type="number" min="40" max="95" step="1" value="{{ S.oo_share }}"><div class="hint">What an owner-operator is paid of each load's pay, instead of the pay per distance and commission.</div></div>
+  <div class="field"><label>Owner-operator truck insurance a week</label><input name="oo_insurance" type="number" min="0" max="10000" step="5" value="{{ S.oo_insurance }}"><div class="hint">Taken from the owner-operator's bank account every Friday.</div></div></div>
+  {{ check('oo_apply', 'Owner-operators can apply on contract', "The Apply page offers \"Owner-operator on contract\": they bring their own truck and, once accepted, are paid the owner-operator share from their first load (while owner-operators are turned off, they're paid as a company driver).") }}
+  <div class="fields"><div class="field"><label>Owner-operator contract length (weeks)</label><input name="oo_contract_weeks" type="number" min="0" max="520" step="1" value="{{ S.oo_contract_weeks }}"><div class="hint">0 = no end date. A week before it ends, the owner-operator and Managers are reminded; renew it on their profile.</div></div></div>
+  <div id="profit-share" style="margin:6px 0 14px"><b>Profit share</b>
+  {{ check('profit_share_on', 'Share part of each profitable month with the drivers', "After a month with a profit, a run is prepared on the Profit Share page (Finance menu). Nobody is paid until the Owner or a Manager approves it; the Owner and owner-operators aren't included.") }}
+  <div class="fields"><div class="field"><label>Share of the month's profit (%)</label><input name="profit_share_pct" type="number" min="0" max="50" step="0.5" value="{{ S.profit_share_pct }}"></div>
+  <div class="field"><label>Split it</label><select name="profit_share_split">{% for k, l in (('loads', 'by loads delivered'), ('revenue', 'by revenue earned'), ('equal', 'equally')) %}<option value="{{ k }}" {{ 'selected' if (S.profit_share_split or 'loads') == k }}>{{ l }}</option>{% endfor %}</select></div></div></div>
+  <div class="fields"><div class="field"><label>Income tax on drivers' pay (%)</label><input name="income_tax_pct" type="number" min="0" max="60" step="0.5" value="{{ S.income_tax_pct }}"><div class="hint">Taken from each payday and shown on the pay slip and the tax summary. 0 = none.</div></div>
+  <div class="field"><label>Company tax on the year's profit (%)</label><input name="company_tax_pct" type="number" min="0" max="60" step="0.5" value="{{ S.company_tax_pct }}"><div class="hint">The yearly return on the Finance page uses it.</div></div></div>
+  <div class="fields"><div class="field"><label>Truck insurance a week, per truck ({{ S.currency or '$' }})</label><input name="truck_insurance_weekly" type="number" min="0" max="10000" step="5" value="{{ S.truck_insurance_weekly }}"><div class="hint">The company pays it every Friday for each of its trucks while an insurance policy is in force (Insurance page). This is the price at a 500 deductible and 5% share; more cover costs more. 0 turns it off.</div></div></div>
+  <div class="fields"><div class="field"><label>Per diem a day away from home ({{ S.currency or '$' }})</label><input name="per_diem" type="number" min="0" max="10000" step="1" value="{{ S.per_diem }}"><div class="hint">Paid with payday for each day a driver ended outside their home city's state or country (Household page). Not taxed. 0 turns it off.</div></div>
+  <div class="field"><label>Savings interest (% a year)</label><input name="savings_apr" type="number" min="0" max="20" step="0.1" value="{{ S.savings_apr }}"><div class="hint">Paid on drivers' savings every Friday (My Bank).</div></div>
+  <div class="field"><label>Savings for a credit nudge ({{ S.currency or '$' }})</label><input name="savings_credit_min" type="number" min="0" step="100" value="{{ S.savings_credit_min }}"><div class="hint">Keeping at least this much in savings at payday helps the driver's credit score.</div></div></div>
+  <div class="fields"><div class="field"><label>Payment terms for customers</label><select name="invoice_terms">{% for d in ('0', '7', '15', '30', '60') %}<option value="{{ d }}" {{ 'selected' if (S.invoice_terms or '0') == d }}>{{ 'Paid at delivery' if d == '0' else 'Net ' ~ d ~ ' days' }}</option>{% endfor %}</select><div class="hint">With terms, a delivered load's pay comes in when the shipper pays its invoice (Invoices page). Trusted customers pay on time, poor ones late.</div></div>
+  <div class="field"><label>Factoring fee (%)</label><input name="invoice_factor_pct" type="number" min="0" max="20" step="0.5" value="{{ S.invoice_factor_pct }}"><div class="hint">What "Get paid now" on an open invoice costs.</div></div></div>
+  <div class="fields"><div class="field"><label>Retirement match (% of what the driver puts in)</label><input name="retire_match_pct" type="number" min="0" max="200" step="5" value="{{ S.retire_match_pct }}"><div class="hint">The company adds this to each driver's retirement contribution. 0 = no match.</div></div>
+  <div class="field"><label>Match up to (% of pay)</label><input name="retire_match_cap" type="number" min="0" max="15" step="0.5" value="{{ S.retire_match_cap }}"><div class="hint">Contributions above this share of pay get no match.</div></div>
+  <div class="field"><label>Retirement growth (% a year)</label><input name="retire_return" type="number" min="0" max="15" step="0.5" value="{{ S.retire_return }}"><div class="hint">Added to the retirement accounts every Friday.</div></div>
+  <div class="field"><label>Weeks until the match is the driver's</label><input name="retire_vest_weeks" type="number" min="0" max="260" step="1" value="{{ S.retire_vest_weeks }}"><div class="hint">Vesting: a driver who leaves sooner loses the company's part. 0 = at once.</div></div>
+  <div class="field"><label>Years in the plan before taking money out costs no penalty</label><input name="retire_free_years" type="number" min="0" max="50" step="0.5" value="{{ S.retire_free_years }}"><div class="hint">After this long since a driver's first money went in, the 5% early withdrawal penalty no longer applies (income tax still does). 0 = never penalty-free. Default 2.</div></div></div>
+  {{ check('brokers_on', 'Load brokers offer extra pay on lanes the company drives (Brokers page)') }}
+  {{ check('growth_on', 'Company growth spending: training, marketing, upgrades, fuel contracts, driver perks, investments') }}
+  <div class="fields"><div class="field"><label>Emergency reserve target ({{ S.currency or '$' }})</label><input name="reserve_target" type="number" min="0" step="1000" value="{{ S.reserve_target }}"><div class="hint">While the reserve (Investments page) holds at least this, the truck insurance is 10% cheaper. 0 = no discount.</div></div></div>
+  {{ check('require_manual_approval', 'Manual jobs from drivers need manager approval') }}
+  <button class="btn primary">Save</button></form>
+
+{% elif tab == 'telemetry' %}
+<form method="post" action="/telemetry/restart" id="tracker-restart" hidden>{{ csrf() }}<input type="hidden" name="next" value="/settings?tab=telemetry"></form>
+<div class="grid g2">
+<form method="post" class="card">{{ csrf() }}<input type="hidden" name="section" value="telemetry">
+  <h2>Telemetry source</h2>
+  <p class="small muted">Status: <b>{{ status }}</b> · {{ "{:,}".format(frames) }} frames read this session.
+    <button class="btn sm ghost" form="tracker-restart" title="Start the tracker afresh (no need to restart Fleet Manager Pro)">{{ icon('refresh') }}Restart the tracker</button></p>
+  <div class="field"><label>Source</label><select name="telemetry_mode">
+    <option value="auto" {{ 'selected' if S.telemetry_mode=='auto' }}>Game (scs-telemetry.dll)</option>
+    <option value="demo" {{ 'selected' if S.telemetry_mode=='demo' }}>Demo simulator (no game needed)</option>
+    <option value="off" {{ 'selected' if S.telemetry_mode=='off' }}>Off</option></select>
+    <div class="hint">The demo simulator drives a Kenworth W900 between real ATS cities, with tolls, fines, refuels and deliveries — every job and transaction it creates is real data in your logbook.</div></div>
+  <div class="field"><label>Credit this PC's telemetry to</label><select name="telemetry_user_id">{% for d in drivers %}<option value="{{ d.id }}" {{ 'selected' if S.telemetry_user_id == d.id|string }}>{{ d.display_name }}</option>{% endfor %}</select></div>
+  {{ check('auto_create_trucks', 'Add trucks to the fleet automatically when first driven') }}
+  {{ check('agent_jobs_need_approval', "Hold every remote driver's delivery for manager approval",
+           'Deliveries that fail the anti-cheat checks are always held, whoever drove them.') }}
+  <button class="btn primary">Save</button>
+</form>
+{% if can('owner') and game_start %}
+<div class="card" id="game-start"><h2>Start with the game</h2>
+  <p class="small muted">A batch file that starts Fleet Manager Pro in the background (if it isn't running yet) and then
+    the game, so you never forget to start it. Double-click it instead of the game, or set it as the game's launch
+    option in Steam so pressing <b>Play</b> starts both.</p>
+  {% for g in game_start %}
+  <div class="cmd-box" style="padding:8px 0;border-bottom:1px solid var(--line-soft)">
+    <div class="between"><b>{{ g.name }}</b>
+      <div class="row" style="gap:8px">
+        <form method="post" action="/settings/game-start">{{ csrf() }}<input type="hidden" name="game" value="{{ g.game }}">
+          <button class="btn sm {{ 'primary' if not g.path }}">{{ 'Put it on my Desktop again' if g.path else 'Put it on my Desktop' }}</button></form>
+        <a class="btn sm" href="/settings/game-start/{{ g.game }}.bat">{{ icon('download') }}Download</a>
+      </div></div>
+    {% if g.path %}
+    <div class="small faint mono" style="margin-top:4px">{{ g.path }}</div>
+    <p class="small muted" style="margin:6px 0 4px">For Steam: right-click {{ g.short }} in your Library, <b>Properties</b>, <b>General</b>,
+      and paste this into <b>Launch options</b>:</p>
+    <textarea class="cmd-line mono" readonly rows="2" aria-label="{{ g.short }} launch option">{{ g.launch }}</textarea>
+    <button type="button" class="btn sm copy-btn" style="margin-top:4px">Copy the line</button>
+    {% endif %}
+  </div>
+  {% endfor %}
+  <p class="small muted" style="margin-top:8px">Moved the file? Put it on the Desktop again, or change the path in Steam to where it is now.</p>
+</div>
+<script>
+document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventListener("click", () => {
+  const i = b.closest(".cmd-box").querySelector(".cmd-line"); i.select();
+  (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).catch(() => document.execCommand("copy"));
+  b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy the line"; }, 1500);
+}));
+</script>
+{% endif %}
+<div class="card"><h2>Game plugin</h2>
+  <p class="small muted">Fleet Manager Pro reads the bundled <code>plugin\scs-telemetry.dll</code> (MIT licence) through its shared memory. It must be in the game's <code>bin\win_x64\plugins</code> folder.</p>
+  {% for g in plugin.games %}<form method="post" action="/settings/plugin-install" class="between" style="padding:8px 0;border-bottom:1px solid var(--line-soft)">{{ csrf() }}<input type="hidden" name="dir" value="{{ g.dir }}">
+    <div><b>{{ g.name }}</b> {{ status_badge(g.state|replace(' ','_')) }}<div class="small faint mono">{{ g.dir }}</div></div>
+    <button class="btn sm {{ 'primary' if g.state != 'installed' }}">{{ 'Reinstall' if g.state == 'installed' else 'Install' }}</button></form>
+  {% else %}<p class="muted">No Steam copy of ATS or ETS2 found. Copy <code>plugin\scs-telemetry.dll</code> into <code>&lt;game folder&gt;\bin\win_x64\plugins\</code> (create the folder if needed).</p>{% endfor %}
+  <form method="post" action="/settings/plugin-install" class="row" style="margin-top:10px;flex-wrap:nowrap">{{ csrf() }}
+    <input name="game_dir" placeholder="Other game folder, e.g. D:\Games\American Truck Simulator" maxlength="400"><button class="btn sm">Install here</button></form>
+  <p class="small muted" style="margin-top:10px">After installing, start the game and click <b>OK</b> on the "advanced SDK features" message.</p>
+  <h3 style="margin-top:14px">Remote drivers</h3>
+  <p class="small muted">Press <b>Let other PCs in</b> on <a href="/drivers/connect">Connect a driver</a>, once. Other PCs then open
+  <code>https://THIS-PC:8760</code> (encrypted; the browser shows a one-time warning because the certificate is self-made).
+  Each driver's profile page shows the exact agent command with their token and this server's fingerprint.</p>
+  {% if lan_pin %}<p class="small muted">Certificate fingerprint: <span class="mono" style="word-break:break-all">{{ lan_pin }}</span></p>{% endif %}
+  <p class="small muted"><a href="/drivers/connect">Connect a driver</a> walks you through it and builds each driver's command for you.</p>
+  <form method="post" style="margin-top:10px">{{ csrf() }}<input type="hidden" name="section" value="telemetry">
+    <div class="field"><label for="allowed_hosts">Allowed host names</label>
+      <input id="allowed_hosts" name="allowed_hosts" value="{{ S.allowed_hosts or '' }}" maxlength="400" placeholder="e.g. mycompany.ddns.net, fleet.example.com">
+      <div class="hint">Names other PCs may use to reach this PC, separated by commas: for example a free dynamic-DNS name that
+        always points at your home internet address. IP addresses and this PC's own name always work. Anything else is
+        refused, which stops other websites reaching Fleet Manager Pro through your browser.</div></div>
+    <button class="btn sm primary">Save host names</button>
+  </form>
+</div>
+</div>
+
+{% elif tab == 'compliance' %}
+<form method="post" class="card" style="max-width:820px">{{ csrf() }}<input type="hidden" name="section" value="compliance">
+  <h2>ELD / Hours of Service</h2>
+  {{ check('hos_enabled', 'Keep an electronic logbook and enforce Hours of Service', 'Duty status comes from telemetry on in-game time.') }}
+  <div class="fields">
+    <div class="field"><label>ATS rules</label><select name="hos_rules_ats"><option value="us70" {{ 'selected' if S.hos_rules_ats=='us70' }}>US 70-hour / 8-day</option><option value="us60" {{ 'selected' if S.hos_rules_ats=='us60' }}>US 60-hour / 7-day</option></select></div>
+    <div class="field"><label>ETS2 rules</label><select name="hos_rules_ets2"><option value="eu">EU 561/2006</option></select></div>
+    <div class="field"><label>Fine per HOS violation</label><input name="hos_fine" type="number" min="0" step="50" value="{{ S.hos_fine }}"></div>
+  </div>
+  <h2 style="margin-top:8px">DVIR</h2>
+  {{ check('dvir_required', 'Require a pre-trip inspection (DVIR) within 24 game-hours before picking up a load, or in the grace period just after it') }}
+  <div class="fields"><div class="field"><label>Missing pre-trip fine</label><input name="dvir_fine" type="number" min="0" step="50" value="{{ S.dvir_fine }}"></div>
+    <div class="field"><label>Pre-trip grace after a load starts (game minutes)</label><input name="dvir_grace_min" type="number" min="0" max="1440" step="1" value="{{ S.dvir_grace_min or 15 }}">
+      <span class="hint">Quick jobs start with the truck already on the road. A pre-trip report filed this many game minutes after the load starts still counts. 0 = it must be filed before the load.</span></div></div>
+  <h2 style="margin-top:8px">Fuel &amp; AdBlue</h2>
+  {{ check('fluid_alerts', 'Low fuel / AdBlue alerts', "Notify the driver and every Owner and Manager when a truck's fuel or AdBlue drops to the game's warning level.") }}
+  <h2 style="margin-top:8px">Roadside inspections</h2>
+  {{ check('inspections_enabled', 'Random roadside (DOT) inspections during loads') }}
+  <div class="fields">
+    <div class="field"><label>Chance per load (%)</label><input name="inspection_chance_pct" type="number" min="0" max="100" step="1" value="{{ S.inspection_chance_pct }}"></div>
+    <div class="field"><label>Out-of-service fine</label><input name="oos_fine" type="number" min="0" step="100" value="{{ S.oos_fine }}"></div>
+  </div>
+  <h2 style="margin-top:8px">Driver's licences</h2>
+  {{ check('licence_enabled', "Drivers need a driver's licence", 'Drivers pass a two in-game-hour drivers test and get 12 points. Offences cost points; at zero the licence is suspended. Nobody has a licence until they pass the test, or you issue one on the CDL page.') }}
+  {{ check('licence_block', 'Hold back drivers without a licence', "They can't claim contracts, and loads they start are held until a manager approves the pay.") }}
+  {{ check('licence_tickets', 'Drivers pay a traffic ticket for every offence', "Taken from the driver's own bank account. An offence the driver already paid a fine for gets no extra ticket.") }}
+  <div class="fields">
+    <div class="field"><label>Fine to clear all points</label><input name="licence_fine" type="number" min="0" step="100" value="{{ S.licence_fine }}"></div>
+    <div class="field"><label>Real minutes of speeding per point</label><input name="licence_speed_min" type="number" min="1" max="120" step="1" value="{{ S.licence_speed_min }}"></div>
+    <div class="field"><label>Hours to wait after a failed test</label><input name="licence_retest_hours" type="number" min="0" max="720" step="1" value="{{ S.licence_retest_hours }}"></div>
+  </div>
+  <button class="btn primary">Save</button></form>
+
+{% elif tab == 'integrations' %}
+<form method="post" class="card" style="max-width:820px">{{ csrf() }}<input type="hidden" name="section" value="integrations">
+  <h2>Discord webhook</h2>
+  <div class="field"><label>Webhook URL</label><input name="discord_webhook" value="{{ S.discord_webhook }}" placeholder="https://discord.com/api/webhooks/…" maxlength="300">
+    <div class="hint">Discord → Server Settings → Integrations → Webhooks → New Webhook → Copy URL.</div></div>
+  {{ check('webhook_on_delivery', 'Post every delivery') }}
+  {{ check('webhook_on_event', 'Post announcements, events and contracts') }}
+  {{ check('webhook_on_achievement', 'Post when a driver earns an achievement') }}
+  {{ check('weekly_recap', 'Post the week in review every week (loads, distance, profit, top driver, records broken)') }}
+  <div class="field" style="max-width:260px"><label>Post it on</label><select name="weekly_recap_day">
+    {% for d in ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'] %}<option value="{{ loop.index0 }}" {{ 'selected' if (S.weekly_recap_day or '0') == loop.index0|string }}>{{ d }}</option>{% endfor %}</select>
+    <div class="hint">From 9:00 on that day, while Fleet Manager Pro is running. Reports shows the same text, with a button to post it now.</div></div>
+  <h3 style="margin:18px 0 6px">New driver applications</h3>
+  {{ check('webhook_on_application', 'Post each new driver application') }}
+  <div class="field"><label>Applications webhook URL (optional)</label><input name="webhook_applications" value="{{ S.webhook_applications }}" placeholder="Blank = the webhook above" maxlength="300">
+    <div class="hint">Make a webhook in a staff-only channel so applications aren't posted where every driver sees them.</div></div>
+  <div class="row"><button class="btn primary">Save</button></div></form>
+<div class="row" style="gap:8px;margin-top:10px">
+  <form method="post" action="/settings/webhook-test">{{ csrf() }}<button class="btn">Send test message</button></form>
+  <form method="post" action="/settings/webhook-test">{{ csrf() }}<input type="hidden" name="which" value="applications"><button class="btn">Test the applications webhook</button></form>
+</div>
+
+<div class="card" id="discord-bot" style="max-width:820px;margin-top:16px">
+  <div class="card-head"><h2>Discord bot: slash commands</h2>
+    <span class="right badge {{ 'ok' if bot.status == 'online' else ('bad' if bot.status == 'error' else ('warn' if bot.status == 'connecting' else '')) }}" id="bot-status">
+      {{ {'online': 'online', 'connecting': 'connecting…', 'error': 'not connected', 'off': 'off'}.get(bot.status, bot.status) }}</span></div>
+  <p class="small muted" style="margin:0 0 10px">Your own bot answers <b>/stats</b>, <b>/leaderboard</b>, <b>/nextload</b> and <b>/driver</b> in your
+    Discord server, straight from the company's data. It's online while Fleet Manager Pro is running on this PC.</p>
+  {% if bot.status == 'online' %}<p class="small" style="margin:0 0 10px">Connected as <b>{{ bot.bot }}</b> in {{ bot.guilds }} server{{ '' if bot.guilds == 1 else 's' }}{% if bot.answered %} · {{ bot.answered }} command{{ '' if bot.answered == 1 else 's' }} answered since it started{% endif %}.</p>{% endif %}
+  {% if bot.detail %}<div class="flash {{ 'error' if bot.status == 'error' else 'info' }}" style="margin:0 0 10px">{{ bot.detail }}</div>{% endif %}
+  {% if can('owner') %}
+  <form method="post" action="/settings/discord-bot">{{ csrf() }}
+    <div class="field"><label>Bot token</label>
+      <input name="discord_bot_token" type="password" autocomplete="off" spellcheck="false" maxlength="200"
+        placeholder="{{ 'Saved. Paste a new token only to replace it' if bot.has_token else 'Paste the token from the Developer Portal (Bot > Reset Token)' }}">
+      <div class="hint">Kept in the company's data on this PC and never shown again. Anyone with the token can control the bot, so don't share it.</div></div>
+    <label class="check"><input type="checkbox" name="discord_bot_on" value="1" {{ 'checked' if bot.on }}> Connect the bot</label>
+    <label class="check"><input type="checkbox" name="discord_bot_money" value="1" {{ 'checked' if bot.money }}> Show money in answers (revenue and profit)</label>
+    <div class="row" style="gap:8px;margin-top:10px"><button class="btn primary">Save</button>
+      {% if bot.invite %}<a class="btn" href="{{ bot.invite }}" target="_blank" rel="noopener">Add the bot to your server</a>{% endif %}</div>
+  </form>
+  {% if bot.has_token %}<form method="post" action="/settings/discord-bot" style="margin-top:8px">{{ csrf() }}<input type="hidden" name="remove" value="1">
+    <button class="btn ghost sm" data-confirm="Remove the bot token? The bot goes offline and stops answering.">Remove the bot token</button></form>{% endif %}
+  {% else %}<p class="small muted">Only the Owner can set up the bot.</p>{% endif %}
+  <details style="margin-top:12px"><summary><b>How to make your bot (5 minutes)</b></summary>
+    <ol class="small" style="line-height:1.7;padding-left:18px">
+      <li>Open <b>discord.com/developers/applications</b>, sign in and press <b>New Application</b>. Give it your company's name.</li>
+      <li>Open <b>Bot</b>, press <b>Reset Token</b> and copy the token. Paste it above, tick <b>Connect the bot</b> and press <b>Save</b>.
+        No privileged intents are needed: leave those switches off.</li>
+      <li>When it says <b>online</b>, press <b>Add the bot to your server</b> and choose your server.</li>
+      <li>In your server type <b>/</b>: the four commands are listed under your bot. New commands can take a minute to appear the first time.</li>
+      <li>Drivers put their Discord username on <b>My Profile</b> so <b>/driver</b> and <b>/nextload</b> know who they are.
+        <b>/nextload</b> reads their save game on this PC, so it works for saves linked on the Save Money page.</li>
+    </ol></details>
+</div>
+
+{% set chat_label = {'online': 'answering', 'connecting': 'connecting…', 'waiting': 'waiting', 'error': 'not connected', 'off': 'off'} %}
+<div class="card" id="stream-chat" style="max-width:820px;margin-top:16px">
+  <div class="card-head"><h2>Stream chat commands</h2>
+    <span class="right row" style="gap:6px">
+    {% for p, name in (('twitch', 'Twitch'), ('youtube', 'YouTube')) %}{% set s = chat[p] %}
+      <span class="badge {{ 'ok' if s.status == 'online' else ('bad' if s.status == 'error' else ('warn' if s.status in ('connecting', 'waiting') else '')) }}" id="chat-{{ p }}-status">
+        {{ name }}: {{ chat_label.get(s.status, s.status) }}</span>{% endfor %}</span></div>
+  <p class="small muted" style="margin:0 0 10px">Viewers type
+    {% for c in chat.all_cmds %}<b>!{{ c }}</b>{{ ', ' if not loop.last }}{% endfor %} in your Twitch or YouTube live chat and your own
+    account answers from the game on this PC: the cargo, the route, the drive time and the truck. Pay and profit are never posted.</p>
+  {% for p, name in (('twitch', 'Twitch'), ('youtube', 'YouTube')) %}{% set s = chat[p] %}
+    {% if s.signed_in %}<p class="small" style="margin:0 0 6px"><b>{{ name }}</b>: signed in{% if s.account %} as <b>{{ s.account }}</b>{% endif %}{% if s.answered %} · {{ s.answered }} command{{ '' if s.answered == 1 else 's' }} answered since it started{% endif %}.</p>{% endif %}
+    {% if s.detail %}<div class="flash {{ 'error' if s.status == 'error' else 'info' }}" style="margin:0 0 8px">{{ name }}: {{ s.detail }}</div>{% endif %}
+    {% if s.pending %}<div class="flash info chat-pending" data-p="{{ p }}" style="margin:0 0 8px">
+      To connect {{ name }}, open <a href="{{ s.pending.url }}" target="_blank" rel="noopener"><b>{{ s.pending.url }}</b></a>
+      and type the code <b class="mono" style="font-size:1.2em;letter-spacing:2px">{{ s.pending.user_code }}</b>. This page updates when you've approved it.</div>{% endif %}
+  {% endfor %}
+  {% if can('owner') %}
+  <form method="post" action="/settings/stream-chat">{{ csrf() }}
+    <div class="grid g2">
+      <div class="field"><label>Twitch client ID</label>
+        <input name="twitch_client_id" autocomplete="off" spellcheck="false" maxlength="120"
+          placeholder="{{ 'Saved. Paste a new one only to replace it' if chat.twitch.has_client else 'From dev.twitch.tv > Your Console > Applications' }}"></div>
+      <div class="field"><label>YouTube (Google) client ID</label>
+        <input name="yt_client_id" autocomplete="off" spellcheck="false" maxlength="120"
+          placeholder="{{ 'Saved. Paste a new one only to replace it' if chat.youtube.has_client else 'From console.cloud.google.com > Credentials' }}"></div>
+      <div class="field"></div>
+      <div class="field"><label>YouTube (Google) client secret</label>
+        <input name="yt_client_secret" type="password" autocomplete="off" spellcheck="false" maxlength="120"
+          placeholder="{{ 'Saved. Paste a new one only to replace it' if chat.youtube.has_secret else 'Shown next to the client ID' }}"></div>
+    </div>
+    <div class="hint" style="margin:-4px 0 10px">Kept in the company's data on this PC and never shown again. The sign-in tokens are too.</div>
+    <div class="field"><label>Commands</label>
+      <div class="row" style="gap:14px;flex-wrap:wrap">{% for c, what in chat.all_cmds.items() %}
+        <label class="check"><input type="checkbox" name="cmd_{{ c }}" value="1" {{ 'checked' if c in chat.cmds }}> <b>!{{ c }}</b> <span class="muted small">{{ what }}</span></label>{% endfor %}</div></div>
+    <div class="field" style="max-width:260px"><label>Wait between answers to the same command (seconds)</label>
+      <input name="cooldown" type="number" min="5" max="300" value="{{ chat.cooldown }}">
+      <div class="hint">YouTube always waits at least 30 seconds, to stay inside its daily quota.</div></div>
+    {% if chat.twitch.signed_in %}<label class="check"><input type="checkbox" name="twitch_on" value="1" {{ 'checked' if chat.twitch.on }}> Answer in my Twitch chat</label>{% endif %}
+    {% if chat.youtube.signed_in %}<label class="check"><input type="checkbox" name="yt_on" value="1" {{ 'checked' if chat.youtube.on }}> Answer in my YouTube live chat</label>{% endif %}
+    <div class="row" style="gap:8px;margin-top:10px"><button class="btn primary">Save</button></div>
+  </form>
+  <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
+  {% for p, name in (('twitch', 'Twitch'), ('youtube', 'YouTube')) %}{% set s = chat[p] %}
+    {% if s.has_client and s.has_secret %}<form method="post" action="/settings/stream-chat/{{ p }}/connect">{{ csrf() }}
+      <button class="btn">{{ 'Sign in to ' ~ name ~ ' again' if s.signed_in else 'Connect ' ~ name }}</button></form>{% endif %}
+    {% if s.signed_in %}<form method="post" action="/settings/stream-chat/{{ p }}/disconnect">{{ csrf() }}
+      <button class="btn ghost sm" data-confirm="Sign out of {{ name }}? Fleet Manager Pro stops answering in that chat.">Sign out of {{ name }}</button></form>{% endif %}
+  {% endfor %}</div>
+  {% else %}<p class="small muted">Only the Owner can set up stream chat commands.</p>{% endif %}
+  <details style="margin-top:12px"><summary><b>How to connect Twitch (3 minutes)</b></summary>
+    <ol class="small" style="line-height:1.7;padding-left:18px">
+      <li>Open <b>dev.twitch.tv/console</b>, sign in and press <b>Register Your Application</b>.</li>
+      <li>Name it (for example your channel's name plus "chat"), set the OAuth Redirect URL to <b>http://localhost</b>,
+        Category <b>Chat Bot</b> and Client Type <b>Public</b>. Press <b>Create</b>.</li>
+      <li>Open it with <b>Manage</b>, copy the <b>Client ID</b>, paste it above and press <b>Save</b>.</li>
+      <li>Press <b>Connect Twitch</b>, open the link shown and type the code. Sign in as your streaming account:
+        the answers are posted as that account.</li>
+    </ol></details>
+  <details style="margin-top:8px"><summary><b>How to connect YouTube (10 minutes, once)</b></summary>
+    <ol class="small" style="line-height:1.7;padding-left:18px">
+      <li>Open <b>console.cloud.google.com</b>, make a new project and turn on <b>YouTube Data API v3</b> (APIs &amp; Services &gt; Library).</li>
+      <li>Open <b>OAuth consent screen</b>: choose <b>External</b>, fill in the app name and your email, and add yourself under <b>Test users</b>.</li>
+      <li>Open <b>Credentials</b> &gt; <b>Create credentials</b> &gt; <b>OAuth client ID</b>, type <b>TVs and Limited Input devices</b>.
+        Copy the client ID and secret, paste them above and press <b>Save</b>.</li>
+      <li>Press <b>Connect YouTube</b>, open the link shown and type the code. Google warns that the app isn't verified:
+        it's your own app, so press <b>Continue</b>.</li>
+      <li>Commands start when your live stream starts. Google gives each project 10,000 quota units a day, enough for a long
+        stream with an answer every 30 seconds. While the app is in Testing, Google asks you to sign in again every 7 days.</li>
+    </ol></details>
+</div>
+<script>
+(function () {
+  var waiting = document.querySelectorAll(".chat-pending");
+  if (!waiting.length) return;
+  var t = setInterval(function () {
+    fetch("/settings/stream-chat/status", {credentials: "same-origin"}).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d) return;
+        var still = Array.prototype.some.call(waiting, function (el) { return d[el.dataset.p] && d[el.dataset.p].pending; });
+        if (!still) { clearInterval(t); location.reload(); }
+      }).catch(function () {});
+  }, 3000);
+})();
+</script>
+
+{% elif tab == 'recruitment' %}
+<form method="post" class="card" style="max-width:820px">{{ csrf() }}<input type="hidden" name="section" value="recruitment">
+  {{ check('recruitment_open', 'Accept applications on your online Apply page (link on the Recruitment page)') }}
+  <div id="promote-rules" style="margin:6px 0 14px"><b>Trainee promotion</b>
+  {{ check('promote_on', 'Tell Managers when a trainee is ready to become a Driver', "The role never changes by itself: a Manager presses Promote on the trainee's profile.") }}
+  <div class="fields"><div class="field"><label>Delivered loads needed</label><input name="promote_loads" type="number" min="1" max="1000" value="{{ S.promote_loads }}"></div>
+  <div class="field"><label>Most licence points allowed</label><input name="promote_max_points" type="number" min="0" max="12" value="{{ S.promote_max_points }}"><div class="hint">Only checked when the drivers licence is on.</div></div></div>
+  {{ check('promote_damage_free', 'Only loads with cargo damage under 1% count') }}
+  <div class="fields"><div class="field"><label>Mentor XP per clean trainee load</label><input name="mentor_xp" type="number" min="0" max="10000" value="{{ S.mentor_xp }}"><div class="hint">Pick a trainee's mentor on their profile. 0 = no mentor XP.</div></div></div></div>
+  <div id="referral-rules" style="margin:6px 0 14px"><b>Referral bonus</b>
+  {{ check('referral_on', 'Pay a bonus to members who refer a new driver', "Each member gets a referral link on their profile, and the Apply page asks \"Who referred you?\". The bonus is paid once, on the referrer's next payday, from the company account.") }}
+  <div class="fields"><div class="field"><label>Loads the new driver must deliver</label><input name="referral_loads" type="number" min="1" max="1000" value="{{ S.referral_loads }}"></div>
+  <div class="field"><label>Bonus ({{ S.currency or '$' }})</label><input name="referral_cash" type="number" min="0" step="100" value="{{ S.referral_cash }}"><div class="hint">0 = no cash.</div></div>
+  <div class="field"><label>Bonus XP</label><input name="referral_xp" type="number" min="0" max="100000" value="{{ S.referral_xp }}"></div></div></div>
+  <div id="dotm-rules" style="margin:6px 0 14px"><b>Driver of the Month</b>
+  {{ check('dotm_on', 'Hold a Driver of the Month vote', "In the last days of each month every member except trainees votes for someone who delivered that month. The winner is picked when the month ends.") }}
+  <div class="fields"><div class="field"><label>Voting days at the end of the month</label><input name="dotm_days" type="number" min="1" max="15" value="{{ S.dotm_days }}"></div>
+  <div class="field"><label>Winner's XP</label><input name="dotm_xp" type="number" min="0" max="100000" value="{{ S.dotm_xp }}"></div></div></div>
+  <div id="newcomer-rules" style="margin:6px 0 14px"><b>New members, handbook and accidents</b>
+  {{ check('handbook_block', 'Members must sign the company handbook before using the app', "Until they sign the newest version, members only see the handbook, their profile and notices. Off: they just get a reminder banner. Write the handbook on the Company Handbook page.") }}
+  <div class="fields"><div class="field"><label>Welcome checklist XP</label><input name="welcome_xp" type="number" min="0" max="100000" value="{{ S.welcome_xp }}"><div class="hint">Paid once when a new member finishes the checklist on their dashboard. 0 = none.</div></div>
+  <div class="field"><label>Ask for an accident report at damage of (%)</label><input name="accident_damage_pct" type="number" min="0" max="100" step="1" value="{{ S.accident_damage_pct }}"><div class="hint">Cargo damage or truck wear on one load. 0 = never ask.</div></div></div></div>
+  <div class="field"><label>Text shown on the application page</label><textarea name="recruitment_text" maxlength="1000">{{ S.recruitment_text }}</textarea></div>
+  <button class="btn primary">Save</button></form>
+
+{% elif tab == 'roles' %}
+{% set imp = current_units() == 'imperial' %}{% set owner = can('owner') %}
+<form method="post" action="/roles/builtin" class="card" style="max-width:900px" id="builtin-roles">{{ csrf() }}<h2>Built-in roles</h2>
+  <input type="hidden" name="units" value="{{ current_units() }}">
+  <p class="small muted">A name, a colour for the name tag, and a default pay rate for each built-in role. Renaming only changes
+  what the role is called everywhere; its permissions stay the same (leave the name blank to put the standard one back). Pay comes from
+  the member's own rate first, then their custom role's, then these, then the company's
+  ({{ (S.driver_pay_per_km|float * 1.609344 if imp else S.driver_pay_per_km|float)|money(2) }}/{{ 'mi' if imp else 'km' }}).
+  {% if not owner %}Only the Owner can change Manager and Owner.{% endif %}</p>
+  <table class="small"><thead><tr><th>Role</th><th>Name</th><th>Colour</th><th>Pay per {{ 'mile' if imp else 'km' }} (blank = company's)</th><th class="num">Members</th></tr></thead><tbody>
+  {% for r in builtin_roles() %}{% set locked = r.role in ('admin', 'owner') and not owner %}
+  <tr><td>{% if r.color %}<span class="role-chip" style="--rc:{{ r.color }}">{{ r.name }}</span>{% else %}{{ r.name }}{% endif %}
+      {% if not locked %}<input type="hidden" name="present_{{ r.role }}" value="1">{% endif %}</td>
+    <td><input name="name_{{ r.role }}" value="{{ r.name }}" maxlength="32" placeholder="{{ r.default_name }}" style="max-width:170px"
+      aria-label="Name for the {{ r.default_name }} role" {{ 'disabled' if locked }}>{% if r.name != r.default_name %}<div class="small muted">standard: {{ r.default_name }}</div>{% endif %}</td>
+    <td><label class="check" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" name="use_color_{{ r.role }}" value="1" {{ 'checked' if r.color }} {{ 'disabled' if locked }} aria-label="Use a colour for {{ r.name }}">
+      <input type="color" name="color_{{ r.role }}" value="{{ r.color or '#2a5592' }}" style="width:44px;min-width:44px;height:30px;padding:2px;flex:none" {{ 'disabled' if locked }} aria-label="{{ r.name }} colour"
+        oninput="this.previousElementSibling.checked=true"></label></td>
+    <td><input name="pay_{{ r.role }}" type="number" step="0.01" min="0" style="max-width:140px" aria-label="{{ r.name }} pay"
+      value="{{ ('%.2f'|format(r.pay_per_km * 1.609344 if imp else r.pay_per_km)) if r.pay_per_km is not none }}" {{ 'disabled' if locked }}></td>
+    <td class="num">{{ r.members }}</td></tr>
+  {% endfor %}</tbody></table>
+  <button class="btn primary" style="margin-top:10px">Save built-in roles</button></form>
+<div class="card" style="max-width:900px"><h2>Custom roles</h2>
+  <p class="small muted">Give members your own role names, such as <i>Senior Driver</i> or <i>Fleet Captain</i>. Each role sits on a
+  built-in level and gets exactly that level's permissions; it adds a name, a colour, a description and a default pay rate.
+  A member's own pay rate still comes first. {% if not owner %}Only the Owner can make or change roles on the Manager level.{% endif %}</p>
+  {% for r in custom_roles() %}{% set locked = r.base == 'admin' and not owner %}
+  <form method="post" action="/roles" class="role-row" style="border-top:1px solid var(--line-soft);padding:10px 0">{{ csrf() }}
+    <input type="hidden" name="id" value="{{ r.id }}"><input type="hidden" name="units" value="{{ current_units() }}">
+    <div class="fields">
+      <div class="field"><label>Name</label><input name="name" value="{{ r.name }}" maxlength="32" required {{ 'disabled' if locked }}></div>
+      <div class="field"><label>Level</label><select name="base" {{ 'disabled' if locked }}>{% for b in ['trainee','driver','dispatcher','admin'] if b != 'admin' or owner %}<option value="{{ b }}" {{ 'selected' if b == r.base }}>{{ ROLE_LABELS[b] }}</option>{% endfor %}{% if locked %}<option selected>{{ ROLE_LABELS['admin'] }}</option>{% endif %}</select></div>
+      <div class="field"><label>Colour</label><input name="color" type="color" value="{{ r.color }}" {{ 'disabled' if locked }}></div>
+      <div class="field"><label>Pay per {{ 'mile' if imp else 'km' }} (blank = company's)</label><input name="pay_per_km" type="number" step="0.01" min="0" value="{{ ('%.2f'|format(r.pay_per_km * 1.609344 if imp else r.pay_per_km)) if r.pay_per_km is not none }}" {{ 'disabled' if locked }}></div>
+      <div class="field" style="grid-column:1/-1"><label>Description</label><input name="description" value="{{ r.description }}" maxlength="200" {{ 'disabled' if locked }}></div>
+    </div>
+    <div class="between"><span class="small muted"><span class="role-chip" style="--rc:{{ r.color }}">{{ r.name }}</span> · {{ r.members }} member{{ '' if r.members == 1 else 's' }}</span>
+    {% if not locked %}<span><button class="btn sm primary">Save</button>
+      <button class="btn sm danger" name="delete" value="1" formnovalidate data-confirm="Delete the {{ r.name }} role? {{ r.members }} member(s) will show as {{ ROLE_LABELS[r.base] }} again and keep the same permissions.">Delete</button></span>{% endif %}</div>
+  </form>
+  {% else %}<p class="muted">No custom roles yet.</p>{% endfor %}
+</div>
+<form method="post" action="/roles" class="card" style="max-width:900px">{{ csrf() }}<h2>Add a role</h2><input type="hidden" name="units" value="{{ current_units() }}">
+  <div class="fields">
+    <div class="field"><label>Name *</label><input name="name" maxlength="32" minlength="2" required placeholder="Senior Driver"></div>
+    <div class="field"><label>Level (permissions)</label><select name="base">{% for b in ['trainee','driver','dispatcher','admin'] if b != 'admin' or owner %}<option value="{{ b }}" {{ 'selected' if b == 'driver' }}>{{ ROLE_LABELS[b] }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Colour</label><input name="color" type="color" value="#2a5592"></div>
+    <div class="field"><label>Pay per {{ 'mile' if imp else 'km' }} (blank = company's)</label><input name="pay_per_km" type="number" step="0.01" min="0"></div>
+    <div class="field" style="grid-column:1/-1"><label>Description</label><input name="description" maxlength="200"></div>
+  </div>
+  <button class="btn primary">Add role</button> <span class="small muted">Give a member a role on their profile, under Management.</span></form>
+<form method="post" action="/roles/permissions" class="card" style="max-width:900px" id="permissions">{{ csrf() }}<h2>What each role can do</h2>
+  <p class="small muted">Tick who may do each job. The {{ ROLE_LABELS['owner'] }} can always do everything. A custom role counts as the level it's based on. Settings, roles, firing, promotions, pay raises, profit share and investments always stay with the {{ ROLE_LABELS['owner'] }}{% if not owner %}; only the {{ ROLE_LABELS['owner'] }} can change this grid{% endif %}.</p>
+  <div class="table-wrap"><table><thead><tr><th>Job</th>{% for r in ['trainee','driver','dispatcher','admin'] %}<th class="num">{{ ROLE_LABELS[r] }}</th>{% endfor %}</tr></thead><tbody>
+  {% for p in perm_grid() %}<tr><td><b>{{ p.label }}</b><div class="small muted">{{ p.help }}</div><input type="hidden" name="present_{{ p.key }}" value="1"></td>
+    {% for r in ['trainee','driver','dispatcher','admin'] %}<td class="num"><input type="checkbox" name="{{ p.key }}_{{ r }}" value="1" aria-label="{{ ROLE_LABELS[r] }}: {{ p.label }}"{% if r in p.roles %} checked{% endif %}{% if not owner %} disabled{% endif %}></td>{% endfor %}</tr>{% endfor %}
+  </tbody></table></div>
+  {% if owner %}<button class="btn primary" style="margin-top:10px">Save permissions</button>{% endif %}</form>
+{% elif tab == 'about' %}
+<div class="grid g2">
+<div class="card accent"><div class="card-head"><h2>About Fleet Manager Pro</h2><span class="right badge ok">free</span></div>
+  <dl class="kv">
+    <dt>Version</dt><dd>Fleet Manager Pro {{ VERSION }}</dd>
+    <dt>Licence agreement</dt><dd>{% if S.eula_accepted %}accepted {{ S.eula_accepted[:16] }}{% else %}—{% endif %} · <a href="/licence-agreement">read it</a></dd>
+    <dt>Online company ID</dt><dd class="mono">{{ about.company_id or 'made at the first online sync' }}</dd>
+    <dt>Fleet Manager server</dt><dd class="mono small">{{ about.server }}</dd>
+  </dl>
+  <p class="small muted">Fleet Manager Pro needs no licence key and works fully offline. The server is only used for updates,
+    your online Apply page, the Global Leaderboard and the VTC Finder. The company ID is how the server knows your company;
+    it lives in your company's data, so it moves with it.</p>
+</div>
+<div class="card"><h2>Moving to another PC</h2>
+  <p class="muted">Open <a href="/system#move-pc">System &gt; Move to a new PC</a> and download the move file. Install Fleet Manager Pro
+    on the new PC and choose <b>Restore a move file</b> on its first screen. Everything comes with it: your company, members,
+    history, your Apply page and your place on the Global Leaderboard.</p>
+  <p class="muted">Run your company on one PC at a time: two copies of the same data would both answer for it online.</p>
+</div>
+<div class="card"><div class="card-head"><h2>Updates</h2></div>
+  <p class="muted">Checking for and installing new versions has its own page: <a href="/updates">Updates</a>.</p>
+</div>
+<div class="card"><div class="card-head"><h2>Running in the background</h2></div>
+  <p class="muted">Fleet Manager Pro runs without a window. Its icon sits in the system tray by the clock: click it to open
+    Fleet Manager Pro, right-click it to let other PCs in or to stop it. Start it again from the Start menu.</p>
+  {% if can('admin') %}<form method="post" action="/settings/tray-notify" style="margin-bottom:10px">{{ csrf() }}
+    <label class="check"><input type="checkbox" name="on" value="1"{% if S.tray_notifications != '0' %} checked{% endif %} onchange="this.form.submit()">
+      Windows notifications: the driver on this PC also gets Fleet Manager Pro's notifications (level ups, new trucks,
+      save game matches, fines…) as pop-ups by the clock</label><noscript><button class="btn sm">Save</button></noscript></form>{% endif %}
+  {% if can('owner') %}<form method="post" action="/settings/stop">{{ csrf() }}<button class="btn" data-confirm="Stop Fleet Manager Pro? Deliveries stop being logged and drivers on other PCs are disconnected until you start it again from the Start menu.">Stop Fleet Manager Pro</button></form>{% endif %}
+</div>
+</div>
+
+{% elif tab == 'data' %}
+{% if dissolved %}
+<div class="card" id="new-company" style="max-width:820px;border-color:var(--accent, #1f4e9c);margin-bottom:16px">
+  <h2>Start a new VTC</h2>
+  <p>{{ S.company_name or 'Your company' }} is dissolved. Start a new company here: you stay its Owner, with the same
+    sign-in. It gets a new online ID, so the Apply page, global leaderboard and VTC Finder see a new company.
+    Discord channels and recruiting text start empty.</p>
+  <form method="post" action="/settings/new-company" id="newco-form">{{ csrf() }}
+    <div class="fields">
+      <div class="field" style="grid-column:span 2"><label>New company name *</label><input name="company_name" required maxlength="64"></div>
+      <div class="field"><label>Tag</label><input name="company_tag" maxlength="8" placeholder="FMP"></div>
+      <div class="field" style="grid-column:1/-1"><label>Motto</label><input name="company_motto" maxlength="120" placeholder="Safe miles, on time."></div>
+      <div class="field"><label>Main game</label><select name="default_game"><option value="ats"{% if S.default_game != 'ets2' %} selected{% endif %}>American Truck Simulator</option><option value="ets2"{% if S.default_game == 'ets2' %} selected{% endif %}>Euro Truck Simulator 2</option></select></div>
+      <div class="field"><label>Units</label><select name="units"><option value="imperial"{% if S.units != 'metric' %} selected{% endif %}>Imperial (mi, mph, lb)</option><option value="metric"{% if S.units == 'metric' %} selected{% endif %}>Metric (km, km/h, t)</option></select></div>
+      <div class="field"><label>Currency symbol</label><input name="currency" maxlength="4" value="{{ S.currency or '$' }}"></div>
+    </div>
+    <label class="check"><input type="radio" name="books" value="fresh" checked> Fresh books: start from {{ S.currency or '$' }}{{ '{:,}'.format(STARTING_CAPITAL) }} with no jobs, trucks or garages (the old books are backed up first)</label>
+    <label class="check"><input type="radio" name="books" value="keep"> Carry my books, fleet and logbook over to the new company</label>
+    <div class="field" style="max-width:320px"><label>Your password</label><input name="password" type="password" autocomplete="current-password" required></div>
+    <button class="btn primary" data-confirm="Start the new company now?">Start the new VTC</button>
+  </form>
+</div>
+{% endif %}
+<div class="card" style="max-width:820px;border-color:var(--crimson)">
+  <h2>Clear all company data</h2>
+  <p>Deletes every job, ledger entry, expense, contract, truck, trailer, garage, loan, logbook line, inspection, event,
+    message, achievement, learned map road and audit line. Use it to start the company over, e.g. after testing.</p>
+  <p class="muted"><b>Kept:</b> your Owner account and password, and company settings.
+    A full backup of the database is saved to <code>data\backups</code> first, so this can be undone by restoring that file.</p>
+  <table style="max-width:460px;margin:10px 0"><tbody>{% for label, n in data_counts if n %}<tr><td>{{ label|capitalize }}</td><td class="num">{{ '{:,}'.format(n) }}</td></tr>
+  {% else %}<tr><td class="empty">There is nothing to clear.</td></tr>{% endfor %}</tbody></table>
+  <button class="btn danger" data-open="dlg-clear">Clear all data…</button>
+</div>
+<div class="card" id="dissolve" style="max-width:820px;border-color:var(--crimson);margin-top:16px">
+  <h2>Dissolve the company</h2>
+  <p>Ends the VTC. Every member except you leaves for good, as if fired: their accounts and personal records are deleted
+    and their connections from their own PCs stop and close by themselves. Recruiting closes, and if Fleet Manager Pro
+    opened a port on your router, it's closed again. Your internet address and extra host names are forgotten.</p>
+  <p class="muted">Choose whether to keep your own books (jobs, money, fleet; past deliveries show as "Former driver")
+    or erase everything too. Erasing saves a backup to <code>data\backups</code> first. Afterwards you can start a new
+    VTC from this page.</p>
+  {% if dissolved %}<p class="muted"><b>Already dissolved.</b> Start a new VTC at the top of this page.</p>
+  {% else %}<button class="btn danger" data-open="dlg-dissolve">Dissolve the company…</button>{% endif %}
+</div>
+<dialog id="dlg-dissolve"><form method="post" action="/settings/dissolve" id="dissolve-form">{{ csrf() }}
+  <div class="dhead"><h2>Dissolve {{ S.company_name or 'the company' }}?</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
+  <div class="dbody">
+    <div class="flash error">Every member is removed for good. This can't be undone in the app.</div>
+    <label class="check"><input type="radio" name="erase" value="0" checked> Keep my books, fleet and logbook</label>
+    <label class="check"><input type="radio" name="erase" value="1"> Erase all company data too (backup saved first)</label>
+    <label class="check"><input type="checkbox" name="understand" value="1" required> I understand every member will be removed</label>
+    <div class="field"><label>Type <b>{{ dissolve_confirm }}</b> to confirm</label><input name="confirm" autocomplete="off" required placeholder="{{ dissolve_confirm }}"></div>
+    <div class="field"><label>Your password</label><input name="password" type="password" autocomplete="current-password" required></div>
+  </div>
+  <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn danger" id="dissolve-go" disabled>Dissolve</button></div>
+</form></dialog>
+<script>
+(function () {
+  const f = document.getElementById("dissolve-form"), go = document.getElementById("dissolve-go");
+  const ok = () => { go.disabled = !(f.elements["understand"].checked && f.elements["confirm"].value.trim() === {{ dissolve_confirm|tojson }} && f.elements["password"].value); };
+  f.addEventListener("input", ok); f.addEventListener("change", ok);
+  f.addEventListener("submit", (e) => { if (!confirm("Last check: dissolve the company and remove every member now?")) e.preventDefault(); });
+})();
+</script>
+<dialog id="dlg-clear"><form method="post" action="/settings/clear-data" id="clear-form">{{ csrf() }}
+  <div class="dhead"><h2>Delete ALL company data?</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
+  <div class="dbody">
+    <div class="flash error">This removes everything listed on the page for every member. A backup is saved first, but the app
+      itself can't undo it.</div>
+    <label class="check"><input type="checkbox" name="keep_members" value="1" checked> Keep member accounts (drivers, dispatchers, managers) — their XP goes back to 0</label>
+    <label class="check"><input type="checkbox" name="capital" value="1" checked> Start again with the starting capital ({{ S.currency }}{{ '{:,}'.format(STARTING_CAPITAL) }})</label>
+    <label class="check"><input type="checkbox" name="understand" value="1" required> I understand all jobs, money, fleet and records will be deleted</label>
+    <div class="field"><label>Type <b>{{ clear_confirm }}</b> to confirm</label><input name="confirm" autocomplete="off" required placeholder="{{ clear_confirm }}"></div>
+    <div class="field"><label>Your password</label><input name="password" type="password" autocomplete="current-password" required></div>
+  </div>
+  <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn danger" id="clear-go" disabled>Delete everything</button></div>
+</form></dialog>
+<script>
+(function () {
+  const f = document.getElementById("clear-form"), go = document.getElementById("clear-go");
+  const ok = () => { go.disabled = !(f.elements["understand"].checked && f.elements["confirm"].value.trim() === {{ clear_confirm|tojson }} && f.elements["password"].value); };
+  f.addEventListener("input", ok); f.addEventListener("change", ok);
+  f.addEventListener("submit", (e) => { if (!confirm("Last check: delete ALL company data now?")) e.preventDefault(); });
+})();
+</script>
+
+{% elif tab == 'autostart' and autostart %}
+{% set A = autostart %}
+<div class="card" id="autostart" style="max-width:820px">
+  <div class="card-head"><h2>Auto start</h2>
+    <span class="right">{% if A.state == 'this' %}<span class="badge ok">on</span>{% else %}<span class="badge">off</span>{% endif %}</span></div>
+  <p class="small muted">Fleet Manager Pro starts by itself when you start American Truck Simulator or Euro Truck Simulator 2,
+    in the background (open it from the tray icon by the clock). Nothing to double-click and nothing to set in Steam.</p>
+  <form method="post" action="/settings/autostart">{{ csrf() }}
+    <div class="field"><label>When should it start?</label>
+      <label class="check"><input type="radio" name="when" value="game" {{ 'checked' if A.when != 'signin' }}> When I start a game</label>
+      <label class="check"><input type="radio" name="when" value="signin" {{ 'checked' if A.when == 'signin' }}> When I sign in to Windows (always on)</label>
+      <div class="small muted">Always on keeps the phone app, the tablet and the Discord bot working when no game is running.</div></div>
+    <div class="field"><label>Start Fleet Manager Pro with</label>
+      {% for g in A.games %}<label class="check"><input type="checkbox" name="games" value="{{ g.game }}" {{ 'checked' if g.on }}> {{ g.name }}</label>{% endfor %}
+    </div>
+    <div class="field"><label class="check"><input type="checkbox" name="open" value="1" {{ 'checked' if A.open }}> Open the dashboard in the browser when the game starts</label>
+      <div class="small muted">Off: Fleet Manager Pro starts in the background and the tray icon by the clock opens it.</div></div>
+    <div class="row" style="gap:8px">
+      {% if A.state == 'this' %}
+      <button class="btn primary" name="action" value="on">Save</button>
+      <button class="btn danger" name="action" value="off">Turn auto start off</button>
+      {% else %}
+      <button class="btn primary" name="action" value="on">Turn auto start on</button>
+      {% endif %}
+    </div>
+  </form>
+  <dl class="kv" style="margin-top:14px">
+    <dt>Auto start</dt><dd>{% if A.state == 'this' %}On{% elif A.state == 'other' %}Off here (on for another copy of Fleet Manager Pro){% else %}Off{% endif %}</dd>
+    {% if A.state == 'this' %}<dt>Game watcher</dt><dd>{{ 'Running' if A.watching else 'Not running (it starts again when you sign in to Windows, or press Save)' }}</dd>{% endif %}
+    {% if A.state == 'other' %}<dt>Other copy</dt><dd class="small mono">{{ A.other }}</dd>{% endif %}
+  </dl>
+  <p class="small muted">How it works: turning it on adds Fleet Manager Pro to your Windows start-up list (for your Windows
+    account only, no admin needed). With <b>always on</b>, it also starts Fleet Manager Pro once when you sign in to Windows.
+    A small watcher then checks every few seconds whether a game is running. If you close
+    Fleet Manager Pro while playing, it stays closed until the next time you start a game. Turning it off removes the
+    start-up entry and the watcher ends. You can also see the entry in Task Manager, <b>Startup apps</b>.</p>
+  {% if not A.local %}<p class="small neg">Auto start can only be turned on or off from a browser on the PC that runs Fleet Manager Pro.</p>{% endif %}
+</div>
+
+{% elif tab == 'audit' %}
+<div class="card flush"><div class="table-wrap"><table><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Detail</th></tr></thead><tbody>
+{% for a in audit %}<tr><td class="small">{{ a.created_at|dt }}</td><td>{{ a.display_name or '—' }}</td><td>{{ a.action }}</td><td class="small muted">{{ a.detail }}</td></tr>
+{% else %}<tr><td colspan="4" class="empty">Nothing logged.</td></tr>{% endfor %}</tbody></table></div></div>
+{% endif %}
+{% endblock %}

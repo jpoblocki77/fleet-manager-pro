@@ -1,0 +1,45 @@
+Fleet Manager Pro - DEMO copy (2.0.15)
+======================================
+
+This is a ready-to-show copy of Fleet Manager Pro, pre-loaded with a demo
+company (McCoy Trucking Co.) that already has a month of history: drivers,
+trucks, a garage, deliveries, finances, contracts, convoys and job
+applications. Use it to show the software off without setting anything up.
+
+HOW TO RUN
+  Double-click  Start Demo.bat
+  It opens in your browser at  http://127.0.0.1:8770
+  The first time after an update it shows the licence agreement once:
+  read it and press I agree.
+
+LOG IN
+  Owner (full access):   username  demo    password  demo-owner-26
+  A driver (to show the member view):
+                         username  tina    password  demo-driver-26
+  (Other drivers: hank, rosa, marcus, earl - same driver password.)
+
+GOOD THINGS TO SHOW
+  - Dashboard: the company at a glance, money and recent deliveries
+  - Finance / Expenses: a month of income, fuel, tolls, wages, upkeep
+  - Reports: the monthly report, budgets, PDF statement, CSV / Excel
+  - Insights: profit per truck, empty miles, pay trends, best lanes
+  - Fleet & Garages: trucks bought and leased, a garage
+  - Drivers / Driver Performance: the team and their stats
+  - Dispatch: open contracts (and "Send to game" on a PC with the game)
+  - ELD & Compliance: the Hours of Service logbook and inspections
+  - Events & Convoys, Leaderboard, Recruitment (3 waiting applications)
+  - Save game and Best Next Load need a real game profile, so they show
+    their setup pages here
+
+NOTES
+  - Fleet Manager Pro is free, so this copy needs no licence key.
+  - It runs on port 8770, so it won't clash with your real copy on 8760.
+  - This copy contains the program's source code. It's for YOUR OWN demos
+    (screen-sharing or recording). Send other people the normal download:
+    https://github.com/jpoblocki77/fleet-manager-pro/releases/latest
+  - The demo company's history ends in mid-November 2026, so "this week"
+    and "this month" views look quiet; the month view of November and the
+    all-time views show everything.
+  - To put the demo back to how it was before the 2.0.15 update, copy the
+    data folder from  Fleet Manager Pro RC 1.5.29-beta\Backups\
+    Demo 1.5.11 (before 2.0.15, 2026-12-01)  over this one.

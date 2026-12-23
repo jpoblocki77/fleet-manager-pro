@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, stat, csrf %}
+{% block title %}Fuel tax{% endblock %}
+{% block content %}
+{% set qv = r.year ~ '-' ~ r.quarter %}
+<div class="page-head">
+  <div><h1>{{ 'IFTA fuel tax' if game == 'ats' else 'Fuel duty' }}</h1>
+    <p>{% if game == 'ats' %}Distance driven and diesel bought in each state, and the fuel tax owed or refunded for the quarter.{% else %}Distance driven and diesel bought in each country, with each country's fuel duty, for reference.{% endif %}</p></div>
+  <div class="actions">
+    <span class="seg">{% for g, l in [('ats','ATS'),('ets2','ETS2')] %}<a class="{{ 'on' if game == g }}" href="?game={{ g }}">{{ l }}</a>{% endfor %}</span>
+    <form method="get"><input type="hidden" name="game" value="{{ game }}"><select name="q" onchange="this.form.submit()" aria-label="Quarter">{% for y, q in quarters %}<option value="{{ y }}-{{ q }}"{% if y == r.year and q == r.quarter %} selected{% endif %}>Q{{ q }} {{ y }}</option>{% endfor %}</select></form>
+    <a class="btn" href="/finance">← Finance</a>
+  </div>
+</div>
+{% for cat, m in get_flashed_messages(with_categories=true) if cat.startswith('ifta-') %}<div class="flash {{ cat[5:] }}" role="alert" style="margin-bottom:12px">{{ m }}</div>{% endfor %}
+<div class="grid g4" style="margin-bottom:16px">
+  {{ stat('Distance', r.km|dist, r.loads ~ ' delivered load' ~ ('s' if r.loads != 1)) }}
+  {{ stat('Fuel used', r.used|liquid, 'fleet average ' ~ r.per_100 ~ ' L/100 km') }}
+  {{ stat('Fuel bought', r.bought|liquid, 'at fuel stops') }}
+  {{ stat('Owed' if r.net >= 0 else 'Refund', (r.net if r.net >= 0 else -r.net)|money(2), ('filed' if r.filed else 'Q' ~ r.quarter ~ ' ' ~ r.year)) }}
+</div>
+<div class="card flush"><div class="card-head" style="padding:16px 18px 0"><h2>Q{{ r.quarter }} {{ r.year }} by {{ 'state' if game == 'ats' else 'country' }}</h2>
+  <span class="right">{% if r.filed %}<span class="badge ok">Filed {{ r.filed.filed_at|dt('%b %d, %Y') }}</span>{% elif not r.ended %}<span class="badge info">Quarter in progress</span>{% endif %}</span></div>
+  <div class="table-wrap"><table><thead><tr><th>{{ 'State' if game == 'ats' else 'Country' }}</th><th class="num">Distance</th><th class="num">Taxable fuel</th><th class="num">Fuel bought</th><th class="num">Rate</th><th class="num">{{ 'Owed / refund' if game == 'ats' else 'Duty' }}</th></tr></thead><tbody>
+    {% for s in r.rows %}<tr><td>{{ s.state }}</td><td class="num">{{ s.km|dist }}</td><td class="num">{{ s.taxable|liquid }}</td><td class="num">{{ s.bought|liquid }}</td>
+      <td class="num small muted">{% if s.rate_shown is not none %}{{ s.rate_shown|money(3) }}/{{ s.unit }}{% else %}—{% endif %}</td>
+      <td class="num {{ 'neg' if s.net > 0 else 'pos' if s.net < 0 }}">{{ s.net|money(2) }}</td></tr>
+    {% else %}<tr><td colspan="6" class="empty">No loads delivered or fuel bought in this quarter.</td></tr>{% endfor %}
+    {% if r.rows %}<tr><td><b>Total</b></td><td class="num"><b>{{ r.km|dist }}</b></td><td class="num"><b>{{ r.used|liquid }}</b></td><td class="num"><b>{{ r.bought|liquid }}</b></td><td></td><td class="num"><b>{{ r.net|money(2) }}</b></td></tr>{% endif %}
+  </tbody></table></div>
+  <div style="padding:0 18px 16px">
+    <p class="small muted" style="margin:10px 0 0">Taxable fuel is the distance in each {{ 'state' if game == 'ats' else 'country' }} times the fleet's average consumption. What's owed there is (taxable fuel − fuel bought there) × its rate; a negative amount comes back. The distance comes from each load's recorded route, the fuel from the fuel stops. Unknown is distance off the known map or on loads without a recorded route. The rates are built in and approximate.</p>
+    {% if game == 'ats' and can('owner') and r.ended and not r.filed %}
+    <form method="post" action="/finance/fuel-tax/file" style="margin-top:10px">{{ csrf() }}<input type="hidden" name="game" value="{{ game }}"><input type="hidden" name="q" value="{{ qv }}">
+      <button class="btn primary" data-confirm="File the IFTA return for Q{{ r.quarter }} {{ r.year }}? {{ ('The company pays ' ~ r.net|money(2)) if r.net > 0 else ('The company gets ' ~ (-r.net)|money(2) ~ ' back') if r.net < 0 else 'Nothing is owed' }}.">File Q{{ r.quarter }} {{ r.year }}</button></form>
+    {% elif game == 'ats' and not r.ended %}<p class="small muted" style="margin:8px 0 0">The return can be filed once the quarter has ended.</p>
+    {% elif game == 'ets2' %}<p class="small muted" style="margin:8px 0 0">European countries collect the duty at the pump, so nothing is filed.</p>{% endif %}
+  </div></div>
+{% endblock %}

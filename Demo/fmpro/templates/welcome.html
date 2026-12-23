@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "_macros.html" import who %}
+{% block title %}Welcome Checklist{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>👋 Welcome Checklist</h1><p>How far each new member has got. Finishing it pays {{ welcome.xp() }} XP.</p></div></div>
+<div class="card flush" id="stuck"><div class="card-head" style="padding:16px 18px 0"><h2>Still going</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Member</th><th>Joined</th>{% for s in (rows[0].steps if rows else []) %}<th>{{ s.label }}</th>{% endfor %}<th>Next step</th></tr></thead><tbody>
+  {% for r in rows %}<tr><td>{{ who(r.id, r.display_name, r.color) }}</td><td class="small">{{ r.created_at|dt('%b %d, %Y') }}</td>
+    {% for s in r.steps %}<td>{% if s.done %}<span class="badge ok">Done</span>{% else %}<span class="badge warn">Not yet</span>{% endif %}</td>{% endfor %}
+    <td class="small">{{ r.next }}</td></tr>
+  {% else %}<tr><td colspan="6" class="empty">Everyone has finished the checklist.</td></tr>{% endfor %}</tbody></table></div></div>
+{% if finished %}<div class="card" style="margin-top:16px"><h2>Finished recently</h2>
+  <ul class="feed">{% for f in finished %}<li>🎉 {{ who(f.user_id, f.display_name, f.color) }}<span style="margin-left:auto" class="small muted">{{ f.at|dt('%b %d, %Y') }}</span></li>{% endfor %}</ul></div>{% endif %}
+{% endblock %}

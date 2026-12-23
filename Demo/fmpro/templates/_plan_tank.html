@@ -1,0 +1,8 @@
+{# On your tank: where to fill up on the fuel in the truck now. In the Fleet Map's planned-load card, and fetched again
+   every 30 seconds from /map/tank while you drive. #}
+{% set gal = unit == 'mi' %}{% set tk = plan_fuel.tank if plan_fuel else none %}{% if tk %}<div id="plan-tank" style="margin-top:8px"><div class="small"><b>On your tank</b> (about {{ tk.range_km|dist }} of range now)</div>
+  {% if tk.state == 'covers' %}<p class="small" style="margin:4px 0 0"><span class="pos">Enough for the rest of the route</span> ({{ tk.total_km|dist }}) with 15% to spare: no need to stop{% if plan_fuel.states|length > 1 %}, but it's cheapest in {{ plan_fuel.cheapest.state }} if you want to top up{% endif %}.</p>
+  {% elif tk.state == 'now' %}<p class="small" style="margin:4px 0 0"><span class="neg">Fill up now</span>: the tank is down to its last 15%{% if tk.low.near %} around {{ tk.low.near }}{% endif %}.</p>
+  {% else %}<p class="small" style="margin:4px 0 0">You'll be down to 15% after about {{ tk.low.km|dist }}{% if tk.low.near %}, around {{ tk.low.near }}{% endif %}.
+    Fill up in <b class="pos">{{ tk.fill.state }}</b>{% if tk.fill.near %}, by {{ tk.fill.near }}{% endif %} ({{ (tk.fill.price / 0.264172 if gal else tk.fill.price)|money(2) }} a {{ 'gallon' if gal else 'litre' }}){% if not tk.cheapest_reachable %}: {{ plan_fuel.cheapest.state }} is cheaper, but it's further than your tank gets you{% else %}: the cheapest on the way{% endif %}.</p>{% endif %}
+  <p class="small faint" style="margin:2px 0 0">From the truck's live range (updated every 30 seconds) and the straight line plus a typical detour.</p></div>{% endif %}

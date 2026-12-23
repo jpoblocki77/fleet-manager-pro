@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status, avatar, stat, csrf, lvl %}
+{% block title %}{{ p.display_name }}{% endblock %}
+{% block content %}
+{% set me = current_user() %}
+{% set is_self = me.id == p.id %}
+<div class="hero" style="margin-bottom:16px">
+  <div class="row" style="position:relative;z-index:1">
+    {{ avatar(p.display_name, p.color, 'lg') }}
+    <div><h1>{{ p.display_name }} {% if live %}<span class="badge ok">● driving now</span>{% endif %}</h1>
+      <p>{{ ROLE_LABELS[p.role] }}{% if p.division %} · {{ p.division }}{% endif %} · @{{ p.username }}{% if p.country %} · {{ p.country }}{% endif %} · joined {{ p.created_at|dt('%b %Y') }}</p>
+      {% if p.bio %}<p style="margin-top:6px">{{ p.bio }}</p>{% endif %}</div>
+    <div style="margin-left:auto;text-align:right;min-width:220px">
+      <div class="row" style="justify-content:flex-end">{{ lvl(prog) }}<div><b style="color:{{ prog.rank.color }}">{{ prog.rank.name }}</b><div class="small" style="color:#c3d1e8">{{ "{:,}".format(prog.xp) }} / {{ "{:,}".format(prog.next) }} XP</div></div></div>
+      <div class="bar" style="margin-top:6px"><i style="width:{{ prog.pct }}%"></i></div>
+    </div>
+  </div>
+</div>
+<div class="grid g6" style="margin-bottom:16px">
+  {{ stat('Deliveries', st.jobs) }}{{ stat('Distance', st.km|dist) }}{{ stat('Revenue', st.revenue|money) }}
+  {{ stat('Avg. score', '%.0f'|format(st.score)) }}{{ stat('Tonnage', st.mass|mass) }}{% if wallet is not none %}{{ stat('Bank account', wallet|money, pending|money ~ ' more on Friday') }}{% endif %}
+</div>
+<div class="grid g3">
+  <div class="card span2 flush"><div class="card-head" style="padding:16px 18px 0"><h2>Recent jobs</h2><a class="right small" href="/jobs?driver={{ p.id }}">All →</a></div>
+    <div class="table-wrap"><table><thead><tr><th>Route</th><th>Cargo</th><th class="num">Distance</th><th class="num">Score</th><th>Status</th><th>Date</th></tr></thead><tbody>
+    {% for j in recent %}<tr class="clickable" data-href="/jobs/{{ j.id }}"><td>{{ j.source_city }} → {{ j.destination_city }}</td><td>{{ j.cargo }}</td><td class="num">{{ j.driven_km|dist }}</td><td class="num">{{ j.score if j.status == 'delivered' else '—' }}</td><td>{{ status(j.status) }}</td><td class="small muted">{{ j.started_at|dt('%b %d') }}</td></tr>
+    {% else %}<tr><td colspan="6" class="empty">No jobs yet.</td></tr>{% endfor %}</tbody></table></div>
+    <div class="grid g2" style="padding:16px">
+      <div><h3>Favourite cargo</h3><ul class="feed">{% for f in fav %}<li>{{ f.cargo }}<span style="margin-left:auto" class="muted">{{ f.n }}×</span></li>{% else %}<li class="muted">—</li>{% endfor %}</ul></div>
+      <div><h3>Top destinations</h3><ul class="feed">{% for c in cities %}<li>{{ c.c }}<span style="margin-left:auto" class="muted">{{ c.n }}×</span></li>{% else %}<li class="muted">—</li>{% endfor %}</ul></div>
+    </div>
+  </div>
+  <div class="stack">
+    <div class="card"><div class="card-head"><h2>Achievements</h2><a class="right small" href="/achievements?user={{ p.id }}">All →</a></div>
+      <div class="row" style="gap:6px;font-size:24px">{% for a in ach %}<span title="{{ a.name }} — {{ a|ach_desc }}">{{ a.icon }}</span>{% else %}<span class="muted small">None yet.</span>{% endfor %}</div></div>
+    <div class="card"><h2>Records</h2><dl class="kv"><dt>Longest job</dt><dd>{{ st.longest|dist }}</dd><dt>Fuel burnt</dt><dd>{{ st.fuel|liquid }}</dd><dt>Fines paid</dt><dd>{{ st.fines|money }}</dd>
+      {% if p.discord %}<dt>Discord</dt><dd>{{ p.discord }}</dd>{% endif %}{% if p.truckersmp_id %}<dt>TruckersMP</dt><dd>{{ p.truckersmp_id }}</dd>{% endif %}{% if p.steam_id %}<dt>Steam</dt><dd>{{ p.steam_id }}</dd>{% endif %}
+      {% set imp = current_units() == 'imperial' %}{% set rate_km = p.pay_per_km if p.pay_per_km is not none else S.driver_pay_per_km|float %}
+      <dt>Pay rate</dt><dd>{{ (rate_km * 1.609344 if imp else rate_km)|money(2) }}/{{ 'mi' if imp else 'km' }}</dd></dl></div>
+    {% if can_token %}
+    <div class="card accent"><h2>Remote telemetry</h2>
+      <p class="small muted">To log jobs from {{ 'your' if is_self else 'their' }} own PC, run this there in the Fleet Manager Pro folder (installed on or copied to that PC):</p>
+      {% if agent_line %}<pre class="mono small" style="white-space:pre-wrap;word-break:break-all;background:var(--panel-2);padding:8px;border-radius:8px">{{ agent_line }}</pre>
+      {% if agent_where == 'home' %}<p class="small muted">This line only works on the same network as this PC. {% if can('admin') %}To connect from anywhere, set your internet address on <a href="/drivers/connect?driver={{ p.id }}">Connect a Driver</a>.{% else %}To connect from anywhere, ask the Owner or a Manager to set the internet address.{% endif %}</p>{% endif %}
+      {% else %}<p class="small muted">{% if can('admin') %}This PC isn't letting other PCs in yet. Do step 1 on <a href="/drivers/connect?driver={{ p.id }}">Connect a Driver</a> to get {{ 'your' if is_self else 'their' }} connection line.{% else %}The company's PC isn't letting other PCs in yet. Ask the Owner or a Manager to turn it on, then your connection line appears here.{% endif %}</p>{% endif %}
+      <p class="small muted">Stream overlay for OBS: {% if is_self %}<a href="/overlay/setup">set it up and copy your link</a>{% else %}<code>/overlay?key={{ p.agent_token }}</code>{% endif %}</p>
+      <div class="row" style="gap:8px">{% if can('admin') %}<a class="btn sm primary" href="/drivers/connect?driver={{ p.id }}">Connect over the internet</a>{% endif %}
+      <form method="post" action="/drivers/{{ p.id }}/token" class="inline">{{ csrf() }}<button class="btn sm" data-confirm="Generate a new token? The old one stops working.">New token</button></form></div></div>
+    {% endif %}
+  </div>
+</div>
+
+{% if is_self or can('admin') %}
+<div class="grid g2" style="margin-top:16px">
+  <form class="card" method="post" action="/drivers/{{ p.id }}/edit">{{ csrf() }}
+    <h2>Edit profile</h2>
+    <div class="fields">
+      <div class="field"><label>Display name</label><input name="display_name" value="{{ p.display_name }}" maxlength="48"></div>
+      <div class="field"><label>Colour</label><input name="color" type="color" value="{{ p.color }}"></div>
+      <div class="field"><label>Country</label><input name="country" value="{{ p.country }}" maxlength="48"></div>
+      <div class="field"><label>Discord</label><input name="discord" value="{{ p.discord }}" maxlength="64"></div>
+      <div class="field"><label>Steam ID</label><input name="steam_id" value="{{ p.steam_id }}" maxlength="32"></div>
+      <div class="field"><label>TruckersMP ID</label><input name="truckersmp_id" value="{{ p.truckersmp_id }}" maxlength="32"></div>
+    </div>
+    <div class="field"><label>Bio</label><textarea name="bio" maxlength="600">{{ p.bio }}</textarea></div>
+    {% if can('admin') and not is_self and p.role != 'owner' %}
+    <h3>Management</h3><div class="fields">
+      <div class="field"><label>Role</label><select name="role">{% for r in ROLES if r != 'owner' and (r != 'admin' or me.role == 'owner') %}<option value="{{ r }}" {{ 'selected' if r == p.role }}>{{ ROLE_LABELS[r] }}</option>{% endfor %}</select></div>
+      <div class="field"><label>Status</label><select name="status">{% for s in ['active','on_leave','inactive'] %}<option value="{{ s }}" {{ 'selected' if s == p.status }}>{{ s|replace('_',' ') }}</option>{% endfor %}</select></div>
+      <div class="field"><label>Division</label><select name="division_id"><option value="">—</option>{% for d in divisions %}<option value="{{ d.id }}" {{ 'selected' if d.id == p.division_id }}>{{ d.name }}</option>{% endfor %}</select></div>
+      {% set imp = current_units() == 'imperial' %}<input type="hidden" name="units" value="{{ current_units() }}">
+      <div class="field"><label>Pay per {{ 'mile' if imp else 'km' }} (blank = default)</label><input name="pay_per_km" type="number" step="0.01" min="0" value="{{ ('%.2f'|format(p.pay_per_km * 1.609344 if imp else p.pay_per_km)) if p.pay_per_km is not none }}"></div>
+      <div class="field"><label>Reset password</label><input name="new_password" type="password" minlength="8" autocomplete="new-password"></div>
+    </div>{% endif %}
+    <button class="btn primary">Save</button>
+  </form>
+  <div class="stack">
+    {% if is_self %}<form class="card" method="post" action="/account/password">{{ csrf() }}<h2>Change password</h2>
+      <div class="field"><label>Current password</label><input name="current" type="password" required autocomplete="current-password"></div>
+      <div class="field"><label>New password</label><input name="new" type="password" minlength="8" required autocomplete="new-password"></div>
+      <button class="btn">Change password</button></form>
+    <form class="card" id="recovery" method="post" action="/account/recovery-codes">{{ csrf() }}<h2>Recovery codes</h2>
+      <p class="small muted">If you forget your password, a recovery code lets you set a new one from the sign-in page: there's no email here.
+        {% if recovery_left %}You have <b>{{ recovery_left }}</b> unused code{{ 's' if recovery_left != 1 }}. Making new ones replaces them.{% else %}You have none yet{% if p.role == 'owner' %}: as the Owner, nobody can make a reset code for you, so make a set now{% endif %}.{% endif %}</p>
+      <div class="field"><label>Current password</label><input name="current" type="password" required autocomplete="current-password"></div>
+      <button class="btn">{{ 'Make new codes' if recovery_left else 'Make recovery codes' }}</button></form>{% endif %}
+    {% if can_token and not is_self %}<form class="card" id="reset-code" method="post" action="/drivers/{{ p.id }}/reset-code">{{ csrf() }}<h2>Forgotten password?</h2>
+      <p class="small muted">Make a one-time reset code for {{ p.display_name }} and send it to them. They press <b>Forgot your password?</b> on the sign-in page and choose a new password themselves. It works once, for 24 hours.</p>
+      <button class="btn">Make a reset code</button></form>{% endif %}
+    {% if is_self and p.role != 'owner' %}<form class="card" id="leave" method="post" action="/account/leave">{{ csrf() }}<h2>Leave the company</h2>
+      <p class="small muted">Leaving is for good. Your account is deleted, with your messages, notifications, achievements, hours-of-service logs, inspections and event sign-ups. Your deliveries and pay stay in the company's books as "Former driver". If you send your game from your own PC, that connection stops and its window closes by itself. The owner is told you left.</p>
+      <div class="field"><label>Your password, to confirm</label><input name="password" type="password" required autocomplete="current-password"></div>
+      <button class="btn danger" data-confirm="Leave the company for good? Your account will be deleted and this can't be undone.">Leave the company</button></form>{% endif %}
+    {% if can('admin') and not is_self and p.role != 'owner' %}{% if p.role != 'admin' or me.role == 'owner' %}<form class="card" method="post" action="/drivers/{{ p.id }}/fire">{{ csrf() }}<h2>Fire {{ ROLE_LABELS[p.role]|lower if p.role != 'driver' else 'driver' }}</h2>
+      <p class="small muted">Deletes {{ p.display_name }} from the database for good: their account, messages, notifications, achievements, hours-of-service logs, inspections and event sign-ups. Their deliveries and pay stay in the books under "Former driver", so the ledger still adds up. Contracts they had taken go back on the board. This can't be undone.</p>
+      <div class="field"><label>Type <b>{{ p.display_name }}</b> to confirm</label><input name="confirm" required autocomplete="off" maxlength="80"></div>
+      <button class="btn danger" data-confirm="Fire {{ p.display_name }} and delete them from the database? This can't be undone.">Fire {{ p.display_name }}</button></form>{% endif %}{% endif %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

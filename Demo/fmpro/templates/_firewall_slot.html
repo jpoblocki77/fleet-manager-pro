@@ -1,0 +1,16 @@
+{# Windows Firewall verdict, read in the background (it takes a second); filled by /network/firewall #}
+{% if can("admin") %}<div id="firewall-slot"></div>
+<script>
+document.addEventListener("DOMContentLoaded", function () {   // app.js (FMP) loads at the end of the page
+  const box = document.getElementById("firewall-slot");
+  if (!box) return;
+  function load(fresh) {
+    FMP.get("/network/firewall?next=" + encodeURIComponent(location.pathname + location.search) + (fresh ? "&fresh=1" : ""))
+      .then(d => { box.innerHTML = d.html || ""; const a = box.querySelector("[data-fw-fresh]");
+                   if (a) a.addEventListener("click", e => { e.preventDefault(); load(true); }); })
+      .catch(() => {});
+  }
+  load(false);
+});
+</script>
+{% endif %}

@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, stat, avatar, csrf, status %}
+{% block title %}Bank{% endblock %}
+{% block head %}<style>
+.bank-card{background:linear-gradient(135deg,var(--navy-600),var(--crimson-600));color:#fff;border-radius:16px;padding:22px 24px;min-height:190px;display:flex;flex-direction:column;justify-content:space-between;max-width:420px}
+.bank-card .big{font-size:32px;font-weight:750;font-variant-numeric:tabular-nums}.bank-card .num{letter-spacing:.14em;text-align:left;font-variant-numeric:tabular-nums}
+.bank-card .lbl{font-size:12px;opacity:.85}
+</style>{% endblock %}
+{% macro job(r) %}{% if r.job_id %} <a class="small" href="/jobs/{{ r.job_id }}">#{{ r.job_id }}</a>{% endif %}{% endmacro %}
+{% block content %}
+<div class="page-head"><div><h1>{{ 'Bank' if mine else who.display_name ~ ': bank account' }}</h1><p>A driver's own money, separate from the company account. Pay is deposited every Friday at noon.</p></div>
+  {% if not mine %}<div class="actions"><a class="btn" href="/bank">My account</a></div>{% endif %}</div>
+{% if shared %}<div class="flash info" id="shared-save" style="margin-bottom:16px"><b>{{ 'Your' if mine else who.display_name ~ "'s" }} bank shares the company's save game.</b>
+  The game's bank holds the company account and this account together. What happens in the game (loads, purchases,
+  the game's fines) is booked to the company, so it doesn't show here. Pay, loans and Fleet Manager Pro's fines stay in
+  this account; pay moving here doesn't change the game's bank.{% if can('owner') %} <a href="/finance#game-bank">How the game's bank adds up</a>{% endif %}</div>{% endif %}
+
+<div class="grid g2" style="margin-bottom:16px">
+  <div class="card"><div class="bank-card">
+    <div class="between"><b>Drivers Bank</b><span class="lbl">Checking</span></div>
+    <div><div class="lbl">{{ 'Overdrawn' if balance < 0 else 'Available balance' }}</div><div class="big">{{ balance|money(2) }}</div></div>
+    <div class="between" style="flex-wrap:wrap;gap:4px"><span class="num">{{ number }}</span><span>{{ who.display_name }}</span></div>
+  </div></div>
+  <div class="card">
+    <h2>Next payday</h2>
+    <div style="font-size:26px;font-weight:750">{{ pending|money(2) }}</div>
+    <p class="muted">{{ payday|dt('%A, %b %d at %H:%M') }} · {{ payday|ago }}</p>
+    {% if waiting %}<ul class="feed">{% for r in waiting[:6] %}<li><span>{{ r.description }}{{ job(r) }}</span><span style="margin-left:auto">{{ r.amount|money(2) }}</span></li>{% endfor %}</ul>
+    {% if waiting|length > 6 %}<p class="small muted">and {{ waiting|length - 6 }} more</p>{% endif %}
+    {% else %}<p class="small muted">No pay waiting yet. Pay for each delivered load shows here until Friday.</p>{% endif %}
+    {% if pending < 0 %}<p class="small muted">Below zero because paid loads were removed later; it comes off the next pay.</p>{% endif %}
+  </div>
+</div>
+
+{% if loans or (mine and lending) %}<div class="card" id="loans" style="margin-bottom:16px;scroll-margin-top:72px"><div class="card-head"><h2>Personal loans</h2>{% if mine and lending %}<button class="btn primary sm right" data-open="dlg-loan">Take a loan</button>{% endif %}</div>{% for cat, m in get_flashed_messages(with_categories=true) if cat.startswith('loan-') %}<div class="flash {{ cat[5:] }}" role="alert" style="margin:10px 0 4px">{{ m }}</div>{% endfor %}
+  {% for l in loans %}<div style="padding:8px 0;border-bottom:1px solid var(--line-soft)"><div class="between"><b>#{{ l.id }} · {{ l.principal|money }} @ {{ l.apr }}%</b>{{ status(l.status) }}</div>
+    <div class="small muted">{{ l.installment|money(2) }} every Friday · {{ l.payments_made }}/{{ l.weeks }} paid · owed {{ l.balance|money(2) }}{% if l.status == 'active' %} · next {{ l.next_due|dt('%b %d') }}{% endif %}</div>
+    <div class="bar navy" style="margin-top:4px"><i style="width:{{ 100 if l.status == 'paid' else l.payments_made / l.weeks * 100 }}%"></i></div>
+    {% if l.status == 'active' %}<div class="small" style="margin-top:6px">Pay off today: <b>{{ l.payoff|money(2) }}</b>{% if l.saves >= 0.01 %} <span class="muted">· saves {{ l.saves|money(2) }} interest</span>{% endif %}</div>{% endif %}
+    {% if l.status == 'active' and mine %}{% set short = l.payoff - balance %}<form method="post" action="/bank/loan/{{ l.id }}/payoff" style="margin-top:6px">{{ csrf() }}<button class="btn sm"{% if short > 0 %} disabled{% endif %} data-confirm="Pay off loan #{{ l.id }} for {{ l.payoff|money(2) }} now?">Pay off now</button>{% if short > 0 %} <span class="small neg">Your bank account is {{ short|money(2) }} short.</span>{% endif %}</form>{% endif %}</div>
+  {% else %}<p class="muted">No loans. The money goes into your own bank account and has nothing to do with the company's.</p>{% endfor %}</div>{% endif %}
+{% if mine and lending %}<dialog id="dlg-loan"><form method="post" action="/bank/loan">{{ csrf() }}
+  <div class="dhead"><h2>Personal loan</h2><button type="button" class="btn ghost sm" data-close aria-label="Close">✕</button></div>
+  <div class="dbody"><div class="field"><label for="loan-plan">Plan</label><select name="plan" id="loan-plan">{% for k, p in PL.PLANS.items() %}<option value="{{ k }}" data-apr="{{ p.apr }}" data-weeks="{{ p.weeks }}">{{ p.label }}</option>{% endfor %}</select></div>
+  <div class="field"><label for="loan-amount">Amount ({{ '{:,}'.format(PL.MIN_LOAN) }} – {{ '{:,}'.format(PL.MAX_LOAN) }})</label><input id="loan-amount" name="amount" type="number" min="{{ PL.MIN_LOAN }}" max="{{ PL.MAX_LOAN }}" step="100" value="2500" required></div>
+  <p id="loan-cost" aria-live="polite" style="font-weight:650"></p>
+  <p class="hint">The money goes straight into your bank account. Fixed instalments are taken from it automatically every Friday, right after payday. Pay off early any time, no penalty. Max {{ PL.MAX_LOANS }} active loans.</p></div>
+  <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Borrow</button></div></form></dialog>
+<script>
+(function(){var s=document.getElementById("loan-plan"),a=document.getElementById("loan-amount"),o=document.getElementById("loan-cost"),cur={{ S.currency|default('$')|tojson }};
+function m(v){return cur+v.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}
+function up(){var d=s.selectedOptions[0].dataset,P=+a.value,n=+d.weeks,r=+d.apr/5200;if(!(P>0)){o.textContent="";return}
+var w=Math.round(P*r/(1-Math.pow(1+r,-n))*100)/100;o.textContent=m(w)+" every Friday, "+m(w*n)+" in all"}
+s.addEventListener("change",up);a.addEventListener("input",up);up()})();
+</script>{% endif %}
+
+<div class="card flush" style="margin-bottom:16px"><div class="card-head" style="padding:16px 18px 0"><h2>Statement</h2></div>
+<div class="table-wrap"><table><thead><tr><th>Date</th><th>Details</th><th class="num">Amount</th><th class="num">Balance</th></tr></thead><tbody>
+{% for r in rows %}<tr><td class="small muted">{{ r.created_at|dt('%b %d, %Y %H:%M') }}</td><td>{{ r.description or r.category|capitalize }}{{ job(r) }}<div class="small faint">{{ {'earnings': 'pay'}.get(r.category, r.category) }}</div></td>
+<td class="num {{ 'pos' if r.amount > 0 else 'neg' }}">{{ r.amount|money(2) }}</td><td class="num">{{ r.after|money(2) }}</td></tr>
+{% else %}<tr><td colspan="4" class="empty">Nothing yet. The first payday opens the statement.</td></tr>{% endfor %}</tbody></table></div></div>
+
+{% if stubs %}<div class="card" style="margin-bottom:16px"><h2>Pay slips</h2>
+{% for s in stubs %}<details style="padding:8px 0;border-bottom:1px solid var(--line-soft)"><summary><b>{{ s.created_at|dt('%b %d, %Y') }}</b> · {{ s.paid|money(2) }} · {{ s.loads|length }} load{{ 's' if s.loads|length != 1 }}</summary>
+<ul class="feed">{% for r in s.loads %}<li><span>{{ r.description }}{{ job(r) }}</span><span style="margin-left:auto">{{ r.amount|money(2) }}</span></li>{% endfor %}</ul></details>{% endfor %}</div>{% endif %}
+
+{% if people %}<div class="card flush"><div class="card-head" style="padding:16px 18px 0"><h2>Driver accounts</h2></div>
+<div class="table-wrap"><table><thead><tr><th>Driver</th><th class="num">Next pay</th><th class="num">Bank balance</th></tr></thead><tbody>
+{% for p in people %}<tr class="clickable" data-href="/bank?driver={{ p.id }}"><td>{{ avatar(p.display_name, p.color) }} <a href="/bank?driver={{ p.id }}">{{ p.display_name }}</a></td><td class="num">{{ p.pending|money(2) }}</td><td class="num {{ 'neg' if p.balance < 0 }}">{{ p.balance|money(2) }}</td></tr>{% endfor %}
+</tbody></table></div></div>{% endif %}
+{% endblock %}

@@ -1,0 +1,37 @@
+Fleet Manager Pro - DEMO copy
+=============================
+
+This is a ready-to-show copy of Fleet Manager Pro, pre-loaded with a demo
+company (McCoy Trucking Co.) that already has a month of history: drivers,
+trucks, a garage, deliveries, finances, contracts, convoys and job
+applications. Use it to show the software off without setting anything up.
+
+HOW TO RUN
+  Double-click  Start Demo.bat
+  It opens in your browser at  http://127.0.0.1:8770
+
+LOG IN
+  Owner (full access):   username  demo    password  demo-owner-26
+  A driver (to show the member view):
+                         username  tina    password  demo-driver-26
+  (Other drivers: hank, rosa, marcus, earl - same driver password.)
+
+GOOD THINGS TO SHOW
+  - Dashboard: the company at a glance, money and recent deliveries
+  - Finance / Expenses: a month of income, fuel, tolls, wages, upkeep
+  - Fleet & Garages: trucks bought and leased, a garage
+  - Drivers / Driver Performance: the team and their stats
+  - Dispatch: open contracts (and "Send to game" on a PC with the game)
+  - ELD & Compliance: the Hours of Service logbook and inspections
+  - Events & Convoys, Leaderboard, Recruitment (3 waiting applications)
+
+NOTES
+  - This demo runs in DEMO mode (it sets FMP_DEMO=1), so it opens without a
+    licence key. Only this developer/demo copy does that; copies you sell are
+    built sealed and always need a key.
+  - It runs on port 8770, so it won't clash with your real copy on 8760.
+  - This copy contains the program's source code. It's for YOUR OWN demos
+    (screen-sharing or recording). Don't hand it to buyers - send them a
+    "For Buyer" copy instead.
+  - To reset the demo back to its starting state, see "Rebuild the demo data"
+    in the Development README, or ask again and it can be regenerated.

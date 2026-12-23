@@ -1,0 +1,277 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, stat, status, who, lvl, avatar, csrf %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+{% set u = current_user() %}
+<div class="hero photo" title="Photo: Tom Jackson / Unsplash">
+  <div class="row" style="position:relative;z-index:1">
+    {{ lvl(prog) }}
+    <div style="max-width:440px">
+      <h1>Welcome back, {{ u.display_name }}</h1>
+      <p>{{ prog.rank.name }} · Level {{ prog.level }} · {{ "{:,}".format(prog.xp) }} XP{% if S.company_motto %} · “{{ S.company_motto }}”{% endif %}</p>
+      <div style="max-width:260px;margin-top:10px">
+        <div class="small" style="color:#c3d1e8">Next level {{ "{:,}".format(prog.next) }} XP</div>
+        <div class="bar" style="margin-top:4px"><i style="width:{{ prog.pct }}%"></i></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% set dv = dotm.banner() %}{% if dv %}<div class="update-banner app-banner dotm-banner" role="status">
+  <span class="ub-tag">🏆 Vote</span><span class="ub-text"><b>Driver of the Month voting is open</b>
+    <span class="small muted">{{ dv.days_left }} day{{ '' if dv.days_left == 1 else 's' }} left{% if dv.voted %} · you've voted{% elif not dv.can %} · trainees can't vote yet{% endif %}</span></span>
+  <a class="btn sm" href="/driver-of-the-month">{{ 'See the ballot' if dv.voted or not dv.can else 'Vote now' }}</a></div>{% endif %}
+{% set wc = welcome.card() %}{% if wc %}<div class="card" id="welcome-card" style="margin-top:16px"><div class="card-head"><h2>👋 Welcome aboard: {{ wc.done }} of {{ wc.total }} done</h2>{% if wc.xp %}<span class="right badge ok">+{{ wc.xp }} XP when you finish</span>{% endif %}</div>
+  <ul class="feed">{% for s in wc.steps %}<li>{{ '✅' if s.done else '⬜' }} {% if s.done %}<span class="muted">{{ s.label }}</span>{% else %}<a href="{{ s.link }}"><b>{{ s.label }}</b></a>&nbsp;<span class="small muted">{{ s.help }}</span>{% endif %}</li>{% endfor %}</ul></div>{% endif %}
+{% for pl in polls.banner() %}<div class="update-banner app-banner" role="status">
+  <span class="ub-tag">📊 Poll</span><span class="ub-text"><b>{{ pl.question }}</b></span>
+  <a class="btn sm" href="/polls#poll-{{ pl.id }}">Vote</a></div>{% endfor %}
+{% set cel = milestones.celebrations() %}{% if cel %}<div class="card celebrations" id="celebrations" style="margin-top:16px"><h2>🎉 Celebrations this week</h2>
+  <ul class="feed">{% for c in cel %}<li>{{ c.icon }} <a href="/drivers/{{ c.user_id }}"><b>{{ c.name }}</b></a>&nbsp;{{ c.text }}<span style="margin-left:auto" class="muted small">{{ c.when }}</span></li>{% endfor %}</ul></div>{% endif %}
+
+{% for f in fee_reminders %}{% set who = 'Company account' if f.account == 'company' else f.label ~ "'s bank" %}
+<div class="update-banner app-banner fee-reminder" role="status">
+  {% if f.kind == 'waiting' %}
+  <span class="ub-tag">{{ icon('money') }}{{ 'Fees' if f.amount > 0 else 'Earned' }}</span>
+  <span class="ub-text"><b>Load the save "{{ f.title }}" in the game</b>
+    <span class="small muted">{{ who }}: it {{ 'takes' if f.amount > 0 else 'puts' }} {{ f.amount|abs|money }} {{ 'out of' if f.amount > 0 else 'into' }}
+      the game's bank. Written {{ f.created_at|ago }}; it's rewritten at every game save, so loading it never loses play.</span></span>
+  <span class="ub-actions"><a class="btn sm ghost" href="/savegame">Save game</a></span>
+  {% elif f.kind == 'earned' %}
+  <span class="ub-tag">{{ icon('money') }}Earned</span>
+  <span class="ub-text"><b>{{ (-f.owed)|money }} Fleet Manager Pro earned isn't in the game's bank yet</b>
+    <span class="small muted">{{ who }}: bonuses, broker premiums, fuel savings and returns, less its fees. Put it in the save, then load the
+      Fees Received slot in the game (save in the game first).</span></span>
+  <span class="ub-actions">
+    <form method="post" action="/savegame/fees" class="inline">{{ csrf() }}<input type="hidden" name="key" value="{{ f.key }}"><input type="hidden" name="next" value="/">
+      <button class="btn sm primary">Put it in the save</button></form>
+    <a class="btn sm ghost" href="/savegame">Save game</a></span>
+  {% else %}
+  <span class="ub-tag">{{ icon('money') }}Fees</span>
+  <span class="ub-text"><b>{{ f.owed|money }} in fees isn't in the game's bank yet</b>
+    <span class="small muted">{{ who }}: maintenance, repairs, customer penalties,
+      Fleet Manager Pro's fines and expenses you entered by hand. Take them out of the save, then load the Fees paid slot in the game (save in the game first).</span></span>
+  <span class="ub-actions">
+    <form method="post" action="/savegame/fees" class="inline">{{ csrf() }}<input type="hidden" name="key" value="{{ f.key }}"><input type="hidden" name="next" value="/">
+      <button class="btn sm primary">Take them out of the save</button></form>
+    <a class="btn sm ghost" href="/savegame">Save game</a></span>
+  {% endif %}
+</div>
+{% endfor %}
+{% if autostart_prompt %}
+<div class="update-banner app-banner" id="autostart-prompt" role="status">
+  <span class="ub-tag">{{ icon('live') }}Auto start</span>
+  <span class="ub-text"><b>Start Fleet Manager Pro by itself when you start ATS or ETS2?</b>
+    <span class="small muted">It runs in the background (icon by the clock), so every delivery is logged even when you forget to open it.</span></span>
+  <span class="ub-actions">
+    <form method="post" action="/settings/autostart" class="inline">{{ csrf() }}<input type="hidden" name="action" value="hide-prompt"><input type="hidden" name="next" value="/">
+      <button class="btn sm ghost">Not now</button></form>
+    <form method="post" action="/settings/autostart" class="inline">{{ csrf() }}<input type="hidden" name="action" value="on">
+      <input type="hidden" name="games" value="ats"><input type="hidden" name="games" value="ets2"><input type="hidden" name="next" value="/">
+      <button class="btn sm primary">Turn auto start on</button></form>
+    <a class="btn sm ghost" href="/settings?tab=autostart">Choose games</a></span>
+</div>
+{% endif %}
+{% if lan_failure %}
+<div class="update-banner app-banner" id="lan-failure" role="alert">
+  <span class="ub-tag">{{ icon('server') }}Other PCs</span>
+  <span class="ub-text"><b>Other PCs can't connect right now</b>
+    <span class="small muted">Let other PCs in is on, but the door didn't open: {{ lan_failure }}</span></span>
+  <span class="ub-actions">
+    <a class="btn sm ghost" href="/drivers/connect">Connect a driver</a>
+    <form method="post" action="/network/access" class="inline">{{ csrf() }}<input type="hidden" name="action" value="on"><input type="hidden" name="next" value="/">
+      <button class="btn sm primary">Try again</button></form></span>
+</div>
+{% endif %}
+{% if recovery_prompt %}
+<div class="update-banner app-banner" id="recovery-prompt" role="status">
+  <span class="ub-tag">{{ icon('shield') }}Recovery codes</span>
+  <span class="ub-text"><b>Make your recovery codes</b>
+    <span class="small muted">{% if recovery_prompt == 'owner' %}Nobody outranks the Owner, so nobody can make you a reset code. If you forget your password, a recovery code gets you back in from any PC.{% else %}If you forget your password, a recovery code gets you back in without waiting for the Owner.{% endif %} There's no email here.</span></span>
+  <span class="ub-actions">
+    <form method="post" action="/account/recovery-codes/later" class="inline">{{ csrf() }}<button class="btn sm ghost">Later</button></form>
+    <a class="btn sm primary" href="/profile#recovery">Make them</a></span>
+</div>
+{% endif %}
+{% if lost_found %}
+<div class="update-banner app-banner" id="lost-found" role="status">
+  <span class="ub-tag">{{ icon('money') }}Not paid yet</span>
+  <span class="ub-text"><b>{{ lost_found[0] }} abandoned load{{ '' if lost_found[0] == 1 else 's' }} {{ 'was' if lost_found[0] == 1 else 'were' }} delivered in the game: {{ lost_found[1]|money }} not paid yet.</b>
+    <span class="small muted">The tracker closed {{ 'it' if lost_found[0] == 1 else 'them' }} as abandoned, but the game's save shows the delivery.</span></span>
+  <a class="btn sm primary" href="/jobs?check=1#lost-check">Check and pay</a>
+</div>
+{% endif %}
+{% if stuck %}
+<div class="update-banner app-banner" id="stuck-load" role="status">
+  <span class="ub-tag">{{ icon('route') }}Load in progress</span>
+  <span class="ub-text"><b>Still in progress here. Delivered in the game?</b>
+    {% for j in stuck %}<span class="small muted" style="display:block">#{{ j.id }} {{ j.cargo or j.title }}: {{ j.source_city }} → {{ j.destination_city }}, started {{ j.started_at|ago }}. <a href="/jobs/{{ j.id }}?save=1#finish">Finish it</a></span>{% endfor %}
+    <span class="small muted">The app finds a delivery in your next save by itself. Or finish it now from the save, or close it if it wasn't delivered.</span></span>
+</div>
+{% endif %}
+{% if nl_card %}
+<div class="card" id="next-load-card" style="margin-bottom:16px;display:none">
+  <div class="card-head"><h2>{{ icon('route') }} Best next load</h2><span class="small muted" id="nl-from" style="margin-left:8px"></span><a class="right small" href="/next-load">All jobs →</a></div>
+  <div id="nl-body" class="small muted">Reading your save…</div>
+</div>
+{% endif %}
+{% if service %}
+<div class="card" id="service-due" style="margin-bottom:16px">
+  <div class="card-head"><h2>{{ icon('cog') }} Service reminders</h2><a class="right small" href="/fleet">Fleet →</a></div>
+  <div class="table-wrap"><table><tbody>
+  {% for t in service %}<tr>
+    <td><a href="/fleet/truck/{{ t.id }}"><b>{{ t.brand }} {{ t.model }}</b></a>{% if t.plate %} <span class="small muted">{{ t.plate }}</span>{% endif %}</td>
+    <td>{% if t.km_status == 'due' %}<span class="badge bad">service due</span> <span class="small muted">{{ (-t.left)|dist }} over</span>
+      {% elif t.km_status == 'soon' %}<span class="badge warn">due soon</span> <span class="small muted">in {{ t.left|dist }}{% if t.days is not none %}, about {{ [1, t.days|round|int]|max }} day{{ '' if (t.days|round|int) == 1 else 's' }} at its recent pace{% endif %}</span>{% endif %}
+      {% if t.wear_status != 'ok' %}{% if t.km_status != 'ok' %}<br>{% endif %}<span class="badge {{ 'bad' if t.wear_status == 'due' else 'warn' }}">{{ 'repair now' if t.wear_status == 'due' else 'repair soon' }}</span>
+      <span class="small muted">{{ t.wear_part|capitalize }} {{ t.wear|pct(0) }} worn. Repair it at a service station in the game.</span>{% endif %}</td>
+    <td class="num">{% if t.km_status != 'ok' %}<form method="post" action="/fleet/maintenance" class="inline">{{ csrf() }}<input type="hidden" name="truck_id" value="{{ t.id }}"><input type="hidden" name="kind" value="service">
+      <button class="btn sm" data-confirm="Log a service for {{ t.brand }} {{ t.model }} now? It's charged at the service price in Settings > Economy and resets the reminder.">Log service</button></form>{% endif %}</td></tr>
+  {% endfor %}</tbody></table></div>
+</div>
+{% endif %}
+<div class="grid g4" style="margin-bottom:16px">
+  {{ stat('Company balance', balance|money, 'Cash on hand') }}
+  {{ stat('Revenue · 30 days', stats.revenue|money, (stats.profit|money) ~ ' profit') }}
+  {{ stat('Distance · 30 days', stats.km|dist, stats.jobs ~ ' deliveries') }}
+  {{ stat('Avg. driving score', '%.0f'|format(stats.score), 'out of 100') }}
+</div>
+{% if time_off_week %}
+<div class="card" id="time-off-week" style="margin-bottom:16px">
+  <div class="card-head"><h2>Time off · this week</h2></div>
+  <ul class="feed">{% for t in time_off_week %}<li><a href="/drivers/{{ t.user_id }}">{{ t.display_name }}</a>
+    <span style="margin-left:auto" class="small {{ 'warn' if t.now else 'muted' }}">{{ 'Off now, back after ' ~ t.to_nice if t.now else t.from_nice ~ ' to ' ~ t.to_nice }}</span></li>{% endfor %}</ul>
+</div>
+{% endif %}
+{% if goals %}
+<div class="card" id="month-goals" style="margin-bottom:16px">
+  <div class="card-head"><h2>{{ icon('chart') }} Goals · {{ goals_month }}</h2><span class="small muted" style="margin-left:8px">{{ '%.0f'|format(goals_pace * 100) }}% of the month gone</span><a class="right small" href="/reports#goals">Reports →</a></div>
+  <div class="grid g4" style="gap:14px">
+  {% for t in goals %}<div class="goal">
+    <div class="between"><span>{{ t.label }}</span><b class="{{ 'pos' if t.met else ('neg' if t.kind == 'at most' else '') }}">{{ t.have|money if t.money else '{:,.0f}'.format(t.have) }}{% if t.met and t.kind == 'at least' %} ✓{% endif %}</b></div>
+    <div class="bar {{ 'navy' if t.met else '' }}"><i style="width:{{ t.pct }}%"></i></div>
+    <div class="small muted">{{ t.kind }} {{ t.goal|money if t.money else '{:,.0f}'.format(t.goal) }}{% if t.kind == 'at least' and not t.met %} · {{ 'on pace' if t.pct / 100 >= goals_pace else 'behind pace' }}{% elif t.kind == 'at most' %} · {{ 'within the limit' if t.met else 'over the limit' }}{% endif %}</div>
+  </div>{% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<div class="grid g3" style="margin-bottom:16px">
+  <div class="card span2">
+    <div class="card-head"><h2>Last 14 days</h2>
+      <div class="right legend"><span><i style="background:var(--crimson)"></i>Revenue</span><span><i style="background:#4d8fe0"></i>Distance</span></div></div>
+    <div id="chart-daily" style="height:230px"></div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>Live now</h2><a class="right small" href="/live">Open cockpit →</a></div>
+    <div id="live-mini"><div class="muted">Waiting for telemetry…</div></div>
+  </div>
+</div>
+
+<div class="grid g3">
+  <div class="card span2 flush">
+    <div class="card-head" style="padding:16px 18px 0"><h2>Recent jobs</h2><a class="right small" href="/jobs">Logbook →</a></div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Driver</th><th>Route</th><th>Cargo</th><th class="num">Distance</th><th class="num">Revenue</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for j in recent %}
+        <tr class="clickable" data-href="/jobs/{{ j.id }}">
+          <td>{{ who(j.user_id, j.display_name, j.color) }}</td>
+          <td>{{ j.source_city or '?' }} → {{ j.destination_city or '?' }}</td>
+          <td>{{ j.cargo }}</td>
+          <td class="num">{{ j.driven_km|dist }}</td>
+          <td class="num">{{ (j.revenue or j.income)|money }}</td>
+          <td>{{ status(j.status) }}</td>
+        </tr>
+      {% else %}<tr><td colspan="6" class="empty">No jobs yet — drive a delivery with the telemetry plugin and it shows up here.</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+  </div>
+  <div class="stack">
+    <div class="card">
+      <div class="card-head"><h2>Company</h2></div>
+      <dl class="kv">
+        <dt>Active drivers</dt><dd>{{ counts.drivers }}</dd>
+        <dt>Drivers on the road</dt><dd>{{ counts.live }}</dd>
+        <dt>Trucks</dt><dd>{{ counts.trucks }}</dd>
+        <dt>My bank account</dt><dd><a href="/bank">{{ my_balance|money }}</a></dd>
+        <dt>Next pay (Friday noon)</dt><dd>{{ my_pending|money }}</dd>
+        <dt>My deliveries</dt><dd>{{ mine.jobs }} · {{ mine.km|dist }}</dd>
+        {% if perm('job_review') %}<dt>Jobs awaiting approval</dt><dd><a href="/jobs?status=pending_review">{{ counts.pending }}</a></dd>
+        <dt>New applications</dt><dd><a href="/recruitment">{{ counts.apps }}</a></dd>{% endif %}
+      </dl>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Top drivers · 30 d</h2></div>
+      <ul class="feed">{% for t in top %}
+        <li><span class="ic">{{ ['🥇','🥈','🥉','4','5'][loop.index0] }}</span>{{ who(t.id, t.display_name, t.color) }}<span class="right muted small" style="margin-left:auto">{{ t.km|dist }}</span></li>
+      {% else %}<li class="muted">No deliveries this month.</li>{% endfor %}</ul>
+    </div>
+  </div>
+</div>
+
+<div class="grid g3" style="margin-top:16px">
+  <div class="card">
+    <div class="card-head"><h2>Announcements</h2><a class="right small" href="/announcements">All →</a></div>
+    {% for n in news %}<div class="news {{ n.level }}"><b>{% if n.pinned %}📌 {% endif %}{{ n.title }}</b><div class="small faint">{{ n.display_name }} · {{ n.created_at|ago }}</div><p>{{ n.body|truncate(220) }}</p></div>
+    {% else %}<p class="muted">Nothing posted.</p>{% endfor %}
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>Upcoming events</h2><a class="right small" href="/events">Calendar →</a></div>
+    <ul class="feed">{% for e in upcoming %}
+      <li><span class="ic">🚛</span><div><a href="/events/{{ e.id }}"><b>{{ e.title }}</b></a><div class="small muted">{{ e.start_at|dt('%a %b %d, %H:%M') }} · {{ e.start_at|ago }}</div></div></li>
+    {% else %}<li class="muted">No events scheduled.</li>{% endfor %}</ul>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>Open contracts</h2><a class="right small" href="/dispatch">Dispatch →</a></div>
+    <ul class="feed">{% for c in contracts %}
+      <li><span class="ic">📋</span><div><b>{{ c.title }}</b><div class="small muted">{{ c.source_city or 'Any' }} → {{ c.destination_city }} · bonus {{ c.bonus|money }}{% if c.deadline %} · due {{ c.deadline|ago }}{% endif %}</div></div></li>
+    {% else %}<li class="muted">No contracts waiting.</li>{% endfor %}</ul>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const card = document.getElementById("next-load-card");
+  if (!card) return;
+  FMP.get("/next-load/top").then((d) => {
+    if (!d.show) return;
+    card.style.display = "";
+    const body = document.getElementById("nl-body");
+    if (d.from) document.getElementById("nl-from").textContent = "from " + d.from + (d.home ? " · " + `${"heading home to"}` + " " + d.home : "") + (d.state ? " · " + (d.stay ? `${"only jobs that stay in"}` : `${"only jobs picked up in"}`) + " " + d.state : "") + (d.save ? " · " + d.save : "");
+    if (d.err) { body.textContent = d.err; return; }
+    if (!d.rows.length) { body.textContent = "No open jobs in your newest save."; return; }
+    const u = d.unit;
+    const row = (r, n) => `<tr>
+      <td><b>${n} ${FMP.esc(r.from)} → ${FMP.esc(r.to)}</b><div class="small muted">${FMP.esc(r.cargo)}${r.urgency ? ' <span class="badge warn">' + (r.urgency === 2 ? "urgent" : "important") + "</span>" : ""}${r.fits === false ? ` <span class="badge warn">${"needs a rest"}</span>` : ""}</div></td>
+      <td class="num small">${r.rough ? "~" : ""}${r.empty.toLocaleString()} ${u} empty<div class="faint">${r.loaded.toLocaleString()} ${u} loaded</div>${r.home ? `<div class="faint">${r.home.toLocaleString()} ${u} ${"home"}</div>` : ""}</td>
+      <td class="num"><b class="${r.profit < 0 ? "neg" : "pos"}">${FMP.money(r.profit)}</b><div class="small faint">${FMP.cur}${r.per.toFixed(2)} / ${u}</div></td>
+      <td class="num">${r.route ? `<a class="btn sm ghost" href="/map?game=${d.game}&${r.route}">Map</a>` : ""}</td></tr>`;
+    body.className = "table-wrap";
+    body.innerHTML = "<table><tbody>" + d.rows.map((r, i) => row(r, (i + 1) + ".")).join("")
+      + (d.short ? `<tr id="nl-short"><td colspan="4" class="small muted"><a href="/short-loads">${"Best short load"} →</a></td></tr>` + row(d.short, "") : "")
+      + "</tbody></table>";
+  }).catch(() => {});
+})();
+const ACCENT = getComputedStyle(document.documentElement).getPropertyValue("--crimson").trim() || "#c8102e";
+const daily = {{ daily|tojson }};
+FMP.chart(document.getElementById("chart-daily"), {
+  labels: daily.map(d => d.d.slice(5)),
+  series: [{ name: "Revenue", color: ACCENT, values: daily.map(d => d.revenue || 0) },
+           { name: "Distance", color: "#4d8fe0", type: "line", values: daily.map(d => (d.km || 0) * (FMP.imp() ? 0.621371 : 1)) }]
+});
+function mini() {
+  FMP.get("/api/live").then(d => {
+    const box = document.getElementById("live-mini");
+    if (!d.online) { box.innerHTML = `<div class="muted">${FMP.esc(d.status)}</div>`; return; }
+    const v = d.values;
+    box.innerHTML = `<div class="row"><div class="big-gear" style="flex:1;font-size:40px">${Math.round(FMP.speed(v.speed_kmh))}<div class="small muted">${FMP.speedU()}</div></div>
+      <div style="flex:1.4"><b>${FMP.esc(v.truck_brand + " " + v.truck_name)}</b><div class="small muted">${v.on_job ? FMP.esc(v.cargo + " → " + v.destination_city) : "Free roam"}</div>
+      <div class="small" style="margin-top:6px">Fuel ${v.fuel_pct.toFixed(0)}%</div><div class="bar ${v.fuel_pct < 20 ? "" : "navy"}"><i style="width:${v.fuel_pct}%"></i></div>
+      ${v.on_job ? `<div class="small" style="margin-top:6px">${FMP.dist(v.navigation_km, 0)} to go</div>` : ""}</div></div>`;
+  }).catch(() => {});
+}
+mini(); setInterval(mini, 1500);
+</script>
+{% endblock %}

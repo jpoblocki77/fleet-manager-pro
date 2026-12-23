@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "_macros.html" import who, csrf %}
+{% block title %}Profit Share{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>💰 Profit Share</h1>
+    <p>{% if on %}After each profitable month, {{ '%g'|format(pct) }}% of that month's profit is shared among the drivers who delivered in it ({{ 'by loads' if split == 'loads' else 'by revenue' if split == 'revenue' else 'equally' }}). The Owner and owner-operators aren't included. Nobody is paid until you approve it.
+    {% else %}Profit share is off. Turn it on in <a href="/settings?tab=economy#profit-share">Settings</a>.{% endif %}</p></div>
+</div>
+{% if pending %}
+<div class="card flush accent" id="pending" style="margin-bottom:16px"><div class="card-head" style="padding:16px 18px 0"><h2>{{ label(pending.month) }}: waiting for approval</h2>
+  <span class="right small muted">Profit {{ pending.profit|money }} × {{ '%g'|format(pending.pct) }}% = pool <b>{{ pending.pool|money(2) }}</b></span></div>
+  <div class="table-wrap"><table><thead><tr><th>Driver</th><th class="num">{{ 'Loads' if pending.split == 'loads' else 'Revenue' if pending.split == 'revenue' else 'Share' }}</th><th class="num">Amount</th></tr></thead><tbody>
+  {% for l in pending_lines %}<tr><td>{{ who(l.user_id, l.display_name, l.color) }}</td>
+    <td class="num">{% if pending.split == 'revenue' %}{{ l.basis|money }}{% elif pending.split == 'loads' %}{{ l.basis|int }}{% else %}equal{% endif %}</td>
+    <td class="num"><b>{{ l.amount|money(2) }}</b></td></tr>{% endfor %}</tbody></table></div>
+  <div class="row" style="padding:12px 18px;gap:8px">
+    <form method="post" action="/profit-share/approve">{{ csrf() }}<input type="hidden" name="month" value="{{ pending.month }}">
+      <button class="btn primary" data-confirm="Pay {{ pending.pool|money(2) }} to {{ pending_lines|length }} driver{{ '' if pending_lines|length == 1 else 's' }}? It comes out of the company account and lands on their next payday.">Approve &amp; pay</button></form>
+    <form method="post" action="/profit-share/skip">{{ csrf() }}<input type="hidden" name="month" value="{{ pending.month }}">
+      <button class="btn ghost" data-confirm="Skip the profit share for {{ label(pending.month) }}? Nobody is paid.">Skip this month</button></form></div>
+</div>{% endif %}
+<div class="card" id="runs"><h2>Past months</h2>
+  <div class="table-wrap"><table><thead><tr><th>Month</th><th class="num">Profit</th><th class="num">Pool</th><th>Status</th><th>Decided by</th></tr></thead><tbody>
+  {% for r in runs %}<tr><td>{{ label(r.month) }}</td><td class="num">{{ r.profit|money }}</td><td class="num">{{ r.pool|money(2) }}</td>
+    <td>{% if r.status == 'paid' %}<span class="badge ok">paid</span>{% elif r.status == 'skipped' %}<span class="badge">skipped</span>{% else %}<span class="badge warn">waiting</span>{% endif %}</td>
+    <td class="small muted">{{ r.decider or '' }}{% if r.decided_at %} · {{ r.decided_at|ago }}{% endif %}</td></tr>
+  {% else %}<tr><td colspan="5" class="empty">No profit-share months yet. A run is made after a month with a profit ends.</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

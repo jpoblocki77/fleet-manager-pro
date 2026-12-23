@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Recovery codes{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Your recovery codes</h1>
+  <p>Keep these somewhere safe, away from this PC: a password manager, a note on your phone, or printed out. If you forget
+    your password, press <b>Forgot your password?</b> on the sign-in page and use one. Each code works once.
+    Your old codes no longer work.</p></div></div>
+<div class="card" id="recovery-codes" style="max-width:520px">
+  <div class="card-head"><h2>For {{ username }}</h2><span class="right small muted">shown only now</span></div>
+  <pre id="codes" style="font-size:1.15rem;line-height:1.8;margin:0 0 12px;letter-spacing:.06em">{% for c in codes %}{{ c }}
+{% endfor %}</pre>
+  <div class="row" style="gap:8px">
+    <button type="button" class="btn" id="codes-copy">Copy</button>
+    <button type="button" class="btn" id="codes-save">{{ icon('download') }}Save as a text file</button>
+    <button type="button" class="btn" onclick="window.print()">Print</button>
+    <a class="btn primary" href="/profile" style="margin-left:auto">Done</a>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const text = "Fleet Manager Pro recovery codes for {{ username|e }} ({{ S.company_name|e }})\n\n" + document.getElementById("codes").textContent;
+  document.getElementById("codes-copy").onclick = (e) => {
+    navigator.clipboard.writeText(text).then(() => { e.target.textContent = "Copied"; }).catch(() => {});
+  };
+  document.getElementById("codes-save").onclick = () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+    a.download = "Fleet Manager Pro recovery codes.txt";
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+})();
+</script>
+{% endblock %}

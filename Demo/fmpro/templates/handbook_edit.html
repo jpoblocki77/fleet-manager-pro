@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Edit the Company Handbook{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>📘 Edit the Company Handbook</h1>
+  <p>Plain text: start a line with <code># </code> for a heading and <code>- </code> for a bullet. Leave a blank line between paragraphs.</p></div></div>
+<form method="post" action="/handbook/edit" class="card" style="max-width:900px">{{ csrf() }}
+  <div class="field"><label>Handbook</label><textarea name="body" rows="22" maxlength="20000" required>{{ draft if draft is defined else (v.body if v else '# Welcome
+We are glad you are here. These are the rules everyone drives by.
+
+# On the road
+- Drive safely and keep cargo damage low.
+- Take your breaks.
+
+# Convoys
+- Be on time and follow the lead truck.') }}</textarea></div>
+  {% if v %}<div class="field"><label><input type="radio" name="kind" value="new" checked> New version: everyone has to read and sign it again</label>
+    <label><input type="radio" name="kind" value="minor"> Minor fix (a typo): nobody has to sign again</label></div>{% endif %}
+  <div class="field"><label>What changed (shown with the version)</label><input name="note" maxlength="200" placeholder="New convoy rules"></div>
+  <button class="btn primary">Save</button> <a class="btn ghost" href="/handbook">Cancel</a>
+</form>
+{% endblock %}

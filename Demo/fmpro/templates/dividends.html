@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Owner Dividends{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Owner Dividends</h1>
+    <p>Pay yourself a share of the company's money. A dividend moves money from the company account into your own bank account on My Bank. It isn't wages: no pay stub and no income tax here.</p></div>
+</div>
+<div class="grid cols-3" style="margin-bottom:16px">
+  <div class="card"><div class="muted small">Company balance</div><div class="big" id="div-balance">{{ balance|money(2) }}</div></div>
+  <div class="card"><div class="muted small">Profit this month</div><div class="big">{{ profit|money(2) }}</div></div>
+  <div class="card"><div class="muted small">Dividends this month / this year</div><div class="big">{{ month_total|money(2) }} / {{ year_total|money(2) }}</div></div>
+</div>
+<div class="card" style="margin-bottom:16px"><div class="card-head"><h2>Pay a dividend</h2></div>
+  <form method="post" action="/dividends/pay" class="fields">{{ csrf() }}
+    <div class="field"><label>Amount</label><input name="amount" type="number" min="0.01" step="0.01" max="{{ '%.2f'|format([balance, 0]|max) }}" required></div>
+    <div class="field"><label>Note (optional)</label><input name="note" maxlength="80" placeholder="e.g. Q4 payout"></div>
+    <div class="field"><label>&nbsp;</label><button class="btn primary" data-confirm="Pay this dividend from the company account into your own bank account?">Pay dividend</button></div>
+  </form>
+  <p class="small muted" style="margin:6px 0 0">The company can't pay out more than it has. Keep enough back for repairs, fuel and payroll.</p>
+</div>
+<div class="card flush"><div class="card-head" style="padding:16px 18px 0"><h2>Paid</h2></div>
+  {% if rows %}<div class="table-wrap"><table><thead><tr><th>When</th><th>To</th><th>Note</th><th class="num">Amount</th></tr></thead><tbody>
+  {% for r in rows %}<tr><td>{{ r.created_at|dt }}</td><td>{{ r.display_name or '—' }}</td><td>{{ r.description }}</td><td class="num">{{ r.amount|money(2) }}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<p class="muted" style="padding:0 18px 16px">No dividends paid yet.</p>{% endif %}
+</div>
+{% endblock %}
