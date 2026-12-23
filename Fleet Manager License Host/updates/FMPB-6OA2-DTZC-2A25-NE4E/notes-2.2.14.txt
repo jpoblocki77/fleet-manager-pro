@@ -1,0 +1,9 @@
+- Buy out another player's company: turn on "Open to buyout offers" in Settings and other players can offer the app's valuation from Mergers (VTC Finder or company ID); when the Owner accepts, everything moves over, encrypted, and the seller's Owner and managers join the buyer as Drivers
+
+- Fee saves: a Fees paid or Fees Received slot replaced by a newer one before it was loaded now goes to the Recycle Bin too, so it can't take the fees out twice
+
+- More drivers at once: the app now serves 32 requests at the same moment, up from 12
+
+- Best Cargo Market loads: Best next load now also lists the best jobs for your own trailer, to take in the game's Cargo Market, under their own heading
+
+- Connection files at start: Fleet Manager Pro now runs every driver connection file in its folder when it starts, so your truck goes to each company; turn it off in Settings > Auto start

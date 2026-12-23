@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Rivals{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>🏁 Rival companies</h1><p>Computer-run haulers competing for broker work. Where a rival holds {{ (dominates * 100)|int }}% or more of its home region, brokers there offer fewer premium loads and pay less. Every load you deliver from that region takes some of its share back.{% if not on %} Rivals are off in Settings.{% endif %}</p></div>
+</div>
+{% for g, rows in games.items() %}
+<div class="card flush" id="rivals-{{ g }}" style="margin-bottom:16px"><div class="card-head pad"><h2>{{ g|upper }}</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Company</th><th>Home</th><th class="num">Trucks</th><th class="num">Share</th><th>Last 12 weeks</th><th class="num">Your share vs them</th><th></th></tr></thead><tbody>
+  {% for r in rows %}{% set last = r.history[-1] if r.history else none %}<tr class="rival" data-id="{{ r.id }}">
+    <td><b>{{ r.name }}</b>{% if r.dominates %} <span class="badge warn" title="Holds its region: fewer and cheaper broker offers there">Dominant</span>{% endif %}</td>
+    <td>{{ r.home }}</td><td class="num">{{ r.fleet }}</td><td class="num">{{ (r.share * 100)|round(1) }}%</td>
+    <td>{% if r.history|length > 1 %}<svg width="120" height="28" viewBox="0 0 120 28" aria-label="Share over time"><polyline fill="none" stroke="currentColor" stroke-width="1.5" points="{% for h in r.history %}{{ (loop.index0 * 120 / (r.history|length - 1))|round(1) }},{{ (26 - h.share / 0.6 * 24)|round(1) }} {% endfor %}"/></svg>{% else %}<span class="small muted">From next week</span>{% endif %}</td>
+    <td class="num">{% if last %}{{ (last.ours * 100)|round|int }}%{% else %}<span class="muted">—</span>{% endif %}</td>
+    <td>{% if r.status == 'broke' %}<span class="badge warn">Broke</span>{% if can('owner') %}<form method="post" action="/rivals/{{ r.id }}/buy" style="display:inline">{{ csrf() }}<button class="btn sm primary" data-confirm="Buy {{ r.name }} for {{ r.price|money }}? Its trucks join your fleet.">Buy out · {{ r.price|money }}</button></form>{% else %} <span class="small muted">The Owner can buy it out</span>{% endif %}{% elif r.status == 'bought' %}<span class="badge ok">Bought</span>{% endif %}</td></tr>
+  {% endfor %}</tbody></table></div>
+</div>
+{% else %}<div class="card empty">No rivals yet. They show up within a few minutes of turning rivals on.</div>{% endfor %}
+<p class="small muted">Each week a rival earns from its share and pays for its trucks. One that runs out of money goes broke and can be bought out for {{ grace }} weeks; after that it closes. Company balance: {{ balance|money }}.</p>
+{% endblock %}

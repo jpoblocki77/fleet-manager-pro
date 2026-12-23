@@ -1,0 +1,3 @@
+- Allow through firewall: now works when Windows started Fleet Manager Pro through a short folder name (like FLEETM~1), because the rule and the check use the program's full path
+
+- Firewall errors: when Windows refuses the firewall rule, you now see Windows' own reason instead of only an error number

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Weather &amp; Roads{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>🌦️ Weather &amp; roads</h1><p>This week's forecast for every region. A load that starts or ends in bad weather earns hazard pay (up to {{ pct|round(1) }}% of its pay in a storm) and up to {{ xp|int }} XP, but is more likely to run late.{% if not on %} Weather is off in Settings.{% endif %}</p></div>
+  <div class="right"><a class="btn sm {{ 'primary' if game == 'ats' }}" href="/weather?game=ats">ATS</a> <a class="btn sm {{ 'primary' if game == 'ets2' }}" href="/weather?game=ets2">ETS2</a></div>
+</div>
+<div class="card small" id="weather-key" style="margin-bottom:16px">
+  {% for k, v in kinds.items() %}<span style="margin-right:14px;white-space:nowrap">{{ v[0] }} <b>{{ v[1] }}</b>{% if v[2] %} · {{ (v[2] * pct)|round(1) }}% hazard pay{% endif %}{% if v[3] %} · {{ (v[3] * 100)|int }}% late risk{% endif %}</span>{% endfor %}
+</div>
+<div class="card flush" id="weather-week" style="margin-bottom:16px"><div class="card-head pad"><h2>{{ days[0].strftime('%b %d') }} – {{ days[-1].strftime('%b %d') }}</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Region</th>{% for d in days %}<th class="{{ 'today' if d == today }}" style="text-align:center">{{ d.strftime('%a') }}{% if d == today %} <span class="badge">today</span>{% endif %}</th>{% endfor %}</tr></thead><tbody>
+  {% for r in rows %}<tr class="wx-row"><td>{{ r.region }}</td>{% for k in r.days %}<td style="text-align:center{% if days[loop.index0] == today %};background:var(--panel-2, rgba(127,127,127,.08)){% endif %}" title="{{ kinds[k][1] }}: {{ kinds[k][4] }}">{{ kinds[k][0] }}</td>{% endfor %}</tr>
+  {% else %}<tr><td colspan="8" class="muted">No regions are known for this game yet.</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+<div class="card flush" id="weather-pay"><div class="card-head pad"><h2>Recent hazard pay</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Load</th><th>Driver</th><th>Weather</th><th class="num">Hazard pay</th><th class="num">XP</th></tr></thead><tbody>
+  {% for w in recent %}<tr><td><a href="/jobs/{{ w.job_id }}">{{ w.source_city }} → {{ w.destination_city }}</a></td><td>{{ w.display_name or '—' }}</td>
+    <td>{{ kinds[w.kind][0] if w.kind in kinds }} {{ kinds[w.kind][1] if w.kind in kinds else w.kind }}{% if w.region %} <span class="small muted">{{ w.region }}</span>{% endif %}</td>
+    <td class="num">{{ w.amount|money }}</td><td class="num">{{ w.xp }}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">No loads have earned hazard pay yet.</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% endblock %}

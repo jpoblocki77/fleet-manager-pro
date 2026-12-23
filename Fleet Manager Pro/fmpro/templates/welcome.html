@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "_macros.html" import who, csrf %}
+{% block title %}Welcome Checklist{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>👋 Welcome Checklist</h1><p>How far each new member has got. Finishing it pays {{ welcome.xp() }} XP.</p></div></div>
+<div class="card flush" id="stuck"><div class="card-head" style="padding:16px 18px 0"><h2>Still going</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Member</th><th>Joined</th>{% for s in (rows[0].steps if rows else []) %}<th>{{ s.label }}</th>{% endfor %}<th>Next step</th></tr></thead><tbody>
+  {% for r in rows %}<tr><td>{{ who(r.id, r.display_name, r.color) }}</td><td class="small">{{ r.created_at|dt('%b %d, %Y') }}</td>
+    {% for s in r.steps %}<td>{% if s.done %}<span class="badge ok">Done</span>{% else %}<span class="badge warn">Not yet</span>{% endif %}</td>{% endfor %}
+    <td class="small">{{ r.next }}</td></tr>
+  {% else %}<tr><td colspan="{{ (rows[0].steps|length if rows else 4) + 3 }}" class="empty">Everyone has finished the checklist.</td></tr>{% endfor %}</tbody></table></div></div>
+{% if finished %}<div class="card" style="margin-top:16px"><h2>Finished recently</h2>
+  <ul class="feed">{% for f in finished %}<li>🎉 {{ who(f.user_id, f.display_name, f.color) }}<span style="margin-left:auto" class="small muted">{{ f.at|dt('%b %d, %Y') }}</span></li>{% endfor %}</ul></div>{% endif %}
+{% if owner %}<form method="post" action="/welcome/setup" class="card" id="setup" style="margin-top:16px;max-width:820px">{{ csrf() }}<h2>Set up the checklist</h2>
+  <p class="small muted">New members see these steps on their dashboard. Changing them doesn't take XP back from anyone who already finished.</p>
+  {% for k, label in BUILTIN.items() %}<label style="display:block;margin:4px 0"><input type="checkbox" name="on_{{ k }}" value="1"{% if k in on %} checked{% endif %}> {{ label }}{% if k == 'handbook' %} <span class="small muted">(only while there is a handbook)</span>{% endif %}</label>{% endfor %}
+  <h3 style="margin-top:12px">Your own steps</h3><p class="small muted">Members tick these off themselves. Link: a page in the app such as /events, or an https:// address such as your Discord invite. Leave a label empty to remove it.</p>
+  {% for i in range(MAX_CUSTOM) %}{% set c = custom[i] if i < custom|length else none %}<div class="fields"><div class="field"><label>Step {{ i + 1 }}</label><input name="label_{{ i }}" maxlength="80" value="{{ c.label if c else '' }}" placeholder="{{ 'Join our Discord' if i == 0 else '' }}"></div>
+    <div class="field"><label>Link (optional)</label><input name="link_{{ i }}" maxlength="200" value="{{ c.link if c else '' }}"></div></div>{% endfor %}
+  <div class="field" style="max-width:240px"><label>XP for finishing</label><input name="xp" type="number" min="0" max="100000" value="{{ welcome.xp() }}"></div>
+  <button class="btn primary">Save checklist</button></form>{% endif %}
+{% endblock %}

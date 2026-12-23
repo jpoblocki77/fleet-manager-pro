@@ -1,0 +1,1 @@
+Fuel contracts in American Truck Simulator are now bought and shown in US gallons, with a price per gallon (Euro Truck Simulator 2 stays in litres)

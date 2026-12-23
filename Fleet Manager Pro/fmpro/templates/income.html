@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, stat, status, who %}
+{% block title %}Income{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Income</h1><p>All the money coming into the company: freight, broker premiums, sales, loans and capital, and everything else paid in.</p></div>
+  <div class="actions">
+    <span class="seg">{% for p, l in periods %}<a class="{{ 'on' if a.period == p }}" href="?period={{ p }}">{{ l }}</a>{% endfor %}</span>
+    {% if can('admin') %}<a class="btn" href="/income.csv?{% for k, v in a.items() if v %}{{ k }}={{ v|urlencode }}&amp;{% endfor %}">{{ icon('download') }}CSV</a>{% endif %}
+  </div>
+</div>
+
+<div class="grid g4" style="margin-bottom:16px">
+  {{ stat('Total money in', total|money(2), (count ~ ' entries')) }}
+  {{ stat('Earned income', earned|money(2), 'freight, premiums and the like') }}
+  {{ stat('Earned per day', (per_day|money(2)) if per_day is not none else '—', 'average over the period') }}
+  {{ stat('Biggest source', (totals[0].category|title) if totals else '—', (totals[0].total|money) if totals else '') }}
+</div>
+
+<div class="grid g3" style="margin-bottom:16px">
+  <div class="card span2"><div class="card-head"><h2>Money in · {{ dict(periods)[a.period] }}</h2>
+    <div class="right legend"><span><i style="background:#2fb67c"></i>Earned</span><span><i style="background:#4d8fe0"></i>Other money in</span></div></div>
+    <div id="chart-income" style="height:240px"></div></div>
+  <div class="card"><div class="card-head"><h2>Where it comes from</h2></div>
+    {% for k in kinds %}<div style="margin:8px 0">
+      <div class="between small"><a href="?period={{ a.period }}&amp;kind={{ k.kind }}"><b>{{ k.label }}</b></a><span>{{ k.total|money(2) }} <span class="faint">· {{ (k.total / total * 100)|round|int if total else 0 }}%</span></span></div>
+      <div class="bar" style="margin-top:3px"><i style="width:{{ (k.total / total * 100) if total else 0 }}%;background:{{ '#2fb67c' if k.kind == 'earned' else '#4d8fe0' }}"></i></div></div>
+    {% else %}<p class="muted">No money came in during this period.</p>{% endfor %}
+    <p class="hint" style="margin-top:12px">Earned income is what the company makes by working. Sales, capital and loans, money back from investments or the reserve, and save game matches come in too, but aren't earned.</p></div>
+</div>
+
+<div class="grid g3" style="margin-bottom:16px">
+  <div class="card span2 flush">
+    <form class="filters" method="get" style="padding:14px 16px 0">
+      <input type="hidden" name="period" value="{{ a.period }}">
+      <div><label>Search</label><input name="q" value="{{ a.q }}" placeholder="Description, customer or cargo"></div>
+      <div><label>Type</label><select name="kind"><option value="">All</option>{% for k, l in kind_labels %}<option value="{{ k }}" {{ 'selected' if a.kind == k }}>{{ l }}</option>{% endfor %}</select></div>
+      <div><label>Category</label><select name="category"><option value="">All</option>{% for c in cats %}<option value="{{ c }}" {{ 'selected' if a.category == c }}>{{ c|title }}</option>{% endfor %}</select></div>
+      <div><label>Driver</label><select name="driver"><option value="">All</option>{% for d in drivers %}<option value="{{ d.id }}" {{ 'selected' if a.driver == d.id|string }}>{{ d.display_name }}</option>{% endfor %}</select></div>
+      <button class="btn navy">Filter</button>
+    </form>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Driver</th><th class="num">Amount</th></tr></thead>
+      <tbody>{% for e in rows %}
+      <tr>
+        <td class="small muted">{{ e.created_at|dt('%b %d, %Y') }}</td>
+        <td>{{ status(e.category|replace(' ','_')) }}{% if e.manual %} <span class="badge info" title="Entered by {{ e.entered_name or 'a manager' }}">manual</span>{% endif %}</td>
+        <td>{{ e.description }}{% if e.job_id %} <a class="small" href="/jobs/{{ e.job_id }}">job #{{ e.job_id }}</a>{% endif %}
+          {% if e.source_company %}<div class="small muted">{{ e.cargo }}{% if e.cargo %} · {% endif %}{{ e.source_company }}, {{ e.source_city }} → {{ e.destination_city }}</div>{% endif %}</td>
+        <td class="small">{% if e.driver and e.display_name %}{{ who(e.driver, e.display_name, e.color) }}{% else %}—{% endif %}</td>
+        <td class="num pos">{{ e.amount|money(2) }}</td>
+      </tr>
+      {% else %}<tr><td colspan="5" class="empty">No income matches.</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% if rows|length >= 500 %}<p class="small muted" style="padding:8px 16px">Showing the latest 500 — narrow the filter or export the CSV for everything.</p>{% endif %}
+  </div>
+  <div class="stack">
+    <div class="card"><div class="card-head"><h2>By category</h2><span class="right small muted">{{ dict(periods)[a.period] }}</span></div>
+      {% set top = totals[0].total if totals else 1 %}
+      {% for t in totals %}<div style="margin:8px 0">
+        <div class="between small"><a href="?period={{ a.period }}&amp;category={{ t.category|urlencode }}"><b>{{ t.category|title }}</b></a><span>{{ t.total|money(2) }} <span class="faint">· {{ t.n }}</span></span></div>
+        <div class="bar" style="margin-top:3px"><i style="width:{{ (t.total / top * 100) if top else 0 }}%;background:{{ '#2fb67c' if t.kind == 'earned' else '#4d8fe0' }}"></i></div></div>
+      {% else %}<p class="muted">Nothing in this period.</p>{% endfor %}</div>
+    <div class="card"><div class="card-head"><h2>Top customers</h2></div>
+      <table class="small"><tbody>{% for cu in customers %}<tr><td>{{ cu.name }} <span class="faint">· {{ cu.n }}</span></td><td class="num pos">{{ cu.total|money }}</td></tr>
+      {% else %}<tr><td class="muted">No paid loads in this period.</td></tr>{% endfor %}</tbody></table></div>
+    <div class="card"><div class="card-head"><h2>By driver</h2></div>
+      <ul class="feed">{% for d in drivers_in %}<li>{{ who(d.id, d.display_name, d.color) }}<span style="margin-left:auto">{{ d.total|money }}</span></li>
+      {% else %}<li class="muted">No income tied to a driver in this period.</li>{% endfor %}</ul></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const trend = {{ trend|tojson }};
+FMP.chart(document.getElementById("chart-income"), { labels: trend.map(t => t.d.length > 7 ? t.d.slice(5) : t.d), prefix: FMP.cur,
+  series: [{ name: "Earned", color: "#2fb67c", values: trend.map(t => t.earned) }, { name: "Other money in", color: "#4d8fe0", values: trend.map(t => t.other) }] });
+</script>
+{% endblock %}

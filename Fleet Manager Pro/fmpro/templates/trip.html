@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "_macros.html" import who, csrf %}
+{% block title %}{{ t.title }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>🧭 {{ t.title }}</h1><p>{{ t.game|upper }} · from {{ t.start_city|title or legs[0].source_city|title }} · {% if t.driver %}{{ who(t.driver_id, t.driver, t.color) }}{% else %}no driver yet{% endif %} · <span class="badge {{ 'ok' if t.status == 'done' else 'info' if t.status == 'active' else 'warn' if t.status == 'cancelled' else '' }}" id="trip-status">{{ t.status|capitalize }}</span></p></div>
+  <div class="actions"><a class="btn sm ghost" href="/trips">All trips</a></div>
+</div>
+<div class="card" id="trip-progress" style="margin-bottom:16px"><h2>Leg by leg</h2>
+  {% set done = legs|selectattr('status', 'equalto', 'delivered')|list|length %}
+  <div class="bar ok" style="margin:6px 0 10px"><i style="width:{{ (done / legs|length * 100)|round|int if legs else 0 }}%"></i></div>
+  <ol class="feed">{% for lg in legs %}<li>{% if lg.status == 'delivered' %}✅{% else %}⬜{% endif %} <b>{{ lg.source_city|title }} → {{ lg.destination_city|title }}</b>{% if lg.cargo %} · {{ lg.cargo }}{% endif %}
+    {% if lg.status == 'delivered' %}<span class="small muted">delivered {{ lg.delivered_at|ago }}{% if lg.job_id %} · <a href="/jobs/{{ lg.job_id }}">job #{{ lg.job_id }}</a>{% endif %}</span>{% else %}<span class="small muted">arrive about +{{ lg.eta_h }} h{% if lg.late %} · <span class="neg">past its deadline</span>{% endif %}</span>{% endif %}</li>{% endfor %}</ol>
+  <p class="small muted">A leg is ticked off when {{ 'the driver' if can_plan else 'you' }} deliver{{ 's' if can_plan }} a job between the same cities{% if legs|selectattr('cargo')|list %} with the same cargo{% endif %}, or the contract it came from.</p>
+</div>
+<div class="card" style="margin-bottom:16px"><h2>Plan: {{ p.profit|money }} profit</h2>{% include "_trip_plan.html" %}</div>
+{% if can_plan %}<div class="card" id="trip-manage"><h2>Manage</h2>
+  <form method="post" action="/trips/{{ t.id }}/assign" class="actions">{{ csrf() }}<select name="driver"><option value="">Nobody</option>{% for d in drivers %}<option value="{{ d.id }}"{% if d.id == t.driver_id %} selected{% endif %}>{{ d.display_name }}</option>{% endfor %}</select><button class="btn sm primary">Assign</button></form>
+  <div class="actions" style="margin-top:8px">{% if t.status in ('planned', 'active') %}<form method="post" action="/trips/{{ t.id }}/cancel">{{ csrf() }}<button class="btn sm ghost" data-confirm="Cancel this trip?">Cancel trip</button></form>{% endif %}
+    <form method="post" action="/trips/{{ t.id }}/delete">{{ csrf() }}<button class="btn sm ghost" data-confirm="Delete this trip? This can't be undone.">Delete</button></form></div>
+</div>{% endif %}
+{% endblock %}

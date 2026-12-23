@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, stat %}
+{% block title %}Shares{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>📈 Shares</h1><p>The company has {{ "{:,}".format(SHARES) }} shares. An IPO sells {{ (FLOAT * 100)|int }}% of them to outside investors; after that the price moves every week with the company's book value, its growth and its safety rating.{% if not on %} Shares are off in Settings.{% endif %}</p></div>
+</div>
+{% if public %}
+<div class="grid g4" style="margin-bottom:16px">
+  {{ stat("Share price", price|money) }}
+  {{ stat("IPO price", ipo_price|money) }}
+  {{ stat("Market value", (price * SHARES)|money) }}
+  {{ stat("Change since IPO", ((price / ipo_price - 1) * 100)|round(1) ~ "%" if ipo_price else "—") }}
+</div>
+{% if hist|length > 1 %}{% set hi = hist|map(attribute='price')|max %}{% set lo = hist|map(attribute='price')|min %}
+<div class="card" style="margin-bottom:16px"><h2>Last {{ hist|length }} weeks</h2>
+  <svg width="100%" height="120" viewBox="0 0 600 120" preserveAspectRatio="none" aria-label="Share price over time"><polyline fill="none" stroke="currentColor" stroke-width="2" points="{% for h in hist %}{{ (loop.index0 * 600 / (hist|length - 1))|round(1) }},{{ (110 - ((h.price - lo) / ((hi - lo) or 1)) * 100)|round(1) }} {% endfor %}"/></svg>
+  <p class="small muted">{{ lo|money }} to {{ hi|money }}</p></div>{% endif %}
+{% elif admin %}
+<div class="card" style="margin-bottom:16px"><h2>Going public</h2>
+  <table><tbody>{% for label, ok, detail in checks %}<tr><td>{{ '✅' if ok else '❌' }} {{ label }}</td><td class="num">{{ detail }}</td></tr>{% endfor %}</tbody></table>
+  {% if owner %}<form method="post" action="/shares/ipo" style="margin-top:10px">{{ csrf() }}<button class="btn primary" {% if not eligible %}disabled{% endif %} data-confirm="Float {{ (FLOAT * 100)|int }}% of the company? This can't be undone.">Hold the IPO</button></form>{% endif %}
+</div>
+{% else %}<div class="card empty" style="margin-bottom:16px">The company isn't public yet.</div>{% endif %}
+
+<div class="card flush" style="margin-bottom:16px"><div class="card-head pad"><h2>Your stock options</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Granted</th><th class="num">Shares</th><th class="num">Strike</th><th>Vests</th><th class="num">Worth now</th><th></th></tr></thead><tbody>
+  {% for o in mine %}<tr><td>{{ o.granted_at|ago }}</td><td class="num">{{ "{:,}".format(o.shares) }}</td><td class="num">{{ o.strike|money }}</td><td>{{ o.vests_at|ago }}</td>
+    <td class="num">{% if o.status == 'exercised' %}{{ o.gain|money }} <span class="badge ok">Exercised</span>{% else %}{{ o.value|money }}{% endif %}</td>
+    <td>{% if o.status == 'granted' and o.vests_at <= now and o.value > 0 %}<form method="post" action="/shares/options/{{ o.id }}/exercise">{{ csrf() }}<button class="btn sm primary" data-confirm="Exercise and sell {{ o.shares }} shares for about {{ o.value|money }}?">Exercise &amp; sell</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="6" class="empty">You have no stock options.</td></tr>{% endfor %}</tbody></table></div></div>
+
+{% if admin and public %}
+<div class="grid g3" style="margin-bottom:16px">
+<div class="card span2 flush"><div class="card-head pad"><h2>Options granted</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Driver</th><th class="num">Shares</th><th class="num">Strike</th><th>Vests</th><th>Status</th></tr></thead><tbody>
+  {% for g in grants %}<tr><td>{{ g.display_name }}</td><td class="num">{{ "{:,}".format(g.shares) }}</td><td class="num">{{ g.strike|money }}</td><td>{{ g.vests_at|ago }}</td><td>{{ g.status|capitalize }}</td></tr>
+  {% else %}<tr><td colspan="5" class="empty">None yet.</td></tr>{% endfor %}</tbody></table></div></div>
+<div class="card"><h2>Grant options</h2><p class="small muted">{{ "{:,}".format(open_options) }} of {{ "{:,}".format(pool) }} shares in open options. They vest in {{ VEST_DAYS }} days at today's price.</p>
+  {% if owner %}<form method="post" action="/shares/options">{{ csrf() }}
+    <select name="user_id" aria-label="Driver">{% for m in members %}<option value="{{ m.id }}">{{ m.display_name }}</option>{% endfor %}</select>
+    <input type="number" name="shares" min="1" max="20000" value="1000" aria-label="Shares"> <button class="btn sm primary">Grant</button></form>{% endif %}</div>
+</div>
+<div class="card flush"><div class="card-head pad"><h2>Quarterly earnings</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Quarter</th><th class="num">Profit</th><th class="num">Per share</th><th class="num">Dividend</th><th></th></tr></thead><tbody>
+  {% for q in quarters %}<tr><td>{{ q.quarter }}</td><td class="num">{{ q.profit|money }}</td><td class="num">{{ "%.4f"|format(q.eps) }}</td>
+    <td class="num">{% if q.paid_at %}{{ "%.4f"|format(q.dividend) }}{% else %}—{% endif %}</td>
+    <td>{% if not q.paid_at and owner %}<form method="post" action="/shares/dividend">{{ csrf() }}<input type="hidden" name="quarter" value="{{ q.quarter }}"><input type="number" name="per_share" min="0.0001" step="0.0001" value="{{ '%.4f'|format([q.eps * 0.3, 0.0001]|max) }}" style="width:100px" aria-label="Dividend per share"> <button class="btn sm" data-confirm="Pay this dividend for {{ q.quarter }}? It costs the per-share amount times {{ '{:,}'.format(SHARES) }} shares.">Pay dividend</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="5" class="empty">The first quarter's earnings come in after it ends.</td></tr>{% endfor %}</tbody></table></div></div>
+{% endif %}
+{% endblock %}

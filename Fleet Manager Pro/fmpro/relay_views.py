@@ -1,0 +1,107 @@
+"""Pages for connecting drivers with a join code (2.2.16): the Owner's card on Connect a driver, and Join a company
+on the driver's own copy. The tunnel itself is in relay.py."""
+from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, url_for
+
+from . import db, licensing, relay
+from .auth import login_required, user
+
+bp = Blueprint("relay", __name__)
+
+
+def _back(uid=None):
+    return redirect(url_for("pages.drivers_connect", driver=uid) + "#join-code")
+
+
+def _member(uid):
+    from .pages import _manages
+    r = db.q("SELECT id, display_name, role, status FROM users WHERE id=? AND status!='removed'", (uid,))
+    if not r or not _manages(r[0]):
+        abort(404)
+    return r[0]
+
+
+def card(pick):
+    """What the Connect a driver page shows in its Join code card."""
+    uid = pick["id"] if pick else None
+    return {"owner": user()["role"] == "owner", "on": relay.enabled(), "links": relay.links_for(uid) if uid else [],
+            "pending": relay.pending_for(uid) if uid else [], "code": request.args.get("code", "")}
+
+
+@bp.route("/relay/switch", methods=["POST"])
+@login_required(role="admin")
+def switch():
+    if user()["role"] != "owner":
+        abort(403)
+    on = request.form.get("on") == "1"
+    db.set_setting("relay_on", "1" if on else "0")
+    db.audit(user()["id"], "join codes " + ("on" if on else "off"))
+    flash("Drivers can now join with a code." if on else "Join codes are off; drivers who joined that way can't reach "
+          "the company until you turn it back on.", "success")
+    return _back()
+
+
+@bp.route("/relay/invite/<int:uid>", methods=["POST"])
+@login_required(role="admin")
+def invite(uid):
+    m = _member(uid)
+    if not relay.enabled():
+        flash("Turn on Connect with a join code first.", "error")
+        return _back(uid)
+    try:
+        code, _exp = relay.invite(uid, db.setting("company_name") or "")
+    except (licensing.ServerRefused, ConnectionError) as e:
+        flash(f"Couldn't make a join code: {getattr(e, 'message', e)}", "error")
+        return _back(uid)
+    db.audit(user()["id"], "join code made", m["display_name"])
+    return redirect(url_for("pages.drivers_connect", driver=uid, code=code) + "#join-code")
+
+
+@bp.route("/relay/disconnect/<link_id>", methods=["POST"])
+@login_required(role="admin")
+def disconnect(link_id):
+    l = next((x for x in relay.links_for() if x["link_id"] == link_id), None)
+    if not l:
+        abort(404)
+    m = _member(l["uid"])
+    relay.disconnect(link_id)
+    db.audit(user()["id"], "join-code link removed", m["display_name"])
+    flash(f"{m['display_name']}'s PC is disconnected.", "success")
+    return _back(l["uid"])
+
+
+@bp.route("/relay/hello")
+def hello():
+    """Asked once through the tunnel right after a driver joins: the company's name and that driver's agent token."""
+    uid = request.environ.get("fmpro.relay_user")
+    if uid is None:
+        abort(404)
+    r = db.q("SELECT agent_token FROM users WHERE id=? AND status IN ('active','on_leave')", (uid,))
+    if not r:
+        abort(403)
+    return jsonify(company=db.setting("company_name") or "", token=r[0]["agent_token"] or "")
+
+
+@bp.route("/relay/join", methods=["GET", "POST"])
+@login_required
+def join():
+    if request.method == "POST":
+        if request.form.get("leave"):
+            relay.leave(request.form["leave"])
+            db.audit(user()["id"], "left a company joined by code")
+            flash("Left. That company's window is closed on this PC.", "success")
+            return redirect(url_for("relay.join"))
+        try:
+            e = relay.join(request.form.get("code", ""))
+        except licensing.ServerRefused as ex:
+            flash(ex.message, "error")
+            return redirect(url_for("relay.join"))
+        except relay.Offline:
+            flash("The code worked, but the company's PC is offline right now. Its window opens once it's back.", "warn")
+            return redirect(url_for("relay.join"))
+        except (ConnectionError, OSError, StopIteration) as ex:
+            flash(f"Couldn't join: {ex}", "error")
+            return redirect(url_for("relay.join"))
+        db.audit(user()["id"], "joined a company by code", e["company"])
+        flash(f"Joined {e['company']}. Open it below and sign in with the login they gave you.", "success")
+        return redirect(url_for("relay.join"))
+    return render_template("relay_join.html", companies=relay.joined())

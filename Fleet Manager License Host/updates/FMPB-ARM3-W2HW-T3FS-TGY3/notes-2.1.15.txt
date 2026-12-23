@@ -1,0 +1,7 @@
+- Phone app on tablets: a tablet that can't install the app now says why (it doesn't trust this PC's certificate yet) and points to the phone certificate that fixes it
+
+- iPad: recognised properly, so it gets the Add to Home Screen steps and the right notification help
+
+- Install help: steps for Android tablets, where the Share button is on iPad, and the Samsung path for installing the phone certificate
+
+- Connect a Tablet: the last step now explains that the phone certificate is needed to install the app

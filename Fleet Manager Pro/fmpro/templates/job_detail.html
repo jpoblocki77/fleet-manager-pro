@@ -1,0 +1,232 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status, who, stat, csrf %}
+{% block title %}Job #{{ j.id }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Job #{{ j.id }} · {{ j.cargo or 'Unknown cargo' }}</h1>
+    <p>{{ who(j.user_id, j.display_name, j.color) }} · {{ j.source_company }} {{ j.source_city }} → {{ j.destination_company }} {{ j.destination_city }} · {{ j.game|upper }} · {{ j.source }}</p></div>
+  <div class="actions">{{ status(j.status) }}{% for f in (j.flags or '').split(',') if f %} <span class="badge {{ 'info' if f in ('demo', 'joined-late') else 'flag' }}" title="{{ 'Tracking started after the job was already loaded' if f == 'joined-late' else '' }}">{{ f }}</span>{% endfor %}</div>
+</div>
+
+{% if j.status == 'delivered' %}{% set kn = kudos.on_job(j.id) %}{% set me_id = current_user().id %}
+{% if j.user_id != me_id or kn %}<div class="card kudos-card" id="kudos" style="margin-bottom:16px"><div class="between">
+  <span>👏 <b>{{ kn }}</b> kudos on this load</span>
+  {% if j.user_id != me_id %}{% if kudos.given_on(me_id, j.id) %}<span class="small muted">You gave kudos for this load.</span>
+  {% else %}<form method="post" action="/kudos" class="row" style="gap:8px">{{ csrf() }}<input type="hidden" name="to" value="{{ j.user_id }}"><input type="hidden" name="job" value="{{ j.id }}">
+    <input name="note" maxlength="140" placeholder="Nice job on… (optional)" aria-label="Kudos note" style="width:240px"><button class="btn sm">👏 Give kudos</button></form>{% endif %}{% endif %}
+</div></div>{% endif %}{% endif %}
+
+{% set real_flags = (j.flags or '').split(',')|reject('in', ['', 'joined-late', 'demo'])|list %}
+{# the money on a job is for its own driver and for Dispatchers and up #}
+{% set money = can('dispatcher') or j.user_id == current_user().id %}
+{% if perm('job_review') and (j.status == 'pending_review' or real_flags) %}
+<div class="card accent" style="margin-bottom:16px">
+  <div class="between"><div><b>Needs review.</b> <span class="muted">{% if j.status == 'pending_review' and j.source == 'manual' %}Manual job — approve to pay it out.{% elif j.status == 'pending_review' %}Pay is on hold{% if real_flags == ['no-licence'] %} — the driver had no valid driver's licence when this load started{% elif real_flags %} — anti-cheat flagged: {{ real_flags|join(', ') }}{% else %} (remote driver){% endif %}. Approve to pay it out.{% elif real_flags == ['no-licence'] %}The driver had no valid driver's licence when this load started.{% else %}Anti-cheat flagged: {{ real_flags|join(', ') }}.{% endif %}</span></div>
+  <form method="post" action="/jobs/{{ j.id }}/review" class="row">{{ csrf() }}
+    {% if j.status == 'pending_review' %}<button name="action" value="approve" class="btn primary">Approve &amp; pay</button><button name="action" value="reject" class="btn danger">Reject</button>{% endif %}
+    {% if real_flags %}<button name="action" value="clear_flags" class="btn">Clear flags</button>{% endif %}
+  </form></div>
+</div>{% elif branch_review %}
+<div class="card accent" style="margin-bottom:16px" id="branch-review">
+  <div class="between"><div><b>Needs review.</b> <span class="muted">This driver is based at your terminal, so you can decide it as branch manager.{% if real_flags %} Flags: {{ real_flags|join(', ') }}.{% endif %}</span></div>
+  <form method="post" action="/jobs/{{ j.id }}/review" class="row">{{ csrf() }}
+    <button name="action" value="approve" class="btn primary">Approve &amp; pay</button><button name="action" value="reject" class="btn danger">Reject</button>
+  </form></div>
+</div>{% endif %}
+
+{% if fin %}
+<div class="card" id="finish" style="margin-bottom:16px">
+  {% if fin.closed %}
+  <div class="card-head"><h2>Delivered in the game after all?</h2></div>
+  <p class="small muted">This load was closed as abandoned. If it was delivered in the game, the save's log has its pay: look there and it's paid like any delivery.</p>
+  {% if fin.looked and fin.match %}
+  <form method="post" action="/jobs/{{ j.id }}/finish" class="row" style="margin:10px 0">{{ csrf() }}<input type="hidden" name="how" value="save">
+    <span>Found in the save: it paid <b>{{ fin.match.revenue|money }}</b>{% if fin.match.km %} (<b>{{ fin.match.km|dist }}</b>){% endif %}.</span>
+    <button class="btn primary">Mark delivered with these</button></form>
+  {% elif fin.looked %}
+  <p class="small" style="margin:10px 0">{% if fin.save %}This delivery isn't in the newest save ({{ fin.save.name }}): it wasn't delivered, or a later load of the same run already took its pay.{% else %}No save was found for this driver.{% endif %}</p>
+  {% else %}
+  <p style="margin:10px 0"><a class="btn sm" href="/jobs/{{ j.id }}?save=1#finish">Look in the save</a> <span class="small muted">The pay and distance come from the game's own log.</span></p>
+  {% endif %}
+  {% else %}
+  <div class="card-head"><h2>Delivered in the game, but still in progress here?</h2></div>
+  {% if fin.running %}<p class="muted">The game is running this load right now: deliver it there and it's recorded by itself.</p>
+  {% else %}
+  <p class="small muted">If the app missed the delivery (closed on the results screen, the game connection dropped...), finish the load here.</p>
+  {% if fin.looked and fin.match %}
+  <form method="post" action="/jobs/{{ j.id }}/finish" class="row" style="margin:10px 0">{{ csrf() }}<input type="hidden" name="how" value="save">
+    <span>Found in the save: it paid <b>{{ fin.match.revenue|money }}</b>{% if fin.match.km %} (<b>{{ fin.match.km|dist }}</b>){% endif %}.</span>
+    <button class="btn primary">Mark delivered with these</button></form>
+  {% elif fin.looked %}
+  <p class="small" style="margin:10px 0">{% if fin.save %}This delivery isn't in the newest save ({{ fin.save.name }}). Save the game after delivering and look again, or type in what it paid.{% else %}No save was found for this driver: type in what it paid.{% endif %}</p>
+  {% else %}
+  <p style="margin:10px 0"><a class="btn sm" href="/jobs/{{ j.id }}?save=1#finish">Look in the save</a> <span class="small muted">The pay and distance come from the game's own log.</span></p>
+  {% endif %}
+  {% set imp = current_units() == 'imperial' %}
+  <form method="post" action="/jobs/{{ j.id }}/finish" class="row" style="align-items:flex-end">{{ csrf() }}<input type="hidden" name="how" value="typed"><input type="hidden" name="units" value="{{ current_units() }}">
+    <div class="field"><label>It paid</label><input name="revenue" type="number" step="1" min="0" required value="{{ (j.income or 0)|round|int }}"></div>
+    <div class="field"><label>Distance ({{ 'mi' if imp else 'km' }})</label><input name="driven_km" type="number" step="1" min="0" value="{{ U.dist_val(j.driven_km or j.planned_km or 0, ('imperial' if imp else 'metric'))|round|int }}"></div>
+    <button class="btn">Mark delivered</button>
+  </form>
+  {% if not can('admin') %}<p class="small muted">Typed in by hand, it's paid once a manager approves it.</p>{% endif %}
+  <form method="post" action="/jobs/{{ j.id }}/finish" style="margin-top:10px">{{ csrf() }}<input type="hidden" name="how" value="drop">
+    <button class="btn danger sm" data-confirm="Close load #{{ j.id }} as not delivered? It isn't paid.">It wasn't delivered</button></form>
+  {% endif %}
+  {% endif %}
+</div>{% endif %}
+
+<div class="grid g4" style="margin-bottom:16px">
+  {% if money %}{{ stat('Revenue', (j.revenue or j.income)|money, ('Offered ' ~ (j.income|money) ~ ' − ' ~ (j.deduction|money) ~ ' ' ~ j.deduction_reason) if j.deduction else 'Offered ' ~ (j.income|money)) }}
+  {{ stat('Profit', j.profit|money, 'after costs & driver pay') }}
+  {% else %}{{ stat('Revenue', '—', 'only for the driver and dispatchers') }}{{ stat('Profit', '—', 'only for the driver and dispatchers') }}{% endif %}
+  {{ stat('Distance', j.driven_km|dist(1), 'planned ' ~ (j.planned_km|dist)) }}
+  {{ stat('Score', j.score if j.status == 'delivered' else '—', (j.xp ~ ' XP earned') if j.xp else '') }}
+</div>
+<div class="grid g3">
+  <div class="card span2">
+    <div class="card-head"><h2>Route driven</h2><span class="right small muted">{{ points|length }} track points</span></div>
+    {% if points|length > 1 %}<div class="trail"><canvas id="trail" style="width:100%;height:100%"></canvas></div>
+    <div class="replay" id="replay">
+      <button type="button" class="btn sm primary" id="rp-play" aria-label="Play the trip">▶ Replay trip</button>
+      <label class="small muted">Length <select id="rp-len" aria-label="How long the replay takes">
+        <option value="20">20 s</option><option value="60" selected>1 min</option><option value="180">3 min</option></select></label>
+      <input type="range" id="rp-pos" min="0" max="1000" value="1000" aria-label="Position in the trip">
+      <span class="small" id="rp-info"></span>
+    </div>
+    {% else %}<p class="muted">No GPS trail for this job{% if j.source == 'manual' %} (logged manually){% endif %}.</p>{% endif %}
+    <div class="card-head" id="coaching" style="margin-top:16px"><h3>Driving moments</h3>
+      <span class="right small muted">{% for k, (ic, label) in sc.KINDS.items() %}{{ ic }} {{ sc.counts[k] }} {{ label|lower }}{{ ' · ' if not loop.last }}{% endfor %}{% if sc.score is not none %} · drive score <b>{{ sc.score }}</b>{% endif %} · <a href="/scorecard{{ '' if j.user_id == current_user().id else '/' ~ j.user_id }}">scorecard</a></span></div>
+    {% if sc.moments %}<ul class="feed" id="moments">{% for m in sc.moments[:50] %}
+      <li data-moment="{{ m.id }}"><span class="ic">{{ sc.KINDS[m.kind][0] }}</span><div><b>{{ sc.KINDS[m.kind][1] }}</b> <span class="muted">{{ m.detail }}</span><div class="small faint">{{ m.t|dt('%H:%M:%S') }}</div></div></li>{% endfor %}
+      {% if sc.moments|length > 50 %}<li class="small muted">and {{ sc.moments|length - 50 }} more on the replay</li>{% endif %}</ul>
+    {% else %}<p class="muted small">No harsh braking, speeding, collisions or long idles recorded on this load.</p>{% endif %}
+    {% if sc.comments %}<ul class="feed" id="comments">{% for c in sc.comments %}<li><span class="ic">💬</span><div><b>{{ c.display_name }}</b> <span>{{ c.note }}</span><div class="small faint">{{ c.created_at|ago }}</div></div></li>{% endfor %}</ul>{% endif %}
+    {% if can('dispatcher') %}<form method="post" action="/jobs/{{ j.id }}/comment" class="row" style="gap:8px;margin-top:8px">{{ csrf() }}
+      {% if sc.moments %}<select name="moment" aria-label="About which moment"><option value="">The whole trip</option>{% for m in sc.moments[:50] %}<option value="{{ m.id }}">{{ sc.KINDS[m.kind][1] }} {{ m.t|dt('%H:%M:%S') }}</option>{% endfor %}</select>{% endif %}
+      <input name="note" maxlength="280" placeholder="Coaching note for {{ j.display_name }}" aria-label="Coaching note" style="flex:1" required>
+      <button class="btn sm">Comment</button></form>{% endif %}
+    <h3 style="margin-top:16px">Timeline</h3>
+    <ul class="feed">{% for e in events %}
+      <li><span class="ic">{{ {'started':'🚚','delivered':'✅','cancelled':'❌','fine':'🚨','toll':'🛣️','ferry':'⛴️','train':'🚆','refuel':'⛽','adblue':'💧','lost':'⚠️','abandoned':'⛔','inspection':'🚔','weigh':'⚖️','theft':'🦹','breakdown':'🔧'}.get(e.kind, '•') }}</span>
+        <div><b style="text-transform:capitalize">{{ e.kind }}</b> <span class="muted">{{ e.detail }}</span><div class="small faint">{{ e.created_at|dt('%b %d %H:%M:%S') }}</div></div>
+        {% if e.amount and money %}<span class="right" style="margin-left:auto">{{ e.amount|money }}</span>{% endif %}</li>
+    {% else %}<li class="muted">No events recorded.</li>{% endfor %}</ul>
+  </div>
+  <div class="stack">
+    {% if not money %}<div class="card"><h2>Costs</h2><p class="muted">Only {{ j.display_name }} and dispatchers can see what this job earned and cost.</p></div>
+    {% else %}<div class="card"><h2>Costs</h2><dl class="kv">
+      {% if j.deduction %}<dt style="text-transform:capitalize">{{ j.deduction_reason }}{% if j.deduction_reason == 'cargo damage' %} ({{ j.cargo_damage|pct(1) }}){% endif %}</dt>
+        <dd class="neg">−{{ j.deduction|money }} <span class="small faint">taken off the pay by the game</span></dd>{% endif %}
+      {% set cc = cargoclaims.for_job(j.id) %}{% if cc %}<dt>Cargo claim ({{ cc.damage|pct(1) }} damaged)</dt>
+        <dd class="neg" id="cargo-claim">−{{ cc.amount|money(2) }}{% if cc.driver_share %} <span class="small faint">{{ cc.driver_share|money(2) }} of it paid by the driver</span>{% endif %}</dd>{% endif %}
+      <dt>Driver pay</dt><dd>{{ j.driver_pay|money }}</dd>
+      <dt>Fuel ({{ j.fuel_used|liquid }})</dt><dd>{{ j.fuel_cost|money }}</dd>
+      <dt>Tolls</dt><dd>{{ j.tolls|money }}</dd><dt>Fines</dt><dd>{{ j.fines|money }}{% if j.driver_fines %} <span class="small muted">({{ j.driver_fines|money }} paid by the driver)</span>{% endif %}</dd>
+      <dt>Ferry / train</dt><dd>{{ j.ferry|money }} / {{ j.train|money }}</dd>
+      {% if j.penalty %}<dt>Cancellation penalty</dt><dd class="neg">{{ j.penalty|money }}</dd>{% endif %}
+    </dl></div>{% endif %}
+    <div class="card"><h2>Driving</h2><dl class="kv">
+      <dt>Cargo</dt><dd>{{ j.cargo }} · {{ j.cargo_mass|mass }}</dd>
+      <dt>Trailer</dt><dd>{{ j.trailer_name or '—' }}</dd>
+      <dt>Truck</dt><dd>{% if j.truck_id %}<a href="/fleet/truck/{{ j.truck_id }}">{{ j.truck_brand }} {{ j.truck_model }}</a>{% else %}—{% endif %}</dd>
+      <dt>Cargo damage</dt><dd>{{ j.cargo_damage|pct(1) }}</dd>
+      <dt>Truck wear</dt><dd>{{ j.truck_wear_start|pct(1) }} → {{ j.truck_wear_end|pct(1) }}</dd>
+      <dt>Top / avg speed</dt><dd>{{ j.max_speed|speed }} / {{ j.avg_speed|speed }}</dd>
+      <dt>Time driving</dt><dd>{{ j.driving_s|dur }}</dd>
+      <dt>Speeding</dt><dd>{{ j.speeding_s|dur }}{% if j.driving_s %} ({{ (j.speeding_s / j.driving_s)|pct(1) }}){% endif %}</dd>
+      <dt>Game XP</dt><dd>{{ j.game_xp }}</dd>
+      <dt>Auto park / load</dt><dd>{{ 'yes' if j.autopark else 'no' }} / {{ 'yes' if j.autoload else 'no' }}</dd>
+      <dt>Market</dt><dd>{{ (j.market or '—')|replace('_',' ') }}{% if j.special %} · special{% endif %}</dd>
+      <dt>Game time</dt><dd>{{ j.game_time_start|gametime }} → {{ j.game_time_end|gametime }}</dd>
+      <dt>Deadline</dt><dd>{{ j.game_time_deadline|gametime }}{% if j.game_time_end and j.game_time_deadline and j.game_time_end > j.game_time_deadline %} <span class="badge bad">late</span>{% endif %}</dd>
+      {% if j.contract_id %}<dt>Contract</dt><dd><a href="/dispatch">#{{ j.contract_id }}</a></dd>{% endif %}
+      <dt>Started</dt><dd>{{ j.started_at|dt }}</dd><dt>Finished</dt><dd>{{ j.finished_at|dt }}</dd>
+    </dl>{% if j.notes %}<p class="muted small" style="margin-top:10px">{{ j.notes }}</p>{% endif %}</div>
+    {% if perm('job_review') %}<form method="post" action="/jobs/{{ j.id }}/review">{{ csrf() }}<button name="action" value="delete" class="btn danger sm" data-confirm="Delete job #{{ j.id }} from the logbook? Money already booked stays in the ledger.">Delete job</button></form>{% endif %}
+  </div>
+</div>
+{% if episode %}
+<div class="card" id="episode" style="margin-top:16px">
+  <div class="card-head"><h2>Episode notes</h2>
+    <span class="right small">{% if episode.pay_ok %}{% if episode.pay %}<a href="/jobs/{{ j.id }}#episode">Hide pay</a>{% else %}<a href="/jobs/{{ j.id }}?pay=1#episode">Show pay</a>{% endif %}{% endif %}</span></div>
+  <p class="small muted">Ready to paste into YouTube, Discord or X. Pay and profit stay out unless you add them.</p>
+  {% for key, label, rows in [('title', 'YouTube title', 1), ('description', 'Description', 8), ('tags', 'Tags', 3), ('blurb', 'Discord / X post', 2)] %}
+  <div class="field ep-box"><label>{{ label }} <span class="faint small ep-len"></span></label>
+    <textarea class="ep-text" readonly rows="{{ rows }}" data-max="{{ {'title': 100, 'tags': 500, 'blurb': 280}.get(key, '') }}">{{ episode.notes[key] }}</textarea>
+    <button type="button" class="btn small ep-copy">Copy</button></div>
+  {% endfor %}
+  <form method="post" action="/jobs/episode-settings" class="row" style="gap:8px;align-items:flex-end;margin-top:10px">{{ csrf() }}
+    <input type="hidden" name="next" value="/jobs/{{ j.id }}#episode">
+    <div class="field"><label>Channel name</label><input name="channel" maxlength="60" value="{{ episode.cfg.channel }}"></div>
+    <div class="field" style="flex:1"><label>Extra tags (comma between)</label><input name="tags" maxlength="300" value="{{ episode.cfg.tags }}"></div>
+    <button class="btn">Save</button>
+  </form>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+document.querySelectorAll("#episode .ep-box").forEach((box) => {
+  const t = box.querySelector(".ep-text"), b = box.querySelector(".ep-copy"), n = box.querySelector(".ep-len");
+  if (t.dataset.max) n.textContent = t.value.length + " / " + t.dataset.max;
+  b.addEventListener("click", () => {
+    t.select();
+    (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).catch(() => document.execCommand("copy"));
+    b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 1500);
+  });
+});
+</script>
+<script>
+const pts = {{ points|tojson }};
+const evs = ({{ events|tojson }}).filter((e) => e.x != null && e.z != null && e.kind !== "started" && e.kind !== "delivered")
+  .concat(({{ sc.moments|tojson }}).filter((m) => m.x != null && m.z != null).map((m) => ({ kind: m.kind, x: m.x, z: m.z, created_at: m.t, moment: true })));
+const c = document.getElementById("trail");
+if (c && pts.length > 1) {
+  const m = FMP.WorldMap(c);
+  const dest = {{ (j.destination_city or "")|tojson }};
+  const ICON = { fine: "🚨", toll: "🛣️", ferry: "⛴️", train: "🚆", refuel: "⛽", adblue: "💧", inspection: "🚔",
+                 harsh_brake: "🛑", speeding: "⚡", collision: "💥", idle: "⏸️", weigh: "⚖️", theft: "🦹", breakdown: "🔧" };
+  const imp = document.body.dataset.units === "imperial";
+  const t0 = pts[0].t, t1 = pts[pts.length - 1].t, span = Math.max(1, t1 - t0);
+  const pos = document.getElementById("rp-pos"), info = document.getElementById("rp-info"), btn = document.getElementById("rp-play");
+  // where the truck was at time t (between two track points)
+  function at(t) {
+    let i = 1;
+    while (i < pts.length - 1 && pts[i].t < t) i++;
+    const a = pts[i - 1], b = pts[i], f = b.t > a.t ? Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t))) : 1;
+    const dx = b.x - a.x, dz = b.z - a.z;
+    return { i, x: a.x + dx * f, z: a.z + dz * f, speed: (a.speed || 0) + ((b.speed || 0) - (a.speed || 0)) * f,
+             heading: (dx || dz) ? -Math.atan2(dx, -dz) / (2 * Math.PI) : 0 };
+  }
+  function show(frac) {
+    const t = t0 + span * frac, p = at(t);
+    const done = pts.slice(0, p.i).concat([{ x: p.x, z: p.z }]);
+    const marks = evs.filter((e) => e.created_at <= t).map((e, k) => ({ id: 100 + k, x: e.x, z: e.z, color: e.moment ? "#e23552" : "#f0b429",
+      label: (ICON[e.kind] || "•") + " " + e.kind.replace("_", " ") }));
+    const truck = { id: 1, x: p.x, z: p.z, heading: p.heading, color: "#4d8fe0",
+      label: frac >= 1 ? dest : FMP.speedTxt(p.speed) };
+    m.set([{ color: "rgba(255,255,255,.18)", points: pts }, { color: "#e23552", points: done }], marks.concat([truck]));
+    info.textContent = new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) +
+      " · " + Math.round(frac * 100) + "% of the trip";
+  }
+  let playing = false, last = 0;
+  function frame(now) {
+    if (!playing) return;
+    const dt = last ? (now - last) / 1000 : 0; last = now;
+    let v = +pos.value + dt / +document.getElementById("rp-len").value * 1000;
+    if (v >= 1000) { v = 1000; stop(); }
+    pos.value = v; show(v / 1000);
+    if (playing) requestAnimationFrame(frame);
+  }
+  function stop() { playing = false; btn.textContent = "▶ Replay trip"; }
+  btn.addEventListener("click", () => {
+    if (playing) return stop();
+    if (+pos.value >= 1000) pos.value = 0;
+    playing = true; last = 0; btn.textContent = "❚❚ Pause"; requestAnimationFrame(frame);
+  });
+  pos.addEventListener("input", () => { stop(); show(pos.value / 1000); });
+  show(1);
+  m.st.userMoved = true;            // keep the whole route in view while it plays
+}
+</script>
+{% endblock %}

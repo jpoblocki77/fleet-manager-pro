@@ -1,0 +1,182 @@
+{% from "_macros.html" import logo, csrf %}<!doctype html>
+<html lang="{{ HTML_LANG }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ r.company }} · {{ r.year }} in review</title>
+<style>
+  :root { --ink: #10213d; --muted: #5b6b85; --line: #d9e0ea; --crimson: #c8102e; --navy: #1f3d6e; --ok: #1d8a5b; --soft: #f4f7fb; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #eef2f7; color: var(--ink); font: 13px/1.45 "Segoe UI", Arial, sans-serif; }
+  .bar { max-width: 900px; margin: 16px auto 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 0 16px; }
+  .bar .years { display: flex; flex-wrap: wrap; gap: 4px; margin-right: auto; }
+  .bar a, .bar button { font: inherit; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); background: #fff;
+    color: var(--ink); cursor: pointer; text-decoration: none; }
+  .bar a.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .bar button.print { background: var(--crimson); color: #fff; border-color: var(--crimson); font-weight: 600; }
+  .bar button[disabled] { opacity: .5; cursor: not-allowed; }
+  .bar form { margin: 0; }
+  .flash { max-width: 900px; margin: 10px auto 0; padding: 0 16px; }
+  .flash div { background: #fff; border-left: 4px solid var(--ok); padding: 8px 12px; border-radius: 6px; }
+  .flash div.error { border-color: var(--crimson); }
+  .page { max-width: 900px; margin: 12px auto 24px; background: #fff; padding: 36px 44px; border-radius: 6px;
+    box-shadow: 0 2px 14px rgba(16,33,61,.12); }
+  header { display: flex; align-items: center; gap: 14px; border-bottom: 3px solid var(--crimson); padding-bottom: 14px; }
+  header h1 { margin: 0; font-size: 22px; } header .sub { color: var(--muted); }
+  header .right { margin-left: auto; text-align: right; }
+  header .year { font-size: 34px; font-weight: 800; line-height: 1; letter-spacing: -.02em; }
+  h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 26px 0 8px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 18px; }
+  .kpi { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .kpi small { color: var(--muted); display: block; } .kpi b { font-size: 19px; display: block; }
+  .chg { font-size: 11px; font-weight: 600; } .chg.up { color: var(--ok); } .chg.down { color: var(--crimson); }
+  .chart { display: flex; gap: 6px; align-items: flex-end; height: 130px; padding: 0 2px; border-bottom: 1px solid var(--line); }
+  .chart .col { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; text-decoration: none; }
+  .chart .b { background: var(--navy); border-radius: 3px 3px 0 0; min-height: 2px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .chart .b.neg { background: var(--crimson); } .chart .b.later { background: var(--line); }
+  .ticks { display: flex; gap: 6px; padding: 3px 2px 0; } .ticks span { flex: 1; text-align: center; font-size: 11px; color: var(--muted); }
+  .highlights { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .hl { background: var(--soft); border-radius: 8px; padding: 10px 12px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .hl small { color: var(--muted); display: block; text-transform: uppercase; font-size: 10.5px; letter-spacing: .06em; }
+  .hl b { display: block; font-size: 15px; margin: 2px 0; } .hl span { color: var(--muted); font-size: 12px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { padding: 5px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  td + td, th + th { padding-left: 10px; }
+  th { font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr.total td { font-weight: 700; border-top: 2px solid var(--ink); border-bottom: none; }
+  tr.later td { color: var(--muted); }
+  .neg { color: var(--crimson); } .pos { color: var(--ok); } .muted { color: var(--muted); }
+  .medal { width: 22px; display: inline-block; }
+  .empty { text-align: center; padding: 40px 0; color: var(--muted); font-size: 15px; }
+  footer { margin-top: 26px; color: var(--muted); font-size: 11px; border-top: 1px solid var(--line); padding-top: 8px; }
+  @media (max-width: 700px) {
+    .page { padding: 20px 16px; } .kpis { grid-template-columns: 1fr 1fr; } .highlights { grid-template-columns: 1fr 1fr; }
+    .cols { grid-template-columns: 1fr; gap: 0; } .wide-only { display: none; } header .year { font-size: 26px; }
+  }
+  @media print {
+    body { background: #fff; } .bar, .flash { display: none; }
+    .page { box-shadow: none; margin: 0; max-width: none; padding: 0; border-radius: 0; }
+    h2 { break-after: avoid; } table, .hl, .kpi { break-inside: avoid; }
+    @page { size: A4; margin: 14mm; }
+  }
+</style>
+</head>
+<body>
+{% macro chg(v) %}{% if v is not none %} <span class="chg {{ 'up' if v >= 0 else 'down' }}">{{ '▲' if v >= 0 else '▼' }} {{ v|abs }}%</span>{% endif %}{% endmacro %}
+<div class="bar">
+  <span class="years">{% for y in years %}<a href="/reports/year/{{ y }}" class="{{ 'on' if y == r.year }}">{{ y }}</a>{% endfor %}</span>
+  <a href="/reports#year">Back to Reports</a>
+  {% if can('admin') %}<form method="post" action="/reports/post">{{ csrf() }}<input type="hidden" name="what" value="year"><input type="hidden" name="year" value="{{ r.year }}"><input type="hidden" name="back" value="report"><button type="submit"{% if not discord %} disabled title="Set a Discord webhook in Settings first"{% endif %}>Post the summary to Discord</button></form>{% endif %}
+  <button type="button" class="print" onclick="window.print()">Print or save as PDF</button>
+</div>
+{% with msgs = get_flashed_messages(with_categories=true) %}{% if msgs %}<div class="flash">{% for cat, m in msgs %}<div class="{{ cat }}">{{ m }}</div>{% endfor %}</div>{% endif %}{% endwith %}
+<div class="page" id="year-review">
+  <header>{{ logo(44) }}<div><h1>{{ r.company }}{% if r.tag %} [{{ r.tag }}]{% endif %}</h1><div class="sub">Year in review</div></div>
+    <div class="right"><div class="year">{{ r.year }}</div><div class="sub">{% if r.current %}So far this year{% elif r.future %}Not started yet{% else %}Full year{% endif %}</div></div></header>
+
+  {% if not r.jt.loads and not r.lt.income and not r.lt.expense %}
+  <div class="empty">No loads or money in {{ r.year }} yet. Pick another year above.</div>
+  {% else %}
+  <div class="kpis">
+    <div class="kpi"><small>Loads delivered</small><b>{{ '{:,}'.format(r.jt.loads) }}</b>{{ chg(r.vs.loads) }}</div>
+    <div class="kpi"><small>Distance</small><b>{{ r.jt.km|dist }}</b>{{ chg(r.vs.km) }}</div>
+    <div class="kpi"><small>Income</small><b>{{ r.lt.income_total|money }}</b>{{ chg(r.vs.income) }}</div>
+    <div class="kpi"><small>Profit</small><b class="{{ 'neg' if r.lt.profit < 0 else 'pos' }}">{{ r.lt.profit|money }}</b>{{ chg(r.vs.profit) }}</div>
+    <div class="kpi"><small>Damage-free</small><b>{% if r.clean_pct is not none %}{{ r.clean_pct }}%{% else %}—{% endif %}</b><span class="muted">{{ '{:,}'.format(r.jt.clean) }} of {{ '{:,}'.format(r.jt.loads) }} loads</span></div>
+    <div class="kpi"><small>On time</small><b>{% if r.on_time_pct is not none %}{{ r.on_time_pct }}%{% else %}—{% endif %}</b>{% if r.jt.timed %}<span class="muted">{{ '{:,}'.format(r.jt.on_time) }} of {{ '{:,}'.format(r.jt.timed) }} with a deadline</span>{% endif %}</div>
+    <div class="kpi"><small>Average score</small><b>{% if r.jt.score %}{{ '%.0f'|format(r.jt.score) }}{% else %}—{% endif %}</b></div>
+    <div class="kpi"><small>XP earned</small><b>{{ '{:,}'.format(r.xp or 0) }}</b></div>
+  </div>
+  {% if r.prev_had %}<p class="muted" style="margin:6px 0 0;font-size:11px">Arrows compare with {{ r.year - 1 }}{% if r.current %} up to the same day{% endif %}.</p>{% endif %}
+
+  <h2>Month by month</h2>
+  <div class="chart" role="img" aria-label="Profit by month">
+    {% for m in r.month_rows %}<a class="col" href="/reports?month={{ m.key }}" title="{{ m.name }}: {{ m.profit|money }}"><div class="b {{ 'later' if m.future else ('neg' if m.profit < 0 else '') }}" style="height:{{ [m.profit|abs / r.top_month * 100, 2]|max }}%"></div></a>{% endfor %}
+  </div>
+  <div class="ticks">{% for m in r.month_rows %}<span>{{ m.short }}</span>{% endfor %}</div>
+  <table style="margin-top:12px">
+    <tr><th>Month</th><th class="num">Loads</th><th class="num">Distance</th><th class="num wide-only">Income</th><th class="num wide-only">Expenses</th><th class="num">Profit</th></tr>
+    {% for m in r.month_rows %}<tr class="{{ 'later' if m.future }}"><td>{{ m.name }}</td><td class="num">{{ m.loads }}</td><td class="num">{{ m.km|dist }}</td>
+      <td class="num wide-only">{{ m.income|money }}</td><td class="num wide-only">{{ m.expenses|money }}</td><td class="num {{ 'neg' if m.profit < 0 }}">{{ m.profit|money }}</td></tr>{% endfor %}
+    <tr class="total"><td>Year</td><td class="num">{{ '{:,}'.format(r.jt.loads) }}</td><td class="num">{{ r.jt.km|dist }}</td>
+      <td class="num wide-only">{{ r.lt.income_total|money }}</td><td class="num wide-only">{{ r.lt.expense_total|money }}</td><td class="num {{ 'neg' if r.lt.profit < 0 }}">{{ r.lt.profit|money }}</td></tr>
+  </table>
+
+  <h2>Highlights</h2>
+  <div class="highlights">
+    {% if r.best %}<div class="hl"><small>Best month</small><b>{{ r.best.name }}</b><span>{{ r.best.profit|money }} profit</span></div>{% endif %}
+    {% if r.busiest %}<div class="hl"><small>Busiest month</small><b>{{ r.busiest.name }}</b><span>{{ r.busiest.loads }} loads</span></div>{% endif %}
+    {% if r.records.week %}<div class="hl"><small>Best week</small><b>{{ r.records.week.start|dt('%b %d') }}</b><span>{{ r.records.week.profit|money }} profit</span></div>{% endif %}
+    {% if r.records.longest %}{% set x = r.records.longest %}<div class="hl"><small>Longest load</small><b>{{ x.km|dist }}</b><span>{{ x.a }} → {{ x.b }} · {{ x.who }}</span></div>{% endif %}
+    {% if r.records.richest %}{% set x = r.records.richest %}<div class="hl"><small>Most profitable load</small><b>{{ x.profit|money }}</b><span>{{ x.cargo }}: {{ x.a }} → {{ x.b }} · {{ x.who }}</span></div>{% endif %}
+    {% if r.records.heaviest %}{% set x = r.records.heaviest %}<div class="hl"><small>Heaviest load</small><b>{{ x.mass|mass }}</b><span>{{ x.cargo }} · {{ x.who }}</span></div>{% endif %}
+  </div>
+
+  <h2>Drivers of the year</h2>
+  <table><tr><th>Driver</th><th class="num">Loads</th><th class="num">Distance</th><th class="num">Profit</th></tr>
+    {% for d in r.drivers %}<tr><td><span class="medal">{% if loop.index == 1 %}🥇{% elif loop.index == 2 %}🥈{% elif loop.index == 3 %}🥉{% else %}{{ loop.index }}.{% endif %}</span>{{ d.name }}</td>
+      <td class="num">{{ d.loads }}</td><td class="num">{{ d.km|dist }}</td><td class="num">{{ (d.profit or 0)|money }}</td></tr>
+    {% else %}<tr><td class="muted" colspan="4">No loads delivered this year.</td></tr>{% endfor %}</table>
+
+  <div class="cols">
+    <div><h2>Trucks</h2><table><tr><th>Truck</th><th class="num">Loads</th><th class="num">Profit</th></tr>
+      {% for t in r.trucks %}<tr><td>{{ t.name }}</td><td class="num">{{ t.loads }}</td><td class="num">{{ (t.profit or 0)|money }}</td></tr>
+      {% else %}<tr><td class="muted" colspan="3">No loads in company trucks.</td></tr>{% endfor %}</table></div>
+    <div><h2>Cargo</h2><table><tr><th>Cargo</th><th class="num">Loads</th><th class="num">Profit</th></tr>
+      {% for c in r.cargo %}<tr><td>{{ c.name }}</td><td class="num">{{ c.loads }}</td><td class="num">{{ (c.profit or 0)|money }}</td></tr>
+      {% else %}<tr><td class="muted" colspan="3">No cargo yet.</td></tr>{% endfor %}</table></div>
+  </div>
+  <div class="cols">
+    <div><h2>Best lanes</h2><table><tr><th>Lane</th><th class="num">Loads</th><th class="num">Profit</th></tr>
+      {% for l in r.lanes %}<tr><td>{{ l.name }}</td><td class="num">{{ l.loads }}</td><td class="num">{{ (l.profit or 0)|money }}</td></tr>
+      {% else %}<tr><td class="muted" colspan="3">No lanes yet.</td></tr>{% endfor %}</table></div>
+    <div><h2>Where the loads went</h2><table><tr><th>City</th><th class="num">Deliveries</th></tr>
+      {% for c in r.cities %}<tr><td>{{ c.name }}</td><td class="num">{{ c.n }}</td></tr>
+      {% else %}<tr><td class="muted" colspan="2">No deliveries yet.</td></tr>{% endfor %}
+      {% if r.city_count %}<tr class="total"><td>Cities visited</td><td class="num">{{ r.city_count }}</td></tr>{% endif %}</table></div>
+  </div>
+  {% if r.games|length > 1 %}
+  <h2>By game</h2>
+  <table><tr><th>Game</th><th class="num">Loads</th><th class="num">Distance</th><th class="num">Profit</th></tr>
+    {% for g in r.games %}<tr><td>{% if g.game == 'ets2' %}Euro Truck Simulator 2{% else %}American Truck Simulator{% endif %}</td><td class="num">{{ g.loads }}</td><td class="num">{{ g.km|dist }}</td><td class="num">{{ g.profit|money }}</td></tr>{% endfor %}</table>
+  {% endif %}
+
+  <div class="cols">
+    <div><h2>The fleet</h2><table>
+      {% for t in r.trucks_added %}<tr><td>{{ t.brand }} {{ t.model }}{% if t.plate %} <span class="muted">({{ t.plate }})</span>{% endif %}</td><td class="num">{% if t.purchase_price %}{{ t.purchase_price|money }}{% endif %}</td></tr>{% endfor %}
+      <tr><td>Trucks added</td><td class="num">{{ r.trucks_added|length }}</td></tr>
+      <tr><td>Trailers added</td><td class="num">{{ r.trailers_added }}</td></tr>
+      <tr class="total"><td>Trucks in the fleet now</td><td class="num">{{ r.fleet_now }}</td></tr></table></div>
+    <div><h2>The team</h2><table>
+      {% for u in r.joined[:8] %}<tr><td>{{ u.display_name }}</td><td class="num muted">{{ ROLE_LABELS.get(u.role, u.role) }}</td></tr>{% endfor %}
+      {% if r.joined|length > 8 %}<tr><td class="muted" colspan="2">and {{ r.joined|length - 8 }} more</td></tr>{% endif %}
+      <tr><td>Members who joined</td><td class="num">{{ r.joined|length }}</td></tr>
+      <tr><td>Achievements earned</td><td class="num">{{ r.achievements }}</td></tr>
+      <tr><td>Events held</td><td class="num">{{ r.events.n }}{% if r.events.went %} <span class="muted">· {{ r.events.went }} drivers went</span>{% endif %}</td></tr>
+      <tr class="total"><td>Members now</td><td class="num">{{ r.members_now }}</td></tr></table></div>
+  </div>
+
+  <div class="cols">
+    <div><h2>Income</h2><table>
+      {% for x in r.lt.income %}<tr><td style="text-transform:capitalize">{{ x.category }}</td><td class="num">{{ x.total|money }}</td></tr>
+      {% else %}<tr><td class="muted">No income this year.</td><td></td></tr>{% endfor %}
+      <tr class="total"><td>Total income</td><td class="num">{{ r.lt.income_total|money }}</td></tr></table></div>
+    <div><h2>Expenses</h2><table>
+      {% for x in r.lt.expense[:8] %}<tr><td style="text-transform:capitalize">{{ x.category }}</td><td class="num">{{ (-x.total)|money }}</td></tr>
+      {% else %}<tr><td class="muted">No expenses this year.</td><td></td></tr>{% endfor %}
+      {% if r.lt.expense|length > 8 %}<tr><td class="muted">Everything else</td><td class="num">{{ (-(r.lt.expense[8:]|sum(attribute='total')))|money }}</td></tr>{% endif %}
+      <tr class="total"><td>Total expenses</td><td class="num">{{ r.lt.expense_total|money }}</td></tr></table></div>
+  </div>
+  <table style="margin-top:14px">
+    <tr><td>Fuel on loads</td><td class="num">{{ r.jt.fuel|money }}</td><td style="padding-left:24px">Tolls</td><td class="num">{{ r.jt.tolls|money }}</td></tr>
+    <tr><td>Fines</td><td class="num">{{ r.jt.fines|money }}</td><td style="padding-left:24px">Freight revenue</td><td class="num">{{ r.jt.revenue|money }}</td></tr>
+    {% if can('admin') %}<tr><td>Company account on Jan 1</td><td class="num">{{ r.opening|money }}</td><td style="padding-left:24px">{% if r.current %}Company account now{% else %}Company account on Dec 31{% endif %}</td><td class="num">{{ r.closing|money }}</td></tr>{% endif %}
+  </table>
+  {% endif %}
+
+  <footer>Made by Fleet Manager Pro on {{ r.made|dt('%b %d, %Y %H:%M') }}. Profit is income minus expenses, leaving out starting capital and loans taken.</footer>
+</div>
+</body>
+</html>

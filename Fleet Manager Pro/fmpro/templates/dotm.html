@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "_macros.html" import who, avatar, csrf %}
+{% block title %}Driver of the Month{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>🏆 Driver of the Month</h1>
+    <p>{% if not on %}Voting is off in Settings.{% elif w.open %}Voting for {{ label }} is open: {{ w.days_left }} day{{ '' if w.days_left == 1 else 's' }} left. One vote each, not for yourself; you can change it until midnight on the last day.
+    {% else %}Voting for {{ label }} opens on the {{ w.opens }}{{ 'st' if w.opens in (1, 21, 31) else 'nd' if w.opens in (2, 22) else 'rd' if w.opens in (3, 23) else 'th' }}, for the last {{ dotm.days() }} days of the month.{% endif %}</p></div>
+</div>
+{% if w.open %}
+<div class="card flush" id="ballot" style="margin-bottom:16px"><div class="card-head" style="padding:16px 18px 0"><h2>Ballot</h2>
+  <span class="right small muted">Vote counts stay hidden until the month is over.</span></div>
+  <div class="table-wrap"><table><thead><tr><th>Member</th><th class="num">Loads</th><th class="num">Distance</th><th class="num">Safety</th><th class="num">Kudos</th><th></th></tr></thead><tbody>
+  {% for n in nominees %}<tr{% if mine == n.id %} class="sel"{% endif %}><td>{{ who(n.id, n.display_name, n.color) }}</td><td class="num">{{ n.loads }}</td><td class="num">{{ n.km|dist }}</td>
+    <td class="num">{{ '%.0f'|format(n.safety or 0) }}%</td><td class="num">👏 {{ n.kudos }}</td>
+    <td class="num">{% if mine == n.id %}<span class="badge ok">Your vote</span>{% elif can_vote and n.id != current_user().id %}
+      <form method="post" action="/driver-of-the-month/vote">{{ csrf() }}<input type="hidden" name="nominee" value="{{ n.id }}"><button class="btn sm">{{ 'Change vote' if mine else 'Vote' }}</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="6" class="empty">Nobody has delivered a load this month yet.</td></tr>{% endfor %}</tbody></table></div>
+  {% if not can_vote %}<p class="small muted" style="padding:0 18px 14px">Trainees can't vote yet.</p>{% endif %}
+</div>{% endif %}
+<div class="card" id="winners"><h2>Past winners</h2>
+  <ul class="feed">{% for r in winners %}<li>🏆 <b>{{ dotm.label(r.month) }}</b>&nbsp; {{ who(r.user_id, r.display_name, r.color) }}<span style="margin-left:auto" class="muted">{{ r.votes }} vote{{ '' if r.votes == 1 else 's' }}</span></li>
+  {% else %}<li class="muted">No winners yet.</li>{% endfor %}</ul></div>
+{% endblock %}

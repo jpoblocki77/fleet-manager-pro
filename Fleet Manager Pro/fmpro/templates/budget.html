@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Budget{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Budget planner</h1><p>A monthly budget for each expense, what has been spent against it, and where it's heading by the end of the month.{% if alerts_on %} The Owner and Managers get a notice at {{ levels[0] }}% and {{ levels[1] }}%.{% endif %}</p></div>
+  <div class="actions"><a class="btn sm ghost" href="/budget?month={{ p.prev }}">← {{ p.prev }}</a>{% if not p.current %}<a class="btn sm ghost" href="/budget">This month</a><a class="btn sm ghost" href="/budget?month={{ p.next }}">{{ p.next }} →</a>{% endif %}</div>
+</div>
+<div class="grid g2" style="margin-bottom:16px">
+  <div class="card" id="budget-total"><h2>{{ p.label }}</h2>
+    {% if p.rows %}<div class="between"><span>Spent in budgeted categories</span><b class="{{ 'neg' if p.total_spent > p.total_limit }}">{{ p.total_spent|money }} <span class="small muted">of {{ p.total_limit|money }}</span></b></div>
+    <div class="bar {{ 'warn' if p.total_spent > p.total_limit else 'ok' }}"><i style="width:{{ [p.total_spent / p.total_limit * 100 if p.total_limit else 0, 100]|min }}%"></i></div>
+    {% if p.current %}<p class="small muted" style="margin:6px 0 0">{{ '%.0f'|format(p.progress * 100) }}% of the month gone. At this pace: <b class="{{ 'neg' if p.total_projected > p.total_limit else 'pos' }}">{{ p.total_projected|money }}</b> by month end.</p>{% endif %}
+    {% else %}<p class="muted">No budgets yet.{% if perm('reports') %} Add one below, or copy last month's spending in with one click.{% endif %}</p>{% endif %}
+  </div>
+  {% if perm('reports') %}<div class="card"><h2>Start from last month</h2>
+    <p class="small muted">Sets every budget to what the company actually spent in {{ p.prev }}, rounded up. Categories with no spending are dropped.</p>
+    <form method="post" action="/budget/copy">{{ csrf() }}<button class="btn sm primary" data-confirm="Replace all budgets with last month's actual spending?">Copy last month's actuals</button></form>
+  </div>{% endif %}
+</div>
+<div class="card flush" id="budget-rows" style="margin-bottom:16px"><div class="card-head pad"><h2>Budget against actual</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Category</th><th class="num">Budget</th><th class="num">Spent</th><th style="width:28%">Used</th><th class="num">{{ 'Projected' if p.current else 'Left' }}</th><th></th></tr></thead><tbody>
+  {% for r in p.rows %}<tr><td style="text-transform:capitalize">{{ r.category }}</td><td class="num">{{ r.limit|money }}</td><td class="num">{{ r.spent|money }}</td>
+    <td><div class="bar {{ 'warn' if r.status != 'ok' else 'ok' }}"><i style="width:{{ [r.pct, 100]|min }}%"></i></div><span class="small muted">{{ '%.0f'|format(r.pct) }}%</span></td>
+    <td class="num">{% if p.current %}<span class="{{ 'neg' if r.projected > r.limit }}">{{ r.projected|money }}</span>{% else %}<span class="{{ 'neg' if r.left < 0 }}">{{ r.left|money }}</span>{% endif %}</td>
+    <td>{% if r.status == 'over' %}<span class="badge warn">Over</span>{% elif r.status == 'warn' %}<span class="badge info">{{ 'Heading over' if p.current and r.projected > r.limit and r.pct < levels[0] else 'Close' }}</span>{% else %}<span class="badge ok">OK</span>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="6" class="empty">No budgets set.</td></tr>{% endfor %}</tbody></table></div>
+  {% if p.unbudgeted %}<p class="small muted" style="padding:0 18px 14px">Spent with no budget: {% for u in p.unbudgeted %}<span style="text-transform:capitalize">{{ u.category }}</span> {{ u.spent|money }}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+</div>
+<div class="card" id="budget-trend" style="margin-bottom:16px"><h2>12-month trend</h2>
+  <p class="small muted">Spending in the budgeted categories each month (dark), against today's total budget (outline), with all company expenses (light).</p>
+  <div style="display:flex;gap:6px;align-items:flex-end;height:160px;margin-top:10px" role="img" aria-label="Budget against spending over 12 months">
+  {% for t in trend %}<div style="flex:1;display:flex;flex-direction:column;align-items:center;height:100%;justify-content:flex-end" title="{{ t.label }}: {{ t.spent|money }} spent in budgeted categories, {{ t.all|money }} in all, budget {{ t.limit|money }}">
+    <div style="position:relative;width:100%;height:100%;display:flex;align-items:flex-end;justify-content:center">
+      <div style="position:absolute;bottom:0;width:70%;height:{{ t.h_all }}%;background:var(--accent, #4a7);opacity:.2;border-radius:3px 3px 0 0"></div>
+      <div style="position:absolute;bottom:0;width:70%;height:{{ t.h_spent }}%;background:{{ 'var(--bad, #c44)' if t.spent > t.limit and t.limit else 'var(--accent, #4a7)' }};border-radius:3px 3px 0 0"></div>
+      {% if t.limit %}<div style="position:absolute;bottom:{{ t.h_limit }}%;width:90%;border-top:2px dashed var(--muted, #888)"></div>{% endif %}
+    </div><span class="small muted" style="margin-top:4px;white-space:nowrap">{{ t.label }}</span></div>{% endfor %}
+  </div>
+</div>
+{% if perm('reports') %}<div class="card" id="budget-edit"><h2>Set budgets</h2>
+  <form method="post" action="/budget/save">{{ csrf() }}
+    <datalist id="budget-cats">{% for c in cats %}<option value="{{ c }}">{% endfor %}</datalist>
+    {% for cat, lim in (budgets|dictsort) + [('', ''), ('', ''), ('', '')] %}
+    <div class="row" style="gap:8px;flex-wrap:nowrap;margin:4px 0"><input name="budget_cat" list="budget-cats" placeholder="Category, e.g. repairs" value="{{ cat }}" maxlength="40" aria-label="Expense category">
+      <input name="budget_limit" type="number" min="0" step="1" placeholder="Monthly budget" value="{{ '%.0f'|format(lim) if lim != '' else '' }}" aria-label="Monthly budget" style="max-width:160px"></div>
+    {% endfor %}
+    <p class="small muted">Leave a budget empty to remove it. These are the same budgets the Reports page shows.</p>
+    <button class="btn primary">Save budgets</button>
+  </form>
+</div>{% endif %}
+{% endblock %}

@@ -1,0 +1,1 @@
+Own expense claims: the Owner can now approve or reject their own claims, and Approve all includes them (others still can't decide their own)

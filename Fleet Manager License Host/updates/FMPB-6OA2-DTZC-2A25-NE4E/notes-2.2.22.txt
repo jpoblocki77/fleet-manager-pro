@@ -1,0 +1,11 @@
+- Registration and permits: trucks now need a registration renewed on time, and overweight permits let a truck haul heavy loads without weigh-station fines
+
+- Emissions: a new page works out each load's CO2, and loads at or under your target earn a green bonus
+
+- Parts auto-reorder: the shop can buy more kits by itself when stock runs low
+
+- Reputation: clean roadside inspections raise it; violations, out-of-service orders, overweight weigh-station stops and cargo claims lower it
+
+- Best next load: Best next load, Best short loads and the Dashboard card update by themselves when the game saves
+
+- My companies: a company you left drops off the list, and rejoining replaces the old entry

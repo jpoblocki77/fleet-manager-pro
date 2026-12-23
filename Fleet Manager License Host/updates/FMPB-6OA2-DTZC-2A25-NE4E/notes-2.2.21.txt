@@ -1,0 +1,1 @@
+Driver connect files open once: Fleet Manager Pro no longer starts each Connect-to-<company>.bat twice when it opens

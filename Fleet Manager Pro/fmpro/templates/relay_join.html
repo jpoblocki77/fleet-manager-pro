@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf %}
+{% block title %}Join a company{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Join a company</h1>
+  <p>Drive for another Fleet Manager Pro company from this PC. Type the join code its owner sent you: no port forward, firewall or router setup on either side.</p></div></div>
+<div class="grid g2">
+  <form class="card" method="post">{{ csrf() }}
+    <h2>Join code</h2>
+    <div class="row" style="gap:8px;flex-wrap:nowrap">
+      <input name="code" required maxlength="24" placeholder="FMP-XXXXX-XXXXX" autocomplete="off" aria-label="Join code" style="text-transform:uppercase">
+      <button class="btn primary">{{ icon('users') }}Join</button></div>
+    <p class="hint">A code works once and for 48 hours. Your truck and jobs are sent to that company while Fleet Manager Pro is open here.</p>
+  </form>
+  <div class="card"><h2>My companies</h2>
+    {% if not companies %}<p class="muted">None yet.</p>{% endif %}
+    {% for c in companies %}
+    <div class="row" style="gap:8px;align-items:center;margin-bottom:8px">
+      <b style="flex:1">{{ c.company }}</b>
+      {% if c.open %}<a class="btn sm primary" href="http://127.0.0.1:{{ c.port }}/" target="_blank" rel="noopener">Open {{ c.company }}</a>{% else %}<span class="badge warn">not open</span>{% endif %}
+      <form method="post">{{ csrf() }}<input type="hidden" name="leave" value="{{ c.link_id }}">
+        <button class="btn sm" data-confirm="Leave {{ c.company }} on this PC? You'd need a new join code to come back.">Leave</button></form>
+    </div>
+    {% endfor %}
+    <p class="hint">Sign in there with the username and password the company gave you. It only works while the company's PC has Fleet Manager Pro open.</p>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,5 @@
+- Security pass: every warning from a full code security scan was reviewed and resolved, with no vulnerabilities found
+
+- Fuel tax: picking a quarter that isn't on the list now always falls back to the latest quarter
+
+- Version 2.2: all the 2.1.x beta features (rivals, tenders, terminals, repair shop, weather, freight market and more) pass the full end-to-end, smoke, fuzz and security tests

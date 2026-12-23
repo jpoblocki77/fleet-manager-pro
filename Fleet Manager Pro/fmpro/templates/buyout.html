@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Buy a player's company{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>🏢 Buy a player's company</h1><p>Buy another Fleet Manager Pro company whole: its members, trucks, trailers, garages and history join yours, and its managers arrive as drivers. The price is the company's value (trucks, trailers and garages at book value, plus cash, less loans); its Owner accepts or declines. The company itself is sent sealed, so only your copy can open it.</p></div>
+  <div><a class="btn" href="/mergers">Mergers</a></div>
+</div>
+
+{% if state == 'sold' %}
+<div class="card" style="margin-bottom:16px"><h2>✅ Sold to {{ sold_to or 'another company' }}</h2>
+  <p>This copy is read-only now. Every member's account was moved into the buyer's company with the same username and password (a clashing username got a number on the end; check your notifications there). Backups and the move file still work.</p>
+  {% if join_url %}<p><a class="btn primary" href="{{ join_url }}" target="_blank" rel="noopener">Open {{ sold_to or 'the buyer' }}'s join page</a></p>{% endif %}
+</div>
+{% elif state == 'pending' %}
+<div class="card" style="margin-bottom:16px"><h2>⏳ Sale pending</h2>
+  <p>You accepted an offer. The company is being sent to the buyer; this copy is read-only until the buyer's copy confirms. If anything goes wrong the sale is called off and the company unlocks, unchanged.</p>
+  <form method="post" action="/buyout/check">{{ csrf() }}<button class="btn sm">Check now</button></form>
+</div>
+{% endif %}
+
+{% if error %}<div class="flash warn">Last check with the Fleet Manager server failed: {{ error }}</div>{% endif %}
+
+{% if not state %}
+<div class="card" style="margin-bottom:16px"><h2>🔎 Find a company</h2>
+  <p class="small">Type the company ID of a company that is open to buyout offers. Its VTC Finder page shows the ID and the price.</p>
+  {% if can('owner') %}
+  <form method="post" action="/buyout/lookup" class="row" style="gap:8px;align-items:end">{{ csrf() }}
+    <div class="field"><label>Company ID</label><input name="target" value="{{ target }}" placeholder="FMC-XXXX-XXXX-XXXX-XXXX" maxlength="40" required></div>
+    <button class="btn">Look up</button>
+  </form>
+  {% else %}<p class="small">Only the Owner can make an offer.</p>{% endif %}
+  {% if found %}
+  <div class="card" style="margin-top:12px">
+    <h3>{{ found.company or 'A company' }}: {{ found.price|money }}</h3>
+    {% set d = found.detail or {} %}
+    <p class="small">{{ d.truck_count or 0 }} trucks ({{ (d.trucks or 0)|money }}) · trailers {{ (d.trailers or 0)|money }} · garages {{ (d.garages or 0)|money }} · {{ d.members or 0 }} members · cash {{ (d.cash or 0)|money }} · loans {{ (d.loans or 0)|money }}{% if d.games %} · {{ d.games|join(', ') }}{% endif %}{% if d.currency %} · their currency {{ d.currency }}{% endif %}</p>
+    <p class="small">Your company account has {{ balance|money }}.{% if balance < found.price %} That isn't enough yet: it has to cover the price when the company arrives, or the purchase fails and nothing is charged.{% endif %}</p>
+    <form method="post" action="/buyout/offer">{{ csrf() }}<input type="hidden" name="target" value="{{ target }}"><input type="hidden" name="price" value="{{ found.price }}">
+      <button class="btn primary" data-confirm="Offer {{ found.price|money }} for {{ found.company }}? If their Owner accepts, the money is paid when the company arrives.">Offer {{ found.price|money }}</button></form>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
+{% set open_in = inbox | selectattr('status', 'equalto', 'open') | list %}
+{% if open_in %}
+<div class="card" style="margin-bottom:16px"><h2>📨 Offers for this company</h2>
+  {% for o in open_in %}
+  <div style="margin:10px 0;padding-bottom:10px;border-bottom:1px solid var(--line)" id="in-{{ o.id }}">
+    <b>{{ o.buyer_name or 'A company' }}</b> offers <b>{{ o.price|money }}</b>. It lapses {{ o.expires|ago }}.
+    {% if can('owner') and not state %}
+    <form method="post" action="/buyout/{{ o.id }}/answer" class="row" style="gap:8px;align-items:end;margin-top:6px">{{ csrf() }}<input type="hidden" name="accept" value="1">
+      <div class="field"><label>Type the company name to sell it</label><input name="confirm" autocomplete="off" required></div>
+      <button class="btn danger" data-confirm="Sell the whole company to {{ o.buyer_name }} for {{ o.price|money }}? Everyone and everything moves to their company, and this copy becomes read-only.">Accept and sell</button></form>
+    <form method="post" action="/buyout/{{ o.id }}/answer" style="display:inline">{{ csrf() }}<input type="hidden" name="accept" value="0"><button class="btn sm">Decline</button></form>
+    {% elif not can('owner') %}<span class="small">Only the Owner can answer.</span>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if mine %}
+<div class="card" style="margin-bottom:16px"><h2>📤 Your offers</h2>
+  <table><tr><th>Company</th><th>Price</th><th>Status</th><th></th></tr>
+  {% for o in mine %}<tr><td>{{ o.seller_name or o.seller }}</td><td>{{ o.price|money }}</td>
+    <td>{{ {'open': 'Waiting for their Owner', 'accepted': 'Accepted; the company is being sent', 'ready': 'Arriving; merging now', 'done': 'Bought', 'failed': 'Failed (nothing charged)', 'declined': 'Declined', 'withdrawn': 'Withdrawn', 'lapsed': 'Lapsed'}.get(o.status, o.status) }}{% if o.note %} <span class="small">({{ o.note }})</span>{% endif %}</td>
+    <td>{% if o.status == 'open' and can('owner') %}<form method="post" action="/buyout/{{ o.id }}/withdraw">{{ csrf() }}<button class="btn sm">Withdraw</button></form>{% endif %}</td></tr>{% endfor %}
+  </table>
+</div>
+{% endif %}
+
+<div class="card"><h2>Selling yours</h2>
+  <p class="small">{% if listing_on %}This company is <b>open to buyout offers</b>{% else %}This company isn't open to buyout offers{% endif %} (Settings &gt; Mergers, shares and the newsletter). {% if cid %}Its company ID is <code>{{ cid }}</code>.{% else %}It gets an online company ID at its first online sync (shown in Settings &gt; About Fleet Manager Pro).{% endif %}
+  {% if synced %}Last checked {{ synced|ago }}.{% endif %}</p>
+  <form method="post" action="/buyout/check">{{ csrf() }}<button class="btn sm">Check for offers now</button></form>
+</div>
+{% endblock %}

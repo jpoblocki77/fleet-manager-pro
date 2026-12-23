@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}Fleet Map{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Fleet Map <span class="badge info">{{ game|upper }}</span></h1>
+    <p>Real geography in the game's own map projection, the roads your company has driven, and every driver on the road right now. Scroll to zoom, drag to pan.</p></div>
+  <div class="actions">
+    {% if not scope %}<span class="seg"><a class="{{ 'on' if game == 'ats' }}" href="?game=ats">ATS</a><a class="{{ 'on' if game == 'ets2' }}" href="?game=ets2">ETS2</a></span>{% endif %}
+    <label class="check" style="margin:0 6px 0 0"><input type="checkbox" id="fuel-layer"> Diesel prices</label>
+    <button class="btn" id="overview">Whole map</button><button class="btn" id="fit">Fit drivers</button></div>
+</div>
+<div class="grid split-side">
+  <div class="map-wrap"><canvas id="map"></canvas>
+    <div class="map-legend">
+      <div><i style="display:inline-block;width:18px;height:2px;background:rgba(143,168,204,.7);vertical-align:middle"></i> Borders &nbsp;
+           <i style="display:inline-block;width:18px;height:3px;background:#e0a23a;vertical-align:middle"></i> Roads driven</div>
+      <div style="margin-top:4px"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;border:1.5px solid #c8d6ec"></i> City (real-world position) &nbsp;
+           <i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#e23552;border:1.5px solid #fff"></i> Visited (exact)</div>
+      <div class="small" id="fuel-legend" style="display:none;margin-top:4px"><span style="background:hsl(125,62%,36%);color:#fff;border-radius:8px;padding:0 6px">cheap</span> → <span style="background:hsl(0,62%,36%);color:#fff;border-radius:8px;padding:0 6px">dear</span> diesel per <span id="fuel-unit">litre</span>, the game's own prices</div>
+      {% if terminal_pins %}<div class="small" id="terminal-legend" style="margin-top:4px">🏢 Terminals: <span style="color:#2fb67c">●</span> in profit this month <span style="color:#e23552">●</span> at a loss, bigger = more trucks · <a href="/terminals">Open Terminals</a></div>{% endif %}
+      <div class="small" style="color:#93a7c6;margin-top:6px" id="map-note"></div>
+    </div>
+  </div>
+  <div class="stack">
+    {% if plan %}<div class="card" id="map-plan"><div class="card-head"><h2>Planned load</h2><a class="right small" href="/map?game={{ game }}">Clear</a></div>
+      <p style="margin:0">{% for p in plan %}<b>{{ p.name or 'Stop' }}</b>{{ ' → ' if not loop.last }}{% endfor %}</p>
+      <p class="small muted" style="margin:6px 0 0">{% if plan|length > 2 %}Dashed: the empty drive to the pickup. {% endif %}Solid: the loaded leg. Straight lines between the cities, not the roads.</p>
+      {% if plan_fuel %}{% set gal = unit == 'mi' %}<div id="plan-fuel" style="margin-top:10px"><div class="small"><b>Diesel on the way</b> (per {{ 'gallon' if gal else 'litre' }})</div>
+        <p style="margin:4px 0 0">{% for s in plan_fuel.states %}<span class="{{ 'pos' if s.state == plan_fuel.cheapest.state }}">{{ s.state }} {{ U.price_val(s.price, ('imperial' if gal else 'metric'))|money(2) }}</span>{{ ' · ' if not loop.last }}{% endfor %}</p>
+        {% if plan_fuel.states|length > 1 %}{% set dear = plan_fuel.states|max(attribute='price') %}<p class="small" style="margin:4px 0 0">Cheapest: fill up in <b>{{ plan_fuel.cheapest.state }}</b>{% if plan_fuel.cheapest.near %}, around {{ plan_fuel.cheapest.near }}{% endif %}{% if dear.price > plan_fuel.cheapest.price %}: {{ U.price_val(dear.price - plan_fuel.cheapest.price, ('imperial' if gal else 'metric'))|money(2) }} a {{ 'gallon' if gal else 'litre' }} less than in {{ dear.state }}{% endif %}.</p>{% endif %}
+        <div id="plan-tank-box">{% include "_plan_tank.html" %}</div></div>{% endif %}</div>{% endif %}
+    <div class="card"><div class="card-head"><h2>On the road</h2><span class="right badge" id="count">0</span></div><div id="list" class="stack"></div></div>
+    <div class="card"><h2>Map knowledge</h2><dl class="kv small"><dt>Road driven</dt><dd id="k-roads">—</dd><dt>Places visited</dt><dd id="k-places">—</dd></dl>
+      <p class="small muted">Roads and exact city positions are learned as your drivers drive: the map fills in the more you haul.</p></div>
+    <div class="card" id="explored"><div class="card-head"><h2>Explored</h2>
+      <select id="ex-driver" class="right" aria-label="Whose cities" style="width:auto"><option value="">Whole company</option>{% for d in drivers %}<option value="{{ d.id }}">{{ d.display_name }}</option>{% endfor %}</select></div>
+      <p style="margin:0"><b id="ex-count">—</b> <span class="small muted" id="ex-pct"></span></p>
+      <div class="bar" style="margin:6px 0"><i id="ex-bar" style="width:0"></i></div>
+      <details><summary class="small">Never visited (<span id="ex-never-n">0</span>)</summary><div id="ex-never" class="small" style="max-height:220px;overflow:auto;margin-top:6px"></div></details></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const GAME = {{ game|tojson }};
+const PLAN = {{ plan|tojson }};
+const PLAN_CHEAP = {{ (plan_fuel.cheapest if plan_fuel and plan_fuel.states|length > 1 else none)|tojson }};
+let planFill = {{ (plan_fuel.tank.fill if plan_fuel and plan_fuel.tank and plan_fuel.tank.fill else none)|tojson }};
+const PLAN_LEGS = !PLAN.length ? [] : (PLAN.length > 2
+  ? [{ color: "#8fa8cc", dash: true, points: PLAN.slice(0, 2) }, { color: "#e0a23a", points: PLAN.slice(1), labels: PLAN.map((p) => ({ x: p.x, z: p.z, text: p.name })) }]
+  : [{ color: "#e0a23a", points: PLAN, labels: PLAN.map((p) => ({ x: p.x, z: p.z, text: p.name })) }]);
+function planTrails() {        // the route, where diesel is cheapest, and where to fill up on the tank (when that's elsewhere)
+  const cheap = PLAN_CHEAP && !(planFill && planFill.state === PLAN_CHEAP.state) ? PLAN_CHEAP : null;
+  return PLAN_LEGS.concat(
+    cheap ? [{ points: [cheap], labels: [{ x: cheap.x, z: cheap.z, text: "Cheapest diesel: " + cheap.state, color: "#2fb67c" }] }] : [],
+    planFill ? [{ points: [planFill], labels: [{ x: planFill.x, z: planFill.z, text: "Fill up: " + planFill.state, color: "#2fb67c" }] }] : []);
+}
+function tankTick() {          // On your tank follows the truck's range while you drive
+  const box = document.getElementById("plan-tank-box");
+  if (!box || document.hidden) return;
+  FMP.get("/map/tank" + location.search).then(d => { box.innerHTML = d.html; planFill = d.fill; }).catch(() => {});
+}
+const TERMINALS = {{ (terminal_pins or [])|tojson }};
+function terminalPins() {      // branch offices: a pin per terminal, sized by its trucks, green/red by this month's net
+  const byName = new Map((bg.cities || []).map(c => [c.n.toLowerCase(), c.p]));
+  return TERMINALS.map(t => { const p = byName.get(t.city.toLowerCase()); return p && { points: [{ x: p[0], z: p[1] }],
+    labels: [{ x: p[0], z: p[1], r: Math.min(12, 5 + t.trucks), color: t.colour,
+               text: "🏢 " + t.name + " · " + t.trucks + " truck" + (t.trucks === 1 ? "" : "s") + (t.net === null ? "" : " · " + FMP.money(t.net)) }] }; }).filter(Boolean);
+}
+const map = FMP.WorldMap(document.getElementById("map"));
+const bg = { lines: [], regions: [], cities: [], roads: [], places: [] };
+document.getElementById("fit").onclick = () => map.refit();
+document.getElementById("overview").onclick = () => map.overview();
+fetch("/static/map/" + GAME + ".json?v={{ VERSION }}").then(r => r.json()).then(d => {
+  Object.assign(bg, { lines: d.lines, regions: d.regions, cities: d.cities });
+  document.getElementById("map-note").textContent = d.note;
+  map.background(bg);
+}).catch(() => {});
+const exDriver = document.getElementById("ex-driver");
+exDriver.onchange = learned;
+function learned() {
+  FMP.get("/api/map?game=" + GAME + (exDriver.value ? "&driver=" + exDriver.value : "")).then(d => {
+    const ex = d.explored, mine = new Set(ex.names.map(n => n.toLowerCase()));
+    bg.roads = d.roads; bg.places = d.driver ? d.places.filter(p => mine.has(p.n.toLowerCase())) : d.places;
+    document.getElementById("ex-count").textContent = ex.visited + " of " + ex.total + " cities";
+    document.getElementById("ex-pct").textContent = "(" + ex.pct + "%)";
+    document.getElementById("ex-bar").style.width = ex.pct + "%";
+    document.getElementById("ex-never-n").textContent = ex.never.length;
+    const box = document.getElementById("ex-never");
+    box.replaceChildren(...ex.never.map(c => {
+      const a = document.createElement("a"); a.href = "#map"; a.textContent = c.n; a.style.marginRight = "10px"; a.style.display = "inline-block";
+      a.onclick = (e) => { e.preventDefault(); map.centre(c.x, c.z); document.getElementById("map").scrollIntoView({ block: "center" }); };
+      return a;
+    }));
+    map.background(bg);
+    document.getElementById("k-roads").textContent = FMP.dist(d.road_points * 0.4 * (GAME === "ets2" ? 19 : 20), 0) + " (real-world)";
+    document.getElementById("k-places").textContent = d.places.length;
+  }).catch(() => {});
+}
+function tick() {
+  FMP.get("/api/live/all?game=" + GAME).then(d => {
+    const trails = d.drivers.map(x => ({ color: x.user.color, points: x.trail.concat([{ x: x.x, z: x.z }]) }));
+    const markers = d.drivers.map(x => ({ id: x.user.id, x: x.x, z: x.z, heading: x.heading, color: x.user.color, label: x.user.display_name }));
+    map.set(trails.concat(planTrails(), terminalPins()), markers);
+    document.getElementById("count").textContent = d.drivers.length;
+    document.getElementById("list").innerHTML = d.drivers.length ? d.drivers.map(x => `
+      <div style="cursor:pointer" onclick="map.focus(${x.user.id})"><div class="who"><span class="avatar sm" style="background:${FMP.esc(x.user.color)}">${FMP.esc(x.user.display_name[0])}</span><b>${FMP.esc(x.user.display_name)}</b>
+      <span class="small muted">${Math.round(FMP.speed(x.speed_kmh))} ${FMP.speedU()}</span></div>
+      <div class="small muted">${FMP.esc(x.truck)}${x.source === "agent" ? " · remote" : ""}</div>
+      ${x.job ? `<div class="small">${FMP.esc(x.job.cargo)}: ${FMP.esc(x.job.source_city)} → ${FMP.esc(x.job.destination_city)}</div>` : '<div class="small faint">Free roam</div>'}</div>`).join("")
+      : '<p class="muted">Nobody is driving ' + GAME.toUpperCase() + ' right now.</p>';
+  }).catch(() => {});
+}
+const fuelBox = document.getElementById("fuel-layer");
+try { fuelBox.checked = localStorage.getItem("fmp-fuel-layer") === "1"; } catch (e) {}
+function fuelLayer() {
+  try { localStorage.setItem("fmp-fuel-layer", fuelBox.checked ? "1" : "0"); } catch (e) {}
+  document.getElementById("fuel-legend").style.display = fuelBox.checked ? "" : "none";
+  const fu = document.getElementById("fuel-unit"); if (fu) fu.textContent = FMP.imp() ? "gallon" : "litre";
+  if (!fuelBox.checked) { bg.fuel = null; map.background(bg); return; }
+  FMP.get("/api/fuel-prices?game=" + GAME).then(d => {
+    bg.fuel = d.prices; map.background(bg);
+    if (d.company != null) document.getElementById("fuel-legend").textContent = "The company price is used everywhere (Settings > Economy), so there's no price map.";
+  }).catch(() => {});
+}
+fuelBox.onchange = fuelLayer;
+fuelLayer();
+learned(); setInterval(learned, 30000);
+tick(); setInterval(tick, 2000);
+setInterval(tankTick, 30000);
+</script>
+{% endblock %}

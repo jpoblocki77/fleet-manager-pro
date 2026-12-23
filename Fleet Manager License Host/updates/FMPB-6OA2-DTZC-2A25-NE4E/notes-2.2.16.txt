@@ -1,0 +1,11 @@
+- Connect drivers with a join code: the Owner presses Invite, the driver types the code into Team → Join a company, with no port forwarding, firewall or certificate steps (end-to-end encrypted through the Fleet Manager server; the direct connection stays under "advanced")
+
+- Delivery reputation: on-time deliveries, cargo damage and accidents now shape the deals you're offered and what you're paid
+
+- Reputation can improve: a perfect load adds +1, every 5th in a row adds +3, and gains double while you're under 50
+
+- On-time badges: Best loads, Best short loads and their Cargo Market sections show whether you can deliver on time, counting the 30-minute break and 10-hour sleep
+
+- Buyout fixes: player company buyout listings and offers work correctly
+
+- ATS-only miles on VTC profiles: VTC profile pages show miles instead of km when ATS only is selected

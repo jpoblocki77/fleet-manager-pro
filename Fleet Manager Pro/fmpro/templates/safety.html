@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "_macros.html" import who as whotag, stat %}
+{% block title %}Safety Rating{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>🛡️ Safety Rating</h1>
+    <p>The company's rating from the last {{ window }} days: inspections, overweight loads at weigh stations, collisions, at-fault accidents and breakdowns, counted per 10 delivered loads. Under {{ cond|int }} points per 10 loads is Satisfactory; {{ bad|int }} or more is Unsatisfactory. A company needs {{ min_loads }} delivered loads in the window to be rated.</p></div>
+</div>
+<div class="grid g4" style="margin-bottom:16px" id="safety-stats">
+  <div class="card stat"><div class="label">Rating</div><div class="value"><span class="badge {{ r.cls }}" id="safety-rating">{{ r.label }}</span></div>
+    <div class="sub">{% set p = pay(r.key) %}{% if p %}shippers pay {{ '%+.0f'|format(p) }}% per load{% else %}no change to pay{% endif %}</div></div>
+  {{ stat('Points per 10 loads', r.measure, r.points ~ ' points in all') }}
+  {{ stat('Delivered loads', r.loads, 'last ' ~ window ~ ' days') }}
+  {{ stat('Roadside events', events|length, 'most recent 50') }}
+</div>
+<div class="grid g3">
+  <div class="card"><h2>What counts</h2>
+    <div class="table-wrap"><table><thead><tr><th>Item</th><th class="num">Count</th><th class="num">Points</th></tr></thead><tbody>
+    {% for label, n, pts in r.parts %}<tr><td>{{ label }}</td><td class="num">{{ n }}</td><td class="num">{{ pts }}</td></tr>{% endfor %}
+    </tbody></table></div></div>
+  <div class="card flush span2" id="roadside-events"><div class="card-head pad"><h2>Roadside events</h2></div>
+    <div class="table-wrap"><table><thead><tr><th>When</th><th>Driver</th><th>Event</th><th class="num">Cost</th></tr></thead><tbody>
+    {% for e in events %}<tr><td class="small muted">{{ e.created_at|ago }}</td><td>{{ e.display_name or '—' }}</td>
+      <td>{{ KINDS[e.kind][0] }} <b>{{ KINDS[e.kind][1] }}</b> <span class="small muted">{{ e.detail }}</span>{% if e.job_id %} <a class="small" href="/jobs/{{ e.job_id }}">load #{{ e.job_id }}</a>{% endif %}</td>
+      <td class="num">{{ e.amount|money if e.amount else '—' }}</td></tr>
+    {% else %}<tr><td colspan="4" class="empty">No weigh stations, thefts or breakdowns yet.</td></tr>{% endfor %}</tbody></table></div></div>
+</div>
+{% endblock %}

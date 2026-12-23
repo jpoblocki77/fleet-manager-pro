@@ -1,0 +1,29 @@
+- Truck trade-in: put an old truck's value toward a new one when you buy
+
+- Retirement cash-out: take retirement savings out without the early penalty once you qualify
+
+- Owner dividends: pay yourself a dividend from company profit
+
+- Fuel card limits: set a weekly spending limit on each driver's fuel card
+
+- Truck Market: browse used trucks for sale and buy one for your fleet
+
+- Pay raises: give a driver a raise by a percentage from their profile
+
+- Truck warranties: buy a warranty that covers repair bills on a truck
+
+- Diesel price alerts: get told when diesel drops below a price you set
+
+- Performance reviews: rate each driver once a quarter on safety, on-time delivery and fuel, with suggested scores
+
+- Overtime pay: driving past a weekly hours limit pays extra
+
+- Cargo damage claims: badly damaged loads bring a customer claim, optionally shared with the driver
+
+- Paid time off: drivers earn paid days off from driving hours and can use them when booking time off
+
+- Expense claims: drivers send meal, parking, lodging and other costs for the Owner to approve, paid on payday
+
+- Annual truck inspections: trucks need an inspection every year, with overdue and due-soon badges and a roadside fine when overdue
+
+- Fuel-efficiency bonus: drivers earn a bonus on loads that use less fuel than the fleet average

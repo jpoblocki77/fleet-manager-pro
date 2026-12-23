@@ -1,0 +1,10 @@
+{% from "_macros.html" import csrf %}{% if fw %}
+<div class="fw-box {{ 'flash error' if fw.state == 'blocked' else 'small muted' }}" id="firewall-state" data-state="{{ fw.state }}" style="margin-top:10px">
+  <b>Windows Firewall:</b> {{ fw.text }}
+  {% if fw.state == 'blocked' and fw.fixable %}
+    {% if here %}<form method="post" action="/network/firewall/allow" style="margin-top:8px">{{ csrf() }}<input type="hidden" name="next" value="{{ next }}">
+      <button class="btn sm primary" data-confirm="Let other PCs reach Fleet Manager Pro through Windows Firewall? Windows asks for permission next: click Yes.">Allow through firewall</button>
+      <span class="small muted">Windows asks for permission; click Yes.</span></form>
+    {% else %}<div class="small" style="margin-top:6px">Open this page on the PC that runs Fleet Manager Pro and press <b>Allow through firewall</b> there.</div>{% endif %}
+  {% elif fw.state == 'unknown' %} <a href="#" class="small" data-fw-fresh>Check again</a>{% endif %}
+</div>{% endif %}

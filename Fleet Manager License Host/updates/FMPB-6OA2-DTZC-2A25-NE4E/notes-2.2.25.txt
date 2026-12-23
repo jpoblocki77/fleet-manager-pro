@@ -1,0 +1,1 @@
+Hire and fire toasts: the Owner and Managers get a pop-up on any open page, in the game overlay and as a Windows notification whenever someone is hired, fired or leaves the company

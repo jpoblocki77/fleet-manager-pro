@@ -1,0 +1,1 @@
+Fill-ups and loaded saves: loading an older save now takes back any fill-up the game no longer has (the charge, fuel card lines, savings and fuel contract litres), and the driver gets a notice

@@ -1,0 +1,1 @@
+Fired pop-up fixed: the pop-up for the person fired now shows when their Dashboard is open (in 2.2.28 it could be missed), and the message on the sign-in page stays until they press Dismiss or sign in

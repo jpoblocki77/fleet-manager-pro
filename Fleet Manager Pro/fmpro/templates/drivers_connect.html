@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf %}
+{% block title %}Connect a Driver{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Connect a Driver</h1><p>Let a driver send their game from their own PC, anywhere, so their jobs, truck and logbook show up here under their name.</p></div>
+  <div class="actions"><a class="btn" href="/drivers">{{ icon('users') }}Drivers</a></div>
+</div>
+
+<div class="card" id="join-code" style="margin-bottom:16px">
+  <div class="card-head"><h2>Easiest: connect with a join code</h2>
+    <span class="right">{% if jc.on %}<span class="badge active">on</span>{% else %}<span class="badge">off</span>{% endif %}</span></div>
+  <p style="margin-top:0">The driver types a one-time code into <b>Join a company</b> in their own Fleet Manager Pro. It goes through the Fleet Manager server,
+    end-to-end encrypted: no port forward, firewall or router setup on either PC. Keep this PC on with Fleet Manager Pro open while drivers drive.</p>
+  {% if jc.owner %}<form method="post" action="/relay/switch" style="margin-bottom:8px">{{ csrf() }}<input type="hidden" name="on" value="{{ '0' if jc.on else '1' }}">
+    <button class="btn {{ '' if jc.on else 'primary' }}">{{ 'Turn off join codes' if jc.on else 'Turn on join codes' }}</button></form>{% endif %}
+  {% if jc.on and pick %}
+  {% if jc.code %}<div class="flash success">Join code for <b>{{ pick.display_name }}</b>: <span class="mono" style="font-size:1.3em">{{ jc.code }}</span>
+    <br><span class="small">Send it to them only. In their Fleet Manager Pro: menu, <b>Join a company</b>, type the code. It works once, for 48 hours.</span></div>{% endif %}
+  <form method="post" action="/relay/invite/{{ pick.id }}" style="display:inline">{{ csrf() }}<button class="btn primary">{{ icon('users') }}Invite {{ pick.display_name }}</button></form>
+  {% if jc.pending %}<span class="small muted">{{ jc.pending|length }} unused code{{ '' if jc.pending|length == 1 else 's' }} waiting.</span>{% endif %}
+  {% for l in jc.links %}<form method="post" action="/relay/disconnect/{{ l.link_id }}" class="row" style="gap:8px;margin-top:8px;align-items:center">{{ csrf() }}
+    <span>{{ pick.display_name }}'s PC is joined.</span><button class="btn sm" data-confirm="Disconnect this PC? They'd need a new join code.">Disconnect</button></form>{% endfor %}
+  {% endif %}
+</div>
+<details{{ ' open' if info.open and not jc.on }}><summary style="cursor:pointer;margin-bottom:12px"><b>Or connect directly (advanced: port forward, firewall and a connection file)</b></summary>
+<div class="grid g2 connect-grid">
+  <div class="stack">
+    <div class="card">
+      <div class="card-head"><h2><span class="step-no">1</span>Let other PCs in</h2>
+        <span class="right">{% if info.lan %}<span class="badge active">on, port {{ info.lan.port }}</span>{% else %}<span class="badge warn">this PC only</span>{% endif %}</span></div>
+      {% if info.failure %}<div class="flash error" id="lan-failure">Let other PCs in is on, but other PCs can't connect right now: {{ info.failure }}</div>{% endif %}
+      {% if info.switch and not info.open %}
+      {% if not info.failure %}<p style="margin-top:0">{% if info.lan %}Only tablet access is on (port {{ info.lan.port }}).{% else %}Right now only this PC can use Fleet Manager Pro.{% endif %}
+        Turn this on once and members can connect every time you start Fleet Manager Pro. No restart needed.</p>{% endif %}
+      <form method="post" action="/network/access">{{ csrf() }}<input type="hidden" name="action" value="on">
+        <button class="btn primary">{{ icon('server') }}{{ 'Try again' if info.failure else 'Let other PCs in' }}</button></form>
+      <p class="hint">The link is encrypted (HTTPS) and everyone still has to sign in. If Windows asks, choose <b>Private networks</b> and click <b>Allow</b>.</p>
+      {% elif info.lan %}
+      <p class="small muted" style="margin-top:0">Fleet Manager Pro is accepting other PCs{% if info.lan.scheme == 'https' %} over an encrypted (HTTPS) link{% else %} <b>without encryption</b>{% endif %}.</p>
+      {% if info.pin %}<p class="small muted">This PC's certificate fingerprint (drivers' copies check it, so nobody can pretend to be you):<br><span class="mono" style="word-break:break-all">{{ info.pin }}</span></p>{% endif %}
+      <p class="small">Members open this in their browser and sign in (it warns once about the self-made certificate):</p>
+      <dl class="kv">{% if info.local %}<dt>On your Wi-Fi</dt><dd class="mono">{{ info.lan.scheme }}://{{ info.local[0] }}:{{ info.lan.port }}</dd>{% endif %}
+        {% if info.public %}<dt>From anywhere</dt><dd class="mono">{{ info.lan.scheme }}://{{ info.public }}:{{ info.lan.port }}</dd>{% endif %}</dl>
+      {% include "_firewall_slot.html" %}
+      {% if info.open %}<form method="post" action="/network/access" style="margin-top:8px">{{ csrf() }}<input type="hidden" name="action" value="off">
+        <button class="btn sm" data-confirm="Stop letting other PCs in? Members and drivers are disconnected until you turn it back on.">Stop letting other PCs in</button></form>
+      {% elif not info.switch %}<form method="post" action="/network/access" style="margin-top:8px">{{ csrf() }}<input type="hidden" name="action" value="{{ 'off' if info.always else 'on' }}">
+        {% if info.always %}<p class="small muted">You started with --lan, but you don't need it: other PCs are let in at every start.</p><button class="btn sm">Only let other PCs in when started with --lan</button>
+        {% else %}<p class="small muted">You started with --lan. Turn this on and a normal start lets other PCs in too.</p><button class="btn sm primary">Always let other PCs in</button>{% endif %}</form>{% endif %}
+      {% else %}
+      <p style="margin-top:0">Right now only this PC can use Fleet Manager Pro, and this copy wasn't started the usual way, so it can't let other PCs in by itself.</p>
+      <ol class="steps">
+        <li>Close Fleet Manager Pro.</li>
+        <li>Start <b>Fleet Manager Pro</b> from the Start menu or its desktop icon (in a zip copy, double-click <b>Fleet Manager Pro.exe</b>).</li>
+        <li>Come back to this page and press <b>Let other PCs in</b>. If Windows asks, choose <b>Private networks</b> and click <b>Allow</b>.</li>
+      </ol>
+      {% endif %}
+    </div>
+
+    <form class="card" method="post">{{ csrf() }}
+      <div class="card-head"><h2><span class="step-no">2</span>Your internet address</h2>
+        <span class="right">{% if info.public %}<span class="badge active">{{ 'found automatically' if info.auto else 'set' }}</span>{% else %}<span class="badge">not set</span>{% endif %}</span></div>
+      <p class="small muted" style="margin-top:0">The address drivers outside your home use to reach this PC. Press <b>Find it for me</b>
+        and Fleet Manager Pro asks your router; it then keeps it up to date each time it starts. Or type a free
+        dynamic-DNS name (No-IP, Duck DNS and others), which keeps working when your internet provider changes your IP.</p>
+      <div class="row" style="gap:8px;flex-wrap:nowrap">
+        <input name="public_address" value="{{ info.public }}" maxlength="253" placeholder="e.g. 203.0.113.25 or mycompany.ddns.net" aria-label="Internet address" style="flex:1">
+        <button class="btn">Save</button>
+        <button class="btn primary" name="action" value="detect">{{ icon('refresh') }}Find it for me</button></div>
+      <p class="hint">A name you type here is added to the allowed host names automatically (Settings, Telemetry tab).</p>
+    </form>
+
+    <form class="card" method="post">{{ csrf() }}
+      <div class="card-head"><h2><span class="step-no">3</span>Open the door on your router</h2>
+        <span class="right">{% if info.upnp_port %}<span class="badge active">open, port {{ info.upnp_port }}</span>{% endif %}</span></div>
+      <p class="small muted" style="margin-top:0">Your router blocks the internet by default. Press <b>Open the port for me</b> and
+        Fleet Manager Pro asks your router to let drivers through to this PC (only this one port), and asks again each time it starts.</p>
+      <div class="row" style="gap:8px;margin-bottom:8px">
+        <button class="btn primary" formaction="/network/open-all" {{ 'disabled' if not info.lan }} title="Adds a Windows Firewall exception for TCP port {{ port }} (Windows asks for permission), then asks your router to forward the port to this PC">{{ icon('server') }}Open port {{ port }} and the firewall</button>
+        <button class="btn" name="action" value="open" {{ 'disabled' if not info.lan }}>Router only</button>
+        {% if info.upnp_port %}<button class="btn" name="action" value="close">Close it</button>{% endif %}
+      </div>
+      <p class="small muted">If your router says no (its UPnP setting is off), do it by hand once: in the router's settings (often <span class="mono">192.168.1.1</span> or <span class="mono">192.168.0.1</span> in a browser), find <b>Port forwarding</b> and add:</p>
+      <dl class="kv">
+        <dt>Port</dt><dd class="mono">{{ port }}</dd>
+        <dt>Protocol</dt><dd>TCP</dd>
+        <dt>Send to (this PC)</dt><dd class="mono">{{ info.local[0] if info.local else 'this PC\'s address' }}</dd>
+      </dl>
+      <p class="hint">Drivers on your own Wi-Fi don't need this. Keep this PC on, with Fleet Manager Pro open, while drivers drive.</p>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2><span class="step-no">4</span>Send the driver their connection</h2></div>
+    {% if not people %}
+    <p class="muted">Add a driver first on the <a href="/drivers">Drivers</a> page.</p>
+    {% else %}
+    <form method="get" class="row" style="gap:8px;margin-bottom:12px">
+      <label for="driver-pick" class="small muted">Driver</label>
+      <select id="driver-pick" name="driver" onchange="this.form.submit()">{% for p in people %}<option value="{{ p.id }}" {{ 'selected' if pick and p.id == pick.id }}>{{ p.display_name }}{% if p.role == 'owner' %} (you, on another PC){% endif %}</option>{% endfor %}</select>
+      <noscript><button class="btn sm">Show</button></noscript>
+    </form>
+
+    {% if not info.lan %}
+    <p class="muted">Do step 1 first: the connection line appears here once this PC accepts other PCs.</p>
+    {% else %}
+    {% for where, title, hint in [('internet', 'From anywhere (internet)', 'Needs steps 2 and 3.'), ('home', 'On your own Wi-Fi', 'Only works on the same network as this PC.')] %}
+    <h3 style="margin:14px 0 6px">{{ title }}</h3>
+    {% if cmds.get(where) %}
+    <div class="cmd-box">
+      <textarea class="cmd-line mono" readonly rows="4" aria-label="{{ title }} command">{{ cmds[where] }}</textarea>
+      <div class="row" style="gap:8px;margin-top:6px">
+        <a class="btn sm primary" href="/drivers/{{ pick.id }}/agent.bat?where={{ where }}">{{ icon('download') }}Download file</a>
+        <button type="button" class="btn sm copy-btn">Copy the line</button>
+      </div>
+    </div>
+    <p class="hint">{{ hint }}</p>
+    {% elif where == 'internet' %}
+    <p class="small muted">Save your internet address in step 2 to get this line.</p>
+    {% else %}
+    <p class="small muted">This PC isn't on a network.</p>
+    {% endif %}
+    {% endfor %}
+
+    <h3 style="margin:18px 0 6px">What the driver does</h3>
+    <ol class="steps small">
+      <li>Install Fleet Manager Pro on their PC with your Setup file, or copy the Fleet Manager Pro folder there.</li>
+      <li>Install the game plugin: copy <span class="mono">plugin\scs-telemetry.dll</span> into <span class="mono">&lt;game folder&gt;\bin\win_x64\plugins\</span>.</li>
+      <li>Put the downloaded file into that Fleet Manager Pro folder and double-click it (or run the line above there). Leave its window open.</li>
+      <li>Start the game and drive. Jobs show up here under <b>{{ pick.display_name }}</b>.</li>
+    </ol>
+    <p class="hint">The line contains {{ pick.display_name }}'s private token: send it only to them. If it leaks, press <b>New token</b> on <a href="/drivers/{{ pick.id }}">their profile</a> and send the new one.</p>
+    {% endif %}
+    {% endif %}
+  </div>
+</div>
+</details>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll(".copy-btn").forEach((b) => b.addEventListener("click", () => {
+  const i = b.closest(".cmd-box").querySelector(".cmd-line"); i.select();
+  (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).catch(() => document.execCommand("copy"));
+  b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy the line"; }, 1500);
+}));
+</script>
+{% endblock %}

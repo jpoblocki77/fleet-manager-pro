@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "_macros.html" import who as whotag, stat %}
+{% block title %}Driving Scorecard{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>🎯 Driving Scorecard{% if not own %}: {{ who.display_name }}{% endif %}</h1>
+    <p>The last 30 days of delivered loads. Each load's drive score is half the load's own score and half its driving moments (harsh braking, speeding, collisions, long idles) per 100 {{ 'mi' if current_units() == 'imperial' else 'km' }}. Open a load to replay it with the moments on the map.{% if bonus > 0 %} A load with a drive score of {{ bonus_min|int }} or more earns a {{ bonus|money }} safe-trip bonus.{% endif %}</p></div>
+</div>
+<div class="grid g4" style="margin-bottom:16px" id="sc-stats">
+  {{ stat('Drive score', (s.score ~ ' / 100') if s.score is not none else '—', 'grade ' ~ grade(s.score)) }}
+  {{ stat('Loads', s.loads, s.km|dist ~ ' driven') }}
+  {{ stat('Harsh braking', s.totals.harsh_brake, 'speeding ' ~ s.totals.speeding) }}
+  {{ stat('Collisions', s.totals.collision, 'long idles ' ~ s.totals.idle) }}
+</div>
+<div class="grid g3">
+  <div class="card span2" id="sc-trend"><h2>30-day trend</h2>
+    {% if s.trend %}<div class="table-wrap"><table><tbody>
+    {% for d in s.trend %}<tr><td class="small muted" style="width:110px">{{ d.day }}</td>
+      <td><div class="bar {{ 'navy' if d.score >= 80 else '' }}" role="img" aria-label="Drive score {{ d.score }}"><i style="width:{{ d.score }}%"></i></div></td>
+      <td class="num" style="width:50px"><b>{{ d.score }}</b></td></tr>{% endfor %}</tbody></table></div>
+    {% else %}<p class="muted">No delivered loads in the last 30 days.</p>{% endif %}
+  </div>
+  <div class="card"><h2>Moments</h2><dl class="kv">
+    {% for k, (ic, label) in KINDS.items() %}<dt>{{ ic }} {{ label }}</dt><dd>{{ s.totals[k] }}</dd>{% endfor %}
+  </dl><p class="small muted" style="margin-top:8px">Fewer moments per 100 {{ 'mi' if current_units() == 'imperial' else 'km' }} means a higher score.</p></div>
+</div>
+<div class="card flush" id="sc-loads" style="margin-top:16px"><div class="card-head pad"><h2>Loads</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Load</th><th>Route</th><th class="num">🛑</th><th class="num">⚡</th><th class="num">💥</th><th class="num">⏸️</th><th class="num">Drive score</th></tr></thead><tbody>
+  {% for r in s.rows %}<tr><td><a href="/jobs/{{ r.job.id }}#replay">#{{ r.job.id }}</a> <span class="small muted">{{ r.job.finished_at|ago }}</span></td>
+    <td class="small">{{ r.job.source_city }} → {{ r.job.destination_city }}</td>
+    <td class="num">{{ r.counts.harsh_brake }}</td><td class="num">{{ r.counts.speeding }}</td><td class="num">{{ r.counts.collision }}</td><td class="num">{{ r.counts.idle }}</td>
+    <td class="num"><b>{{ r.score }}</b></td></tr>
+  {% else %}<tr><td colspan="7" class="empty">No delivered loads in the last 30 days.</td></tr>{% endfor %}</tbody></table></div></div>
+{% if team %}<div class="card flush" id="sc-team" style="margin-top:16px"><div class="card-head pad"><h2>Team (30 days)</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Driver</th><th class="num">Loads</th><th class="num">Moments</th><th class="num">Drive score</th></tr></thead><tbody>
+  {% for t in team %}<tr><td>{{ whotag(t.u.id, t.u.display_name, t.u.color) }} <a class="small" href="/scorecard/{{ t.u.id }}">scorecard</a></td><td class="num">{{ t.loads }}</td>
+    <td class="num">{{ t.totals.values()|sum }}</td><td class="num"><b>{{ t.score }}</b> {{ grade(t.score) }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+{% endblock %}

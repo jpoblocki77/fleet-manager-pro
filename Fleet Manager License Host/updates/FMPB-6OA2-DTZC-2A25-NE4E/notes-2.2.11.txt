@@ -1,0 +1,3 @@
+- Mod cargo on Dispatch: Scan for map mods now also finds the cargo your cargo mods add (and any mod cargo in your save's jobs), and lists it as Mod cargo in the New contract cargo list
+
+- Put into game with mod cargo: contracts with a mod cargo can be sent to the game like any other cargo

@@ -1,0 +1,3 @@
+- Bring in your company from another copy: when a new copy of Fleet Manager Pro starts with no company, the first screen lists the other copies on this PC that have one, with their members, jobs and when they were last used, and brings the one you pick in with one click (your old copy is left untouched)
+
+- Safer move files: a move file's company database is checked for damage before it is restored

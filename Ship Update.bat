@@ -1,0 +1,50 @@
+@echo off
+setlocal EnableExtensions
+title Fleet Manager Pro - Ship Update
+cd /d "%~dp0"
+
+echo ============================================================
+echo   Fleet Manager Pro - ship this version to EVERYONE
+echo ============================================================
+echo.
+for /f "usebackq delims=" %%V in ("Fleet Manager Pro\VERSION") do set "VER=%%V"
+echo  Version to ship:  %VER%
+echo.
+echo  This builds Fleet Manager Pro once, publishes it as an update for
+echo  everyone, makes the installer and packs the zip for the cloud server.
+echo  It takes about 10 minutes.
+echo.
+echo  BEFORE you run this: bump  Fleet Manager Pro\VERSION  and run the tests,
+echo  otherwise nobody is offered the update.
+echo.
+
+where python >nul 2>nul
+if errorlevel 1 (
+    echo  ! Python isn't installed or isn't on PATH. Install Python, then try again.
+    goto :end
+)
+
+rem What's new, one feature per line: each line is a bullet point in the release notes.
+set "NOTESFILE=%TEMP%\fmp-ship-notes-%RANDOM%.txt"
+type nul > "%NOTESFILE%"
+echo  What's new, shown to everyone: type ONE FEATURE PER LINE and press Enter
+echo  after each. Press Enter on an empty line when you're done.
+:askline
+set "LINE="
+set /p "LINE=   - "
+if not defined LINE goto :asked
+setlocal EnableDelayedExpansion
+>>"!NOTESFILE!" echo(!LINE!
+endlocal
+goto :askline
+:asked
+echo.
+python "Ship Update.py" --notes-file "%NOTESFILE%"
+set "RC=%ERRORLEVEL%"
+del "%NOTESFILE%" >nul 2>nul
+if "%RC%"=="0" start "" explorer "%~dp0..\Build Output"
+
+:end
+echo.
+pause
+endlocal

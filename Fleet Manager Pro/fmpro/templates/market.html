@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Freight Market{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>📈 Freight market</h1><p>Each region's rate index for the week, from {{ low }} (quiet) to {{ high }} (busy). Loads picked up in a busy region earn a market premium of {{ (share * 100)|int }}% of the index over 1.00. Hauling a lot in one region cools it down the week after.{% if not on %} The market is off in Settings.{% endif %}</p></div>
+  <div class="right"><a class="btn sm {{ 'primary' if game == 'ats' }}" href="/market?game=ats">ATS</a> <a class="btn sm {{ 'primary' if game == 'ets2' }}" href="/market?game=ets2">ETS2</a></div>
+</div>
+<div class="grid g3" style="margin-bottom:16px">
+  {% set cur = rows[0][1].get(weeks[-1]) if rows else None %}
+  <div class="card stat"><div class="label">Busiest region this week</div><div class="value">{{ rows[0][0] if cur else '—' }}</div><div class="small muted">{% if cur %}Index {{ '%.2f'|format(cur.factor) }}{% endif %}</div></div>
+  <div class="card stat"><div class="label">Regions tracked</div><div class="value">{{ rows|length }}</div></div>
+  <div class="card stat"><div class="label">Market premiums, 30 days</div><div class="value">{{ paid|money }}</div></div>
+</div>
+<div class="card flush" id="market-lanes" style="margin-bottom:16px"><div class="card-head pad"><h2>Best lanes this week</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Lane</th><th>Pickup region</th><th class="num">Index</th><th class="num">Loads (60 days)</th><th class="num">Premium per load</th></tr></thead><tbody>
+  {% for l in lanes %}<tr class="market-lane"><td>{{ l.from_city }} → {{ l.to_city }}</td><td>{{ l.region }}</td><td class="num">{{ '%.2f'|format(l.factor) }}</td><td class="num">{{ l.loads }}</td><td class="num">{{ l.premium|money }}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">None of the company's recent lanes start in a busy region this week.</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+<div class="card flush" id="market-heat"><div class="card-head pad"><h2>Rate index, last {{ weeks|length }} weeks</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Region</th>{% for w in weeks %}<th class="num">{{ w.split('-')[1] }}{% if loop.last %} <span class="badge">now</span>{% endif %}</th>{% endfor %}</tr></thead><tbody>
+  {% for region, byweek in rows %}<tr class="market-row"><td>{{ region }}</td>
+    {% for w in weeks %}{% set c = byweek.get(w) %}<td class="num"{% if c %} style="background:{% if c.factor >= 1 %}rgba(34,197,94,{{ '%.2f'|format((c.factor - 1) / (high - 1) * 0.45) }}){% else %}rgba(239,68,68,{{ '%.2f'|format((1 - c.factor) / (1 - low) * 0.45) }}){% endif %}" title="Demand {{ c.demand }}/100, {{ c.hauled }} company loads the week before"{% endif %}>{{ '%.2f'|format(c.factor) if c else '—' }}</td>{% endfor %}</tr>
+  {% else %}<tr><td colspan="{{ weeks|length + 1 }}" class="muted">No regions are known for this game yet.</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% endblock %}

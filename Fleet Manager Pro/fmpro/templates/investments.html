@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf, stat %}
+{% block title %}Investments{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Investments &amp; Emergency Reserve</h1><p>Put company money that isn't needed this month to work, or park it for bad weeks. Money here is out of the company account until it comes back.</p></div>
+  <div class="actions"><a class="btn" href="/finance">{{ icon('money') }}Finance</a></div>
+</div>
+{% if not on %}<div class="flash info">Company growth spending is off (Settings → Economy). The reserve's cover and insurance discount are paused.</div>{% endif %}
+
+<div class="grid g3" style="margin-bottom:16px" id="invest-stats">
+  {{ stat('Set aside', s.total|money, 'deposits, the fund and the reserve') }}
+  {{ stat('Returns so far', s.returns|money, 'interest and fund gains, less losses') }}
+  {{ stat('Reserve covered', s.covered|money, 'repairs and fines paid back') }}
+</div>
+
+<div class="grid g2" style="margin-bottom:16px">
+  <div class="card"><div class="card-head"><h2>Fixed deposits</h2>{% if s.deposits %}<span class="right badge info">{{ s.deposits|money }} in</span>{% endif %}</div>
+    <p style="margin:0 0 10px">{% for w, r in terms.items() %}{{ w }} weeks at {{ '%g'|format(r) }}%{{ ', ' if not loop.last }}{% endfor %} a year. Paid back with interest when it matures; broken early, the money comes back without the interest.</p>
+    {% if can('admin') %}<form method="post" action="/investments/deposit" class="row" style="gap:6px">{{ csrf() }}<input name="amount" type="number" min="100" step="100" placeholder="Amount" aria-label="Amount to deposit" style="width:120px" required>
+      <select name="weeks" aria-label="Term">{% for w, r in terms.items() %}<option value="{{ w }}">{{ w }} weeks ({{ '%g'|format(r) }}%)</option>{% endfor %}</select><button class="btn primary sm">Deposit</button></form>{% endif %}</div>
+  <div class="card"><div class="card-head"><h2>{{ fund }}</h2><span class="right badge info">{{ s.price|money(2) }} a unit</span></div>
+    <p style="margin:0 0 4px">{% if s.units %}The company holds <b>{{ '%.3f'|format(s.units) }}</b> units worth <b>{{ s.value|money }}</b> (they cost {{ s.basis|money }}: <span class="{{ 'pos' if s.value >= s.basis else 'neg' }}">{{ '+' if s.value >= s.basis else '-' }}{{ (s.value - s.basis)|abs|money }}</span>).{% else %}The company holds no units.{% endif %}</p>
+    <p class="small muted" style="margin:0 0 10px">The price moves every Friday: about 7% a year on average, but it can fall too. Past 26 weeks: {% for p in chart %}{{ p.price|round(1) }}{{ ' · ' if not loop.last }}{% endfor %}</p>
+    {% if can('admin') %}<form method="post" action="/investments/fund" class="row" style="gap:6px;margin-bottom:6px">{{ csrf() }}<input name="amount" type="number" min="100" step="100" placeholder="Amount" aria-label="Amount to invest" style="width:120px" required><button class="btn primary sm">Buy</button></form>
+    {% if s.units %}<form method="post" action="/investments/fund" class="row" style="gap:6px">{{ csrf() }}<input type="hidden" name="sell" value="1"><select name="share" aria-label="How much to sell"><option value="100">All of it</option><option value="50">Half</option><option value="25">A quarter</option></select><button class="btn sm">Sell</button></form>{% endif %}{% endif %}</div>
+</div>
+
+<div class="card" style="margin-bottom:16px" id="invest-reserve"><div class="card-head"><h2>Emergency reserve</h2><span class="right badge {{ 'ok' if s.target and s.reserve >= s.target else 'warn' }}">{{ s.reserve|money }}{% if s.target %} of {{ s.target|money }}{% endif %}</span></div>
+  <p style="margin:0 0 10px">On payday the reserve pays the company back for the week's repairs, maintenance and fines, as far as it holds. While it holds at least {{ s.target|money }} (Settings → Economy), the truck insurance is {{ cut }}% cheaper.</p>
+  {% if can('admin') %}<form method="post" action="/investments/reserve" class="row" style="gap:6px;flex-wrap:wrap">{{ csrf() }}<input name="amount" type="number" min="1" step="100" placeholder="Amount" aria-label="Amount" style="width:120px" required><button class="btn primary sm">Put in</button><button class="btn sm" name="out" value="1">Take out</button></form>{% endif %}</div>
+
+<div class="grid g2">
+  <div class="card flush"><div class="card-head pad"><h2>Deposits</h2></div>
+    <div class="table-wrap"><table><thead><tr><th>#</th><th class="num">Amount</th><th>Term</th><th>Matures</th><th class="num">Interest</th><th></th></tr></thead><tbody>
+    {% for d in deps %}<tr><td>{{ d.id }}</td><td class="num">{{ d.amount|money }}</td><td>{{ d.weeks }} wk at {{ '%g'|format(d.rate) }}%</td><td class="small">{{ d.matures_at|dt('%b %d %Y') }}</td>
+      <td class="num">{% if d.status == 'open' %}{{ d.interest_due|money(2) }}{% else %}{{ d.interest|money(2) }}{% endif %}</td>
+      <td>{% if d.status == 'open' %}{% if can('admin') %}<form method="post" action="/investments/deposit/{{ d.id }}/break">{{ csrf() }}<button class="btn ghost sm" title="The money comes back, the interest doesn't">Break</button></form>{% else %}<span class="badge ok">open</span>{% endif %}{% elif d.status == 'paid' %}<span class="badge">paid</span>{% else %}<span class="badge warn">broken</span>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="6" class="empty">No deposits yet.</td></tr>{% endfor %}</tbody></table></div></div>
+  <div class="card flush"><div class="card-head pad"><h2>Fund trades</h2></div>
+    <div class="table-wrap"><table><thead><tr><th>When</th><th></th><th class="num">Units</th><th class="num">Price</th><th class="num">Amount</th><th class="num">Gain</th></tr></thead><tbody>
+    {% for t in trades %}<tr><td class="small">{{ t.created_at|dt('%b %d %Y') }}</td><td>{{ 'Bought' if t.kind == 'buy' else 'Sold' }}</td><td class="num">{{ '%.3f'|format(t.units) }}</td><td class="num">{{ t.price|money(2) }}</td><td class="num">{{ t.amount|money }}</td><td class="num {{ 'pos' if t.gain > 0 else ('neg' if t.gain < 0 else '') }}">{% if t.kind == 'sell' %}{{ t.gain|money }}{% endif %}</td></tr>
+    {% else %}<tr><td colspan="6" class="empty">No trades yet.</td></tr>{% endfor %}</tbody></table></div></div>
+</div>
+<p class="small muted" style="margin-top:12px">Moving money here, interest, fund gains and the reserve's cover are Fleet Manager Pro's money: with a linked save they are kept on top of it and settled into the in-game bank from the Save game page, so the game's bank holds what the company really has to spend.</p>
+{% endblock %}

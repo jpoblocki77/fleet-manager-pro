@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Repair Shop{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>🔧 Repair shop</h1><p>The company's own workshop. A repair here costs only parts ({{ price|money(2) }} a kit for 1% of wear; the dealer charges {{ dealer|money(2) }}), but the truck is off the road while a mechanic works on it ({{ rate|round(1) }}% of wear an hour per mechanic), and mechanics are paid {{ wage|money }} a week each.{% if not on %} The shop is off in Settings.{% endif %}</p></div>
+</div>
+<div class="grid g3" style="gap:16px;margin-bottom:16px" id="shop-stats">
+  <div class="card stat"><div class="label">Mechanics</div><div class="value">{{ mechanics|length }} / {{ max_mech }}</div></div>
+  <div class="card stat"><div class="label">Parts kits in stock</div><div class="value" id="shop-kits">{{ kits }}</div></div>
+  <div class="card stat"><div class="label">Trucks in the shop</div><div class="value">{{ rows|selectattr('status', 'in', ['queued', 'working'])|list|length }}</div></div>
+</div>
+<div class="card flush" id="shop-queue" style="margin-bottom:16px"><div class="card-head pad"><h2>Queue</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Truck</th><th class="num">Wear</th><th class="num">Kits</th><th class="num">Parts cost</th><th>Status</th><th>Mechanic</th><th></th></tr></thead><tbody>
+  {% for r in rows %}<tr class="shop-row" data-status="{{ r.status }}">
+    <td>{{ r.brand }} {{ r.model }}{% if r.plate %} <span class="small muted">{{ r.plate }}</span>{% endif %}</td>
+    <td class="num">{{ r.wear_pct|round(1) }}%</td><td class="num">{{ r.kits }}</td><td class="num">{{ r.cost|money(2) }}</td>
+    <td>{% if r.status == 'working' %}<span class="badge warn">Working · {{ r.left_h }} h left</span>{% elif r.status == 'queued' %}<span class="badge">Waiting{% if r.parts_warned %} for parts{% endif %} · {{ r.hours }} h</span>{% elif r.status == 'done' %}<span class="badge ok">Done</span>{% else %}<span class="badge">Taken out</span>{% endif %}</td>
+    <td>{{ r.mechanic or '—' }}</td>
+    <td>{% if r.status == 'queued' and can('admin') %}<form method="post" action="/shop/{{ r.id }}/cancel">{{ csrf() }}<button class="btn sm" data-confirm="Take this truck out of the queue? It goes back on the road unrepaired.">Take out</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="7" class="muted">No trucks have been in the shop yet.</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% if can('admin') %}
+<div class="grid g3" style="gap:16px">
+<div class="card" id="shop-send"><h2>Send a truck in</h2>
+  <form method="post" action="/shop/send">{{ csrf() }}
+  <div class="field"><label>Truck</label><select name="truck_id">{% for t in trucks %}<option value="{{ t.id }}">{{ t.brand }} {{ t.model }}{% if t.plate %} ({{ t.plate }}){% endif %} · {{ t.pct|round(0)|int }}% wear · dealer {{ repair_price(t.id)|money }}</option>{% else %}<option value="0">No trucks on the road</option>{% endfor %}</select></div>
+  <p class="small muted">The truck is off the road from now until it's done. Its driver is told.</p>
+  <button class="btn primary">Send to the shop</button></form>
+</div>
+<div class="card" id="shop-parts"><h2>Buy parts</h2>
+  <form method="post" action="/shop/parts">{{ csrf() }}
+  <div class="field"><label>Kits</label><input name="qty" id="shop-qty" type="number" min="1" max="5000" value="{{ bulk[0][0] if bulk else 50 }}"></div>
+  <p class="small muted">{{ price|money(2) }} a kit, paid now.</p>
+  {% if bulk %}<table class="small" id="shop-bulk" style="margin:0 0 8px"><tbody>
+  {% for q, p in bulk %}<tr data-qty="{{ q }}" data-pct="{{ p }}"><td>{{ q }}+ kits</td><td class="num"><span class="badge ok">{{ p|round(1) }}% off</span></td><td class="num muted">{{ (price * (1 - p / 100))|money(2) }} a kit</td></tr>{% endfor %}
+  </tbody></table>{% endif %}
+  <p class="small" id="shop-total" data-price="{{ price }}" data-cur="{{ (0|money)[:-1] }}"></p>
+  <button class="btn">Buy</button></form>
+  <form method="post" action="/shop/reorder" id="shop-reorder" style="margin-top:12px">{{ csrf() }}
+  <h3>Reorder by itself</h3>
+  <div class="row"><div class="field"><label>When stock is below</label><input name="at" type="number" min="0" max="5000" value="{{ reorder_at }}"></div>
+  <div class="field"><label>Buy</label><input name="qty" type="number" min="1" max="5000" value="{{ reorder_qty }}"></div></div>
+  <p class="small muted">{% if reorder_at %}On: the shop buys {{ reorder_qty }} kits at the bulk price whenever it has fewer than {{ reorder_at }}, or a waiting truck needs more.{% else %}Off (0). The shop only buys the kits you buy here.{% endif %}</p>
+  <button class="btn">Save</button></form>
+  <script>
+  (function () {
+    var q = document.getElementById("shop-qty"), out = document.getElementById("shop-total");
+    if (!q || !out) return;
+    var price = parseFloat(out.dataset.price) || 0, cur = out.dataset.cur || "";
+    var tiers = Array.prototype.map.call(document.querySelectorAll("#shop-bulk tr"), function (r) {
+      return [parseInt(r.dataset.qty, 10), parseFloat(r.dataset.pct)]; });
+    function show() {
+      var n = parseInt(q.value, 10) || 0, off = 0;
+      tiers.forEach(function (t) { if (n >= t[0] && t[1] > off) off = t[1]; });
+      var total = n * price * (1 - off / 100);
+      out.textContent = n > 0 ? "Total " + cur + total.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})
+        + (off ? " (" + off + "% off, saves " + cur + (n * price - total).toLocaleString(undefined, {maximumFractionDigits: 2}) + ")" : "") : "";
+    }
+    q.addEventListener("input", show); show();
+  })();
+  </script>
+</div>
+<div class="card" id="shop-mech-summary"><h2>Mechanics</h2>
+  <p class="small muted">Hire from this week's candidates below. A higher level works faster and is paid more; a specialist is {{ ((spec_bonus - 1) * 100)|round(0)|int }}% faster on a truck whose most worn part is theirs. Each waiting truck goes to the fastest free mechanic for it.</p>
+</div>
+</div>
+{% endif %}
+<div class="card flush" id="shop-mechanics" style="margin-top:16px"><div class="card-head pad"><h2>Your mechanics</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Name</th><th>Level</th><th class="num">Speed</th><th>Specialty</th><th class="num">Wage / week</th><th>Status</th><th></th></tr></thead><tbody>
+  {% for m in mechanics %}<tr class="mech-row" data-level="{{ m.level }}">
+    <td>{{ m.name }}</td><td>{{ '★' * m.level }}{{ '☆' * (5 - m.level) }} <span class="small muted">{{ level_names[m.level] }}</span></td>
+    <td class="num">{{ (m.speed * 100)|round(0)|int }}%</td><td>{{ specialties.get(m.specialty, 'All-round') }}</td><td class="num">{{ m.wage|money }}</td>
+    <td>{% if m.training_until %}<span class="badge">🎓 On a course</span>{% elif m.busy %}<span class="badge warn">Working</span>{% else %}<span class="badge ok">Free</span>{% endif %}</td>
+    <td style="white-space:nowrap">{% if can('admin') %}{% if m.next_cost is not none and not m.training_until %}<form method="post" action="/shop/mechanics/{{ m.id }}/train" style="display:inline">{{ csrf() }}<button class="btn sm" data-confirm="Send {{ m.name }} on a {{ train_days|round(1) }}-day course for {{ m.next_cost|money }}? They're away from the shop until it's done, then come back a {{ level_names[m.level + 1] }}: faster, and paid to match.">🎓 Train · {{ m.next_cost|money }}</button></form>{% endif %}
+      <form method="post" action="/shop/mechanics/{{ m.id }}/fire" style="display:inline">{{ csrf() }}<button class="btn sm danger" data-confirm="Let {{ m.name }} go?">Let go</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="7" class="muted">No mechanics yet. Trucks wait in the queue until you hire one.</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% if can('admin') %}
+<div class="card flush" id="shop-pool" style="margin-top:16px"><div class="card-head pad"><h2>Candidates this week</h2><span class="small muted">A new list every week.</span></div>
+  <div class="table-wrap"><table><thead><tr><th>Name</th><th>Level</th><th class="num">Speed</th><th>Specialty</th><th class="num">Wage / week</th><th></th></tr></thead><tbody>
+  {% for c in pool %}<tr class="pool-row" data-level="{{ c.level }}">
+    <td>{{ c.name }}</td><td>{{ '★' * c.level }}{{ '☆' * (5 - c.level) }} <span class="small muted">{{ level_names[c.level] }}</span></td>
+    <td class="num">{{ (c.speed * 100)|round(0)|int }}%</td><td>{{ specialties.get(c.specialty, 'All-round') }}</td><td class="num">{{ c.wage|money }}</td>
+    <td><form method="post" action="/shop/hire">{{ csrf() }}<input type="hidden" name="cand" value="{{ c.id }}"><button class="btn sm primary"{% if mechanics|length >= max_mech %} disabled title="The shop is full"{% endif %}>Hire</button></form></td></tr>
+  {% else %}<tr><td colspan="6" class="muted">Everyone on this week's list has been hired. New candidates come next week.</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% endif %}
+{% endblock %}

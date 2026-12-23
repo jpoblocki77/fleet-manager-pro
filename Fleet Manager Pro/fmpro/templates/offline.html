@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a1a33">
+<title>No connection · Fleet Manager Pro</title>
+<link rel="icon" href="{{ url_for('static', filename='img/app-192.png') }}">
+<style>
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0a1a33;color:#e8edf5;
+    font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:center;padding:24px;box-sizing:border-box}
+  .box{max-width:420px} img{width:96px;height:96px;border-radius:20px}
+  h1{font-size:22px;margin:16px 0 6px} p{color:#aab6c8;margin:0 0 18px}
+  button{background:#c8102e;color:#fff;border:0;border-radius:8px;padding:10px 18px;font:inherit;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="box" id="offline-page">
+  <img src="{{ url_for('static', filename='img/app-192.png') }}" alt="">
+  <h1>No connection to Fleet Manager Pro</h1>
+  <p>This page hasn't been opened on this device before, so there's no copy of it. Check the phone is on the same Wi-Fi as the
+    Fleet Manager Pro PC (or has signal), and that the PC is on. Pages you opened before still show while you're offline.</p>
+  <button type="button" onclick="location.reload()">Try again</button>
+</div>
+<script>addEventListener("online", function () { location.reload(); });</script>
+</body>
+</html>
