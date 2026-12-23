@@ -5,7 +5,7 @@ Each week starts from the balance the week before ended with and adds:
   * money in: the company's average weekly income over the last four weeks (freight, bonuses...);
   * with payment terms on (invoices.py): the invoices falling due that week instead of the invoiced part of that
     income, until the terms have passed and the loads delivered from today on are being paid;
-  * costs that are scheduled: loan instalments, truck and trailer lease payments, garage upkeep and truck insurance,
+  * costs that are scheduled: loan instalments, truck and trailer lease payments, garage upkeep, terminal rent, truck insurance,
     each on the day it falls due;
   * other costs: the average weekly spending over the last four weeks that isn't one of those (driver pay, fuel,
     repairs, tolls, fines...).
@@ -23,9 +23,9 @@ DAY = 86400
 HISTORY_DAYS = 28
 # never income or a running cost: money moved in or out once
 SKIP = ("capital", "loan", "receivable", "save game", "corporate tax", "fuel tax", "truck purchase", "truck sale", "trailer purchase",
-        "trailer sale", "garage purchase", "garage sale", "investment", "reserve", "reserve cover")
+        "trailer sale", "garage purchase", "garage sale", "terminal fee", "terminal garage", "investment", "reserve", "reserve cover")
 # booked on their own schedule below, so left out of the averages
-SCHEDULED = ("loan repayment", "lease payment", "trailer lease payment", "garage upkeep", "insurance")
+SCHEDULED = ("loan repayment", "lease payment", "trailer lease payment", "garage upkeep", "terminal rent", "insurance")
 WARN_EVERY = DAY                     # the Owner is told at most once a day
 
 
@@ -95,6 +95,10 @@ def _scheduled(a, b, late=False):
             if counts(due):
                 add("Garage upkeep", upkeep)
             due += WEEK
+    from . import terminals
+    for due, _t, rent in terminals.rent_due(a, b):
+        if counts(due):
+            add("Terminal rent", rent)
     from . import insurance
     fridays = len(_paydays(a, b))
     if fridays:

@@ -23,9 +23,11 @@ PERSONAL = [("messages", "from_id"), ("messages", "to_id"), ("notifications", "u
             ("household_choices", "user_id"), ("household_bills", "user_id"), ("household_where", "user_id"),
             ("driver_credit", "user_id"), ("driver_credit_marks", "user_id"), ("tax_paid", "user_id"),
             ("oo_trucks", "user_id"),
-            ("empty_driving", "user_id"), ("reset_codes", "user_id")]
+            ("empty_driving", "user_id"), ("reset_codes", "user_id"), ("certifications", "user_id"),
+            ("medical_exams", "user_id"), ("training_records", "user_id"), ("driver_scorecards", "user_id"),
+            ("terminal_requests", "user_id")]
 # company records that must keep a driver: handed to the "Former driver" placeholder
-KEEP_WITH_FORMER = [("jobs", "user_id"), ("job_events", "user_id"), ("ledger", "user_id"), ("ledger", "driver_id")]
+KEEP_WITH_FORMER = [("jobs", "user_id"), ("job_events", "user_id"), ("job_emissions", "user_id"), ("ledger", "user_id"), ("ledger", "driver_id")]
 
 
 def _tables(c):
@@ -132,9 +134,9 @@ RECORDS = [("expense_claims", "user_id"), ("fuel_fills", "user_id"), ("fuel_aler
            ("cargo_claims", "user_id"), ("city_visits", "user_id"), ("play_sessions", "user_id"), ("rest_saves", "user_id"),
            ("nl_estimates", "user_id"), ("perdiem_days", "user_id"), ("perdiem_weeks", "user_id"), ("tax_paid", "user_id"),
            ("household_bills", "user_id"), ("personal_loans", "user_id"), ("pto_used", "user_id"), ("perk_paid", "user_id"),
-           ("retire_paid", "user_id"), ("profit_share_lines", "user_id"), ("weather_pay", "user_id"),
+           ("retire_paid", "user_id"), ("profit_share_lines", "user_id"), ("weather_pay", "user_id"), ("job_emissions", "user_id"),
            ("user_milestones", "user_id"), ("user_achievements", "user_id"), ("season_awards", "user_id"),
-           ("ledger", "user_id"), ("ledger", "driver_id")]
+           ("driver_scorecards", "user_id"), ("ledger", "user_id"), ("ledger", "driver_id")]
 # kept, just no longer linked to them: truck services they logged, map roads they drove
 RECORDS_UNLINK = [("maintenance", "user_id"), ("road_points", "user_id")]
 
