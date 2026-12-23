@@ -1,0 +1,1 @@
+Drive for several companies: run each company's connection file and one window sends your truck to all of them (up to 8)

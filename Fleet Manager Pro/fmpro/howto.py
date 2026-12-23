@@ -1,0 +1,538 @@
+"""The "How to use this page" panel shown at the top of every page.
+
+GUIDES maps a page's template name to a short list of steps. base.html shows the guide for whichever page is being
+drawn (see install()); the panel can be folded away and each browser remembers that per page.
+
+Each step is either a plain string (shown to everyone) or a (min_role, text) pair that only appears for members at
+that role or above (roles: trainee, driver, dispatcher, admin = "Manager", owner). That way the panel fits the
+person reading it: a driver isn't told to press buttons only a Manager can see, and Managers get the extra steps.
+"""
+from flask import before_render_template, g
+
+GUIDES = {
+    "dashboard": [
+        "This is your company at a glance: the last 14 days of deliveries, who is driving right now, recent jobs and the top drivers.",
+        "Click a driver, a job or a truck anywhere on the page to open its full details.",
+        "Announcements, upcoming events and open contracts appear here too, so check this page when you start a session.",
+        "Use the game picker at the top of the window to show ATS, ETS2 or both.",
+        ("admin", "Service reminders appear here when a truck is due or nearly due; Log service records it in one click."),
+        "Celebrations this week: work anniversaries coming up and milestones (100th load, 50,000 miles...) reached in the last seven days.",
+    ],
+    "live": [
+        "Start American Truck Simulator or Euro Truck Simulator 2 and this page fills in by itself (it updates 4 times a second).",
+        "Current job, truck, fuel, damage, lights, warnings, navigation and your Hours of Service clocks are all shown live.",
+        "If it says \"Waiting for the game\", make sure the game is running and the telemetry plugin is installed (Settings, Telemetry tab).",
+    ],
+    "fluids": [
+        "Drive with the game running and the tank bars and graph fill in on their own.",
+        "Pick a range (1 hour, 6 hours, 24 hours or 7 days) to see how the levels changed; refuels show as jumps up.",
+        "Each tank shows the price where the truck is and what filling it up would cost.",
+        "Every fill-up is listed at the bottom with the price, what it cost, and where it was.",
+        ("admin", "Diesel uses the game's own price in each state; set the AdBlue price in Settings, Economy tab."),
+        ("admin", "Pick a driver at the top to see their truck instead of your own."),
+        "When fuel or AdBlue gets low you get a notification.",
+        ("admin", "Turn the low-fluid notification off in Settings, Compliance tab."),
+    ],
+    "telemetry": [
+        "Every value the game sends through scs-telemetry.dll is listed here, grouped by truck, trailers and job.",
+        "Values that change flash red, so you can see what reacts when you press something in the truck.",
+        "Pause freezes the list; Download snapshot saves everything as a JSON file for troubleshooting.",
+    ],
+    "overlay_setup": [
+        "In-game overlay: tick the values you want, choose alerts and where it sits, press Save, then Open the overlay.",
+        "In the game, press the hide/show key (Ctrl + I unless you changed it). Clicks go straight through it.",
+        "Run the game in windowed or borderless mode; exclusive full screen hides every other window.",
+        "Stream overlay: pick a layout and panels, then Copy the link into an OBS Browser source. Keep that link private.",
+    ],
+    "map": [
+        "Scroll to zoom and drag to pan. The lines are roads your company has driven; dots are drivers on the road right now.",
+        "Whole map shows everything; Fit drivers zooms to the trucks that are driving.",
+        "The map fills in as your drivers deliver more loads, so it grows over time.",
+    ],
+    "jobs": [
+        "Every delivery is listed here. Jobs driven with telemetry log themselves the moment you deliver.",
+        "Use the filters (driver, game, status) and press Filter to narrow the list.",
+        "Click a job to see its route, timeline, costs and driving score.",
+        "Drove without telemetry? Use Log a job manually; a Manager approves it before it is paid.",
+    ],
+    "job_detail": [
+        "This page shows one delivery: the route driven, a timeline of the trip, the costs and the driving score.",
+        "Press Replay trip to watch the truck drive the route again, with its speed and the fines, tolls and refuels "
+        "appearing where they happened. Drag the slider to jump to any point.",
+        ("admin", "Approve & pay or Reject a manual job, clear warning flags, or delete the job."),
+        "Use your browser's Back button to return to the Logbook.",
+        "Kudos: on someone else's delivered load, press Give kudos with a short note. Five a day; one per load.",
+    ],
+    "company_finder": [
+        "The table lists every company depot in the game: one row per company and city.",
+        "Type a company, a city, a state or a country in the box; pick ATS or ETS2 next to it.",
+        "Click a company or city name in the table to show only that one. Click a column heading to sort by it.",
+        ("dispatcher", "Using a map mod? On the game PC press Scan for map mods: its companies and cities join this table and the New contract lists, with the real city, state and province names read from the mods switched on in your game profile (the mod files are only read). Cargo mods are found by the same scan: their cargo joins the New contract cargo list as Mod cargo."),
+    ],
+    "job_new": [
+        "Use this form for a delivery you drove without telemetry, for example on another PC.",
+        "Fill in the route, cargo, distance and pay, then press Submit job.",
+        "If manual approval is on, the job waits in the Logbook until a Manager approves it.",
+    ],
+    "dispatch": [
+        "Contracts are jobs the company wants driven.",
+        ("dispatcher", "Press New contract to post one (route, cargo, pay and deadline)."),
+        "Drivers press Claim to take an open contract (Release gives it back).",
+        "Pick up the matching load in the game and the contract links up and completes by itself on delivery; Done finishes it by hand.",
+        "Send to game puts the contract into your game's freight market so you can pick it up in the truck.",
+        "Press Company & City Finder to see which cities a company is in, or which companies a city has.",
+        ("dispatcher", "Assigned drivers get a notification; Cancel or Reopen a contract if plans change."),
+    ],
+    "planner": [
+        "Pick a start city and a destination, then press Check this lane.",
+        "You'll see what that lane has really paid your company, what it costs and how long it takes, from your own loads.",
+        "Best next legs suggests where to head after you arrive; Most profitable lanes shows your best routes overall.",
+        "A new lane gets its distance from the game's road distances in your save; a distance you type is used first.",
+    ],
+    "bank": [
+        "Your own bank account, separate from the company account. Your pay is deposited every Friday at noon.",
+        "Next payday shows what you have earned so far and the loads it comes from.",
+        "The statement lists every deposit, traffic ticket and fine; Pay slips lists the loads in each payday.",
+        "Personal loans: pick one of four APRs and the money is in your account straight away; it is paid back every Friday.",
+        ("admin", "Driver accounts at the bottom opens any driver's account you manage."),
+        ("owner", "Your own truck: as the Owner you can go owner-operator here even when drivers can't. You keep a share of "
+                  "each load's pay and pay your own fuel, repairs and insurance from this account."),
+    ],
+    "cdl": [
+        "Take the drivers test to get your licence: two in-game hours, in your own truck, with the game running.",
+        "A licence has 12 points. Accidents, red lights, fines and every few real minutes of speeding cost points and a ticket.",
+        "One point comes back every real day. At zero your licence is suspended: wait, or pay the fine, then retake the test.",
+        ("admin", "Turn licences on in Settings, Compliance tab. Issue, suspend or clear a driver's licence in the table here."),
+    ],
+    "compliance": [
+        "The logbook records your duty status on in-game time: driving, on duty, off duty and sleeper berth.",
+        "Use Change duty status when you stop or start work; driving is recorded by itself from telemetry.",
+        "Simulate rest gives you a break, a sleeper berth or a full restart without waiting in the game.",
+        "Fill in a DVIR (inspection report) before and after trips, and mark defects Repaired once they are fixed.",
+        "Rules and limits are set in Settings, Compliance tab (US or EU rules per game).",
+    ],
+    "fleet": [
+        "Trucks, garages and trailers your company owns. Trucks driven with telemetry are added by themselves.",
+        "Use the Truck, Trailer and Garage buttons to add or buy one by hand.",
+        "Click a truck to see its condition, jobs and maintenance history; Record maintenance logs a repair or service.",
+        ("admin", "Sell in a truck's or trailer's row sells it: the suggested price is 60% of what you paid, or of the "
+                  "dealer price for a truck added by telemetry. A leased one shows Lease instead: buy it out first."),
+        "Sold trucks and trailers can be cleared from the list with Delete sold & returned; Delete sold trucks and Delete returned clear just one kind (returned: leases ended, quick jobs), and each one has its own Delete button. A garage with no truck, trailer or driver based there shows Sell, and Sell unused sells all of them for what they cost.",
+        "A truck marked quick job was lent by the game for a quick job: it costs nothing to repair or maintain, can't be "
+        "sold, and leaves the fleet by itself when the job ends (or press Hand back).",
+    ],
+    "truck": [
+        "This page shows one truck: its condition, the jobs driven in it and its maintenance history.",
+        ("dispatcher", "Profit and loss shows what the truck earned against every cost (fuel loaded and empty, tolls, "
+                       "fines, driver pay, repairs, lease), per mile too. Pick 30 days, 90 days, a year or all time."),
+        "Next service in counts down to the next service; at its recent pace you also see about how many days are left.",
+        "Edit changes the name, plate or details; Sell takes it out of the fleet and credits the company.",
+        "Delete from list only removes the record, without any money changing hands.",
+        "A quick-job truck (lent by the game) has Hand back instead of Sell: no repairs or maintenance are charged for it.",
+    ],
+    "leasing": [
+        "Lease a truck instead of buying it: pick a plan in Compare lease plans and press Lease on.",
+        "Your leases shows what you are paying now; click a lease to buy it out, end it or renew it.",
+        ("admin", "Add or edit lease plans with New plan."),
+    ],
+    "lease": [
+        "This page shows one lease: what it costs, what ending it today would cost, and every payment so far.",
+        "Use Buy it to own the truck outright, or Renew when the term ends.",
+    ],
+    "trailer_leasing": [
+        "Lease a trailer instead of buying it: pick a plan in Compare trailer lease plans and press Lease on.",
+        "Trailer leases have no mileage limit; you pay a fixed amount every week and decide at the end.",
+        "Your trailer leases shows what you are paying now; click a lease to buy it out, end it or renew it.",
+        ("admin", "Add or edit trailer lease plans with New plan."),
+    ],
+    "trailer_lease": [
+        "This page shows one trailer lease: what it costs, what ending it today would cost, and every payment so far.",
+        "Use Buy it to own the trailer outright, or Renew when the term ends.",
+    ],
+    "finance": [
+        "The company ledger: freight income, fuel, tolls, repairs, payroll, garages and loans. Fines are here only when the company pays them (Settings, Economy tab).",
+        "Entry records money in or out by hand; Take a loan borrows cash and Pay off now clears a loan early.",
+        "Driver earnings shows what each driver has earned; it reaches their own bank account on Friday at noon.",
+        ('admin', "Profit Share (when it's on in Settings): approve or skip last month's share of the profit; drivers are paid on payday."),
+    ],
+    "income": [
+        "Every bit of money that has come into the company account: freight, broker premiums, sales, loans, capital and the rest.",
+        "Earned income is what the company makes by working; the other kinds of money in are shown apart so they don't flatter the numbers.",
+        "Click a type or category to see only those entries, or filter by driver or search for a customer or cargo.",
+    ],
+    "money_calendar": [
+        "Every payment the company has coming, on the day it falls due: loans, leases, garage upkeep, insurance, office upgrades, invoices and company tax.",
+        "Expected balance adds an average day of trading; With no new loads is the dated payments alone, the worst case.",
+        "A red badge marks a day the account would go below zero: move money, slow spending or pay a loan off before then.",
+    ],
+    "what_if": [
+        "Tick what you're thinking of doing: buy a truck, hire a driver, take a loan, open a garage. You can tick several at once.",
+        "Show what changes compares the next 4 weeks of cash, the monthly profit and the credit score with and without it. Nothing is bought or changed.",
+        "The break-even rate at the bottom is what a load has to pay per distance to cover the fixed costs and the running costs.",
+    ],
+    "expenses": [
+        "Every cost the company has paid, including fuel, tolls, fines, repairs and payroll.",
+        "Filter by category, driver, truck or period to see where the money goes.",
+        "Add expense records a cost by hand; Edit or Delete fixes one entered by mistake.",
+    ],
+    "insights": [
+        "How the company really makes money, from delivered loads only.",
+        "Pick a period at the top, then compare trends, cost and pay per distance, best lanes, cargo, trucks and drivers.",
+        "Use it to decide which routes, cargo and trucks to focus on.",
+        "Lower down: fuel by load weight (what heavy loads cost in fuel), empty miles (driving with no cargo between loads, "
+        "and which drop-offs leave you far from the next load) and pay trends (pay per distance by job market and cargo).",
+        "Profit and loss per truck lists every truck's revenue, all its costs and its profit per distance for the period.",
+        "Hired drivers lists each AI driver in the company's linked save: loads, distance, revenue, wages, fuel, repairs and profit.",
+        "Where to hire next compares your garages by profit per driver and says where the next driver should go.",
+    ],
+    "next_load": [
+        "Save the game (or let it autosave), then open this page on the PC where the game is installed.",
+        "The jobs on offer in your newest save are ranked by estimated profit per distance, counting the empty drive to the pickup.",
+        "Two loads ahead pairs each top load with the best job on offer where it delivers, and ranks the pairs by what both earn per mile together.",
+        "The starting point is where your truck is now, or where your last load was delivered; type a city to start somewhere else.",
+        "Pay is an estimate from what your own loads of that cargo paid, plus your hired drivers' loads from the save; "
+        "the more loads, the better the estimates.",
+        "Hiring drivers in the game helps: a few drivers working for a few in-game weeks add dozens of loads.",
+        "Text and binary saves both work. Cities that aren't on the bundled map are placed from the road distances in "
+        "your save; their empty distances are marked ~ because they are rougher.",
+        "Take the job you like in the game's freight market at the pickup company.",
+        "Best Short Loads (in the menu, or the button at the top) lists only the jobs with a loaded drive under "
+        "500 mi (800 km), with the same filters. The limit can be changed in Settings.",
+        "Map shows the job on the Fleet Map: dashed for the empty drive to the pickup, solid for the loaded leg, and "
+        "the diesel price in each state on the way. While you're driving, it also says where to fill up: the cheapest "
+        "state your tank reaches with 15% to spare, kept up to date as you drive. The Dashboard shows the best 3 too.",
+        "Great-load alert (at the bottom): when you save and the best job pays well above your average, you get a notification.",
+        "Each load has an on-time badge: on time, tight on time or likely late. It counts the loaded drive from the "
+        "pickup plus the Hours of Service stops (in ATS a 30-minute break after 8 hours of driving and a 10-hour sleep "
+        "after 11; in ETS2 the EU rules), and compares it with the time the game gave your own past loads of a similar "
+        "length. It assumes you start rested: (rest first) means your logbook is nearly out, so sleep before you take "
+        "the load. Hover it for the hours.",
+        "Delivery reputation (the score at the top, 0 to 100, starting at 50): an on-time, undamaged delivery raises it, "
+        "being late, cargo damage and accidents lower it. Every perfect load (on time, 2% damage or less, no accident) "
+        "adds a bonus, 5 perfect in a row adds more, and gains count double while the score is under 50.",
+        "A high reputation pays up to 8% more per delivery and brings more and better customer offers; a low one pays "
+        "less. The pay shown here already counts it. Turn it off in Settings (Delivery reputation).",
+        "Roadside inspections count too: a clean one raises the reputation; violations, out-of-service orders, overweight "
+        "loads at weigh stations and cargo claims from customers lower it.",
+    ],
+    "performance": [
+        "Shows each driver's loads, distance and whether loads arrived before the in-game deadline.",
+        "Pick a period at the top; click a driver to see every load they delivered and how late any were.",
+    ],
+    "drivers": [
+        "Everyone in the company. Click a member to see their profile, jobs and records.",
+        ("admin", "Press Add member to create a login for a new driver and set their role."),
+        ("admin", "Roles you add in Settings, Roles tab show up in the role list, with their own name and colour."),
+        ("admin", "Divisions groups drivers into teams; former members can be deleted once they have left."),
+        ("admin", "Connect a driver sets up a driver who plays on their own PC, at home or anywhere, so their jobs show up here."),
+    ],
+    "relay_join": [
+        "Type the join code a company's owner sent you (FMP-XXXXX-XXXXX) and press Join. A code works once, for 48 hours.",
+        "The company then shows under My companies: press Open and sign in with the username and password they gave you.",
+        "While Fleet Manager Pro is open on this PC, your truck and jobs go to that company by themselves. Its pages only "
+        "open while the company's PC has Fleet Manager Pro open; otherwise you see that it's offline.",
+        "Leave closes that company's window on this PC; you'd need a new code to come back.",
+    ],
+    "drivers_connect": [
+        "Easiest: turn on join codes (Owner), pick a driver and press Invite. Send them the code; they type it into "
+        "Join a company in their own Fleet Manager Pro. It goes through the Fleet Manager server, end-to-end encrypted: "
+        "no port forward, firewall or router setup. Keep this PC on with Fleet Manager Pro open while they drive.",
+        "Disconnect cuts a driver's PC off; removing or suspending the driver does it too.",
+        "The direct connection below (Or connect directly) still works for anyone who prefers it:",
+        "Work down the steps: press Let other PCs in (once), save your internet address, open the port on your router once.",
+        "If it's on but other PCs can't connect, this page and the Dashboard say why: fix that and press Try again.",
+        "If Windows Firewall would stop other PCs (they time out), this page says so: press Allow through firewall on this PC and click Yes when Windows asks.",
+        "Open port 8760 and the firewall (step 3) does both at once on this PC: a Windows Firewall exception for the "
+        "port (click Yes when Windows asks) and the port forward on your router. With UPnP off on the router, forward "
+        "the port by hand as the card shows.",
+        "Pick the driver, then Download file (or Copy the line) and send it to them. Only that driver should get it: it holds their private token.",
+        "The driver puts the file in their own Fleet Manager Pro folder, double-clicks it and leaves it open while they drive.",
+        "Keep this PC on with Fleet Manager Pro open while drivers are on the road.",
+    ],
+    "driver": [
+        "This member's profile: recent jobs, favourite cargo, top destinations, achievements and records.",
+        "Remote telemetry gives a token so this driver can send live data from their own PC (New token makes a fresh one).",
+        "Edit profile, change password, and (for Managers) change role or fire the member at the bottom of the page.",
+        ("admin", "Under Management, give the member a home terminal and a home garage; both show on their profile and the Drivers page."),
+        ("owner", "Delete their records (Owner only, near the bottom): deletes just this one player's loads, expenses, fuel, money lines, "
+                  "logs and XP. Nobody else's records are touched, the account stays, and one adjustment line keeps the company balance the same. "
+                  "The Drivers page has the same button for the loads kept as Former driver."),
+        "Recovery codes (your own profile): one-time codes that let you set a new password from the sign-in page if you forget it. "
+        "The Dashboard reminds the Owner and Managers until they've made some.",
+        "Your username is shown at the top of your profile (@username). Forgot it? A recovery or reset code finds your account.",
+        "Sign in with Discord (your own profile, once the Owner turns it on): press Link Discord once, then the Sign in with Discord "
+        "button on the sign-in page signs you in. Your password keeps working, and Unlink Discord removes the link.",
+        ("owner", "The Owner can unlink a member's Discord account from that member's profile."),
+        ("admin", "Forgotten password? Make a reset code and send it to them: they choose the new password themselves."),
+        "Records shows the clean run: loads in a row with under 1% cargo damage and no fines, now and the best ever.",
+        "A trainee's profile shows Promotion to Driver: loads delivered against the rules in Settings, Recruitment tab.",
+        "When a trainee meets the rules, Managers are told once and the Drivers page shows Ready for promotion; a Manager presses Promote.",
+        "Mentoring: a Manager picks a trainee's mentor on the trainee's profile; the mentor gets XP for each clean load they deliver.",
+        "A mentor's profile lists their trainees with loads, average damage and how close each is to promotion.",
+        "Time off: book the days you're away on your profile (up to 60 days at a time); a Manager can book or remove them for anyone.",
+        "While you're on time off, Dispatch won't let you claim loads or be assigned one, and the dashboard lists who's off this week.",
+        "Events page, Add to my calendar: a private link that puts company events and your load deadlines in Google, Outlook or Apple Calendar.",
+        "New link turns the old calendar link off, if you shared it by mistake.",
+        "Fleet Map, Explored: how many of the game's cities the company (or one driver) has been to, and a list of the ones nobody has visited yet. Click one to find it on the map.",
+        "The first driver to reach a new city gets a \"First visit\" notice, and Discord gets a post if event posts are on.",
+        "Co-driver screen, Voice on: the tablet says the new speed limit, low fuel (20% and 10%), a rest break 30 and 10 minutes ahead, and cargo damage going up. Tap it once each time you open the screen if it stays quiet: browsers need a tap first.",
+        "Search (Ctrl+K, or / anywhere): find a page, job (#123 or cargo or city), driver, truck, customer, event or city in one box. Arrow keys pick, Enter opens, Esc closes.",
+        "Kudos: give a member a 👏 with a short note; their last five show here.",
+        "Your referral link (your own profile): send it to a driver you know. Once they're hired and deliver a few loads, you get a bonus on payday.",
+    ],
+    "recruitment": [
+        "Share your Apply link (press Copy) on Discord, TruckersMP or socials; it works even when this PC is off.",
+        "Applications appear here; press Check now to fetch new ones, then Accept, Interview or Reject each one.",
+        "Applications must be opened in Settings, Recruitment tab.",
+        "A blue banner on every page tells Owners and Managers about new applications; Hide keeps it away until the next one.",
+        "When owner-operators are on, the Apply page also offers Owner-operator on contract: they name the truck they bring and see the terms.",
+        "Accepting an owner-operator with an account makes them a Driver on contract, paid the owner-operator share from their first load.",
+        "Their profile shows the contract with Renew and End contract; they and Managers are reminded a week before it ends.",
+        "🤝 shows who referred an applicant (from their link or what they wrote). Set referrer corrects it before you accept them.",
+    ],
+    "vtc_profile": [
+        "Write about your company, choose its game, region, style and languages, and say what you ask for and offer.",
+        "Tick List my company in the VTC Finder, then Save: drivers on the web can now find it, read it and apply.",
+        "Your own questions are added to your Apply form; the answers show on the Recruitment page.",
+        "The box at the top says why the company can't be seen, or gives its public link to share.",
+    ],
+    "find_vtc": [
+        "Open the VTC Finder to search for a company by name, game, language, region, style or size.",
+        "Open a company to read its profile, then press Apply. The company answers you with the contact details you give.",
+    ],
+    "leaderboard": [
+        "Pick what to rank by (distance, revenue, deliveries, tonnage, score, XP, realism or safety) and the period.",
+        "Realism rewards careful driving: distance weighted by driving score and cargo condition.",
+        "Safety is the time driven within the speed limit times cargo condition, weighted by distance. A load with a fine counts half.",
+        "Press Global to see every Fleet Manager Pro company ranked together; it updates every 10 minutes.",
+        "Admins choose there whether the company is on the global board and whether its drivers' names are shown.",
+        "Most kudos this month: the members whose loads and profiles got the most 👏 from the team.",
+        "Driver of the Month (Community menu): in the last days of each month everyone except trainees votes; the winner gets XP and a 🏆 badge.",
+    ],
+    "dotm": [
+        "Voting opens for the last few days of each month. Vote for anyone who delivered a load this month, except yourself.",
+        "You can change your vote until voting closes. Trainees can't vote yet. Vote counts stay hidden until the month is over.",
+        "The winner gets XP, a 🏆 badge on their profile and the Driver of the Month achievement. A tie goes to more loads that month.",
+    ],
+    "polls": [
+        "Vote in any open poll; you can change your vote until it closes. Results show once you've voted or the poll has closed.",
+        "Members with the Company polls permission (Settings > Roles) can start, close and delete polls. Everyone is told the result.",
+        "Tick Anonymous when you start a poll and nobody, managers included, ever sees who voted for what. On other polls, whoever manages polls sees each answer's voters. A Discord result goes out only while Settings > Discord posts announcements.",
+    ],
+    "handbook": [
+        "Read the company handbook and press Sign. When the Owner publishes a new version, everyone signs it again.",
+        "Anyone who hasn't signed a few days after a new version (Settings > Recruitment, default 3 days) gets one reminder, and whoever sees the sign-off list is told who.",
+        "A small fix (spelling) doesn't need everyone to sign again. In Settings > Recruitment the Owner can require signing before the app can be used.",
+    ],
+    "welcome": [
+        "Each new member's welcome checklist: connect the game, sign the handbook, set up their bank, deliver a first load.",
+        'The Owner picks the steps at the bottom of the Welcome Checklist page: switch built-in steps off, add up to 6 of their own (members tick those off themselves) and set the XP.',
+        "Finishing it pays the XP set in Settings > Recruitment.",
+    ],
+    "accidents": [
+        "File a report after a crash or a rough load: where, what happened and whose fault. A load with a lot of damage asks you to.",
+        "Members with the Accident reports permission (Settings > Roles) review each report, but never their own.",
+        'The reviewer ticks Driver was at fault. That load then counts as unsafe in the Safety score, and with an at-fault charge set in Settings the driver pays that share of the repair from their bank account.',
+    ],
+    "profit_share": [
+        "After a month with a profit, the pool (the share of profit set in Settings) is split among the drivers who delivered that month.",
+        "Approve & pay sends each driver's share to their wages; it lands on their next payday. Skip pays nobody.",
+        "The Owner and owner-operators aren't included. Nothing is ever paid without your approval.",
+    ],
+    "achievements": [
+        "Achievements unlock by themselves as you drive; each one is worth +250 XP.",
+        "Unlocked ones are highlighted; each one says what you need to do to earn it.",
+        "Clean Run, Steady Hands and Spotless count loads in a row with under 1% cargo damage and no fines; a damaged or fined load starts the count again.",
+    ],
+    "events": [
+        "Company convoys, meetings and training. Press New event to plan one.",
+        "Open an event and set your RSVP; showing up earns XP.",
+    ],
+    "event": [
+        "Shows one event and who is coming. RSVP so the organiser knows you'll be there.",
+        "Organisers mark who attended, then press Save attendance & award XP; Edit, Cancel or Delete the event if plans change.",
+    ],
+    "announcements": [
+        "Company news for everyone — check here for the latest updates.",
+        ("admin", "Write a post and press Post to share news with the company."),
+        ("admin", "Posts also go to Discord if a webhook is set in Settings, Discord tab."),
+    ],
+    "messages": [
+        "Pick Company chat or a member from the list, type your message and press Send.",
+        "Company chat goes to everyone; picking a member sends a private message only they can read.",
+    ],
+    "tablet": [
+        "Turn on tablet access, then scan the code with your tablet or phone camera; it opens here already signed in.",
+        "The tablet must be on the same Wi-Fi network as this PC. If Windows Firewall blocks it, press Allow through firewall here.",
+        "The first time, the tablet may warn about the security certificate; choose to continue. Turn access off when you're done.",
+    ],
+    "settings": [
+        "Use the tabs across the top to move between Company, Economy, Telemetry, Compliance, Discord, Recruitment, Licence and the audit log.",
+        "Change what you need and press Save at the bottom of that tab.",
+        "The Telemetry tab installs the game plugin; the Licence tab moves this copy to another PC.",
+        ("owner", "The Auto start tab makes Fleet Manager Pro start by itself when you start ATS or ETS2."),
+        ("admin", "The Roles tab adds your own roles (Senior Driver, Night Dispatcher...): a name, a colour and a pay rate on top of a built-in level, which decides what they can do."),
+        ("owner", "Only the Owner can add or hand out a role on the Manager level."),
+        ("owner", "Under the permission grid, Quick fill sets a whole role's column at once: a Driver, Dispatcher or Manager preset, or the same ticks as another role."),
+        ("owner", "Integrations tab, Sign in with Discord: paste your Discord app's Client ID and Client Secret, add the listed redirect addresses "
+                  "in the Developer Portal (Copy buttons), then tick Show Sign in with Discord. Members link their own Discord on My Profile."),
+    ],
+    "updates": [
+        "New versions come from the Fleet Manager server. Press Check for updates to look now.",
+        "Update now installs the new version; the app closes and reopens by itself. Your data is never touched.",
+        "Automatic updates (on for new companies) install them by themselves as soon as nobody is driving; turn them off to install each one yourself.",
+    ],
+    "system": [
+        "Back up now saves a copy of the company database; automatic backups are also made every day.",
+        "Logs show what the app has been doing. Filter them when you need to report a problem.",
+    ],
+    "customers": [
+        "Customers offer lane contracts of 4, 8 or 12 weeks at a rate above spot; the better your reliability, the higher the rate.",
+        "Each week of a contract needs its loads. A missed week costs a penalty and reputation with that customer.",
+        ("dispatcher", "Near the end a customer offers to renew: accept, walk away, or counter once for a better rate."),
+        "Contract loads due this week show on the dashboard, and Dispatch marks contract loads.",
+        "Your delivery reputation (Best loads shows it) changes how many offers you get and how good they are.",
+    ],
+    "budget": [
+        "Each expense category has a monthly budget. The bars show what has been spent so far and where the month is heading at this pace.",
+        ("dispatcher", "Type a budget for any category and press Save; leave it blank for no budget. Copy last month uses last month's actual spending as this month's budget."),
+        "Managers are told once when a category reaches 80% of its budget and again at 100%.",
+        "The 12-month table shows what the company spent in each category, month by month.",
+    ],
+    "seasons": [
+        "Each quarter is a season. Standings rank drivers by loads, distance, revenue, Safety (3 loads or more) and kudos.",
+        "When a season ends, the top three in each category get a medal, XP and a place in the Hall of Fame, and the standings start again.",
+        ("owner", "If Settings sets a season cash bonus, you approve or skip it here; nothing is paid without that click."),
+    ],
+    "trips": [
+        "Chain 2 to 5 loads into one trip: pick an open contract or type the cities for each leg.",
+        "Work it out shows the deadhead, Hours of Service breaks and rests, fuel and driver pay, the whole-trip profit, the cheapest diesel on the way and whether each deadline is met.",
+        ("dispatcher", "Save the trip and assign it to a driver; they're told. Each leg is ticked off by itself when they deliver it."),
+    ],
+    "trip": [
+        "Each leg is ticked off when the driver delivers a job between the same cities (with the same cargo, if one was set), or the contract the leg came from.",
+        "When every leg is delivered the trip is done and the planner is told.",
+    ],
+    "rivals": [
+        "Three to five computer-run companies compete with yours in each game. Each has a home region.",
+        "Where a rival holds a big share, brokers offer fewer premium loads there and pay less for them. Every load you deliver from that region pushes it back.",
+        ("owner", "A rival that runs out of money goes broke. Buy it out within a few weeks and its trucks join your fleet."),
+    ],
+    "terminals": [
+        "Terminals are yards the company rents in cities. Each has parking slots, a monthly rent and a branch manager.",
+        "A load that starts or ends in a terminal's city earns the terminal bonus. Each terminal shows this month's loads, profit, bonuses and rent.",
+        ("admin", "Open a terminal, then give trucks and drivers a home terminal below. A truck needs a free parking slot."),
+        "A terminal's branch manager can approve or reject the jobs and expense claims of the drivers based there, and sees that terminal's money.",
+        "Branch standings rank the terminals each month. The leader, if it reached its targets, is the branch of the month and its drivers get XP.",
+        ("admin", "Add a garage to a terminal so its trucks spend less time in the repair shop and use fewer parts kits, set monthly targets in its row, and transfer trucks between terminals for a fee."),
+    ],
+    "tenders": [
+        "Shippers put a lane out to tender: a number of loads between two cities over some weeks. Bidding stays open for 3 days.",
+        "The lowest rate wins; a company with a good on-time record gets a small edge.",
+        "Won lanes pay at least your bid rate. At the end the company owes a penalty for each load short and for an on-time rate under the target.",
+        ("dispatcher", "Type your rate per mile (or km) and press Bid. You can change or withdraw it until bidding closes."),
+    ],
+    "shop": [
+        "The company's own repair shop fixes trucks for less than the dealer, using parts from stock.",
+        "A truck in the shop is off the road until it's done. Each mechanic fixes a set amount of wear an hour.",
+        ("admin", "Hire mechanics, buy parts and send trucks in. Mechanics are paid every week, busy or not."),
+        ("admin", "Buy parts kits in bulk for a discount: by default 10% off 50 kits or more, 15% off 100 and 20% off 250 (set in Settings)."),
+        ("admin", "Hire from 10 candidates a week. Each has a level (Apprentice to Master: faster, and paid more) and may have a specialty that makes them quicker on that part. A waiting truck goes to the fastest free mechanic for it."),
+        ("admin", "Send a mechanic on a training course to go up a level. They're away from the shop for a few days, then come back faster and paid to match."),
+        "Repair the truck in the game afterwards: the game still charges for it, so the part the shop already fixed comes back as a shop repair credit in the Fleet Manager Pro Fees Received save slot (when that save is linked).",
+        "Trucks based at a terminal with a garage are fixed quicker and use fewer parts kits.",
+        ("admin", "Turn on automatic reorder: when stock falls to the level you set, the shop buys more kits by itself and lets you know. If the company can't afford them, you get a warning once a day."),
+    ],
+    # 2.2.22
+    "registration": [
+        "Every truck the company keeps is registered for a period (a year by default) for a fee. The table shows when each one runs out.",
+        "A truck whose registration has run out is fined at every roadside inspection until it's renewed.",
+        "An overweight permit lets a truck carry loads over the weight limit without being fined at weigh stations or inspections, for as long as it lasts.",
+        ("admin", "Press Renew on a truck, or Renew all due for every truck that has run out or runs out soon. Renewing early adds the time on from the current end date."),
+        ("admin", "Owners and admins get a reminder when a registration runs out soon. Set the fees, lengths and the fine in Settings."),
+    ],
+    "emissions": [
+        "Each delivered load's CO2 is worked out from the fuel it burnt, and compared per tonne-kilometre: the cargo's weight times the distance driven.",
+        "Lower is better. Heavy loads, steady speeds and fewer empty kilometres bring it down.",
+        "A load at or under the company's target earns a green bonus on top of its pay (set the target and the bonus in Settings).",
+    ],
+    "weather": [
+        "Each region gets a forecast every week: clear, rain, fog, snow, storms or roadworks.",
+        "Loads that start or end in bad weather earn hazard pay and XP, but are more likely to run late. The trip planner warns about them.",
+    ],
+    "market": [
+        "Each region's freight demand moves every week with the season and how much the company hauls there.",
+        "Busy regions pay more. The job board, Best Next Load, the trip planner and the budget all use these rates.",
+        "Best lanes this week lists the routes into the busiest regions.",
+    ],
+    # 2.2.07
+    "scorecard": [
+        "Each delivery gets a driving score out of 100 from the moments telemetry caught: hard braking, speeding, sharp turns and collisions.",
+        "The graph shows your score by day; open a load to replay the trip with each moment marked on the map.",
+        ("dispatcher", "Pick a driver to see their scorecard and leave coaching notes on their loads."),
+        ("admin", "Set a safe-trip bonus in Settings: a load that scores at or above the minimum pays it into the driver's bank account."),
+    ],
+    "safety": [
+        "Roadside events happen on real trips: weigh stations, breakdowns when a truck is badly worn, and cargo theft at long stops.",
+        "The company's safety rating comes from those events and your drivers' scores: Satisfactory, Conditional or Unsatisfactory.",
+        "A good rating earns better pay from shippers; a poor one costs some. Keep trucks repaired and stops short to stay safe.",
+    ],
+    "mergers": [
+        "Buy a rival company: pay for due diligence to see its hidden problems, then make a friendly offer at or above its asking price.",
+        "A hostile bid costs more but can't be turned down. Each problem found adds a cost after the deal; integration costs per truck too.",
+        "When your company runs out of money, a rival may offer to buy some of your trucks. Accept or decline before the offer runs out.",
+        "Buy another player's company on Mergers > Buy a player's company: type its company ID, then offer its listed value. Everyone and everything joins your company once their Owner accepts.",
+        "To sell yours, turn on Open to buyout offers in Settings. Only the Owner can accept, and the sold copy becomes read-only.",
+    ],
+    "shares": [
+        "Once the company is big enough the Owner can hold an IPO: outside investors buy part of the company and the money comes in.",
+        "The share price is worked out every week from the book value, recent profit growth and the safety rating.",
+        "Stock options let a driver share in the growth: once they vest, exercise them to get the gain paid into your bank account.",
+        ("owner", "Each quarter's earnings come in on their own; pay a dividend per share if the company can afford it."),
+    ],
+    "newsletter": [
+        "Every Monday a newsletter is written about the week before: loads, top drivers, the safest driver, achievements and new members.",
+        ("admin", "Add a note and publish it, or it goes out by itself after the hold time in Settings. The money section is for Managers only."),
+    ],
+}
+
+TITLE = "How to use this page"
+
+
+def guide():
+    """The steps for the page being drawn, tailored to who is signed in, or None. A (min_role, text) step only
+    shows to members at that role or above; plain strings show to everyone."""
+    steps = GUIDES.get(getattr(g, "howto_page", None) or "")
+    if not steps:
+        return None
+    from .auth import can
+    out = []
+    for step in steps:
+        if isinstance(step, tuple):
+            min_role, text = step
+            if can(min_role):
+                out.append(text)
+        else:
+            out.append(step)
+    from . import units
+    from .i18n import tr
+    word = "mile" if units.imp() else "km"          # the steps are written for both games; show the viewer's unit
+    try:
+        from .nextload import short_km
+        short = short_km()[1]                         # the company's own limit, in the viewer's units
+    except Exception:                                 # noqa: BLE001  the step still reads fine with the usual limit
+        short = "500 mi" if word == "mile" else "800 km"
+    out = [s.replace("per mile (or km)", f"per {word}").replace("per mile", f"per {word}")
+           .replace("500 mi (800 km)", short) for s in out]
+    return [tr(s) for s in out] or None
+
+
+def _remember(sender, template, context, **extra):
+    name = (template.name or "").rsplit("/", 1)[-1].rsplit(":", 1)[-1]     # "de:dashboard.html" is the German copy
+    if name.endswith(".html") and not name.startswith("_") and name != "base.html":
+        g.howto_page = name[:-5]
+
+
+def install(app):
+    before_render_template.connect(_remember, app)
+    app.jinja_env.globals.update(howto=guide, HOWTO_TITLE=TITLE)

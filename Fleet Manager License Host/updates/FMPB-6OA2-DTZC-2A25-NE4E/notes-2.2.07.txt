@@ -1,0 +1,17 @@
+- Driving scorecard and trip replay: every delivered load gets a 0-100 drive score for harsh braking, speeding and bumps, with a replay of the trip's key moments, dispatcher coaching notes and an optional safe-trip bonus
+
+- Roadside events: weigh-station checks, breakdowns that need a tow and cargo theft on long stops can happen on the road, each with its own costs
+
+- Safety rating: roadside events and drive scores set a CSA-style Satisfactory, Conditional or Unsatisfactory rating that raises or lowers what shippers pay per load
+
+- Rival buyouts: when the company is in the red a rival may offer to buy some of your trucks, and you can bid to take over a struggling rival after due diligence
+
+- IPO and shares: take the company public, follow a weekly share price, grant drivers stock options and declare quarterly dividends
+
+- Weekly newsletter: an auto-drafted company newsletter with loads, top drivers, the safest driver, achievements, new members, roadside events, rivals and money, held for review and optionally posted to Discord
+
+- Home garage or terminal: assign each driver a home garage or terminal from their profile; it shows on the Drivers page and the Fleet garages table
+
+- Shipper tenders: the Tenders page follows the game filter, so ATS-only no longer shows ETS2 lanes
+
+- Deleted jobs: removing a job now clears its drive moments, coaching notes and bonus records so a new job never picks them up

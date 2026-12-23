@@ -1,0 +1,15 @@
+- Branch offices 2.0: pin terminals on the map, turn a terminal into a garage, give branch managers power over their own drivers' jobs and expense claims, set branch goals with standings, and move trucks between branches
+
+- Company search on Dispatch: find any company by name and see its depots straight away
+
+- Map-mod depots: Dispatch can scan your installed map mods and list their companies and depots (on the PC that runs the game)
+
+- Garage parts discount: trucks based at a garage terminal use 10% fewer parts kits on repairs
+
+- Shop repairs in Fees Received: money saved by repairing in your own shop is booked back to the game under Fleet Manager Pro Fees Received (needs a linked save)
+
+- Mechanic hiring pool: choose from 10 candidates a week, each with a skill level (1 to 5), a speed and a specialty (engine, transmission, cabin, chassis or wheels); pay rises with speed, and each waiting truck goes to the fastest free mechanic for it
+
+- Mechanic training: send a mechanic on a 2-day course to go up a level, making them faster
+
+- Bulk parts discount: 10% off 50 kits or more, 15% off 100 and 20% off 250, with a running total on the Buy parts card and the tiers set in Settings

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Play Sessions{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Play Sessions{% if people and who.id != current_user().id %}: {{ who.display_name }}{% endif %}</h1>
+  <p>Every time you drive, a session: the loads, the route, the money. Copy the summary into a video description or Discord.</p></div>
+  {% if people %}<div class="actions"><form method="get"><select name="driver" onchange="this.form.submit()" aria-label="Driver">
+    {% for p in people %}<option value="{{ p.id }}"{% if p.id == who.id %} selected{% endif %}>{{ p.display_name }}</option>{% endfor %}</select></form></div>{% endif %}
+</div>
+{% for s in sessions %}
+<div class="card cmd-box" style="margin-bottom:12px">
+  <div class="between" style="flex-wrap:wrap;gap:6px"><div><b style="font-size:17px">Day {{ s.day }}</b>
+    <span class="muted">· {{ s.start|dt('%a %b %d, %H:%M') }} · {{ s.minutes // 60 }}h {{ '%02d'|format(s.minutes % 60) }}m{% if s.game %} · {{ s.game|upper }}{% endif %}</span></div>
+    <div class="small">{{ s.jobs|length }} load{{ 's' if s.jobs|length != 1 }} · {{ '{:,.0f}'.format(s.dist) }} {{ s.unit }} · earned <b>{{ s.revenue|money }}</b> · profit <b class="{{ 'pos' if s.profit > 0 else ('neg' if s.profit < 0 else '') }}">{{ s.profit|money }}</b></div></div>
+  {% if s.stops %}<div class="small muted" style="margin:4px 0">{{ s.stops|join(' → ') }}</div>{% endif %}
+  <details style="margin-top:6px"><summary class="small">Episode summary</summary>
+    <textarea class="cmd-line mono" readonly rows="{{ [s.text.count('\n') + 2, 12]|min }}" aria-label="Episode summary for Day {{ s.day }}" style="margin-top:6px">{{ s.text }}</textarea>
+    <button type="button" class="btn sm copy-btn" style="margin-top:4px">Copy</button>
+  </details>
+</div>
+{% else %}
+<div class="card"><p class="muted" style="margin:0">No sessions yet. Start the game with Fleet Manager Pro running and each time you drive shows up here.</p></div>
+{% endfor %}
+{% endblock %}
+{% block scripts %}
+<script>
+document.querySelectorAll(".copy-btn").forEach((b) => b.addEventListener("click", () => {
+  const i = b.closest(".cmd-box").querySelector(".cmd-line"); i.select();
+  (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).catch(() => document.execCommand("copy"));
+  b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 1500);
+}));
+</script>
+{% endblock %}

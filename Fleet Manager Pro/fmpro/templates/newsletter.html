@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, stat %}
+{% block title %}Newsletter{% endblock %}
+{% block content %}
+{% if not issue %}
+<div class="page-head"><div><h1>📰 Company newsletter</h1><p>A round-up of each week, written every Monday.{% if not on %} The newsletter is off in Settings.{% endif %}</p></div></div>
+<div class="card flush"><div class="table-wrap"><table><thead><tr><th>Week</th><th>Out</th>{% if admin %}<th>Status</th>{% endif %}</tr></thead><tbody>
+{% for r in rows %}<tr><td><a href="/newsletter/{{ r.id }}">{{ r.week }}</a></td><td>{{ r.published_at|ago if r.published_at else '—' }}</td>{% if admin %}<td>{% if r.status == 'draft' %}<span class="badge warn">Draft</span>{% else %}Published{% endif %}</td>{% endif %}</tr>
+{% else %}<tr><td colspan="3" class="empty">No issues yet. The first one is written the Monday after a week of driving.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% else %}
+<div class="page-head"><div><h1>📰 Week {{ issue.week }}</h1><p>{{ b.start|dt }} to {{ b.end|dt }}{% if issue.status == 'draft' %} · <span class="badge warn">Draft</span>{% endif %}</p></div>
+  <div><a class="btn" href="/newsletter">All issues</a></div></div>
+{% if issue.note %}<div class="card" style="margin-bottom:16px"><h2>From the office</h2><p style="white-space:pre-wrap">{{ issue.note }}</p></div>{% endif %}
+{% if admin and issue.status == 'draft' %}
+<div class="card" style="margin-bottom:16px"><h2>Add a note</h2>
+  <form method="post" action="/newsletter/{{ issue.id }}/note">{{ csrf() }}
+    <textarea name="note" rows="4" maxlength="{{ note_max }}" style="width:100%" aria-label="Note">{{ issue.note }}</textarea>
+    <div style="margin-top:8px"><button class="btn" name="publish" value="0">Save note</button>
+    <button class="btn primary" name="publish" value="1" data-confirm="Publish this issue to every member?">Save and publish</button></div></form></div>
+{% endif %}
+<div class="grid g4" style="margin-bottom:16px">
+  {{ stat("Loads delivered", b.loads) }}
+  {{ stat("Distance", b.km|dist) }}
+  {{ stat("Clean deliveries", b.clean) }}
+  {{ stat("Safety rating", (b.safety_rating or '—')|capitalize) }}
+</div>
+<div class="grid g2" style="margin-bottom:16px">
+<div class="card"><h2>🏁 Top drivers</h2>
+  {% for t in b.top %}<p>{{ loop.index }}. <a href="/drivers/{{ t.id }}">{{ t.display_name }}</a> — {{ t.loads }} loads, {{ t.km|dist }}</p>
+  {% else %}<p class="muted">Nobody delivered a load this week.</p>{% endfor %}
+  {% if b.safest %}<p style="margin-top:10px">🛡️ Safest driver: <strong>{{ b.safest.display_name }}</strong>, a driving score of {{ b.safest.score }}.</p>{% endif %}</div>
+<div class="card"><h2>🎉 Around the company</h2>
+  {% if b.joined %}<p>Welcome to {{ b.joined|join(', ') }}!</p>{% endif %}
+  {% for a in b.achievements %}<p>{{ a.icon }} {{ a.name }} earned <strong>{{ a.title }}</strong>.</p>{% endfor %}
+  {% for r in b.roadside %}<p>🚧 {{ r.n }} × {{ r.kind|replace('_', ' ') }}{% if r.result %} ({{ r.result|replace('_', ' ') }}){% endif %}</p>{% endfor %}
+  {% for r in b.rivals %}<p>🏢 {{ r.name }}: {{ {'broke': 'ran out of money', 'bought': 'was bought out', 'closed': 'closed down'}.get(r.status, r.status) }}.</p>{% endfor %}
+  {% if not (b.joined or b.achievements or b.roadside or b.rivals) %}<p class="muted">A quiet week.</p>{% endif %}</div>
+</div>
+{% if admin and b.money %}
+<div class="card"><h2>💰 The money (managers only)</h2>
+  <div class="grid g4">{{ stat("Load revenue", b.money.revenue|money) }}{{ stat("Income", b.money.income_total|money) }}{{ stat("Expenses", b.money.expense_total|money) }}{{ stat("Profit", b.money.profit|money) }}</div></div>
+{% endif %}
+{% endif %}
+{% endblock %}

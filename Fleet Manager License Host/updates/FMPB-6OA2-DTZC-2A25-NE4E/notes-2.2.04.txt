@@ -1,0 +1,5 @@
+- Sign in with Discord: link your Discord account once on My Profile, then sign in with one click from the sign-in page. Your password keeps working.
+
+- Discord sign-in setup: the Owner pastes the Discord app's Client ID and Client Secret in Settings > Integrations, with the redirect addresses to copy into the Developer Portal.
+
+- Join our Discord: a larger button that is always in view, in the top bar, at the bottom of the sidebar and on the sign-in page.

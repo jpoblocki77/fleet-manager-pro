@@ -1,0 +1,13 @@
+- Not paid yet: the Dashboard shows a banner when abandoned loads were in fact delivered in the game and still need paying, with a button to check and pay them
+
+- Save check: the Check button says how many abandoned loads it found delivered in the save
+
+- Close lost loads: loads the save doesn't show delivered are listed under Not in the save, and can be closed as not delivered in one go
+
+- Owner-operator break-even: the comparison card says above what distance a week owning a truck pays more, or that it never does at these rates
+
+- Drivers page comparison: Dispatchers, Managers and the Owner see company pay against owner-operator pay for every driver, over the last 30 or 90 days
+
+- Sort by owner-operator gain: the Drivers page can be sorted by who'd gain most as an owner-operator
+
+- Owner-operator notification: with owner-operators on, a company driver whose own truck would have paid more in each of the last 4 weeks is told about it, at most once a month

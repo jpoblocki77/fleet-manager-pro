@@ -1,0 +1,3 @@
+- On-time badge: short and mid-length loads no longer show likely late. The clock now starts at the pickup, the badge assumes you start rested, and it compares with the time the game gave your own past loads of a similar length
+
+- Rest first: when your logbook is nearly out, the badge says (rest first) so you know to sleep before taking the load

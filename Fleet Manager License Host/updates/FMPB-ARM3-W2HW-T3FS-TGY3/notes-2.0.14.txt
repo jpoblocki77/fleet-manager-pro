@@ -1,0 +1,1 @@
+Fixes updates that only half-installed when Auto start was on (the app said it was up to date but kept running the old version): if that happened to you, run the Setup from the website once. My Bank now says when it shares the company's save, and Finance shows how the game's bank adds up.

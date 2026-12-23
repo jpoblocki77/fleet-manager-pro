@@ -1,0 +1,3 @@
+- Hire and fire pop-ups after clearing notifications: the pop-ups no longer stop showing on a PC where the notifications were cleared, a backup was restored or a new company was started
+
+- Hire and fire pop-ups for whoever does it: the person who hires or fires someone now gets the pop-up too, so an Owner with no Managers also sees it

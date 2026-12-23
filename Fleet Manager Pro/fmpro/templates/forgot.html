@@ -1,0 +1,38 @@
+{% extends "auth_base.html" %}
+{% block title %}Forgot your password or username{% endblock %}
+{% block content %}
+<h1>Forgot your password or username?</h1>
+<p class="muted">There's no email here, so you set a new password with a one-time code. Get one of these:</p>
+<ul class="small" style="margin:0 0 12px;padding-left:18px;line-height:1.5">
+  <li><b>A recovery code</b>, if you made a set on your profile.</li>
+  <li><b>A reset code from a manager</b>: ask the Owner or a Manager (on Discord, say). They press <i>Make a reset code</i> on your profile. It lasts 24 hours.</li>
+  <li><b>A code from the PC that runs Fleet Manager Pro</b>{% if local %}: that's this PC, see below{% else %}: open this page in a browser on that PC{% endif %}. The Owner gets back in this way.</li>
+</ul>
+{% for cat, msg in get_flashed_messages(with_categories=true) %}<div class="flash {{ cat }}">{{ msg }}</div>{% endfor %}
+{% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+<form method="post" id="forgot-form">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div class="field"><label>Username <span class="faint">(leave empty if you've forgotten it: the code says whose it is)</span></label><input name="username" value="{{ name }}" autocomplete="username" maxlength="64" {{ 'autofocus' if not name }}></div>
+  <div class="field"><label>Code</label><input name="code" required autocomplete="one-time-code" placeholder="XXXXX-XXXXX" maxlength="20" spellcheck="false" {{ 'autofocus' if name }}></div>
+  <div class="field"><label>New password</label><input name="password" type="password" minlength="8" required autocomplete="new-password"></div>
+  <div class="field"><label>New password again</label><input name="password2" type="password" minlength="8" required autocomplete="new-password"></div>
+  <button class="btn primary" style="width:100%">Set my new password</button>
+</form>
+{% if local %}
+<div class="stripe" style="margin:20px 0 12px"></div>
+<form method="post" action="/forgot/this-pc" id="forgot-local">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <h2 style="font-size:1rem;margin:0 0 4px">On this PC</h2>
+  <p class="small muted" style="margin:0 0 8px">This PC runs Fleet Manager Pro, so it can write a code for any account to a file in the data folder.
+    It works once, for {{ local_minutes }} minutes. The file: <code style="word-break:break-all">{{ file }}</code></p>
+  <div class="row" style="gap:8px"><input name="username" value="{{ name }}" placeholder="Username" required autocomplete="username" style="flex:1">
+    <button class="btn">Write a code to this PC</button></div>
+</form>
+{% endif %}
+<div class="stripe" style="margin:20px 0 12px"></div>
+<div id="username-help"><h2 style="font-size:1rem;margin:0 0 4px">Forgot your username?</h2>
+  <p class="small muted" style="margin:0">Leave Username empty above and use your code: you'll be told your username when the
+    password is set. Or ask any member: it's on your profile as @username.{% if local %} On this PC you can also
+    <a href="/forgot/usernames" id="usernames-link">see every member's username</a>.{% endif %}</p></div>
+<p class="small" style="margin-top:14px"><a href="/login">← Back to sign in</a></p>
+{% endblock %}

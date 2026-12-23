@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, stat %}
+{% block title %}Money calendar{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Money calendar</h1><p>Every payment the company has coming, day by day, and any day the account would go below zero.</p></div>
+  <div class="actions">
+    <span class="seg">{% for d, l in ranges %}<a class="{{ 'on' if days == d }}" href="?days={{ d }}">{{ l }}</a>{% endfor %}</span>
+  </div>
+</div>
+
+{% if cal.short %}<div class="flash error">The account is heading below zero on <b>{{ cal.short.t|dt('%a %b %d') }}</b> ({{ cal.short.balance|money(2) }}). Look at the payments before then, or see the <a href="/what-if">What-if planner</a> before taking on more.</div>
+{% elif cal.bare_short %}<div class="flash info">If no new loads come in, the account goes below zero on <b>{{ cal.bare_short.t|dt('%a %b %d') }}</b> ({{ cal.bare_short.bare|money(2) }}).</div>{% endif %}
+
+<div class="grid g4" style="margin-bottom:16px">
+  {{ stat('Balance now', cal.balance|money(2), 'the company account') }}
+  {{ stat('Payments due', cal.money_out|money(2), 'in the next ' ~ dict(ranges)[days]) }}
+  {{ stat('Invoices coming in', cal.money_in|money(2), 'customers paying on terms') }}
+  {{ stat('Lowest balance', cal.low|money(2), cal.low_at|dt('%b %d')) }}
+</div>
+
+<div class="card" style="margin-bottom:16px"><div class="card-head"><h2>Balance day by day</h2>
+  <div class="right legend"><span><i style="background:#2fb67c"></i>Expected</span><span><i style="background:#e0a800"></i>With no new loads</span></div></div>
+  <div id="chart-cal" style="height:220px"></div>
+  <p class="hint" style="margin-top:8px">Expected adds an average day of trading ({{ cal.trading_day|money(2) }} a day: freight in, fuel, repairs, tolls and the like out, over the last {{ cal.history or 0 }} days) to the dated payments. With no new loads is the dated payments alone.</p></div>
+
+<div class="card flush"><div class="table-wrap"><table>
+  <thead><tr><th style="width:130px">Day</th><th>Payment</th><th class="num">Amount</th><th class="num">Expected balance</th><th class="num">No new loads</th></tr></thead>
+  <tbody>{% for d in shown %}
+    {% set rows = d.events or [none] %}
+    {% for e in rows %}<tr>
+      {% if loop.first %}<td rowspan="{{ rows|length }}" style="vertical-align:top"><b>{{ d.t|dt('%a %b %d') }}</b>{% if loop.first and d is sameas shown[0] %}<div class="small faint">today</div>{% endif %}</td>{% endif %}
+      <td>{% if e %}{% if e.link %}<a href="{{ e.link }}">{{ e.name }}</a>{% else %}{{ e.name }}{% endif %}
+          {% if e.late %} <span class="badge bad">overdue</span>{% endif %}
+          {% if e.note %}<div class="small muted">{{ e.note }}</div>{% endif %}
+        {% else %}<span class="muted">No payments due</span>{% endif %}</td>
+      <td class="num {{ 'pos' if e and (e.amount or 0) > 0 else ('neg' if e and (e.amount or 0) < 0) }}">{% if e and e.amount is not none %}{{ e.amount|money(2) }}{% else %}<span class="faint">—</span>{% endif %}</td>
+      {% if loop.first %}<td rowspan="{{ rows|length }}" class="num" style="vertical-align:top">{{ d.balance|money(2) }}{% if d.below %} <span class="badge bad">below zero</span>{% endif %}</td>
+      <td rowspan="{{ rows|length }}" class="num" style="vertical-align:top">{{ d.bare|money(2) }}{% if d.bare_below %} <span class="badge warn">below zero</span>{% endif %}</td>{% endif %}
+    </tr>{% endfor %}
+  {% endfor %}</tbody>
+</table></div></div>
+<p class="hint" style="margin-top:10px">Friday is pay day: driver pay was set aside from each load as it was delivered, so it doesn't move the company balance. Days with nothing due are left out of the list, apart from the first day the balance would go below zero.</p>
+{% endblock %}
+{% block scripts %}
+<script>
+const days = {{ cal.days|map(attribute='t')|list|tojson }}, exp = {{ cal.days|map(attribute='balance')|list|tojson }}, bare = {{ cal.days|map(attribute='bare')|list|tojson }};
+FMP.chart(document.getElementById("chart-cal"), { prefix: FMP.cur,
+  labels: days.map(t => { const d = new Date(t * 1000); return (d.getMonth() + 1) + "/" + d.getDate(); }),
+  series: [{ name: "Expected", color: "#2fb67c", type: "line", values: exp }, { name: "With no new loads", color: "#e0a800", type: "line", values: bare }] });
+</script>
+{% endblock %}

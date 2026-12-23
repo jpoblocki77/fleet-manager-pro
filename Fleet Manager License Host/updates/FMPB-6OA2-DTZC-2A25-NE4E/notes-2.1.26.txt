@@ -1,0 +1,1 @@
+Owner-operators on the online Apply page: the public Apply link and VTC Finder now offer "Owner-operator on contract" with your terms and a truck box, and those applications reach Recruitment as owner-operators (needs the updated Fleet Manager server)

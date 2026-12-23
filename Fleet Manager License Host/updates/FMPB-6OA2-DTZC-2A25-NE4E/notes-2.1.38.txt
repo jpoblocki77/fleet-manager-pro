@@ -1,0 +1,1 @@
+Accident reports: the Owner can now review their own reports, since nobody ranks above them; everyone else still needs someone else to review theirs

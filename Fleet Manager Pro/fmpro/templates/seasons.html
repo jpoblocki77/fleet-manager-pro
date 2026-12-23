@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "_macros.html" import who, csrf %}
+{% block title %}Seasons{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>🏁 {{ label }}</h1><p>{% if not on %}Seasons are off in Settings.{% else %}Each quarter is a season. {{ days_left }} day{{ '' if days_left == 1 else 's' }} left. The top three in each category get a medal and XP when it ends{% if S.season_bonus and S.season_bonus|float > 0 %}, plus a cash bonus the Owner approves{% endif %}; then the standings start again from zero.{% endif %}</p></div>
+</div>
+{% if pending and can('owner') %}<div class="card" id="bonus" style="margin-bottom:16px"><h2>Season bonuses to approve</h2>
+  {% for c in pending %}<div class="between" style="margin:6px 0"><span><b>{{ bounds(c.season)[2] }}</b> · {{ c.bonus_total|money }} for the medal winners, paid with their next pay</span>
+    <span class="actions"><form method="post" action="/seasons/{{ c.season }}/bonus/approve" style="display:inline">{{ csrf() }}<button class="btn sm primary" data-confirm="Pay {{ c.bonus_total|money }} in season bonuses from the company account?">Approve &amp; pay</button></form>
+    <form method="post" action="/seasons/{{ c.season }}/bonus/skip" style="display:inline">{{ csrf() }}<button class="btn sm ghost">Skip</button></form></span></div>{% endfor %}
+</div>{% endif %}
+{% if mine %}<p class="small" id="my-places" style="margin:0 0 12px">You're {% for cat, place in mine|dictsort %}<b>#{{ place }}</b> in {{ cats[cat][0] }}{{ ', ' if not loop.last }}{% endfor %} this season.</p>{% endif %}
+<div class="grid g2" id="standings" style="margin-bottom:16px">
+  {% for cat, (clabel, _sql, kind) in cats.items() %}<div class="card flush"><div class="card-head pad"><h2>{{ clabel }}</h2>{% if cat == 'safety' %}<span class="right small muted">3+ loads</span>{% endif %}</div>
+    <div class="table-wrap"><table><tbody>
+    {% for r in table[cat] %}<tr{% if r.id == current_user().id %} class="sel"{% endif %}><td style="width:2.5em">{{ medals.get(loop.index, loop.index) }}</td><td>{{ who(r.id, r.display_name, r.color) }}</td>
+      <td class="num">{% if kind == 'money' %}{{ r.value|money }}{% elif kind == 'dist' %}{{ r.value|dist }}{% elif kind == 'pct' %}{{ '%.0f'|format(r.value) }}%{% else %}{{ '{:,.0f}'.format(r.value) }}{% endif %}</td></tr>
+    {% else %}<tr><td class="empty">Nobody yet this season.</td></tr>{% endfor %}</tbody></table></div></div>{% endfor %}
+</div>
+<div class="card" id="hall"><h2>🏛 Hall of Fame</h2>
+  {% for h in hall %}<div style="margin:10px 0"><h3 style="margin:0 0 4px">{{ h.label }}{% if h.close.bonus_status == 'paid' %} <span class="badge ok">Bonus paid</span>{% elif h.close.bonus_status == 'pending' %} <span class="badge info">Bonus pending</span>{% endif %}</h3>
+    {% for cat, rows in h.categories.items() %}<div class="small"><b>{{ cats[cat][0] if cat in cats else cat }}:</b> {% for a in rows %}{{ medals[a.place] }} {{ a.display_name }}{{ ' · ' if not loop.last }}{% endfor %}</div>{% endfor %}
+    {% if not h.categories %}<div class="small muted">No one placed.</div>{% endif %}
+  </div>{% else %}<p class="muted">No seasons finished yet. The first Hall of Fame entry comes when this quarter ends.</p>{% endfor %}
+</div>
+{% endblock %}

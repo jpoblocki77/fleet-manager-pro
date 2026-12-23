@@ -1,0 +1,15 @@
+- Cargo Market send fix: a loaded company trailer left in your save no longer blocks the job; it goes on your own empty trailer
+
+- Units everywhere: every page shows miles under ATS only and kilometres under ETS2 only, including driver pay, fuel, leasing and how-to tips
+
+- Settings search: find any setting by name, in your own units
+
+- Settings changes: changed settings are marked, each with a Reset to default
+
+- Settings export and import: copy your settings to another company; secrets like webhooks and passwords are never included
+
+- Settings history: see who changed what and when, with Undo
+
+- Save sync: the save is no longer synced back; fees paid and fees received still are
+
+- Insurance mods: marked compatible with your installed game version so the game no longer shows them as outdated

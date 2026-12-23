@@ -1,0 +1,21 @@
+- Rival companies: 3-5 computer-run rivals per game compete for broker offers in their home regions; a new Rivals page shows market share, your deliveries push them back, and a rival that goes broke can be bought out with its trucks
+
+- Customer contract renewals: a missed week now costs a penalty and reputation, renewals let you accept, counter-offer once or walk away, and the dashboard shows contract loads due this week
+
+- VTC seasons: quarterly standings for loads, distance, revenue, safety and kudos, with medals, XP, a Hall of Fame and an optional cash bonus paid only after the Owner approves it
+
+- Budget planner: a monthly budget per category with budget against actual, a month-end projection, alerts at 80% and 100%, a copy-last-month button and a 12-month trend
+
+- Multi-stop trip planner: chain 2-5 loads with fuel stops, breaks and rests, deadhead, whole-trip profit and a deadline check, then save the trip, assign it to a driver and track it leg by leg
+
+- Regional terminals: rent yards in cities with parking slots, rent and a branch manager; trucks and drivers get a home terminal, loads to or from a terminal city earn a bonus, and each terminal has its own monthly profit and loss
+
+- Shipper tenders: shippers put lanes out to tender and you bid a rate per mile or km against the rival companies; won lanes pay at least your bid, with penalties for loads short of the volume or a low on-time rate
+
+- Repair shop: hire mechanics and stock parts to fix trucks in-house for less than the dealer; a truck in the shop is off the road until it's done and the credit comes off the next in-game repair bill
+
+- Weather and road events: every region gets a daily forecast with rain, fog, snow, storms or roadworks; loads in bad weather earn hazard pay and XP, and the trip planner warns about them
+
+- Freight market: each region has a weekly rate index, busy regions pay a market premium, and broker offers, Best Next Load, the trip planner and a Best lanes this week list all use it
+
+- 

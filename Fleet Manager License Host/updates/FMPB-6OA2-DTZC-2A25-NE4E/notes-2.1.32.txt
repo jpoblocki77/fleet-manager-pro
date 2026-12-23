@@ -1,0 +1,3 @@
+- Role colours and pay: every built-in role (Trainee, Driver, Dispatcher, Manager, Owner) can now have its own name-tag colour and default pay rate, under Settings > Roles
+
+- Profile pay rate: a member's profile now shows the rate they are really paid, including their role's rate

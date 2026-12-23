@@ -1,0 +1,5 @@
+- Delete a player's records: the Owner can delete one player's loads, expenses, fuel, pay lines, logs and XP from their profile, and nobody else's records are touched
+
+- Company balance kept: one adjustment line keeps the company account exactly the same after deleting a player's records
+
+- Former driver clean-up: the Drivers page can delete the loads and pay kept as Former driver after firing someone

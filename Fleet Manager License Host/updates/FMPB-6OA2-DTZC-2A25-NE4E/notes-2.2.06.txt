@@ -1,0 +1,13 @@
+- Company Finder: a new page that searches every company in the game and your map mods and shows which cities each one is in, linked from the menu and from Dispatch
+
+- Map mods by name: Scan for map mods now reads the mods active in your game profile and shows each mod's real city, state and company names instead of internal codes
+
+- Trip planner with dispatcher loads: picking a dispatcher contract for a leg fills in its cargo, cities, pay and weight and locks them so the plan matches the contract
+
+- Link Discord fixed: the Link Discord button on My Profile no longer gets blocked by the browser's security policy
+
+- Secrets hidden in the logs: Twitch and Discord codes and tokens are masked in the app's log files
+
+- Safer Fees save clean-up: a loaded Fees save goes to the Recycle Bin only if it still holds what the app wrote, so a save you played on is left alone
+
+- Look and feel: cleaner cards, tables, badges and forms, fixed Shop and Terminals grids, currency in the Shop total and a more readable side menu in the light theme

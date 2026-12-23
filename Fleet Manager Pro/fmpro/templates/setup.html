@@ -1,0 +1,62 @@
+{% extends "auth_base.html" %}
+{% block title %}Set up{% endblock %}
+{% block authclass %}wide{% endblock %}
+{% block content %}
+<h1>Set up your company</h1>
+<p class="muted">First run. Create your virtual trucking company and the owner account. You can change everything later in Settings.</p>
+{% if error and not restore_error and not import_error %}<div class="flash error">{{ error }}</div>{% endif %}
+{% if others %}
+<div class="card" id="other-copies" style="margin:10px 0 16px;padding:16px;border-color:var(--accent,#c8102e)">
+  <h3 style="margin:0 0 4px">Already have a company on this PC?</h3>
+  <p class="small muted" style="margin:0 0 10px">This is a new copy of Fleet Manager Pro, so it starts empty: each copy keeps its company in the
+    <b>data</b> folder next to its own program. We found {{ 'another copy' if others|length == 1 else others|length ~ ' other copies' }} on this PC
+    with a company in {{ 'it' if others|length == 1 else 'them' }}. Bring it into this copy and carry on with all your drivers, jobs and money.
+    The other copy isn't changed.</p>
+  {% if import_error and error %}<div class="flash error">{{ error }}</div>{% endif %}
+  <form method="post" action="/setup/import-copy">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    {% for c in others %}
+    <label class="row" style="gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line,#333)">
+      <input type="radio" name="copy" value="{{ loop.index0 }}" {{ 'checked' if loop.first and not c.newer }} {{ 'disabled' if c.newer }} style="margin-top:4px">
+      <span><b>{{ c.company or 'Unnamed company' }}</b> · {{ c.members }} member{{ '' if c.members == 1 else 's' }} · {{ '{:,}'.format(c.jobs) }} job{{ '' if c.jobs == 1 else 's' }}
+        {% if c.version %}· version {{ c.version }}{% endif %}
+        <br><span class="small muted">{{ c.folder }}{% if c.used %} · last used {{ c.used|dt }}{% endif %}</span>
+        {% if c.newer %}<br><span class="small">This copy is newer than this one: update this copy first to bring it in.</span>{% endif %}</span>
+    </label>
+    {% endfor %}
+    <button class="btn primary" style="margin-top:8px">Bring this company in</button>
+    <p class="small muted" style="margin:8px 0 0">Afterwards, sign in with the same username and password, and use only this copy (close the other one).</p>
+  </form></div>
+{% endif %}
+<p class="small" style="margin:0 0 6px"><a href="#restore">Moving a company from another PC? Restore it instead.</a></p>
+<form method="post">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <h3 style="margin-top:16px">Company</h3>
+  <div class="fields">
+    <div class="field" style="grid-column:span 2"><label>Company name *</label><input name="company_name" required maxlength="64" value="{{ request.form.company_name }}"></div>
+    <div class="field"><label>Tag</label><input name="company_tag" maxlength="8" placeholder="FMP" value="{{ request.form.company_tag }}"></div>
+    <div class="field" style="grid-column:1/-1"><label>Motto</label><input name="company_motto" maxlength="120" placeholder="Safe miles, on time." value="{{ request.form.company_motto }}"></div>
+    <div class="field"><label>Main game</label><select name="default_game"><option value="ats">American Truck Simulator</option><option value="ets2">Euro Truck Simulator 2</option></select></div>
+    <div class="field"><label>Units</label><select name="units"><option value="imperial">Imperial (mi, mph, lb)</option><option value="metric">Metric (km, km/h, t)</option></select></div>
+    <div class="field"><label>Currency symbol</label><input name="currency" maxlength="4" value="$"></div>
+    <div class="field"><label>Starting capital</label><input value="{{ '{:,}'.format(STARTING_CAPITAL) }}" readonly disabled aria-readonly="true"><div class="hint">Every company starts with this amount.</div></div>
+  </div>
+  <h3 style="margin-top:8px">Owner account</h3>
+  <div class="fields">
+    <div class="field"><label>Username *</label><input name="username" required maxlength="32" autocomplete="username" value="{{ request.form.username }}"></div>
+    <div class="field"><label>Display name</label><input name="display_name" maxlength="48" value="{{ request.form.display_name }}"></div>
+    <div class="field"><label>Password * (8+ characters)</label><input name="password" type="password" required minlength="8" autocomplete="new-password"></div>
+    <div class="field"><label>Repeat password *</label><input name="password2" type="password" required minlength="8" autocomplete="new-password"></div>
+  </div>
+  <button class="btn primary">Create company</button>
+</form>
+<div class="card" id="restore" style="margin-top:22px;padding:16px">
+  <h3 style="margin:0 0 4px">Moving from another PC?</h3>
+  <p class="small muted" style="margin:0 0 10px">On the old PC, open <b>System &gt; Move to a new PC</b> and download the move file. Choose it here and your
+    company carries on with everything it had: members, jobs, money, settings and its online ID. Sign in with the same username and password.</p>
+  {% if restore_error and error %}<div class="flash error">{{ error }}</div>{% endif %}
+  <form method="post" action="/setup/restore" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <div class="row" style="gap:8px;flex-wrap:wrap"><input type="file" name="move" accept=".zip" required><button class="btn">Restore a move file</button></div>
+  </form></div>
+{% endblock %}

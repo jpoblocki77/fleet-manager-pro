@@ -1,0 +1,1 @@
+Easier to find: the Dispatch page now has a box that shows how to send a contract to your game, in the freight market or as a Cargo Market job with the cargo already on your own trailer. With no open contracts it has a New contract button, and after you post one the message points to Send to game.

@@ -1,0 +1,1 @@
+Hand-entered expenses: expenses you add under Expenses or Finance are now taken out of the game's bank too, through the Fees paid save slot written at save sync

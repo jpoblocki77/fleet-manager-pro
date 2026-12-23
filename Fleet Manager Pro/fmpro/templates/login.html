@@ -1,0 +1,29 @@
+{% extends "auth_base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block content %}
+<h1>Sign in</h1>
+<p class="muted">Welcome back, driver.</p>
+{% if fired %}<div class="flash error" id="fired-note" role="alert">{{ fired }}
+  <form method="post" action="/logout" style="margin-top:8px"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn sm">Dismiss</button></form></div>{% endif %}
+{% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+<form method="post">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div class="field"><label>Username</label><input name="username" {{ '' if (typed or remembered) else 'autofocus' }} required autocomplete="username" value="{{ typed or remembered }}"></div>
+  <div class="field"><label>Password</label><input name="password" type="password" required autocomplete="current-password" {{ 'autofocus' if (typed or remembered) }}></div>
+  <label class="check" id="remember-user"><input type="checkbox" name="remember" value="1" {{ 'checked' if remembered }}> Remember my username</label>
+  <label class="check" id="keep-signed-in" title="Your password is never stored. On a shared PC, leave this off."><input type="checkbox" name="keep" value="1" {{ 'checked' if keep }}> Keep me signed in on this device</label>
+  <p class="small muted" style="margin:2px 0 10px">Keep me signed in skips this page for 90 days (each visit starts the 90 days again). Leave it off on a shared PC: then signing in lasts until the browser is closed.</p>
+  <button class="btn primary" style="width:100%">Sign in</button>
+</form>
+{% if discord_login_on() %}<p class="small muted" style="margin:10px 0 6px;text-align:center">or</p>
+<a class="btn" id="discord-login" style="width:100%;text-align:center;display:block" href="/login/discord{{ '?next=' ~ (request.args.get('next')|urlencode) if request.args.get('next') }}">Sign in with Discord</a>
+<p class="small muted" style="margin:6px 0 0;text-align:center">For members who linked Discord on My Profile.</p>
+<script>document.getElementById('discord-login').addEventListener('click', function () {
+  var k = document.querySelector('input[name=keep]');
+  if (k && k.checked) this.href += (this.href.indexOf('?') < 0 ? '?' : '&') + 'keep=1';
+});</script>{% endif %}
+<p class="small" style="margin:10px 0 0;text-align:center"><a href="/forgot" id="forgot-link">Forgot your password?</a> ·
+  <a href="/forgot#username-help">Forgot your username?</a></p>
+<div class="stripe" style="margin:20px 0 12px"></div>
+<p class="small muted">Want to drive for us? {% if S.recruitment_open == '1' %}<a href="/apply">Apply to join</a>{% else %}Recruitment is closed right now.{% endif %}</p>
+{% endblock %}

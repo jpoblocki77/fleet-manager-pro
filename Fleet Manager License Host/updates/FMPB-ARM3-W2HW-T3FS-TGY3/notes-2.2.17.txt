@@ -1,0 +1,21 @@
+- Connect drivers with a join code: the Owner presses Invite, the driver types the code into Team → Join a company, with no port forwarding, firewall or certificate steps (end-to-end encrypted through the Fleet Manager server; the direct connection stays under "advanced")
+
+- Delivery reputation: on-time deliveries, cargo damage and accidents now shape the deals you're offered and what you're paid
+
+- Reputation can improve: a perfect load adds +1, every 5th in a row adds +3, and gains double while you're under 50
+
+- On-time badges: Best loads, Best short loads and their Cargo Market sections show whether you can deliver on time, counting the 30-minute break and 10-hour sleep
+
+- Buy out another player's company: turn on "Open to buyout offers" in Settings and other players can offer the app's valuation from Mergers (VTC Finder or company ID); when the Owner accepts, everything moves over, encrypted, and the seller's Owner and managers join the buyer as Drivers
+
+- Best Cargo Market loads: Best next load also lists the best jobs for your own trailer, to take in the game's Cargo Market, under their own heading
+
+- Cargo Market on Best short loads: Best short loads lists the best short jobs for your own trailer under a Cargo Market heading
+
+- Connection files at start: Fleet Manager Pro runs every driver connection file in its folder when it starts, so your truck goes to each company; turn it off in Settings > Auto start
+
+- More drivers at once: the app now serves 32 requests at the same moment, up from 12
+
+- Fee saves: a Fees paid or Fees Received slot replaced by a newer one before it was loaded now goes to the Recycle Bin too, so it can't take the fees out twice
+
+- ATS-only miles on VTC profiles: VTC profile pages show miles instead of km when ATS only is selected

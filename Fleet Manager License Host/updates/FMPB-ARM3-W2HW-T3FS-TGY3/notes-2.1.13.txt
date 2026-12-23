@@ -1,0 +1,19 @@
+- Customer penalties and bonuses: customer penalties are now taken out of the game's bank through the Fees paid save, and customer and contract bonuses are put in through the Fees Received save
+
+- Fees paid slot: a new setting writes the Fees paid save by itself at every game save once your fees reach the reminder amount
+
+- Dashboard banners: the dashboard tells you when a fee save is waiting to be loaded in the game, and when money Fleet Manager Pro earned isn't in the game's bank yet, with a button to put it in the save
+
+- Abandoned loads paid from the save: a load the tracker gave up on but that the save shows delivered is paid by itself within 7 days, or from the job page with "Look in the save"
+
+- Why a load was abandoned: the job's history now says why the tracker gave up on it (another job started, or you were off the job too long)
+
+- Fee save history: the Save game page lists every fee save written, with its amount and whether it was loaded, replaced or undone
+
+- Recycle Bin for fee saves: a fee save the game has loaded is moved to the Recycle Bin, so you can still get it back
+
+- Driver savings on the driver's profile: savings interest, retirement growth and the company match are now kept on the driver's own profile
+
+- Company driver vs owner-operator: the driver page compares what the driver made as a company driver with what they would make as an owner-operator over the last 30 days
+
+- Join our Discord: a Join our Discord link in the menu under Community and on the sign-in page

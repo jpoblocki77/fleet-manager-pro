@@ -1,0 +1,1 @@
+On-time badge for urgent loads: urgent and high-priority loads are no longer cut twice for urgency, so urgent short loads show tight or on time instead of likely late; the badge now starts from the time normal loads of that length get

@@ -1,0 +1,1 @@
+Told when you are fired: the person fired now gets a pop-up too, on their open page and in the game or stream overlay, and a message on the sign-in page if they were away

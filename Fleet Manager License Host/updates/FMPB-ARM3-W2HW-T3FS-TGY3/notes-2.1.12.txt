@@ -1,0 +1,5 @@
+- Best Short Loads: a page of its own in the menu, under Best Next Load, ranking only jobs with a loaded drive under 500 mi (800 km), with the same filters (starting city, max distance, heading home, state, fits my hours)
+
+- Best Next Load: the short-loads table at the bottom is replaced by a card naming the best short load, with a button to Best Short Loads
+
+- Dashboard: the best short load on the Best next load card now links to Best Short Loads

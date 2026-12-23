@@ -1,0 +1,1 @@
+Best next load now lists the best short loads apart: jobs with a loaded drive under 500 mi (800 km). Long loads rank higher on the main list because the empty drive counts for less on them, so the short ones get a table of their own, and the Dashboard card adds the best short load when its top 3 are all long.
