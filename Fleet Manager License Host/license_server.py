@@ -305,6 +305,7 @@ def file_sha256(path):
 class RelayHub:
     """In memory only: requests from drivers waiting for their company's PC, and that PC's answers."""
     QUEUE_MAX, WAIT, POLL_WAIT, ONLINE_SECS, PER_LINK_PER_SEC = 200, 30, 20, 45, 20
+    POLLS_PER_MIN = 1200                    # one company's PC; each poll collects up to 20 requests
 
     def __init__(self):
         self.cv = threading.Condition()
@@ -315,6 +316,27 @@ class RelayHub:
         self.cache = {}                     # (link_id, secret) -> (cid, checked)
         self.fails = collections.defaultdict(collections.deque)
         self.woke = set()                   # companies whose links changed: their waiting poll answers now
+        self.known = {}                     # companies that signed in here: (cid, hash of their secret) -> last poll
+
+    @staticmethod
+    def _who(body):
+        return (str(body.get("company_id") or "").strip().upper(),
+                hashlib.sha256(str(body.get("company_secret") or "").encode("utf-8", "replace")).hexdigest())
+
+    def known_company(self, body):
+        """The company ID when this exact ID and secret already signed in for a poll, else None."""
+        who = self._who(body)
+        with self.cv:
+            return who[0] if who in self.known else None
+
+    def remember(self, body, ok=True):
+        with self.cv:
+            if not ok:
+                self.known.pop(self._who(body), None)
+                return
+            if len(self.known) > 5000:      # forget companies not heard from for 10 minutes
+                self.known = {k: v for k, v in self.known.items() if time.time() - v < 600}
+            self.known[self._who(body)] = time.time()
 
     def wake(self, cid):
         with self.cv:
@@ -2098,7 +2120,10 @@ class Server:
         if act == "reply":                            # the company's PC answers (token from its last poll)
             r = body.get("replies")
             return {"ok": True, "n": hub.reply(body.get("hk"), r if isinstance(r, list) else [])}
-        if not self.rate_ok(ip):
+        # A company's PC polls once for every few requests its drivers make, so a company that has signed in has its
+        # own count: busy drivers can't use up the address's 60 a minute. A wrong ID or secret stays on that count.
+        cid = hub.known_company(body) if act == "poll" else None
+        if not (self.rate_ok(("poll", cid), limit=hub.POLLS_PER_MIN) if cid else self.rate_ok(ip)):
             raise LicenceError("rate_limited", "Too many requests, try again in a minute.", 429)
         if act == "claim":
             if not hub.claim_ok(ip):
@@ -2120,10 +2145,15 @@ class Server:
             raise LicenceError("bad_product", "Joining with a code is a Fleet Manager Pro feature.")
         if not str(body.get("company_id") or "").strip():
             raise LicenceError("bad_company", "This needs the company's server ID (update the app).")
-        me = st.company_owner(body, ip, body.get("product"))
+        try:
+            me = st.company_owner(body, ip, body.get("product"))
+        except LicenceError:
+            hub.remember(body, ok=False)                # blocked since: back to the ordinary limit
+            raise
         if act == "invite":
             return dict(st.relay_invite(me, body.get("code_hash"), body.get("host_pub"), body.get("company")), ok=True)
         if act == "poll":
+            hub.remember(body)
             hk, items = hub.poll(me, 0 if body.get("quick") else None)
             return {"ok": True, "hk": hk, "requests": items, "links": st.relay_links(me)}
         if act == "revoke":

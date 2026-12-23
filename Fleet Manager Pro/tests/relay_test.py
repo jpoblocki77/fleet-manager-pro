@@ -186,6 +186,32 @@ def main():
         check(c.get("/relay/join").status_code == 200, "Join a company page opens")
         check("FMP" not in json.dumps([tuple(x) for x in srv.store.db.execute(
             "SELECT * FROM relay_links").fetchall()]), "the server stores no codes")
+
+        print("Server: join-code polling has its own limit")
+        from license_server import LicenceError
+
+        def polls(n, ip, **change):
+            """Poll n times from one address: how many were answered, refused as too many, refused otherwise."""
+            out = {"ok": 0, "rate_limited": 0, "other": 0}
+            for _ in range(n):
+                try:
+                    srv.relay_handle("poll", relay._body(quick=True, **change), ip)
+                    out["ok"] += 1
+                except LicenceError as err:
+                    out["rate_limited" if err.code == "rate_limited" else "other"] += 1
+            return out
+        r = polls(200, "198.51.100.1")
+        check(r == {"ok": 200, "rate_limited": 0, "other": 0}, f"200 polls in a minute from a busy company are all answered {r}")
+        check(srv.rate_ok("198.51.100.1", limit=5), "and they leave the address's other requests alone")
+        r = polls(80, "198.51.100.2", company_secret="x" * 43)
+        check(r["ok"] == 0 and r["rate_limited"] == 20, f"a wrong secret is never let in, and stays on 60 a minute {r}")
+        was, srv.relay.POLLS_PER_MIN = srv.relay.POLLS_PER_MIN, 210
+        r = polls(30, "198.51.100.3")
+        check(r["rate_limited"] > 0, f"a company still has a limit of its own, from any address {r}")
+        srv.relay.POLLS_PER_MIN = was
+        srv.store.db.execute("UPDATE companies SET revoked='2026-01-01' WHERE cid=?", (online_id.company_id(),))
+        r = polls(80, "198.51.100.4")
+        check(r["ok"] == 0 and r["rate_limited"] >= 19, f"a blocked company is refused at once and back on 60 a minute {r}")
     db.close_all()
     shutil.rmtree(tmp, ignore_errors=True)
     srv.store.db.close()
