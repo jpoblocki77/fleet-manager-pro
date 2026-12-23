@@ -7,14 +7,17 @@ rent. Rent is charged on opening for that month, then at the start of every mont
 Branch offices 2.0: a terminal can add a garage (trucks based there spend less time in the repair shop; its upkeep is
 added to the rent), the Owner can set monthly targets (loads, net result), the best terminal of the month is the
 branch of the month (its drivers get XP), trucks can be transferred between terminals for a fee, and a terminal's
-manager can approve the jobs and expense claims of the drivers based at their terminal, even as a Driver."""
+manager can approve the jobs and expense claims of the drivers based at their terminal, even as a Driver.
+
+A branch manager can also ask for a garage or for a truck to move to or from their terminal. The Owner or a Manager
+approves or declines; money, parking slots and where the truck is are all checked again when it's approved."""
 import math
 import time
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from . import db, perms
-from .auth import can, login_required, user
+from .auth import can, game_scope, login_required, user
 
 bp = Blueprint("terminals", __name__)
 
@@ -31,9 +34,15 @@ CREATE TABLE IF NOT EXISTS terminal_bonuses (
 CREATE TABLE IF NOT EXISTS terminal_winners (
     month TEXT PRIMARY KEY, terminal_id INTEGER, loads INTEGER NOT NULL DEFAULT 0, net REAL NOT NULL DEFAULT 0,
     drivers INTEGER NOT NULL DEFAULT 0, xp INTEGER NOT NULL DEFAULT 0, decided_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS terminal_requests (
+    id INTEGER PRIMARY KEY, kind TEXT NOT NULL, terminal_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
+    truck_id INTEGER, from_id INTEGER, to_id INTEGER, note TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending', created_at REAL NOT NULL, decided_by INTEGER, decided_at REAL,
+    reason TEXT NOT NULL DEFAULT '');
 """
 NEW_COLS = (("garage", "INTEGER NOT NULL DEFAULT 0"), ("target_loads", "INTEGER NOT NULL DEFAULT 0"),
-            ("target_net", "REAL NOT NULL DEFAULT 0"))
+            ("target_net", "REAL NOT NULL DEFAULT 0"),
+            ("loss_warned", "TEXT NOT NULL DEFAULT ''"))        # the last month its loss warning was about
 SLOTS_MIN, SLOTS_MAX = 2, 50
 MAX_OPEN = 12                 # terminals open at once
 
@@ -48,7 +57,29 @@ def init():
     for col, decl in NEW_COLS:
         if col not in have:
             c.execute(f"ALTER TABLE terminals ADD COLUMN {col} {decl}")  # nosec B608  # fixed names
+    if "last_terminal_id" not in {r[1] for r in c.execute("PRAGMA table_info(trucks)")}:
+        c.execute("ALTER TABLE trucks ADD COLUMN last_terminal_id INTEGER")      # the yard it was taken off (see assign)
     c.commit()
+    if "terminal_id" not in {r[1] for r in c.execute("PRAGMA table_info(jobs)")}:
+        _add_job_terminals(c)
+
+
+def _add_job_terminals(c):
+    """Each delivered load remembers the terminal it counted for, so moving a truck or driver later doesn't move their
+    history. Loads from before this existed get the terminal their truck (else driver) is based at now, if the
+    terminal was open by then. The column and the old loads go in together, or not at all."""
+    c.execute("BEGIN IMMEDIATE")
+    try:
+        c.execute("ALTER TABLE jobs ADD COLUMN terminal_id INTEGER")
+        c.execute("""UPDATE jobs SET terminal_id=(
+                       SELECT t.id FROM terminals t WHERE t.created_at<=jobs.finished_at AND t.id=COALESCE(
+                         (SELECT terminal_id FROM trucks WHERE id=jobs.truck_id),
+                         (SELECT terminal_id FROM users WHERE id=jobs.user_id)))
+                     WHERE status='delivered'""")
+        c.commit()
+    except Exception:
+        c.rollback()
+        raise
 
 
 def on():
@@ -102,15 +133,36 @@ def open_terminals(game=None):
 
 
 def at_city(game, city):
-    """The open terminal in this city (same game), or None."""
-    if not city:
+    """The open terminal in this city (same game), or None. Accents don't matter: Malmo is Malmö."""
+    from .fuel_prices import _fold
+    want = _fold((city or "").strip())
+    if not want:
         return None
-    return db.one("SELECT * FROM terminals WHERE status='open' AND game=? AND LOWER(city)=LOWER(?)",
-                  (game or "ats", city.strip()))
+    return next((t for t in open_terminals(game or "ats") if _fold(t["city"].strip()) == want), None)
+
+
+def known_cities(game):
+    """{folded name: name} of the cities loads really name: the game's own, plus any the company has been to (map mods)."""
+    from . import household
+    from .fuel_prices import _fold
+    out = {_fold(r["name"]): r["name"] for r in db.q("SELECT DISTINCT name FROM city_visits WHERE game=?", (game,)) if r["name"]}
+    out.update({_fold(n): n for n in household.cities(game)})
+    return out
+
+
+def _did_you_mean(city, known):
+    import difflib
+    from .fuel_prices import _fold
+    key = _fold(city)
+    near = [k for k in known if k.startswith(key + " ")] or difflib.get_close_matches(key, known, 1, 0.8)
+    return f" Did you mean {known[near[0]]}?" if near else ""
+
+
+GONE = ("sold", "returned")      # trucks that left the fleet: they take no parking slot
 
 
 def used_slots(tid):
-    return db.val("SELECT COUNT(*) FROM trucks WHERE terminal_id=? AND status!='sold'", (tid,), 0) or 0
+    return db.val("SELECT COUNT(*) FROM trucks WHERE terminal_id=? AND status NOT IN ('sold','returned')", (tid,), 0) or 0
 
 
 def _staff():
@@ -118,15 +170,23 @@ def _staff():
 
 
 # ------------------------------------------------------------------------------------------------ actions
-def open_terminal(game, city, name, slots, manager_id, uid, now=None):
-    """Open a terminal: pays the opening fee and this month's rent. Returns (ok, message)."""
+def open_terminal(game, city, name, slots, manager_id, uid, now=None, any_city=False):
+    """Open a terminal: pays the opening fee and this month's rent. A city the game doesn't have is refused unless
+    any_city (a map mod): no load would ever name it. Returns (ok, message)."""
     from . import economy, reports, rivals
     now = now or time.time()
     game = game if game in ("ats", "ets2") else "ats"
     city = (city or "").strip()[:60]
-    name = (name or "").strip()[:60] or f"{city} Terminal"
     if not city:
         return False, "Type the city the terminal is in."
+    from .fuel_prices import _fold
+    known = known_cities(game)
+    if _fold(city) in known:
+        city = known[_fold(city)]                 # the game's own spelling, as its loads have it
+    elif not any_city:
+        return False, (f"{city} isn't a city in {game.upper()}, so no load would earn its bonus.{_did_you_mean(city, known)} "
+                       "If it's from a map mod, tick \"Open it anyway\".")
+    name = (name or "").strip()[:60] or f"{city} Terminal"
     if at_city(game, city):
         return False, f"There's already a terminal in {city}."
     if len(open_terminals()) >= MAX_OPEN:
@@ -173,7 +233,7 @@ def edit(tid, name, slots, manager_id, uid, target_loads=None, target_net=None):
         return False, "Parking slots must be a whole number."
     if not SLOTS_MIN <= slots <= SLOTS_MAX:
         return False, f"A terminal has {SLOTS_MIN} to {SLOTS_MAX} parking slots."
-    if slots < used_slots(tid):
+    if slots < t["slots"] and slots < used_slots(tid):     # a hired truck that came back may have overfilled it
         return False, f"{used_slots(tid)} trucks are based there; move some before cutting the slots."
     manager_id = _member(manager_id)
     targets = {}
@@ -202,39 +262,94 @@ def close(tid, uid, now=None):
         return False, "That terminal isn't open."
     db.update("terminals", tid, status="closed", closed_at=now)
     db.ex("UPDATE trucks SET terminal_id=NULL WHERE terminal_id=?", (tid,))
+    db.ex("UPDATE trucks SET last_terminal_id=NULL WHERE last_terminal_id=?", (tid,))
     db.ex("UPDATE users SET terminal_id=NULL WHERE terminal_id=?", (tid,))
+    for r in db.q("SELECT * FROM terminal_requests WHERE status='pending' AND ? IN (terminal_id, from_id, to_id)", (tid,)):
+        db.update("terminal_requests", r["id"], status="closed", decided_by=uid, decided_at=now)
+        if r["user_id"] != uid:
+            db.notify(r["user_id"], f"🏢 {t['name']} closed, so your request won't go ahead.", "/terminals", "info")
     db.audit(uid, "terminal closed", t["name"])
     return True, f"{t['name']} is closed. Its trucks and drivers have no home terminal now."
 
 
+def _move_cost(src, dst):
+    """What moving a truck between two terminals costs: double between regions."""
+    return round(max(0.0, transfer_cost() * (1 if (src["region"] or "") == (dst["region"] or "") else 2)), 2)
+
+
+def _truck_name(truck):
+    return f"{truck['brand']} {truck['model']}" + (f" ({truck['plate']})" if truck.get("plate") else "")
+
+
+def _other_game(truck, t):
+    return bool(truck.get("game")) and truck["game"] != t["game"]
+
+
 def assign(kind, item_id, tid, uid):
-    """Give a truck or a driver a home terminal (tid 0 = none). Returns (ok, message)."""
+    """Give a truck or a driver a home terminal (tid 0 = none). Returns (ok, message). A truck that has one moves with
+    transfer(); one taken off its terminal pays the same when it's then based at another."""
     table = {"truck": "trucks", "driver": "users"}.get(kind)
     if not table:
         return False, "Pick a truck or a driver."
     row = db.one(f"SELECT * FROM {table} WHERE id=?", (item_id,))  # nosec B608  # fixed table names
     if not row or (kind == "driver" and row.get("status") == "removed"):
         return False, f"That {kind} doesn't exist."
+    t = None
     if tid:
         t = db.one("SELECT * FROM terminals WHERE id=? AND status='open'", (tid,))
         if not t:
             return False, "That terminal isn't open."
-        if kind == "truck" and row.get("terminal_id") != tid and used_slots(tid) >= t["slots"]:
-            return False, f"{t['name']} has no free parking slot ({t['slots']} used)."
-    db.ex(f"UPDATE {table} SET terminal_id=? WHERE id=?", (tid or None, item_id))  # nosec B608
+    if kind == "truck":
+        return _assign_truck(row, t, uid)
+    db.ex("UPDATE users SET terminal_id=? WHERE id=?", (tid or None, item_id))
     db.audit(uid, "home terminal", f"{kind} #{item_id} -> {tid or 'none'}")
     return True, "Home terminal saved."
 
 
-def add_garage(tid, uid):
-    """Build a garage at a terminal: pays the fee; its upkeep joins the rent from next month."""
+def _assign_truck(truck, t, uid):
     from . import economy, reports
+    if truck["status"] in GONE:
+        return False, "That truck isn't in the fleet."
+    now_at = db.one("SELECT * FROM terminals WHERE id=? AND status='open'", (truck.get("terminal_id") or 0,))
+    if t is None:
+        if now_at:
+            db.update("trucks", truck["id"], terminal_id=None, last_terminal_id=now_at["id"])
+            db.audit(uid, "home terminal", f"truck #{truck['id']} -> none")
+        return True, "Home terminal saved."
+    if now_at and now_at["id"] == t["id"]:
+        return True, "Home terminal saved."
+    if now_at:
+        return False, f"{_truck_name(truck)} is based at {now_at['name']}. Move it with Transfer a truck."
+    if _other_game(truck, t):
+        return False, f"{t['name']} is in the other game."
+    if used_slots(t["id"]) >= t["slots"]:
+        return False, f"{t['name']} has no free parking slot ({t['slots']} used)."
+    last = db.one("SELECT * FROM terminals WHERE id=? AND status='open'", (truck.get("last_terminal_id") or 0,))
+    cost = _move_cost(last, t) if last and last["id"] != t["id"] else 0.0
+    if cost and economy.balance() < cost:
+        return False, f"Moving it from {last['name']} costs {reports.money_txt(cost)}."
+    db.update("trucks", truck["id"], terminal_id=t["id"], last_terminal_id=None)
+    if cost:
+        economy.post("terminal transfer", -cost, f"Moved {_truck_name(truck)}: {last['name']} -> {t['name']}")
+    db.audit(uid, "home terminal", f"truck #{truck['id']} -> {t['id']}" + (f", {cost:.2f}" if cost else ""))
+    return True, "Home terminal saved." + (f" Moving it from {last['name']} cost {reports.money_txt(cost)}." if cost else "")
+
+
+def _garage_plan(tid):
+    """(why a garage can't be built there or "", the terminal, its cost), money aside."""
     t = db.one("SELECT * FROM terminals WHERE id=? AND status='open'", (tid,))
     if not t:
-        return False, "That terminal isn't open."
-    if t.get("garage"):
-        return False, f"{t['name']} already has a garage."
-    fee = garage_fee()
+        return "That terminal isn't open.", None, 0.0
+    return (f"{t['name']} already has a garage." if t.get("garage") else ""), t, garage_fee()
+
+
+def add_garage(tid, uid, told=None):
+    """Build a garage at a terminal: pays the fee; its upkeep joins the rent from next month. told: a member who hears
+    about it another way."""
+    from . import economy, reports
+    why, t, fee = _garage_plan(tid)
+    if why:
+        return False, why
     if economy.balance() < fee:
         return False, f"A garage costs {reports.money_txt(fee)}."
     cur = db.conn().execute("UPDATE terminals SET garage=1 WHERE id=? AND COALESCE(garage,0)=0", (tid,))
@@ -244,7 +359,7 @@ def add_garage(tid, uid):
     if fee:
         economy.post("terminal garage", -fee, f"Garage at {t['name']} ({t['city']})")
     db.audit(uid, "terminal garage", t["name"])
-    if t["manager_id"] and t["manager_id"] != uid:
+    if t["manager_id"] and t["manager_id"] not in (uid, told):
         db.notify(t["manager_id"], f"🔧 {t['name']} has its own garage now.", "/terminals", "info")
     return True, (f"{t['name']} has a garage. Its trucks spend {garage_pct():.0f}% less time in the repair shop and use "
                   f"{garage_parts_pct():.0f}% fewer parts kits; "
@@ -259,39 +374,164 @@ def garage_for_truck(truck):
     return db.one("SELECT * FROM terminals WHERE id=? AND status='open' AND COALESCE(garage,0)=1", (tid,))
 
 
-def transfer(truck_id, to_tid, uid, now=None):
-    """Move a truck from its terminal to another one's free slot, for the transfer cost (double between regions)."""
-    from . import economy, reports
-    now = now or time.time()
-    truck = db.one("SELECT * FROM trucks WHERE id=? AND status!='sold'", (truck_id,))
+def _transfer_plan(truck_id, to_tid):
+    """(why the truck can't move there or "", truck, from, to, cost), money aside."""
+    truck = db.one("SELECT * FROM trucks WHERE id=? AND status NOT IN ('sold','returned')", (truck_id or 0,))
     if not truck:
-        return False, "That truck isn't in the fleet."
+        return "That truck isn't in the fleet.", None, None, None, 0.0
     src = db.one("SELECT * FROM terminals WHERE id=? AND status='open'", (truck.get("terminal_id") or 0,))
     if not src:
-        return False, "That truck has no home terminal. Give it one under Home terminals instead."
-    dst = db.one("SELECT * FROM terminals WHERE id=? AND status='open'", (to_tid,))
+        return "That truck has no home terminal. Give it one under Home terminals instead.", truck, None, None, 0.0
+    dst = db.one("SELECT * FROM terminals WHERE id=? AND status='open'", (to_tid or 0,))
     if not dst:
-        return False, "Pick an open terminal to move it to."
+        return "Pick an open terminal to move it to.", truck, src, None, 0.0
+    why = ""
     if dst["id"] == src["id"]:
-        return False, f"It's already based at {src['name']}."
-    if truck.get("game") and truck["game"] != dst["game"]:
-        return False, f"{dst['name']} is in the other game."
-    if used_slots(dst["id"]) >= dst["slots"]:
-        return False, f"{dst['name']} has no free parking slot ({dst['slots']} used)."
-    cost = transfer_cost() * (1 if (src["region"] or "") == (dst["region"] or "") else 2)
-    cost = round(max(0.0, cost), 2)
+        why = f"It's already based at {src['name']}."
+    elif _other_game(truck, dst):
+        why = f"{dst['name']} is in the other game."
+    elif used_slots(dst["id"]) >= dst["slots"]:
+        why = f"{dst['name']} has no free parking slot ({dst['slots']} used)."
+    return why, truck, src, dst, _move_cost(src, dst)
+
+
+def transfer(truck_id, to_tid, uid, now=None, told=None):
+    """Move a truck from its terminal to another one's free slot, for the transfer cost (double between regions).
+    told: a member who hears about it another way."""
+    from . import economy, reports
+    why, truck, src, dst, cost = _transfer_plan(truck_id, to_tid)
+    if why:
+        return False, why
     if cost and economy.balance() < cost:
         return False, f"The transfer costs {reports.money_txt(cost)}."
     db.ex("UPDATE trucks SET terminal_id=? WHERE id=?", (dst["id"], truck_id))
-    label = f"{truck['brand']} {truck['model']}" + (f" ({truck['plate']})" if truck.get("plate") else "")
+    label = _truck_name(truck)
     if cost:
         economy.post("terminal transfer", -cost, f"Moved {label}: {src['name']} -> {dst['name']}")
     db.audit(uid, "truck transfer", f"truck #{truck_id}: {src['name']} -> {dst['name']}, {cost:.2f}")
     for mid, text in ((src["manager_id"], f"🚚 {label} left {src['name']} for {dst['name']}."),
                       (dst["manager_id"], f"🚚 {label} joins {dst['name']} from {src['name']}.")):
-        if mid and mid != uid:
+        if mid and mid not in (uid, told):
             db.notify(mid, text, "/terminals", "info")
     return True, f"{label} moved to {dst['name']}" + (f" for {reports.money_txt(cost)}." if cost else ".")
+
+
+# ------------------------------------------------------------------------------------------------ requests
+def ask(kind, tid, uid, truck_id=None, to_tid=None, note="", now=None):
+    """A branch manager asks for a garage at their terminal, or for a truck to move from or to it. Nothing is paid or
+    moved until the Owner or a Manager approves. Returns (ok, message)."""
+    t = db.one("SELECT * FROM terminals WHERE id=? AND status='open' AND manager_id=?", (tid, uid))
+    if not t:
+        return False, "Only the branch manager of an open terminal can ask."
+    if not on():
+        return False, "Terminals are off in Settings."
+    row = {"kind": kind, "terminal_id": tid, "user_id": uid, "note": (note or "").strip()[:200]}
+    if kind == "garage":
+        why = _garage_plan(tid)[0]
+        what = f"a garage at {t['name']}"
+        same = db.val("SELECT 1 FROM terminal_requests WHERE status='pending' AND kind='garage' AND terminal_id=?", (tid,))
+    elif kind == "transfer":
+        why, truck, src, dst, _cost = _transfer_plan(truck_id, to_tid)
+        if not why and tid not in (src["id"], dst["id"]):
+            why = f"Pick a truck based at {t['name']}, or one to bring there."
+        if not why:
+            row.update(truck_id=truck["id"], from_id=src["id"], to_id=dst["id"])
+            what = f"{_truck_name(truck)} to move from {src['name']} to {dst['name']}"
+        same = db.val("SELECT 1 FROM terminal_requests WHERE status='pending' AND kind='transfer' AND truck_id=?", (truck_id,))
+    else:
+        return False, "Ask for a garage or a truck transfer."
+    if why:
+        return False, why
+    if same:
+        return False, "There's already a request for that waiting."
+    db.insert("terminal_requests", created_at=now or time.time(), **row)
+    who = db.val("SELECT display_name FROM users WHERE id=?", (uid,), "")
+    db.audit(uid, "terminal request", what)
+    db.notify_staff(f"🏢 {who} asks for {what}.", "/terminals#branch-requests", "info")
+    return True, f"Sent: you asked for {what}. The Owner or a Manager decides."
+
+
+def _look(r):
+    """Fill in a request for a page: what it asks for, what it costs now, and why it can't go ahead as things are."""
+    from . import economy, reports
+    names = {t["id"]: t["name"] for t in db.q("SELECT id, name FROM terminals")}
+    r["terminal"] = names.get(r["terminal_id"], "")
+    if r["kind"] == "garage":
+        r["what"] = f"A garage at {r['terminal']}"
+        r["problem"], _t, r["cost"] = _garage_plan(r["terminal_id"])
+    else:
+        truck = db.one("SELECT * FROM trucks WHERE id=?", (r["truck_id"] or 0,))
+        r["what"] = (f"{_truck_name(truck) if truck else 'A truck that is gone'}: {names.get(r['from_id'], '?')} → "
+                     f"{names.get(r['to_id'], '?')}")
+        r["problem"], _k, src, _d, r["cost"] = _transfer_plan(r["truck_id"], r["to_id"])
+        if src and src["id"] != r["from_id"] and src["id"] != r["to_id"]:
+            r["problem"] = f"The truck is based at {src['name']} now."
+    if not r["problem"] and economy.balance() < r["cost"]:
+        r["problem"] = f"It costs {reports.money_txt(r['cost'])}, more than the company has."
+    return r
+
+
+REQUESTS = """SELECT r.*, u.display_name who, d.display_name decider FROM terminal_requests r
+              LEFT JOIN users u ON u.id=r.user_id LEFT JOIN users d ON d.id=r.decided_by """
+
+
+def pending_requests():
+    """Every request waiting for the Owner or a Manager, oldest first."""
+    return [_look(r) for r in db.q(REQUESTS + "WHERE r.status='pending' ORDER BY r.created_at, r.id")]
+
+
+def requests_of(tid, limit=10):
+    """One terminal's own requests, newest first."""
+    return [_look(r) for r in db.q(REQUESTS + "WHERE r.terminal_id=? ORDER BY r.created_at DESC, r.id DESC LIMIT ?", (tid, limit))]
+
+
+def _settle(r, status, uid, reason="", now=None):
+    """Move a waiting request to its answer. False when someone else got there first."""
+    c = db.conn()
+    cur = c.execute("UPDATE terminal_requests SET status=?, decided_by=?, decided_at=?, reason=? WHERE id=? AND status='pending'",
+                    (status, uid, now or time.time(), (reason or "").strip()[:200], r["id"]))
+    c.commit()
+    return cur.rowcount == 1
+
+
+def decide(rid, approve, uid, reason="", now=None):
+    """The Owner or a Manager answers a request. Approving does it there and then, at today's cost and only if it still
+    can be done; if not, the request keeps waiting. Returns (ok, message)."""
+    r = db.one("SELECT * FROM terminal_requests WHERE id=? AND status='pending'", (rid,))
+    if not r:
+        return False, "That request isn't waiting any more."
+    _look(r)
+    if not approve:
+        if not _settle(r, "declined", uid, reason, now):
+            return False, "That request isn't waiting any more."
+        why = (reason or "").strip()[:200]
+        db.audit(uid, "terminal request declined", r["what"])
+        if r["user_id"] != uid:
+            db.notify(r["user_id"], f"❌ Declined: {r['what']}." + (f" {why}" if why else ""), f"/terminals/{r['terminal_id']}", "warning")
+        return True, f"Declined: {r['what']}."
+    if r["problem"]:
+        return False, f"Can't approve it now. {r['problem']}"
+    if not _settle(r, "approved", uid, now=now):               # first, so two clicks can't pay twice
+        return False, "That request isn't waiting any more."
+    ok = False
+    try:
+        ok, msg = add_garage(r["terminal_id"], uid, told=r["user_id"]) if r["kind"] == "garage" else \
+            transfer(r["truck_id"], r["to_id"], uid, now, told=r["user_id"])
+    finally:
+        if not ok:
+            db.update("terminal_requests", rid, status="pending", decided_by=None, decided_at=None)
+    if ok:
+        db.audit(uid, "terminal request approved", r["what"])
+        if r["user_id"] != uid:
+            db.notify(r["user_id"], f"✅ Approved: {r['what']}.", f"/terminals/{r['terminal_id']}", "success")
+    return ok, msg
+
+
+def withdraw(rid, uid):
+    r = db.one("SELECT * FROM terminal_requests WHERE id=? AND user_id=?", (rid, uid))
+    if not r or not _settle(r, "withdrawn", uid):
+        return False, "That request isn't waiting any more."
+    return True, "Request withdrawn."
 
 
 # ------------------------------------------------------------------------------------------------ branch managers
@@ -421,6 +661,43 @@ def close_month(month, now=None):
     return best
 
 
+LOSS_MONTHS = 2
+
+
+def losing_months(t, month):
+    """The full months in a row, up to and including this one, that a terminal ended below zero, oldest first:
+    [(month, net)]. The month it opened isn't a full one, unless that was right at its start."""
+    from . import reports
+    out = []
+    while len(out) < 24 and reports.month_bounds(month)[0] >= t["created_at"]:
+        net = pnl(t["id"], month)["net"]
+        if net >= 0:
+            break
+        out.append((month, net))
+        month = reports.prev_month(month)
+    return out[::-1]
+
+
+def warn_losses(month):
+    """Once a month, for the month that just ended: a terminal with two full months in a row at a loss gets one message
+    to its branch manager and the Owner, and no more until it has had a better month. Returns how many it warned about."""
+    from . import reports
+    n = 0
+    for t in open_terminals():
+        lost = losing_months(t, month)
+        if len(lost) < LOSS_MONTHS or t["loss_warned"] >= lost[0][0]:      # already told about this run of losses
+            continue
+        db.update("terminals", t["id"], loss_warned=month)
+        two = " and ".join(f"{reports.money_txt(net)} in {reports.month_bounds(m)[2].split()[0]}" for m, net in lost[-LOSS_MONTHS:])
+        people = {r["id"] for r in db.q("SELECT id FROM users WHERE role='owner' AND status!='removed'")} | {t["manager_id"]}
+        for uid in people - {None, 0}:
+            db.notify(uid, f"📉 {t['name']} has lost money {len(lost)} months in a row after rent"
+                           f"{': ' if len(lost) == LOSS_MONTHS else ', most recently '}{two}.",
+                      f"/terminals/{t['id']}", "warning")
+        n += 1
+    return n
+
+
 # ------------------------------------------------------------------------------------------------ money
 def _charge(t, month, now):
     """This month's rent for one terminal, once."""
@@ -452,6 +729,11 @@ def process(now=None):
         except Exception:   # noqa: BLE001  # the standings must never stop the rent
             import logging
             logging.getLogger(__name__).exception("branch of the month")
+        try:
+            warn_losses(prev)
+        except Exception:   # noqa: BLE001  # nor may the warnings
+            import logging
+            logging.getLogger(__name__).exception("terminal loss warning")
     for t in open_terminals():
         if _charge(t, month, now):
             n += 1
@@ -463,8 +745,18 @@ def process(now=None):
     return n
 
 
+def _stamp(job):
+    """Keep the terminal a delivered load counts for: its truck's, else its driver's, as they are now."""
+    if job:
+        db.ex("""UPDATE jobs SET terminal_id=COALESCE((SELECT terminal_id FROM trucks WHERE id=jobs.truck_id),
+                                                      (SELECT terminal_id FROM users WHERE id=jobs.user_id))
+                 WHERE id=? AND terminal_id IS NULL""", (job["id"],))
+
+
 def on_delivery(job):
-    """A load that starts or ends at a terminal's city: the terminal bonus. Returns the amount booked."""
+    """A load that starts or ends at a terminal's city: the terminal bonus. Returns the amount booked. Every load
+    also keeps the terminal it counts for, bonus or not."""
+    _stamp(job)
     if not on() or not job or not bonus_pct():
         return 0.0
     if db.val("SELECT 1 FROM terminal_bonuses WHERE job_id=?", (job["id"],)):
@@ -485,15 +777,14 @@ def on_delivery(job):
 
 
 def pnl(tid, month=None):
-    """A terminal's month: its trucks' (or, for a truck with no terminal, its drivers') loads, revenue, profit, the
-    bonuses earned at its yard and its rent."""
+    """A terminal's month: the loads delivered by the trucks (or, for a truck with no terminal, the drivers) based there
+    at the time, their revenue and profit, the bonuses earned at its yard and its rent."""
     from . import reports
     month = month or reports.month_key()
     start, end, _label = reports.month_bounds(month)
     r = db.one("""SELECT COUNT(*) n, SUM(COALESCE(NULLIF(j.revenue,0), j.income, 0)) rev, SUM(COALESCE(j.profit,0)) pr
-                  FROM jobs j LEFT JOIN trucks t ON t.id=j.truck_id LEFT JOIN users u ON u.id=j.user_id
-                  WHERE j.status='delivered' AND j.finished_at>=? AND j.finished_at<?
-                  AND COALESCE(t.terminal_id, u.terminal_id)=?""", (start, end, tid)) or {}
+                  FROM jobs j WHERE j.status='delivered' AND j.finished_at>=? AND j.finished_at<?
+                  AND j.terminal_id=?""", (start, end, tid)) or {}
     bonus = db.val("SELECT SUM(amount) FROM terminal_bonuses WHERE terminal_id=? AND created_at>=? AND created_at<?",
                    (tid, start, end), 0) or 0
     rent = db.val("SELECT amount FROM terminal_rent WHERE terminal_id=? AND month=?", (tid, month), 0) or 0
@@ -509,6 +800,68 @@ def pnl(tid, month=None):
     return {"loads": r.get("n") or 0, "revenue": round(r.get("rev") or 0, 2), "profit": round(profit, 2),
             "bonus": round(bonus, 2), "rent": round(rent, 2), "net": round(profit + bonus - rent, 2),
             "garage_hours": round(saved, 1), "garage_kits": kits_saved}
+
+
+def history(t, months=12):
+    """A terminal's profit and loss month by month, oldest first: the last `months` it was open in."""
+    from . import reports
+    first = reports.month_key(t["created_at"])
+    month = reports.month_key(t["closed_at"] if t["status"] != "open" and t["closed_at"] else None)
+    out = []
+    while month >= first and len(out) < months:
+        out.append(dict(pnl(t["id"], month), month=month, label=reports.month_bounds(month)[2]))
+        month = reports.prev_month(month)
+    return out[::-1]
+
+
+def rent_due(a, b):
+    """The rents that fall due before b, oldest first: [(when, terminal, amount)]. Rent is due on the 1st; this
+    month's is there too while it's unpaid (dated the 1st, so before a)."""
+    from . import reports
+    if not on():
+        return []
+    out, month, rented = [], reports.month_key(a), open_terminals()
+    while reports.month_bounds(month)[0] < b:
+        paid = {r["terminal_id"] for r in db.q("SELECT terminal_id FROM terminal_rent WHERE month=?", (month,))}
+        out += [(reports.month_bounds(month)[0], t, rent_of(t)) for t in rented if t["id"] not in paid]
+        month = reports.next_month(month)
+    return out
+
+
+def weekly_rent():
+    """All terminals' rent as an average week."""
+    return round(sum(rent_of(t) for t in open_terminals()) * 12 / 52, 2) if on() else 0.0
+
+
+SUGGEST_DAYS, SUGGEST_SLOTS = 90, 10
+
+
+def suggestions(game=None, now=None, limit=5):
+    """The cities without a terminal that the company delivered to or from most in the last 90 days: [{game, city,
+    region, loads, bonus, rent, net}]. bonus: what a terminal there would have added at today's rate. A load pays one
+    bonus, so one that starts or ends at a terminal the company has already adds nothing."""
+    from . import rivals
+    from .fuel_prices import _fold
+    now = now or time.time()
+    have = {(t["game"], _fold(t["city"].strip())) for t in open_terminals()}
+    out = {}
+    for j in db.q("""SELECT COALESCE(NULLIF(game,''),'ats') game, source_city, destination_city,
+                     COALESCE(NULLIF(revenue,0), income, 0) rev FROM jobs
+                     WHERE status='delivered' AND finished_at>=? AND finished_at<=?""", (now - SUGGEST_DAYS * 86400, now)):
+        if game and j["game"] != game:
+            continue
+        ends = {(j["game"], _fold(c.strip())): c.strip() for c in (j["source_city"], j["destination_city"]) if c and c.strip()}
+        earns = 0 if have & set(ends) else max(0, round(j["rev"] * bonus_pct() / 100, 2))
+        for key, city in ends.items():
+            if key not in have:
+                r = out.setdefault(key, {"game": key[0], "city": city, "loads": 0, "bonus": 0.0})
+                r["loads"] += 1
+                r["bonus"] += earns
+    rent = round(rent_of({"slots": SUGGEST_SLOTS}) * SUGGEST_DAYS * 12 / 365, 2)
+    best = sorted(out.values(), key=lambda r: (-r["loads"], -r["bonus"], r["city"]))[:limit]
+    for r in best:
+        r.update(region=rivals.region_of(r["game"], r["city"]), bonus=round(r["bonus"], 2), rent=rent, net=round(r["bonus"] - rent, 2))
+    return best
 
 
 # ------------------------------------------------------------------------------------------------ pages
@@ -537,22 +890,68 @@ def page():
                       WHERE w.terminal_id IS NOT NULL ORDER BY w.month DESC LIMIT 6""")
     for w in winners:
         w["label"] = reports.month_bounds(w["month"])[2]
-    trucks = db.q("SELECT id, brand, model, plate, game, terminal_id FROM trucks WHERE status NOT IN ('sold') "
+    trucks = db.q("SELECT id, brand, model, plate, game, terminal_id FROM trucks WHERE status NOT IN ('sold','returned') "
                   "AND COALESCE(quick_job,0)=0 ORDER BY brand, model")
     members = db.q("SELECT id, display_name, username, role, terminal_id FROM users WHERE status!='removed' "
                    "ORDER BY display_name")
     return render_template("terminals.html", terminals=rows, standings=ranked, winners=winners, trucks=trucks,
-                           members=members, on=on(), waiting=waiting_for(me["id"]), see_all=see_all,
-                           garage=dict(fee=garage_fee(), upkeep=garage_upkeep(), pct=garage_pct(), parts=garage_parts_pct()),
+                           members=members, on=on(), cities={g: sorted(known_cities(g).values(), key=str.lower) for g in ("ats", "ets2")}, waiting=waiting_for(me["id"]), see_all=see_all,
+                           requests=pending_requests() if can("admin") else [],
+                           closed=db.q("SELECT id, name, city, closed_at FROM terminals WHERE status!='open' ORDER BY closed_at DESC, id DESC LIMIT 30"),
+                           suggested=suggestions(game_scope()) if can("admin") and on() else [], s_days=SUGGEST_DAYS, s_slots=SUGGEST_SLOTS,
+                           pick={"city": request.args.get("city", "")[:60], "game": request.args.get("game", "")},
+                           garage=dict(upkeep=garage_upkeep(), pct=garage_pct(), parts=garage_parts_pct()),
                            transfer_cost=transfer_cost(), win_xp=win_xp(),
                            month=reports.month_bounds(month)[2], fee=open_fee(), per_slot=db.setting_f(
                                "terminal_rent_per_slot", 250), pct=bonus_pct(), max_open=MAX_OPEN,
                            smin=SLOTS_MIN, smax=SLOTS_MAX)
 
 
-def _back(ok, msg):
+@bp.route("/terminals/<int:tid>")
+@login_required
+def detail(tid):
+    """One terminal: its trucks, drivers and recent loads, its last 12 months, and (Managers) changing it."""
+    from . import reports
+    t = db.one("SELECT t.*, u.display_name manager FROM terminals t LEFT JOIN users u ON u.id=t.manager_id WHERE t.id=?",
+               (tid,)) or abort(404)
+    month = reports.month_key()
+    start, end, label = reports.month_bounds(month)
+    see_money = perms.has("finance") or can("admin") or (t["status"] == "open" and t["manager_id"] == user()["id"])
+    t["used"], t["rent"], t["pnl"] = used_slots(tid), rent_of(t), pnl(tid, month)
+    t["met"] = target_met(t, t["pnl"])
+    done = "j.status='delivered' AND j.terminal_id=? AND j.finished_at>=? AND j.finished_at<?"
+    trucks = db.q(f"""SELECT k.*, u.display_name driver, (SELECT COUNT(*) FROM jobs j WHERE j.truck_id=k.id AND {done}) loads
+                      FROM trucks k LEFT JOIN users u ON u.id=k.assigned_user_id
+                      WHERE k.terminal_id=? AND k.status NOT IN ('sold','returned') ORDER BY k.brand, k.model""",  # nosec B608  # fixed text
+                  (tid, start, end, tid))
+    drivers = db.q(f"""SELECT u.id, u.display_name, u.color, (SELECT COUNT(*) FROM jobs j WHERE j.user_id=u.id AND {done}) loads
+                       FROM users u WHERE u.terminal_id=? AND u.status!='removed' ORDER BY u.display_name""",  # nosec B608  # fixed text
+                   (tid, start, end, tid))
+    jobs = db.q("""SELECT j.*, u.display_name driver FROM jobs j LEFT JOIN users u ON u.id=j.user_id
+                   WHERE j.status='delivered' AND j.terminal_id=? ORDER BY j.finished_at DESC LIMIT 20""", (tid,))
+    months = history(t)
+    chart = [{"label": m["label"].split()[0][:3] + " " + m["month"][2:4], "earned": round(m["profit"] + m["bonus"], 2),
+              "rent": m["rent"], "net": m["net"]} for m in months] if see_money else []
+    wins = [reports.month_bounds(w["month"])[2] for w in
+            db.q("SELECT month FROM terminal_winners WHERE terminal_id=? ORDER BY month DESC LIMIT 12", (tid,))]
+    members = db.q("SELECT id, display_name FROM users WHERE status!='removed' ORDER BY display_name") if can("admin") else []
+    mine = t["status"] == "open" and t["manager_id"] == user()["id"]
+    asks = {"on": mine and on() and not can("admin"), "others": [], "bring": []}      # a Manager just does it
+    if asks["on"]:
+        asks["others"] = [dict(o, free=max(0, o["slots"] - used_slots(o["id"]))) for o in open_terminals(t["game"]) if o["id"] != tid]
+        asks["bring"] = db.q("""SELECT k.id, k.brand, k.model, k.plate, o.name terminal FROM trucks k JOIN terminals o ON o.id=k.terminal_id
+                                WHERE o.status='open' AND o.game=? AND o.id!=? AND k.status NOT IN ('sold','returned')
+                                AND COALESCE(k.quick_job,0)=0 ORDER BY o.name, k.brand, k.model""", (t["game"], tid))
+        asks["send"] = [k for k in trucks if not k.get("quick_job")]
+    return render_template("terminal.html", t=t, month=label, see_money=see_money, trucks=trucks, drivers=drivers, jobs=jobs,
+                           months=months, chart=chart, wins=wins, members=members, smin=SLOTS_MIN, smax=SLOTS_MAX,
+                           asks=asks, requests=requests_of(tid) if mine or can("admin") else [], transfer_cost=transfer_cost(),
+                           garage=dict(fee=garage_fee(), upkeep=garage_upkeep()))
+
+
+def _back(ok, msg, tid=None):
     flash(msg, "success" if ok else "error")
-    return redirect(url_for("terminals.page"))
+    return redirect(url_for("terminals.detail", tid=tid) if tid else url_for("terminals.page"))
 
 
 @bp.route("/terminals/new", methods=["POST"])
@@ -560,7 +959,7 @@ def _back(ok, msg):
 def new():
     f = request.form
     return _back(*open_terminal(f.get("game"), f.get("city"), f.get("name"), f.get("slots"), f.get("manager_id"),
-                                user()["id"]))
+                                user()["id"], any_city=f.get("any_city") == "1"))
 
 
 @bp.route("/terminals/<int:tid>/edit", methods=["POST"])
@@ -570,7 +969,7 @@ def edit_view(tid):
         abort(404)
     f = request.form
     return _back(*edit(tid, f.get("name"), f.get("slots"), f.get("manager_id"), user()["id"],
-                       f.get("target_loads"), f.get("target_net")))
+                       f.get("target_loads"), f.get("target_net")), tid=tid)
 
 
 @bp.route("/terminals/<int:tid>/garage", methods=["POST"])
@@ -578,7 +977,7 @@ def edit_view(tid):
 def garage_view(tid):
     if not db.val("SELECT 1 FROM terminals WHERE id=?", (tid,)):
         abort(404)
-    return _back(*add_garage(tid, user()["id"]))
+    return _back(*add_garage(tid, user()["id"]), tid=tid)
 
 
 @bp.route("/terminals/transfer", methods=["POST"])
@@ -590,6 +989,34 @@ def transfer_view():
     except ValueError:
         return _back(False, "Pick a truck and the terminal to move it to.")
     return _back(*transfer(truck, tid, user()["id"]))
+
+
+@bp.route("/terminals/<int:tid>/request", methods=["POST"])
+@login_required
+def request_view(tid):
+    f = request.form
+    if not db.val("SELECT 1 FROM terminals WHERE id=? AND manager_id=?", (tid, user()["id"])):
+        abort(403)
+    try:
+        truck, to = int(f.get("truck_id") or 0), int(f.get("to_id") or 0)
+    except ValueError:
+        return _back(False, "Pick a truck and the terminal to move it to.", tid)
+    return _back(*ask(f.get("kind"), tid, user()["id"], truck, to, f.get("note")), tid=tid)
+
+
+@bp.route("/terminals/requests/<int:rid>/<any(approve,decline):answer>", methods=["POST"])
+@login_required(role="admin")
+def decide_view(rid, answer):
+    if not db.val("SELECT 1 FROM terminal_requests WHERE id=?", (rid,)):
+        abort(404)
+    return _back(*decide(rid, answer == "approve", user()["id"], request.form.get("reason")))
+
+
+@bp.route("/terminals/requests/<int:rid>/withdraw", methods=["POST"])
+@login_required
+def withdraw_view(rid):
+    r = db.one("SELECT * FROM terminal_requests WHERE id=? AND user_id=?", (rid, user()["id"])) or abort(404)
+    return _back(*withdraw(rid, user()["id"]), tid=r["terminal_id"])
 
 
 @bp.route("/terminals/<int:tid>/close", methods=["POST"])
@@ -619,7 +1046,7 @@ def map_pins(game, uid):
     see_all = perms.has("finance") or can("admin")
     out = []
     for t in db.q("SELECT * FROM terminals WHERE status='open' AND game=? ORDER BY id", (game,)):
-        trucks = db.val("SELECT COUNT(*) FROM trucks WHERE terminal_id=?", (t["id"],), 0)
+        trucks = used_slots(t["id"])
         mine = see_all or t["manager_id"] == uid
         net = pnl(t["id"])["net"] if mine else None
         out.append({"name": t["name"], "city": t["city"], "trucks": trucks, "net": net,

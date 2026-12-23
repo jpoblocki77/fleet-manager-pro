@@ -311,7 +311,13 @@ CLEAR_TABLES = [("job_points", "route points"), ("job_events", "job events"), ("
                 ("applications", "applications"), ("road_points", "learned road points"),
                 ("map_places", "learned places"), ("login_failures", "failed sign-ins"), ("fluid_samples", "fuel & AdBlue readings"), ("fuel_fills", "fill-ups"),
                 ("audit_log", "audit log lines"), ("save_sync", "save game checks"), ("play_sessions", "play sessions"),
-                ("empty_driving", "empty driving days")]
+                ("empty_driving", "empty driving days"),
+                ("work_order_parts", "work order parts"), ("downtime_records", "truck downtime records"),
+                ("work_orders", "work orders"), ("maint_plans", "maintenance plans"), ("parts_inventory", "parts inventory"),
+                ("certifications", "driver certifications"), ("medical_exams", "medical exams"),
+                ("training_records", "training records"), ("driver_scorecards", "driver scorecards"),
+                ("terminal_requests", "branch manager requests"), ("job_emissions", "CO2 records"),
+                ("truck_permits", "truck registrations and permits")]
 
 
 def data_counts():
@@ -607,6 +613,9 @@ def clear_demo_jobs():
             c.execute("DELETE FROM maintenance WHERE truck_id=?", (t["id"],))
             c.execute("UPDATE dvirs SET truck_id=NULL WHERE truck_id=?", (t["id"],))
             c.execute("UPDATE inspections SET truck_id=NULL WHERE truck_id=?", (t["id"],))
+            c.execute("UPDATE downtime_records SET truck_id=NULL WHERE truck_id=?", (t["id"],))
+            c.execute("UPDATE work_orders SET truck_id=NULL WHERE truck_id=?", (t["id"],))
+            c.execute("UPDATE maint_plans SET truck_id=NULL WHERE truck_id=?", (t["id"],))
             c.execute("DELETE FROM trucks WHERE id=?", (t["id"],))
             out["trucks"] += 1
     return out

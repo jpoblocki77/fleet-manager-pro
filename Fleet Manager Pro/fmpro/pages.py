@@ -10,8 +10,9 @@ import time
 
 from flask import Blueprint, current_app, abort, flash, make_response, redirect, render_template, request, url_for
 
-from . import RES, bank, db, economy, fleetplus, licensing, online_id, perms, streaks, timeoff, updater, units
+from . import RES, bank, db, economy, fleetplus, licensing, maint_schedule, online_id, perms, streaks, timeoff, updater, units
 from .auth import PASSWORD_RULE, game_scope, game_sql, can, create_user, login_required, role_level, units_for, user, valid_password
+from .maint_schedule import MAINT_PRICES
 from .telemetry import layout
 from .telemetry.reader import field_count
 from .telemetry.service import HUB, local_user
@@ -1102,15 +1103,15 @@ def dispatch_action(cid, action):
 
 
 # ------------------------------------------------------------------ fleet
-MAINT_PRICES = {"service": 800, "tyres": 2400, "inspection": 150, "upgrade": 0, "wash": 40}   # defaults; Settings > Economy
 
 
 @bp.route("/fleet")
 @login_required
 def fleet():
-    trucks = db.q("""SELECT t.*, u.display_name driver, g.city garage,
+    trucks = db.q("""SELECT t.*, u.display_name driver, g.city garage, tm.name terminal,
                      (SELECT COUNT(*) FROM jobs WHERE truck_id=t.id AND status='delivered') jobs
                      FROM trucks t LEFT JOIN users u ON u.id=t.assigned_user_id LEFT JOIN garages g ON g.id=t.garage_id
+                     LEFT JOIN terminals tm ON tm.id=t.terminal_id AND tm.status='open'
                      WHERE 1=1""" + truck_sql("t.game")[0] + """ ORDER BY t.status IN ('sold','returned'), t.brand, t.model""", truck_sql()[1])  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
     trailers = db.q("""SELECT tr.*, g.city garage FROM trailers tr LEFT JOIN garages g ON g.id=tr.garage_id
                        ORDER BY tr.status IN ('sold','returned'), tr.name""")
@@ -1161,9 +1162,10 @@ def fleet():
 def trucks_page():
     """Every truck in one list: the company's in both games (sold and returned ones last) and, for Managers and the
     Owner, the hired drivers' trucks from the save."""
-    rows = db.q("""SELECT t.*, u.display_name driver, g.city garage,
+    rows = db.q("""SELECT t.*, u.display_name driver, g.city garage, tm.name terminal,
                    (SELECT COUNT(*) FROM jobs WHERE truck_id=t.id AND status='delivered') jobs
                    FROM trucks t LEFT JOIN users u ON u.id=t.assigned_user_id LEFT JOIN garages g ON g.id=t.garage_id
+                   LEFT JOIN terminals tm ON tm.id=t.terminal_id AND tm.status='open'
                    ORDER BY t.status IN ('sold','returned'), t.brand, t.model""")
     for t in rows:
         wear = [t["wear_engine"] or 0, t["wear_transmission"] or 0, t["wear_cabin"] or 0, t["wear_chassis"] or 0, t["wear_wheels"] or 0]
@@ -1174,8 +1176,9 @@ def trucks_page():
 @bp.route("/fleet/truck/<int:tid>")
 @login_required
 def truck_detail(tid):
-    t = db.one("""SELECT t.*, u.display_name driver, g.city garage FROM trucks t
-                  LEFT JOIN users u ON u.id=t.assigned_user_id LEFT JOIN garages g ON g.id=t.garage_id WHERE t.id=?""", (tid,))
+    t = db.one("""SELECT t.*, u.display_name driver, g.city garage, tm.name terminal FROM trucks t
+                  LEFT JOIN users u ON u.id=t.assigned_user_id LEFT JOIN garages g ON g.id=t.garage_id
+                  LEFT JOIN terminals tm ON tm.id=t.terminal_id AND tm.status='open' WHERE t.id=?""", (tid,))
     if not t:
         abort(404)
     jobs_ = db.q("""SELECT j.*, u.display_name FROM jobs j JOIN users u ON u.id=j.user_id
@@ -1361,31 +1364,7 @@ def maintenance_add():
         flash("That's a quick-job truck: the game looks after it, so there's no maintenance to pay.", "error")
         return back("pages.fleet")
     # every price comes from Settings > Economy; a cost sent with the form is never used
-    if kind in MAINT_PRICES:
-        cost = round(db.setting_f("maint_price_" + kind, MAINT_PRICES[kind]), 2)
-    else:                                          # repair: the truck's wear x the repair rate
-        cost = economy.repair_price(tid)
-        if kind == "repair" and tid:
-            from . import upgrades
-            upgrades.repaired(tid, cost)           # what the tire program took off
-    bill, covered = None, 0.0
-    if kind == "repair":                           # the company's insurance pays its part of a repair
-        from . import insurance
-        bill = cost
-        cost, covered = insurance.claim(db.val("SELECT game FROM trucks WHERE id=?", (tid,)) if tid else None, bill)
-    notes, under = txt("notes", 500), 0.0
-    if kind == "repair" and tid:                   # then the truck's warranty pays what's left, up to its cover
-        from . import warranty
-        cost, under = warranty.cover(tid, cost)
-        if under:
-            notes = (notes + " " if notes else "") + f"Warranty paid {db.setting('currency', '$')}{under:,.2f}."
-    odo = db.val("SELECT odometer FROM trucks WHERE id=?", (tid,), 0) if tid else 0
-    db.insert("maintenance", truck_id=tid, kind=kind, cost=cost, bill=bill, insured=covered, odometer=odo,
-              notes=notes, user_id=user()["id"], created_at=time.time())
-    if tid and kind == "service":
-        db.ex("UPDATE trucks SET last_service_odo=odometer WHERE id=?", (tid,))
-    if cost:
-        economy.post("maintenance", -cost, f"{kind.title()} — truck #{tid}" if tid else kind.title())
+    maint_schedule.record(tid, kind, txt("notes", 500), user()["id"])
     flash("Maintenance recorded.", "success")
     return back("pages.fleet")
 

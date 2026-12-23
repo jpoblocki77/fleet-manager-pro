@@ -373,7 +373,7 @@
   const short = (v) => Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(1) + "M" : Math.abs(v) >= 1e3 ? (v / 1e3).toFixed(v >= 1e4 ? 0 : 1) + "k" : String(Math.round(v));
 
   /** FMP.chart(container, {labels, series:[{name, color, values, type:'bar'|'line'}], prefix, dec}) - dec: decimals
-   *  for small values such as pay per mile */
+   *  for small values such as pay per mile; inset: px kept free at both ends, so the first and last bars fit */
   FMP.chart = function (box, opt) {
     box.innerHTML = "";
     const num = (v) => opt.dec ? Number(v).toFixed(opt.dec) : Math.round(v).toLocaleString();
@@ -384,7 +384,8 @@
     if (!labels.length) { const t = el("text", { x: W / 2, y: H / 2, "text-anchor": "middle" }, svg); t.textContent = "No data yet"; return; }
     const max = nice(Math.max(1, ...all) * 1.05), n = labels.length;
     const lo = Math.min(0, ...all), min = lo < 0 ? -nice(-lo * 1.05) : 0;    // below zero too (a balance that dips)
-    const x = (i) => L + (n === 1 ? (W - L - R) / 2 : (i * (W - L - R)) / (n - 1));
+    const pad = opt.inset || 0;
+    const x = (i) => L + (n === 1 ? (W - L - R) / 2 : pad + (i * (W - L - R - 2 * pad)) / (n - 1));
     const y = (v) => T + (H - T - B) * (1 - (v - min) / (max - min));
     for (let k = 0; k <= 4; k++) {
       const v = min + ((max - min) * k) / 4, yy = y(v);
