@@ -214,10 +214,13 @@ def main():
     tk_ = db.insert("trucks", brand="Sec", model="T", plate="SEC1", status="maintenance", created_at=time.time())
     rq_ = db.insert("repair_queue", truck_id=tk_, wear_pct=5, kits=5, cost=100, status="queued", prev_status="active",
                     created_by=boss_id, created_at=time.time())
+    tq_ = db.insert("terminal_requests", kind="garage", terminal_id=tn_, user_id=boss_id, created_at=time.time())
     new_posts = [("/terminals/new", {"game": "ats", "city": "Evil", "slots": "4"}),
                  (f"/terminals/{tn_}/edit", {"name": "Hacked", "slots": "5"}), (f"/terminals/{tn_}/close", {}),
                  ("/terminals/assign", {"kind": "driver", "id": str(drv_id), "terminal_id": str(tn_)}),
                  (f"/terminals/{tn_}/garage", {}), ("/terminals/transfer", {"truck_id": str(tk_), "terminal_id": str(tn_)}),
+                 (f"/terminals/{tn_}/request", {"kind": "garage"}), (f"/terminals/requests/{tq_}/approve", {}),
+                 (f"/terminals/requests/{tq_}/decline", {}),
                  (f"/tenders/{td_}/bid", {"rate": "2"}), (f"/tenders/{td_}/withdraw", {}),
                  ("/shop/hire", {"cand": "1"}), (f"/shop/mechanics/{mc_}/fire", {}), (f"/shop/mechanics/{mc_}/train", {}), ("/shop/parts", {"qty": "5"}),
                  ("/shop/send", {"truck_id": str(tk_)}), (f"/shop/{rq_}/cancel", {}),
@@ -230,7 +233,7 @@ def main():
     bad = [u for u, d in new_posts if Browser(app).c.post(u, data=d).status_code not in (302, 400, 401, 403)]
     check(not bad, f"and a login ({bad or 'all refused'})")
     check(tuple(db.one("SELECT name, slots, status FROM terminals WHERE id=?", (tn_,)).values()) == ("Sec Yard", 4, "open")
-          and db.val("SELECT COUNT(*) FROM terminals") == 1 and not db.val("SELECT COUNT(*) FROM tender_bids")
+          and db.val("SELECT COUNT(*) FROM terminals") == 1 and db.q("SELECT status FROM terminal_requests") == [{"status": "pending"}] and not db.val("SELECT COUNT(*) FROM tender_bids")
           and db.val("SELECT COUNT(*) FROM mechanics WHERE fired_at IS NULL") == 1
           and db.val("SELECT status FROM repair_queue WHERE id=?", (rq_,)) == "queued"
           and db.val("SELECT COUNT(*) FROM ledger") == led_ and db.val("SELECT terminal_id FROM users WHERE id=?", (drv_id,)) is None

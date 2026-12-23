@@ -19,7 +19,7 @@
     <td><b>{{ t.brand }} {{ t.model }}</b>{% if t.leased %} <span class="badge leased">leased</span>{% endif %}{% if t.quick_job %} <span class="badge warn">quick job</span>{% endif %}</td>
     <td>{{ (t.game or '—')|upper }}</td>
     <td>{{ t.plate or '—' }}</td>
-    <td>{{ t.driver or '—' }}</td><td>{{ t.garage or '—' }}</td>
+    <td>{{ t.driver or '—' }}</td><td>{{ t.garage or '—' }}{% if t.terminal and S.terminals_on != '0' %}<div class="small muted home-base">🏢 <a href="/terminals/{{ t.terminal_id }}">{{ t.terminal }}</a></div>{% endif %}</td>
     <td class="num">{{ t.odometer|dist }}</td>
     <td>{{ (1 - t.wear_max)|pct }}</td>
     <td class="num">{{ t.jobs }}</td><td>{{ status(t.status) }}</td>

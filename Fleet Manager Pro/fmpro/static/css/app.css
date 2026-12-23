@@ -329,7 +329,7 @@ dialog .dfoot { padding: 12px 20px; border-top: 1px solid var(--line); display: 
   .content { padding: 18px 16px 40px; } .top { padding: 10px 16px; }
 }
 @media (max-width: 640px) {
-  .g2, .g3, .g4, .g6, .cockpit { grid-template-columns: 1fr; }
+  .g2, .g3, .g4, .g6, .cockpit { grid-template-columns: minmax(0, 1fr); }      /* a wide table scrolls in its card, not the page */
   .span2, .span3 { grid-column: auto; }
   .podium { grid-template-columns: 1fr; }
   .tele-chip { display: none; }
@@ -495,7 +495,10 @@ ol.steps ul { margin: 6px 0 0; padding-left: 18px; } ol.steps ul li { margin: 4p
   .top { gap: 6px; padding: 8px 10px; }
   .top .btn.sm { padding: 6px 8px; }
   .game-pick > span { display: none; }
-  .game-pick select { max-width: 112px; text-overflow: ellipsis; }
+  .game-pick { flex: 0 1 112px; min-width: 52px; }       /* gives way so the sign-out button stays on screen */
+  .game-pick select { width: 100%; text-overflow: ellipsis; }
+  .discord-chip { padding: 7px 10px; }
+  .top .spacer { display: none; } .top .game-pick { margin-right: auto; }
   .who .small { display: none; }
   .content { padding: 14px 12px 32px; }
   h1 { font-size: 21px; }

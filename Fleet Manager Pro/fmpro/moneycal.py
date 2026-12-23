@@ -1,7 +1,7 @@
 """Money calendar: every payment the company has coming, day by day, and the days the account would go below zero.
 
 The dated payments are the ones the company already knows about: loan instalments, truck and trailer lease payments,
-garage upkeep, the Friday truck insurance and office upgrade costs, invoices customers will pay, and company tax that
+garage upkeep, terminal rent on the 1st, the Friday truck insurance and office upgrade costs, invoices customers will pay, and company tax that
 is owed. Friday is also pay day, but driver pay was set aside from each load as it was delivered, so it's shown
 without moving the company balance.
 
@@ -32,7 +32,7 @@ def events(a, b):
     """The dated payments in [a, b), oldest first: [{"t", "name", "amount" (money in positive, out negative, None
     for a pay day that doesn't touch the balance), "kind", "note", "link", "late"}]. Payments already overdue
     before a are put on a, marked late: they come out at the next run."""
-    from . import bank, cashflow, insurance, invoices, taxes, upgrades
+    from . import bank, cashflow, insurance, invoices, taxes, terminals, upgrades
     out = []
 
     def add(t, name, amount, kind, note="", link=""):
@@ -72,6 +72,9 @@ def events(a, b):
         while due < b:
             add(due, "Garage upkeep", -upkeep, "garage", f"{n_garages} garage{'s' if n_garages != 1 else ''}", "/fleet#garages")
             due += WEEK
+    for due, t, rent in terminals.rent_due(a, b):
+        add(due, f"Terminal rent · {t['name']}", -rent, "terminal", f"{t['slots']} parking slots" + (" and a garage" if t["garage"] else ""),
+            f"/terminals/{t['id']}")
     first = True
     for friday in cashflow._paydays(a, b):
         for g, game in (("ats", "ATS"), ("ets2", "ETS2")):

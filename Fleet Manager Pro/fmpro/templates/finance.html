@@ -48,7 +48,7 @@
       <td class="num neg">{{ (-w.other)|money }}</td><td class="num {{ 'pos' if w.net >= 0 else 'neg' }}">{{ w.net|money }}</td>
       <td class="num"><b class="{{ 'neg' if w.balance < 0 }}">{{ w.balance|money }}</b></td></tr>{% endfor %}
   </tbody></table></div>
-  <p class="small muted" style="padding:0 18px 14px;margin:8px 0 0">Money in and other costs are the weekly average of the last {{ fc.days }} days{% if not fc.days %} (no history yet){% endif %}. {% if fc.invoiced >= 1 %} With payment terms on, the invoiced part of it ({{ fc.invoiced|money }} a week) comes in when the invoices fall due.{% endif %} Scheduled costs are the loan instalments, lease payments, garage upkeep and truck insurance due each week. Starting capital, loans taken and buying or selling trucks, trailers and garages aren't counted. The Owner gets a notice when a week is heading below zero.</p></div>
+  <p class="small muted" style="padding:0 18px 14px;margin:8px 0 0">Money in and other costs are the weekly average of the last {{ fc.days }} days{% if not fc.days %} (no history yet){% endif %}. {% if fc.invoiced >= 1 %} With payment terms on, the invoiced part of it ({{ fc.invoiced|money }} a week) comes in when the invoices fall due.{% endif %} Scheduled costs are the loan instalments, lease payments, garage upkeep, terminal rent and truck insurance due each week. Starting capital, loans taken and buying or selling trucks, trailers and garages aren't counted. The Owner gets a notice when a week is heading below zero.</p></div>
 {% endif %}
 <div class="grid g3">
   <div class="card span2 flush"><div class="card-head" style="padding:16px 18px 0"><h2>Transactions</h2><span class="right small muted">latest 60</span></div>

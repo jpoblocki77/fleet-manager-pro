@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, stat, status, who %}
+{% block title %}{{ t.name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>🏢 {{ t.name }}</h1><p>{{ t.city }}{% if t.region %}, {{ t.region }}{% endif %} · {{ t.game|upper }} · {% if t.manager %}managed by {{ t.manager }}{% else %}no branch manager{% endif %} · opened {{ t.created_at|dt('%b %d, %Y') }}{% if t.status != 'open' and t.closed_at %} · closed {{ t.closed_at|dt('%b %d, %Y') }}{% endif %}</p></div>
+  <div class="actions">{% if t.status != 'open' %}<span class="badge">closed</span>{% endif %}{% if t.garage and t.status == 'open' %}<span class="badge ok">🔧 garage</span>{% endif %}<a class="btn" href="/terminals">All terminals</a></div>
+</div>
+{% if t.status == 'open' %}<div class="grid g4" id="terminal-now" style="margin-bottom:16px">
+  {{ stat('Trucks', t.used ~ ' / ' ~ t.slots, 'parking slots used') }}
+  {{ stat('Drivers', drivers|length, 'based here') }}
+  {{ stat('Loads', t.pnl.loads, month) }}
+  {% if see_money %}{{ stat('Net', t.pnl.net|money, 'after ' ~ (t.pnl.rent|money) ~ ' rent') }}{% endif %}
+</div>
+{% if t.target_loads or t.target_net %}<div class="card" id="terminal-target" style="margin-bottom:16px"><b>Targets for {{ month }}:</b> {% if t.target_loads %}{{ t.pnl.loads }} / {{ t.target_loads }} loads{% endif %}{% if t.target_loads and t.target_net %} · {% endif %}{% if t.target_net %}{% if see_money %}{{ t.pnl.net|money }} / {{ t.target_net|money }} net{% else %}net target{% endif %}{% endif %} {% if t.met %}<span class="badge ok">on target</span>{% else %}<span class="badge warn">not yet</span>{% endif %}</div>{% endif %}
+{% endif %}
+{% if wins %}<p class="small">🏆 Branch of the month: {% for w in wins %}<b>{{ w }}</b>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+<div class="card" id="terminal-months" style="margin-bottom:16px"><div class="card-head"><h2>Month by month</h2>
+  {% if see_money %}<div class="right legend"><span><i style="background:#2fb67c"></i>Load profit and bonuses</span><span><i style="background:#e0a800"></i>Rent</span><span><i style="background:#4d8fe0"></i>Net</span></div>{% endif %}</div>
+  {% if see_money %}<div id="chart-terminal" style="height:240px"></div>{% endif %}
+  <div class="table-wrap"><table class="small"><thead><tr><th>Month</th><th class="num">Loads</th>{% if see_money %}<th class="num">Revenue</th><th class="num">Load profit</th><th class="num">Bonus</th><th class="num">Rent</th><th class="num">Net</th>{% endif %}</tr></thead><tbody>
+  {% for m in months|reverse %}<tr class="t-month"><td>{{ m.label }}</td><td class="num">{{ m.loads }}</td>{% if see_money %}<td class="num">{{ m.revenue|money }}</td><td class="num">{{ m.profit|money }}</td><td class="num">{{ m.bonus|money }}</td><td class="num">{{ (-m.rent)|money }}</td><td class="num"><b class="{{ 'pos' if m.net >= 0 else 'neg' }}">{{ m.net|money }}</b></td>{% endif %}</tr>{% endfor %}
+  </tbody></table></div>
+  <p class="small muted">Up to the last 12 months. A load counts for the terminal its truck (or driver) was based at when it was delivered.</p>
+</div>
+{% if t.status == 'open' %}<div class="grid g2" style="gap:16px;margin-bottom:16px">
+<div class="card flush" id="terminal-trucks"><div class="card-head pad"><h2>Trucks</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Truck</th><th>Driver</th><th class="num">Odometer</th><th class="num">Loads</th><th>Status</th></tr></thead><tbody>
+  {% for k in trucks %}<tr class="clickable" data-href="/fleet/truck/{{ k.id }}"><td><a href="/fleet/truck/{{ k.id }}"><b>{{ k.brand }} {{ k.model }}</b></a>{% if k.plate %} <span class="small muted">{{ k.plate }}</span>{% endif %}</td><td>{{ k.driver or '—' }}</td><td class="num">{{ k.odometer|dist(game=k.game) }}</td><td class="num">{{ k.loads }}</td><td>{{ status(k.status) }}</td></tr>
+  {% else %}<tr><td colspan="5" class="empty">No trucks are based here.</td></tr>{% endfor %}</tbody></table></div>
+</div>
+<div class="card flush" id="terminal-drivers"><div class="card-head pad"><h2>Drivers</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Driver</th><th class="num">Loads</th></tr></thead><tbody>
+  {% for d in drivers %}<tr><td>{{ who(d.id, d.display_name, d.color) }}</td><td class="num">{{ d.loads }}</td></tr>
+  {% else %}<tr><td colspan="2" class="empty">No drivers are based here.</td></tr>{% endfor %}</tbody></table></div>
+  <p class="small muted" style="padding:0 18px 14px">Loads are the ones delivered for this terminal in {{ month }}.</p>
+</div></div>{% endif %}
+<div class="card flush" id="terminal-loads" style="margin-bottom:16px"><div class="card-head pad"><h2>Recent loads</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Load</th><th>Driver</th><th>Route</th><th>Cargo</th><th class="num">Distance</th>{% if see_money %}<th class="num">Revenue</th><th class="num">Profit</th>{% endif %}<th>Delivered</th></tr></thead><tbody>
+  {% for j in jobs %}<tr class="clickable" data-href="/jobs/{{ j.id }}"><td><a href="/jobs/{{ j.id }}">#{{ j.id }}</a></td><td>{{ j.driver or '—' }}</td><td>{{ j.source_city }} → {{ j.destination_city }}</td><td>{{ j.cargo }}</td><td class="num">{{ (j.driven_km or j.planned_km)|dist(game=j.game) }}</td>{% if see_money %}<td class="num">{{ (j.revenue or j.income)|money }}</td><td class="num">{{ j.profit|money }}</td>{% endif %}<td class="small">{{ j.finished_at|dt('%b %d, %Y') }}</td></tr>
+  {% else %}<tr><td colspan="8" class="empty">No loads delivered for this terminal yet.</td></tr>{% endfor %}</tbody></table></div>
+</div>
+{% if asks.on %}<div class="card" id="terminal-ask" style="margin-bottom:16px"><h2>Ask the Owner or a Manager</h2>
+  <p class="small muted">Nothing is paid or moved until they approve. A transfer costs the company {{ transfer_cost|money }} in the same region, double between regions.</p>
+  {% if not t.garage %}<form method="post" action="/terminals/{{ t.id }}/request" id="ask-garage" style="margin-bottom:14px">{{ csrf() }}<input type="hidden" name="kind" value="garage">
+  <div class="fields"><div class="field"><label>Garage</label><p class="small" style="margin:6px 0 0">{{ garage.fee|money }}, then {{ garage.upkeep|money }} a month on top of the rent</p></div>
+  <div class="field"><label>Why</label><input name="note" maxlength="200" placeholder="Optional"></div></div><button class="btn sm">Ask for a garage</button></form>{% endif %}
+  {% if asks.others and asks.send %}<form method="post" action="/terminals/{{ t.id }}/request" id="ask-send" style="margin-bottom:14px">{{ csrf() }}<input type="hidden" name="kind" value="transfer">
+  <div class="fields"><div class="field"><label>Send a truck away</label><select name="truck_id">{% for k in asks.send %}<option value="{{ k.id }}">{{ k.brand }} {{ k.model }}{% if k.plate %} ({{ k.plate }}){% endif %}</option>{% endfor %}</select></div>
+  <div class="field"><label>To</label><select name="to_id">{% for o in asks.others %}<option value="{{ o.id }}" {{ 'disabled' if not o.free }}>{{ o.name }} ({{ o.free }} free)</option>{% endfor %}</select></div>
+  <div class="field"><label>Why</label><input name="note" maxlength="200" placeholder="Optional"></div></div><button class="btn sm">Ask to send it</button></form>{% endif %}
+  {% if asks.bring %}<form method="post" action="/terminals/{{ t.id }}/request" id="ask-bring">{{ csrf() }}<input type="hidden" name="kind" value="transfer"><input type="hidden" name="to_id" value="{{ t.id }}">
+  <div class="fields"><div class="field"><label>Bring a truck here</label><select name="truck_id">{% for k in asks.bring %}<option value="{{ k.id }}">{{ k.brand }} {{ k.model }}{% if k.plate %} ({{ k.plate }}){% endif %} · {{ k.terminal }}</option>{% endfor %}</select></div>
+  <div class="field"><label>Why</label><input name="note" maxlength="200" placeholder="Optional"></div></div><button class="btn sm">Ask to bring it here</button></form>{% endif %}
+</div>{% endif %}
+{% if requests %}<div class="card" id="terminal-requests" style="margin-bottom:16px"><h2>Requests</h2>
+  {% for r in requests %}<div class="between small" style="padding:4px 0;gap:12px"><span><b>{{ r.what }}</b> <span class="faint">{{ r.who or '—' }}, {{ r.created_at|dt('%b %d, %Y') }}</span>{% if r.note %}<br><span class="muted">{{ r.note }}</span>{% endif %}{% if r.reason %}<br><span class="muted">{{ r.decider or 'Answer' }}: {{ r.reason }}</span>{% endif %}</span>
+    <span style="white-space:nowrap"><span class="badge {{ 'ok' if r.status == 'approved' else 'bad' if r.status == 'declined' else 'warn' if r.status == 'pending' }}">{{ 'waiting' if r.status == 'pending' else r.status }}</span>{% if r.status == 'pending' and r.user_id == current_user().id %} <form method="post" action="/terminals/requests/{{ r.id }}/withdraw" style="display:inline">{{ csrf() }}<button class="btn sm">Withdraw</button></form>{% endif %}</span></div>{% endfor %}
+</div>{% endif %}
+{% if can('admin') and t.status == 'open' %}<div class="card" id="terminal-manage"><h2>Change this terminal</h2>
+  <form method="post" action="/terminals/{{ t.id }}/edit">{{ csrf() }}
+  <div class="fields">
+    <div class="field"><label>Name</label><input name="name" value="{{ t.name }}" maxlength="60"></div>
+    <div class="field"><label>Parking slots</label><input name="slots" type="number" min="{{ smin }}" max="{{ smax }}" value="{{ t.slots }}"></div>
+    <div class="field"><label>Branch manager</label><select name="manager_id"><option value="0">No manager</option>{% for m in members %}<option value="{{ m.id }}" {{ 'selected' if m.id == t.manager_id }}>{{ m.display_name }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Target loads a month (0 = none)</label><input name="target_loads" type="number" min="0" max="10000" value="{{ t.target_loads or 0 }}"></div>
+    <div class="field"><label>Target net a month (0 = none)</label><input name="target_net" type="number" min="0" step="any" value="{{ t.target_net or 0 }}"></div>
+  </div>
+  <p class="small muted">Rent is {{ t.rent|money }} a month. A new number of slots changes it from next month.</p>
+  <button class="btn primary">Save</button></form>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+  {% if not t.garage %}<form method="post" action="/terminals/{{ t.id }}/garage">{{ csrf() }}<button class="btn sm" data-confirm="Build a garage at {{ t.name }} for {{ garage.fee|money }}? Its upkeep of {{ garage.upkeep|money }} a month is added to the rent.">Add garage</button></form>{% endif %}
+  <form method="post" action="/terminals/{{ t.id }}/close">{{ csrf() }}<button class="btn sm danger" data-confirm="Close {{ t.name }}? Its trucks and drivers lose their home terminal. Rent already paid isn't returned.">Close terminal</button></form></div>
+</div>{% endif %}
+{% endblock %}
+{% block scripts %}{% if see_money %}
+<script>
+const months = {{ chart|tojson }};
+FMP.chart(document.getElementById("chart-terminal"), { labels: months.map(m => m.label), prefix: FMP.cur, inset: 32,
+  series: [{ name: "Load profit and bonuses", color: "#2fb67c", values: months.map(m => m.earned) }, { name: "Rent", color: "#e0a800", values: months.map(m => m.rent) },
+           { name: "Net", color: "#4d8fe0", type: "line", values: months.map(m => m.net) }] });
+</script>
+{% endif %}{% endblock %}

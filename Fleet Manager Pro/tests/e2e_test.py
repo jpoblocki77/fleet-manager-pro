@@ -6617,6 +6617,266 @@ def main():
         _dp41 = _json41(_o41c.get("/map?game=ats").get_data(as_text=True))
         check(_dp41["Alpha Yard"]["net"] is None and _dp41["Alpha Yard"]["colour"] == "#8fa8cc" and _dp41["Beta Yard"]["net"] is not None,
               "a branch manager sees only their own terminal's money on the map")
+        # a load stays with the terminal it was delivered for; moving a truck costs the same however it's done
+        _tid41 = lambda table_, id_: db.val(f"SELECT terminal_id FROM {table_} WHERE id=?", (id_,))
+        _la41, _lb41 = _ter.pnl(_ta41["id"])["loads"], _ter.pnl(_tb41["id"])["loads"]
+        db.set_setting("terminal_bonus_pct", "0")
+        _mv41 = db.insert("trucks", brand="Mack", model="Granite", plate="MOVE2", game="ats", status="active", odometer=10,
+                          created_at=_n40, terminal_id=_ta41["id"])
+        _mj41 = _job40(_o41, src="Elko")
+        db.update("jobs", _mj41, truck_id=_mv41)
+        _e40.settle_job(_mj41)
+        db.set_setting("terminal_bonus_pct", "5")
+        check(_tid41("jobs", _mj41) == _ta41["id"], "a load keeps its truck's terminal, even with the bonus off")
+        _bal41 = _e40.balance()
+        post("/terminals/assign", {"kind": "truck", "id": str(_mv41), "terminal_id": str(_tb41["id"])})
+        check(_tid41("trucks", _mv41) == _ta41["id"] and _e40.balance() == _bal41, "Home terminals can't move a truck for free")
+        post("/terminals/assign", {"kind": "truck", "id": str(_mv41), "terminal_id": "0"})
+        check(_tid41("trucks", _mv41) is None and _e40.balance() == _bal41, "taking a truck off its terminal is free")
+        post("/terminals/assign", {"kind": "truck", "id": str(_mv41), "terminal_id": str(_ta41["id"])})
+        check(_tid41("trucks", _mv41) == _ta41["id"] and _e40.balance() == _bal41, "and so is putting it back")
+        post("/terminals/assign", {"kind": "truck", "id": str(_mv41), "terminal_id": "0"})
+        post("/terminals/assign", {"kind": "truck", "id": str(_mv41), "terminal_id": str(_tb41["id"])})
+        check(_tid41("trucks", _mv41) == _tb41["id"] and round(_bal41 - _e40.balance(), 2) == round(_cost41, 2),
+              "by way of None it still costs a transfer")
+        check(_ter.pnl(_ta41["id"])["loads"] == _la41 + 1 and _ter.pnl(_tb41["id"])["loads"] == _lb41,
+              "its earlier load stays with the terminal it was delivered for")
+        _us41 = _ter.used_slots(_tb41["id"])
+        db.update("trucks", _mv41, status="returned")
+        check(_ter.used_slots(_tb41["id"]) == _us41 - 1 and not _ter.transfer(_mv41, _ta41["id"], _boss40)[0]
+              and not _ter.assign("truck", _mv41, _ta41["id"], _boss40)[0], "a returned truck takes no slot and can't be moved")
+        db.update("trucks", _mv41, status="active")
+        db.ex("UPDATE terminals SET slots=? WHERE id=?", (_us41 - 1, _tb41["id"]))
+        check(_ter.edit(_tb41["id"], "Beta Yard", _us41 - 1, _o41, _boss40)[0]
+              and not _ter.edit(_tb41["id"], "Beta Yard", _us41 - 2, _o41, _boss40)[0],
+              "a terminal a returning truck overfilled can still be edited, not made smaller")
+        db.ex("UPDATE terminals SET slots=4 WHERE id=?", (_tb41["id"],))
+        _bal41 = _e40.balance()
+        _ok41, _msg41 = _ter.open_terminal("ats", "Los Angelos", "", 2, 0, _boss40)
+        check(not _ok41 and "Did you mean Los Angeles?" in _msg41 and _e40.balance() == _bal41, "a mistyped city is refused")
+        check("Did you mean Frankfurt am Main?" in _ter.open_terminal("ets2", "Frankfurt", "", 2, 0, _boss40)[1],
+              "and so is half a city's name")
+        post("/terminals/new", {"game": "ats", "city": "Modville", "slots": "2", "any_city": "1"})
+        post("/terminals/new", {"game": "ets2", "city": "malmo", "slots": "2"})
+        _mo41, _ma41 = _ter.at_city("ats", "Modville"), _ter.at_city("ets2", "Malmö")
+        check(_mo41 and _ma41 and _ma41["city"] == "Malmö" and _ter.at_city("ets2", "MALMO"),
+              "a map mod's city opens when asked to, and a city gets the game's own spelling")
+        _ng41 = db.insert("trucks", brand="Mack", model="Pioneer", game="ats", status="active", created_at=_n40)
+        post("/terminals/assign", {"kind": "truck", "id": str(_ng41), "terminal_id": str(_ma41["id"])})
+        check(_tid41("trucks", _ng41) is None, "an ATS truck can't be based at an ETS2 terminal")
+        # the update to an existing company: old loads get the terminal their truck is based at now
+        db.close_all()
+        db.conn().execute("ALTER TABLE jobs DROP COLUMN terminal_id")
+        db.conn().commit()
+        _old41 = _job40(_o41, src="Elko", when=_ta41["created_at"] - 86400)
+        db.update("jobs", _old41, truck_id=_ga41)
+        _ter.init()
+        check(_tid41("jobs", _mj41) == _tb41["id"] and _tid41("jobs", _xj41) == _ta41["id"] and _tid41("jobs", _old41) is None
+              and _tid41("jobs", _po41) is None, "the update fills in old loads, but not ones from before the terminal opened")
+        db.update("jobs", _mj41, terminal_id=_ta41["id"])
+        _ter.init()
+        check(_tid41("jobs", _mj41) == _ta41["id"], "and does it only once")
+        db.ex("DELETE FROM jobs WHERE id=?", (_old41,))
+        # a page per terminal
+        _pg_t41 = lambda c_, t_: c_.get(f"/terminals/{t_['id']}").get_data(as_text=True)
+        db.update("terminals", _ta41["id"], created_at=_n40 - 500 * 86400)
+        _hs41 = _ter.history(db.one("SELECT * FROM terminals WHERE id=?", (_ta41["id"],)))
+        check(len(_hs41) == 12 and _hs41[-1]["month"] == _rp41.month_key() and _hs41[-1]["net"] == _ter.pnl(_ta41["id"])["net"]
+              and [h_["month"] for h_ in _hs41] == sorted({h_["month"] for h_ in _hs41}), "a terminal's last 12 months, oldest first")
+        db.update("terminals", _ta41["id"], created_at=_ta41["created_at"])
+        check(len(_ter.history(db.one("SELECT * FROM terminals WHERE id=?", (_ta41["id"],)))) == 1, "but none from before it opened")
+        _own41 = _pg_t41(c, _ta41)
+        check(all(x_ in _own41 for x_ in ('id="chart-terminal"', 'id="terminal-manage"', "Branch Driver", "W900", "WinCargo")),
+              "a terminal's page: its chart, trucks, drivers, loads and the Owner's form")
+        _mine41, _not41 = _pg_t41(_m41c, _ta41), _pg_t41(_m41c, _tb41)
+        check('id="chart-terminal"' in _mine41 and 'id="terminal-manage"' not in _mine41, "its branch manager sees its money, but can't change it")
+        check('id="terminal-loads"' in _not41 and 'id="chart-terminal"' not in _not41 and "Revenue" not in _not41.split('id="terminal-months"')[1],
+              "another terminal's money stays hidden from them")
+        check(c.get("/terminals/999999").status_code == 404, "an unknown terminal has no page")
+        check(f"/terminals/{_tb41['id']}" in post(f"/terminals/{_tb41['id']}/edit", {"name": "Beta Yard", "slots": "4",
+              "manager_id": str(_o41), "target_loads": "5"}).headers["Location"], "saving goes back to the terminal's page")
+        for u_ in ("/trucks", "/fleet", f"/fleet/truck/{_ga41}"):
+            check(f'href="/terminals/{_ta41["id"]}"' in c.get(u_).get_data(as_text=True), f"{u_} links a truck's home terminal")
+        # rent in the money pages
+        from fmpro import cashflow as _cf41x, moneycal as _mc41, whatif as _wi41
+        _nx41 = _rp41.month_bounds(_rp41.next_month(_rp41.month_key(_n40)))[0]
+        _rents41 = {t_["id"]: _ter.rent_of(t_) for t_ in _ter.open_terminals()}
+        _ev41 = [e_ for e_ in _mc41.events(_n40, _n40 + 32 * 86400) if e_["kind"] == "terminal"]
+        check({e_["link"]: -e_["amount"] for e_ in _ev41 if e_["t"] == _nx41} == {f"/terminals/{i_}": round(r_, 2) for i_, r_ in _rents41.items()}
+              and not any(e_["late"] for e_ in _ev41), "the money calendar has each terminal's rent on the 1st")
+        check(_cf41x._scheduled(_nx41 - 86400, _nx41 + 86400).get("Terminal rent") == round(sum(_rents41.values()), 2)
+              and "Terminal rent" not in _cf41x._scheduled(_nx41 + 60, _nx41 + 7 * 86400), "the cash forecast has it once, in the 1st's week")
+        _h0_41 = _cf41x._history(_time.time())
+        _rl41 = _e40.post("terminal rent", -7000, "Test rent")
+        check(_cf41x._history(_time.time()) == _h0_41, "and not again in the weekly average")
+        db.ex("DELETE FROM ledger WHERE id=?", (_rl41,))
+        _pd41 = db.one("SELECT * FROM terminal_rent WHERE terminal_id=? AND month=?", (_ta41["id"], _rp41.month_key(_n40)))
+        db.ex("DELETE FROM terminal_rent WHERE terminal_id=? AND month=?", (_ta41["id"], _pd41["month"]))
+        _lt41 = [e_ for e_ in _mc41.events(_n40, _n40 + 86400) if e_["kind"] == "terminal" and e_["late"]]
+        check(len(_lt41) == 1 and _lt41[0]["link"] == f"/terminals/{_ta41['id']}", "a month's rent that wasn't paid yet shows as overdue")
+        db.insert("terminal_rent", **_pd41)
+        _wp41 = lambda now_: _wi41.plan({"truck": False, "driver": False, "loan": False, "garage": False}, now_)["base_month"]
+        _ton41 = [_wp41(t_) for t_ in (_nx41 + 60, _nx41 - 86400)]
+        db.set_setting("terminals_on", "0")
+        _tof41 = [_wp41(t_) for t_ in (_nx41 + 60, _nx41 - 86400)]
+        check(not _ter.rent_due(_n40, _n40 + 60 * 86400) and "🏢" not in c.get("/trucks").get_data(as_text=True).split("<tbody>")[1],
+              "with terminals off there's no rent to come and no home terminals")
+        db.set_setting("terminals_on", "1")
+        check(all(abs(b_ - a_ - sum(_rents41.values())) < 1 for a_, b_ in zip(_ton41, _tof41)),
+              "the what-if planner counts a month's rent whatever the date")
+        # a branch manager's requests
+        _rq41 = lambda: db.one("SELECT * FROM terminal_requests ORDER BY id DESC LIMIT 1")
+        _nr41 = lambda: db.val("SELECT COUNT(*) FROM terminal_requests", (), 0)
+        _note41 = lambda uid_: db.val("SELECT text FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 1", (uid_,), "")
+        _ask41 = lambda c_, t_, **d_: c_.p(f"/terminals/{t_['id']}/request", {k_: str(v_) for k_, v_ in d_.items()}).status_code
+        _slots41 = lambda n_: db.ex("UPDATE terminals SET slots=? WHERE id=?", (n_, _tb41["id"]))
+        _slots41(_ter.used_slots(_tb41["id"]) + 1)
+        _bp41 = _pg_t41(_o41c, _tb41)
+        check('id="ask-garage"' in _bp41 and 'id="ask-bring"' in _bp41 and 'id="ask-send"' in _bp41 and 'id="terminal-ask"' not in _pg_t41(c, _tb41)
+              and 'id="terminal-ask"' not in _pg_t41(_o41c, _ta41), "only a terminal's own branch manager gets the request form")
+        check(_ask41(_o41c, _ta41, kind="garage") == 403 and _ask41(_m41c, _tb41, kind="garage") == 403 and _nr41() == 0,
+              "nobody can ask for another manager's terminal")
+        _bal41 = _e40.balance()
+        _ask41(_o41c, _tb41, kind="garage", note="Busy <b>yard</b>")
+        _g41 = _rq41()
+        check(_nr41() == 1 and _g41["status"] == "pending" and _e40.balance() == _bal41 and "asks for a garage at Beta Yard" in _note41(_boss40)
+              and not db.val("SELECT garage FROM terminals WHERE id=?", (_tb41["id"],)), "asking for a garage builds and costs nothing yet, and tells the Owner")
+        _ask41(_o41c, _tb41, kind="garage")
+        _ask41(_o41c, _tb41, kind="castle")
+        check(_nr41() == 1, "one request at a time for the same thing, and only for things there are")
+        _tp41 = c.get("/terminals").get_data(as_text=True)
+        check('id="branch-requests"' in _tp41 and "Busy &lt;b&gt;yard" in _tp41 and 'id="branch-requests"' not in _o41c.get("/terminals").get_data(as_text=True),
+              "the Owner sees it on the Terminals page; its text is escaped")
+        check(_o41c.p(f"/terminals/requests/{_g41['id']}/approve", {}).status_code == 403
+              and _m41c.p(f"/terminals/requests/{_g41['id']}/withdraw", {}).status_code == 404, "its asker can't approve it, nor someone else withdraw it")
+        _fee41 = db.setting("terminal_garage_fee", "15000")
+        db.set_setting("terminal_garage_fee", str(_bal41 + 1000))
+        post(f"/terminals/requests/{_g41['id']}/approve", {})
+        check(_rq41()["status"] == "pending" and _e40.balance() == _bal41 and "more than the company has" in c.get("/terminals").get_data(as_text=True),
+              "without the money it can't be approved, and keeps waiting")
+        db.set_setting("terminal_garage_fee", "12000")
+        post(f"/terminals/requests/{_g41['id']}/approve", {})
+        post(f"/terminals/requests/{_g41['id']}/approve", {})
+        check(_rq41()["status"] == "approved" and _rq41()["decided_by"] == _boss40 and round(_bal41 - _e40.balance(), 2) == 12000
+              and db.val("SELECT garage FROM terminals WHERE id=?", (_tb41["id"],)) == 1, "approving builds it at today's price, once")
+        check(_note41(_o41).startswith("✅ Approved") and 'id="ask-garage"' not in _pg_t41(_o41c, _tb41), "and its manager hears it")
+        db.set_setting("terminal_garage_fee", _fee41)
+        db.ex("UPDATE terminals SET garage=0 WHERE id=?", (_tb41["id"],))
+        _ask41(_o41c, _ta41, kind="transfer", truck_id=_ga41, to_id=_tb41["id"])
+        _ask41(_o41c, _tb41, kind="transfer", truck_id=_ng41, to_id=_tb41["id"])
+        _ask41(_o41c, _tb41, kind="transfer", truck_id=_ga41, to_id=_mo41["id"])
+        _ask41(_o41c, _tb41, kind="transfer", truck_id="x", to_id="y")
+        check(_nr41() == 1, "a transfer has to be from or to their own terminal, of a truck that has one")
+        _ask41(_o41c, _tb41, kind="transfer", truck_id=_ga41, to_id=_tb41["id"])
+        _t1_41 = _rq41()
+        check(_t1_41["from_id"] == _ta41["id"] and _tid41("trucks", _ga41) == _ta41["id"] and _e40.balance() == round(_bal41 - 12000, 2),
+              "asking for a truck doesn't move it")
+        _slots41(_ter.used_slots(_tb41["id"]))
+        post(f"/terminals/requests/{_t1_41['id']}/approve", {})
+        check(_rq41()["status"] == "pending" and _tid41("trucks", _ga41) == _ta41["id"], "a terminal that filled up since: it can't be approved")
+        _slots41(_ter.used_slots(_tb41["id"]) + 1)
+        db.update("trucks", _ga41, terminal_id=_mo41["id"])
+        post(f"/terminals/requests/{_t1_41['id']}/approve", {})
+        check(_rq41()["status"] == "pending" and _tid41("trucks", _ga41) == _mo41["id"]
+              and "based at Modville Terminal now" in c.get("/terminals").get_data(as_text=True), "nor one whose truck moved elsewhere since")
+        db.update("trucks", _ga41, terminal_id=_ta41["id"])
+        _bal41 = _e40.balance()
+        _nn41 = db.val("SELECT COUNT(*) FROM notifications WHERE user_id=?", (_o41,), 0)
+        post(f"/terminals/requests/{_t1_41['id']}/approve", {})
+        check(_rq41()["status"] == "approved" and _tid41("trucks", _ga41) == _tb41["id"] and round(_bal41 - _e40.balance(), 2) == round(_cost41, 2)
+              and db.val("SELECT COUNT(*) FROM notifications WHERE user_id=?", (_o41,), 0) == _nn41 + 1 and "left Alpha Yard" in _note41(_m41),
+              "approving moves the truck for the transfer cost; each manager is told once")
+        _ask41(_o41c, _tb41, kind="transfer", truck_id=_ga41, to_id=_ta41["id"])
+        post(f"/terminals/requests/{_rq41()['id']}/decline", {"reason": "Not this month"})
+        check(_rq41()["status"] == "declined" and _tid41("trucks", _ga41) == _tb41["id"] and "Not this month" in _note41(_o41)
+              and "Not this month" in _pg_t41(_o41c, _tb41), "a declined one says why, and moves nothing")
+        _ask41(_o41c, _tb41, kind="transfer", truck_id=_ga41, to_id=_ta41["id"])
+        _o41c.p(f"/terminals/requests/{_rq41()['id']}/withdraw", {})
+        check(_rq41()["status"] == "withdrawn", "its asker can withdraw it")
+        db.set_setting("terminals_on", "0")
+        _nq41 = _nr41()
+        _ask41(_o41c, _tb41, kind="garage")
+        check(_nr41() == _nq41, "with terminals off there's nothing to ask for")
+        db.set_setting("terminals_on", "1")
+        _ask41(_o41c, _tb41, kind="transfer", truck_id=_ga41, to_id=_mo41["id"])
+        _cq41 = _rq41()
+        check(_cq41["status"] == "pending", "a request to a terminal that's about to close")
+        db.update("trucks", _ga41, terminal_id=_ta41["id"])
+        # two full months in a row at a loss: one message
+        _m0_41 = _rp41.month_key(_n40)
+        _ms41 = [_m0_41]
+        for _ in range(6):
+            _ms41.insert(0, _rp41.prev_month(_ms41[0]))
+        _lw41 = db.insert("terminals", game="ats", city="Lossville", region="", name="Loss Yard", slots=4, status="open",
+                          manager_id=_o41, created_at=_rp41.month_bounds(_ms41[1])[0] + 5 * 86400)
+        def _rent41(month_, amount_):
+            db.ex("DELETE FROM terminal_rent WHERE terminal_id=? AND month=?", (_lw41, month_))
+            db.insert("terminal_rent", terminal_id=_lw41, month=month_, amount=amount_, paid_at=_n40)
+        def _turn41(month_):                 # the background loop, the first time after that month ended
+            had_ = {u_: db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '📉 Loss Yard%'", (u_,), 0) for u_ in (_o41, _boss40, _m41)}
+            _ter.warn_losses(month_)
+            return [db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '📉 Loss Yard%'", (u_,), 0) - had_[u_] for u_ in had_]
+        for m_ in _ms41[1:4]:
+            _rent41(m_, 900)
+        check(_turn41(_ms41[1]) == [0, 0, 0] and _turn41(_ms41[2]) == [0, 0, 0], "no warning for the part month it opened in, nor for one bad month")
+        check(_turn41(_ms41[3]) == [1, 1, 0] and "2 months in a row" in _note41(_o41) and "900" in _note41(_o41),
+              "two full months at a loss: one message to its branch manager and one to the Owner")
+        _rent41(_ms41[4], 900)
+        check(_turn41(_ms41[3]) == [0, 0, 0] and _turn41(_ms41[4]) == [0, 0, 0], "not again for the same run of losses")
+        db.update("terminals", _lw41, loss_warned="")
+        check(_turn41(_ms41[4]) == [1, 1, 0] and "3 months in a row after rent, most recently" in _note41(_o41), "a longer run says how long")
+        _rent41(_ms41[4], 0)
+        check(_turn41(_ms41[4]) == [0, 0, 0], "a month that breaks even isn't a loss")
+        _rent41(_ms41[5], 700)
+        _rent41(_ms41[6], 700)
+        check(_turn41(_ms41[5]) == [0, 0, 0] and _turn41(_ms41[6]) == [1, 1, 0], "after a better month, a new run of losses is a new message")
+        db.update("terminals", _lw41, manager_id=_boss40, loss_warned="")
+        check(_turn41(_ms41[6]) == [0, 1, 0], "an Owner who manages it gets one message, not two")
+        db.update("terminals", _lw41, loss_warned="")
+        _cm41 = db.setting("terminals_closed_month", "")
+        db.set_setting("terminals_closed_month", _rp41.prev_month(_ms41[5]))
+        _pn41 = lambda: db.val("SELECT COUNT(*) FROM notifications WHERE text LIKE '📉 Loss Yard%'", (), 0)
+        _pb41 = _pn41()
+        _rent41(_ms41[4], 900)
+        _ter.process(_n40)
+        _ter.process(_n40)
+        check(_pn41() == _pb41 + 1, "the background loop sends it when the month turns, once")
+        db.set_setting("terminals_closed_month", _cm41)
+        db.ex("DELETE FROM terminals WHERE id=?", (_lw41,))
+        db.ex("DELETE FROM terminal_rent WHERE terminal_id=?", (_lw41,))
+        # suggested cities
+        db.ex("UPDATE jobs SET status='hidden41' WHERE status='delivered'")
+        def _sj41(src_, dst_, rev_, days_=5, game_="ats"):
+            db.insert("jobs", user_id=_d41, game=game_, source="manual", status="delivered", cargo="SuggestCargo", source_city=src_,
+                      destination_city=dst_, income=rev_, revenue=rev_, driven_km=100, started_at=_n40 - days_ * 86400 - 60,
+                      finished_at=_n40 - days_ * 86400)
+        for a_, b_, r_ in (("Elko", "Boise", 100000), ("elko ", "Ogden", 40000), (_c41[0], "Elko", 90000), ("Boise", "Boise", 1000)):
+            _sj41(a_, b_, r_)
+        _sj41("Elko", "Boise", 99999, days_=120)
+        _sj41("Köln", "Brno", 10000, game_="ets2")
+        _sg41 = {(s_["game"], s_["city"]): s_ for s_ in _ter.suggestions(now=_n40, limit=99)}
+        _elko41 = _sg41.get(("ats", "Elko"), {})
+        check(_elko41.get("loads") == 3 and _elko41.get("bonus") == 7000 and list(_sg41)[0] == ("ats", "Elko"),
+              f"suggested cities: most loads first, the last 90 days only, and no bonus twice for one load ({_elko41})")
+        check(_sg41[("ats", "Boise")]["loads"] == 2 and _sg41[("ats", "Boise")]["bonus"] == 5050 and ("ats", _c41[0]) not in _sg41,
+              "a load within one city counts once; a city with a terminal isn't suggested")
+        check(_elko41["rent"] == round(2500 * 12 * 90 / 365, 2) and _elko41["net"] == round(7000 - _elko41["rent"], 2), "against 90 days' rent for 10 slots")
+        check([s_["city"] for s_ in _ter.suggestions("ets2", _n40)] == ["Brno", "Köln"] and len(_ter.suggestions(now=_n40)) == 5, "one game's cities when one is picked, five at most")
+        _sp41 = c.get("/terminals").get_data(as_text=True)
+        check('id="terminal-suggest"' in _sp41 and "city=Elko&amp;game=ats#terminal-new" in _sp41
+              and 'id="terminal-suggest"' not in _o41c.get("/terminals").get_data(as_text=True), "shown to those who can open one")
+        _sp41 = c.get('/terminals?city="><script>x&game=ets2').get_data(as_text=True)
+        check('value="ets2" selected' in _sp41 and '"><script>x' not in _sp41 and 'value="Köln"' in c.get("/terminals?city=Köln&game=ets2").get_data(as_text=True),
+              "Fill in puts the city in the form, safely")
+        db.ex("DELETE FROM jobs WHERE cargo='SuggestCargo'")
+        db.ex("UPDATE jobs SET status='delivered' WHERE status='hidden41'")
+        for t_ in (_mo41, _ma41):
+            post(f"/terminals/{t_['id']}/close", {})
+        check(_rq41()["id"] == _cq41["id"] and _rq41()["status"] == "closed" and "Modville Terminal closed" in _note41(_o41),
+              "closing a terminal ends the requests about it, and says so")
+        _cl41 = _pg_t41(c, _mo41)
+        check("closed" in _cl41 and 'id="terminal-months"' in _cl41 and 'id="terminal-manage"' not in _cl41, "a closed terminal keeps its history page")
+        db.ex("UPDATE trucks SET status='sold' WHERE id IN (?,?)", (_mv41, _ng41))
         for t_ in (_ta41, _tb41):
             post(f"/terminals/{t_['id']}/close", {})
         _dsp41 = _o41c.get("/dispatch").get_data(as_text=True)
@@ -6634,6 +6894,103 @@ def main():
         check('Sacramento", "California"]' in _cft41, "the city and its state are separate columns")
         _cfnav41 = _o41c.get("/").get_data(as_text=True)
         check('href="/company-finder"' in _cfnav41, "the Company & City Finder is in the menu")
+
+        print("Maintenance and driver records")
+        _day_mr = lambda n: _time.strftime("%Y-%m-%d", _time.localtime(_time.time() + n * 86400))
+        _x_mr = "<script>mr</script>"
+        _tr_mr = db.insert("trucks", brand="Volvo", model="MRTest", plate="MR1", game="ats", odometer=100000,
+                           last_service_odo=99000, service_interval_km=50000, status="active", created_at=_time.time())
+        _uid_mr = _cu_r("mr_driver", "Mara Records", "driver12")
+        _drv_mr = _signin("mr_driver", "driver12")
+        _home_mr, _own_mr = c.get("/").get_data(as_text=True), _drv_mr.get("/").get_data(as_text=True)
+        check('href="/maintenance/schedule"' in _home_mr and 'href="/drivers/records"' in _home_mr
+              and f'href="/drivers/{_uid_mr}/records"' in _own_mr and 'href="/drivers/records"' not in _own_mr,
+              "Maintenance and Driver Records are in the menu; a driver's link goes to their own records")
+        _new_mr = lambda **k: (post("/maintenance/workorders/new", dict(truck_id=_tr_mr, **k)),
+                               db.one("SELECT * FROM work_orders ORDER BY id DESC LIMIT 1"))[1]
+        _n_mr = db.val("SELECT COUNT(*) FROM work_orders", (), 0)
+        _new_mr(kind="Bad date", due_date="2026-99-99"); _new_mr(kind="")
+        check(db.val("SELECT COUNT(*) FROM work_orders", (), 0) == _n_mr, "a work order needs a name and a real date")
+        _w1_mr = _new_mr(kind="Due today", due_date=_day_mr(0))
+        _sch_mr = c.get("/maintenance/schedule").get_data(as_text=True)
+        check(">today<" in _sch_mr and "MRTest" in _sch_mr, "a work order due today isn't overdue yet")
+        _w2_mr = _new_mr(kind=_x_mr, due_date=_day_mr(-3))
+        _sch_mr = c.get("/maintenance/schedule").get_data(as_text=True)
+        check("3 days overdue" in _sch_mr and _x_mr not in _sch_mr and 'class="nav"' in _sch_mr,
+              "the schedule shows what's overdue, inside the app's own layout")
+        post(f"/maintenance/workorders/{_w2_mr['id']}/start"); post(f"/maintenance/workorders/{_w2_mr['id']}/start")
+        _dt_mr = lambda: db.q("SELECT * FROM downtime_records WHERE work_order_id=?", (_w2_mr["id"],))
+        check(len(_dt_mr()) == 1 and not _dt_mr()[0]["ended_at"], "starting twice counts downtime once")
+        post(f"/maintenance/workorders/{_w2_mr['id']}/cancel")
+        check(db.val("SELECT status FROM work_orders WHERE id=?", (_w2_mr["id"],)) == "cancelled" and _dt_mr()[0]["ended_at"],
+              "cancelling a started work order ends its downtime")
+        post(f"/maintenance/workorders/{_w1_mr['id']}/start")
+        _bal_mr = db.val("SELECT COALESCE(SUM(amount),0) FROM ledger WHERE account='company'")
+        _co_mr = lambda: round(db.val("SELECT COALESCE(SUM(amount),0) FROM ledger WHERE account='company'") - _bal_mr, 2)
+        _log_mr = lambda: db.q("SELECT * FROM maintenance WHERE truck_id=? ORDER BY id", (_tr_mr,))
+        _done_mr = lambda w_, **k: post(f"/maintenance/workorders/{w_['id']}/complete", k)
+        _done_mr(_w1_mr, actual_cost="1e9")
+        check(_co_mr() == 0 and db.val("SELECT status FROM work_orders WHERE id=?", (_w1_mr["id"],)) == "in_progress",
+              "a typed cost the company can't pay is refused, and the work order stays open")
+        db.insert("ledger", account="company", category="capital", amount=50000, description="mr test", created_at=_time.time())
+        _bal_mr += 50000
+        _done_mr(_w1_mr, actual_cost="250"); _done_mr(_w1_mr, actual_cost="999")
+        check(db.val("SELECT actual_cost FROM work_orders WHERE id=?", (_w1_mr["id"],)) == 250 and _co_mr() == -250
+              and [(m_["kind"], m_["cost"]) for m_ in _log_mr()] == [("other", 250)] and "Due today" in _log_mr()[0]["notes"],
+              "finishing a work order pays its typed cost once and adds it to the truck's history")
+        check(db.val("SELECT last_service_odo FROM trucks WHERE id=?", (_tr_mr,)) == 99000, "other work leaves the service countdown alone")
+        _sp_mr = db.setting_f("maint_price_service", 800)
+        _w3_mr = _new_mr(job_type="service")
+        check(_w3_mr["kind"] == "Service" and "about " in c.get("/maintenance/workorders").get_data(as_text=True), "a service order names itself and shows its price")
+        _done_mr(_w3_mr, actual_cost="1")
+        check(_co_mr() == -250 - _sp_mr and db.val("SELECT last_service_odo FROM trucks WHERE id=?", (_tr_mr,)) == 100000,
+              "finishing a service costs the price in Settings, whatever is sent, and restarts the countdown")
+        from fmpro import economy as _eco_mr, insurance as _ins_mr
+        db.update("trucks", _tr_mr, wear_engine=0.1)
+        db.insert("truck_warranties", truck_id=_tr_mr, price=0, cover=100, starts_at=_time.time() - 9, ends_at=_time.time() + 9e6)
+        _rp_mr = _eco_mr.repair_price(_tr_mr); _own_mr2 = _ins_mr.claim("ats", _rp_mr)[0]
+        _done_mr(_new_mr(job_type="repair", kind="Engine"))
+        check(_rp_mr > 100 and _co_mr() == round(-250 - _sp_mr - (_own_mr2 - 100), 2) and _log_mr()[-1]["bill"] == _rp_mr,
+              f"a repair is priced by wear, less what insurance and the warranty pay ({_co_mr()})")
+        db.ex("DELETE FROM truck_warranties WHERE truck_id=?", (_tr_mr,))
+        _w4_mr = _new_mr(kind="Sold before it's done")
+        db.update("trucks", _tr_mr, status="sold"); _b4_mr = _co_mr(); _done_mr(_w4_mr, actual_cost="70")
+        check(_co_mr() == _b4_mr and db.val("SELECT status FROM work_orders WHERE id=?", (_w4_mr["id"],)) == "open", "a sold truck's work order can't be charged")
+        db.update("trucks", _tr_mr, status="active", quick_job=1)
+        _n4_mr = db.val("SELECT COUNT(*) FROM work_orders"); _new_mr(kind="Quick")
+        check(db.val("SELECT COUNT(*) FROM work_orders") == _n4_mr, "a quick job's truck gets no work orders")
+        db.update("trucks", _tr_mr, quick_job=0)
+        post("/maintenance/parts/add", dict(name="MR filter", qty_on_hand="nan", unit_cost="-5"))
+        _pt_mr = db.one("SELECT * FROM parts_inventory WHERE name='MR filter'")
+        post(f"/maintenance/parts/{_pt_mr['id']}/adjust", dict(delta="inf"))
+        check((_pt_mr["qty_on_hand"], _pt_mr["unit_cost"]) == (0, 0)
+              and db.val("SELECT qty_on_hand FROM parts_inventory WHERE id=?", (_pt_mr["id"],)) == 0, "odd numbers are refused for parts")
+        check(all(_drv_mr.p(u_, d_).status_code == 403 for u_, d_ in (
+                  ("/maintenance/workorders/new", dict(truck_id=_tr_mr, kind="x")), (f"/maintenance/workorders/{_w1_mr['id']}/cancel", {}),
+                  (f"/drivers/{_uid_mr}/cert/add", dict(kind="Tanker", issued_at=_day_mr(0))), (f"/drivers/{_uid_mr}/training/1/delete", {})))
+              and "New work order" not in _drv_mr.get("/maintenance/workorders").get_data(as_text=True),
+              "a driver can look at maintenance but not change it, nor their own records")
+        _exp_mr = lambda: [(r_["what"], r_["days"]) for r_ in __import__("fmpro.drivers", fromlist=["x"]).expiring() if r_["user_id"] == _uid_mr]
+        post(f"/drivers/{_uid_mr}/cert/add", dict(kind="Tanker", issued_at=_day_mr(-400), expires_at=_day_mr(-2)))
+        post(f"/drivers/{_uid_mr}/cert/add", dict(kind="HazMat", issued_at=_day_mr(-10), expires_at=_day_mr(5)))
+        post(f"/drivers/{_uid_mr}/medical/add", dict(exam_date=_day_mr(-300), expiry_date=_day_mr(10), examiner=_x_mr))
+        check(_exp_mr() == [("Tanker", -2), ("HazMat", 5), ("Medical", 10)], f"expired and expiring records are listed ({_exp_mr()})")
+        post(f"/drivers/{_uid_mr}/cert/add", dict(kind="Tanker", issued_at=_day_mr(-1), expires_at=_day_mr(700)))
+        post(f"/drivers/{_uid_mr}/medical/add", dict(exam_date=_day_mr(0), expiry_date=_day_mr(700)))
+        check(_exp_mr() == [("HazMat", 5)], "a renewed certification or medical drops off the list")
+        _rec_mr = _drv_mr.get(f"/drivers/{_uid_mr}/records").get_data(as_text=True)
+        check("expired" in _rec_mr and _x_mr not in _rec_mr and "Add exam" not in _rec_mr, "a driver sees their own records, without the forms")
+        _md_mr = db.val("SELECT MIN(id) FROM medical_exams WHERE user_id=?", (_uid_mr,))
+        post(f"/drivers/1/medical/{_md_mr}/delete")
+        check(db.val("SELECT 1 FROM medical_exams WHERE id=?", (_md_mr,)), "a record is only deleted from its own member")
+        post(f"/drivers/{_uid_mr}/medical/{_md_mr}/delete")
+        check(not db.val("SELECT 1 FROM medical_exams WHERE id=?", (_md_mr,)), "a medical exam can be deleted")
+        _cl_mr = db.insert("terminals", name="Closed Yard MR", city="Reno", game="ats", slots=2, status="closed",
+                           created_at=_time.time() - 9e6, closed_at=_time.time())
+        _tp_mr = c.get("/terminals").get_data(as_text=True)
+        check('id="terminals-closed"' in _tp_mr and f'href="/terminals/{_cl_mr}"' in _tp_mr, "closed terminals are listed, with their history a click away")
+        db.ex("DELETE FROM terminals WHERE id=?", (_cl_mr,))
+        db.update("trucks", _tr_mr, status="sold")
 
         print("Shipper tenders")
         _td40 = _tnd.post_tender("ats", _n40, __import__("random").Random(40))
@@ -8271,7 +8628,8 @@ def main():
     WRONG_ = {"ats": re.compile(r"\d\s?km\b|\bkm/h\b|L/100\s?km|\bper km\b|/km\b|\bkm\)|\bin km\b|\d\s?(?:litres?|L)\b(?!/)"),
               "ets2": re.compile(r"\d\s?mi\b|\bmph\b|\bmpg\b|\d\s?gal\b|\bper mile\b|/mi\b|\bin miles\b|\d\s?lb\b|\bgallons?\b")}
     # where both systems are shown on purpose (a dual hint, a unit picker, the other game's own record)
-    ALLOW_ = re.compile(r"\(\d[\d,.]*\s?(?:km|mi)\)|Imperial|Metric|km\s?/\s?mi|mi\s?/\s?km|miles or km|km or miles"
+    ALLOW_ = re.compile(r"\bFMC(?:-[A-Z2-7]{4}){4}\b|"            # a random company ID can hold "6L"
+                        r"\(\d[\d,.]*\s?(?:km|mi)\)|Imperial|Metric|km\s?/\s?mi|mi\s?/\s?km|miles or km|km or miles"
                         r"|\b(?:ATS|ETS2)\)?:[^\n]{0,40}?\d[\d,.]*\s?(?:gal|L|lb|kg|mi|km)\b"   # a line labelled with its game
                         r"|\d[\d,.]*\s?(?:mi|km)\s\(\d[\d,.]*\s?(?:km|mi)\)")                  # both systems: 621 mi (1,000 km)
     skip_ = ("/logout", "/settings/export", "/backup", "/export", "/download", "/stream", "/events/stream", "/api/",
