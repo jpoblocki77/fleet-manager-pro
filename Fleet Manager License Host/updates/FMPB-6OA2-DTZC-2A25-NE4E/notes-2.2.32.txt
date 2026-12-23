@@ -1,0 +1,19 @@
+- Back up first: this version adds to your company's database, so make a backup in System & Backups before you install it
+
+- Maintenance page: see what each truck needs next, plan work orders, and track parts and time off the road
+
+- Work orders pay for themselves: finishing one charges the company account and logs it on the truck, and a service restarts the truck's countdown
+
+- Driver records: certifications, medical exams, training and scores for each member, with a list of what has expired or soon will (drivers see their own)
+
+- Terminal pages: each terminal shows its trucks, drivers, loads and last 12 months, and closed terminals are listed too
+
+- Branch manager requests: branch managers can ask for a garage or a truck, and the Owner or a Manager approves
+
+- Terminal rent: now counted in the cash forecast, the Money Calendar and the What-if Planner
+
+- Terminal advice: suggested cities for a new terminal, and a warning after two losing months in a row
+
+- Company buyouts: bought trucks keep their registration and permits
+
+- Phones: pages no longer run wider than the screen, and the sign-out button is easy to reach
