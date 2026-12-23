@@ -1,0 +1,15 @@
+- Back up first: this version adds to your company's database, so make a backup in System & Backups before you install it
+
+- Trailers in the Repair Shop: send your own trailers in like trucks, with the same mechanics and parts kits
+
+- Trailer wear: hook your own trailer up in the game once and its wear shows on Fleet & Garages (freight market and quick job trailers belong to the game, so they're left alone)
+
+- Trailer repair refunds: when you repair a trailer in the game that the shop already fixed, the charge comes back to your linked save
+
+- Trailer repair cost: a new setting for what the game charges per 1% of trailer wear, which decides the refund
+
+- No double charge: the shop no longer charges again for truck wear it already fixed, only for new wear
+
+- More repair refunds: repairs you make in the game while the shop is still working, or while the app is closed, are now refunded too
+
+- Shop queue: a truck repaired in the game while it waits uses fewer parts kits, or leaves the queue when nothing is left to fix
