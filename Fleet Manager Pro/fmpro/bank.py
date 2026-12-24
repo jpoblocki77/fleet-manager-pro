@@ -112,7 +112,7 @@ def process(now=None):
     for r in due:
         db.notify(r["user_id"], f"Payday: {cur}{r['due']:,.2f} was deposited into your bank account.", "/bank", "success")
         log.info("payday %s: driver #%s paid %.2f", when, r["user_id"], r["due"])
-    from . import cashflow, drivercredit, household, owneroperator, perdiem, personal_loans, savings, taxes
+    from . import cashflow, drivercredit, house, household, owneroperator, perdiem, personal_loans, savings, taxes
     from . import retirement
     retirement.process(now)                         # the retirement contribution comes out before tax
     taxes.process(now)                              # income tax on the pay just paid
@@ -121,6 +121,7 @@ def process(now=None):
     insurance.process_premiums(now)                 # the company's weekly truck insurance
     personal_loans.process(now)                     # loan payments come after the pay is in
     owneroperator.process(now)                      # an owner-operator's truck payment and insurance
+    house.process(now)                              # rent and the mortgage of a home of their own
     household.process(now)                          # then the week's household bills
     savings.process(now)                            # what's left: the automatic savings share, and interest
     drivercredit.process(now)                       # and how the week ended, for the credit score

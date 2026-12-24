@@ -95,9 +95,12 @@ def picks(uid):
 
 def bills(uid):
     """[{item, name, option, cost}] this week, scaled, and the total."""
-    s, p, out = scale(), picks(uid), []
+    from . import house
+    s, p, out, own = scale(), picks(uid), [], house.lives_in(uid)
     for k, name, opts in ITEMS:
         o = next(o for o in opts if o[0] == p[k])
+        if k == "home" and own:
+            o = ("own", house.name(own), 0)                 # their own home: the mortgage takes the bill's place
         out.append({"item": k, "name": name, "option": o[1], "cost": round(o[2] * s, 2)})
     return out, round(sum(b["cost"] for b in out), 2)
 

@@ -22,7 +22,7 @@
 <div class="card hh-sum" style="margin-bottom:16px"><div class="grid g3">
   <div><div class="small muted">Bills a week</div><div class="big" id="hh-total">{{ total|money(2) }}</div></div>
   <div><div class="small muted">Average pay a week (last 4 weeks)</div><div class="big">{{ pay|money(2) }}</div></div>
-  <div><div class="small muted">Left over a week</div><div class="big {{ 'neg' if pay - total < 0 }}" id="hh-left">{{ (pay - total)|money(2) }}</div></div>
+  <div><div class="small muted">Left over a week</div><div class="big {{ 'neg' if pay - total - mortgage < 0 }}" id="hh-left">{{ (pay - total - mortgage)|money(2) }}</div>{% if mortgage %}<div class="small muted">after the {{ mortgage|money(2) }} mortgage</div>{% endif %}</div>
 </div>
 <div class="between" style="margin-top:10px;flex-wrap:wrap;gap:8px"><span class="small muted">{% if on %}Next bills: {{ due|dt('%A, %b %d') }}. Bank balance {{ balance|money(2) }}. Changes count from the next Friday.{% else %}Until you pick, you're on the cheapest of each.{% endif %}</span>
 {% if mine %}<button class="btn primary">Save</button>{% endif %}</div></div>
@@ -31,13 +31,15 @@
 <div class="field"><label for="hh-city-ats">American Truck Simulator</label><input id="hh-city-ats" name="city_ats" list="hh-cities-ats" value="{{ city.ats }}" maxlength="80" autocomplete="off" placeholder="City"{% if not mine %} disabled{% endif %}><datalist id="hh-cities-ats">{% for c in cities.ats %}<option value="{{ c }}">{% endfor %}</datalist></div>
 <div class="field"><label for="hh-city-ets2">Euro Truck Simulator 2</label><input id="hh-city-ets2" name="city_ets2" list="hh-cities-ets2" value="{{ city.ets2 }}" maxlength="80" autocomplete="off" placeholder="City"{% if not mine %} disabled{% endif %}><datalist id="hh-cities-ets2">{% for c in cities.ets2 %}<option value="{{ c }}">{% endfor %}</datalist></div>
 </div></div>
-<div class="card" id="hh-home" style="margin-bottom:16px"><h2>Home</h2><p class="small muted">Where you live.</p>
+{% if own %}<div class="card" id="hh-own" style="margin-bottom:16px"><h2>Home</h2><p>You live in your own home in {{ own.city }}, so there's no home bill.{% if mortgage %} The mortgage is {{ mortgage|money(2) }} a week.{% endif %} <a href="/house{{ '' if mine else '?driver=' ~ who.id }}">See the house</a></p></div>
+{% else %}<div class="card" id="hh-home" style="margin-bottom:16px"><h2>Home</h2><p class="small muted">Where you live.{% if homes_on and mine %} <a href="/house">Buy a home of your own</a>{% endif %}</p>
 <div class="hh-opts" role="radiogroup" aria-label="Home">
 <label class="hh-opt"><input type="radio" name="home" value="room" data-cost="{{ C.home.room }}"{% if P.home == 'room' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Room in a shared house</b><span class="small muted">A room of your own, the kitchen and bathroom shared.</span><span class="hh-cost">{{ C.home.room|money(2) }} a week</span></label>
 <label class="hh-opt"><input type="radio" name="home" value="apartment" data-cost="{{ C.home.apartment }}"{% if P.home == 'apartment' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Apartment</b><span class="small muted">One bedroom in town, close to the yard.</span><span class="hh-cost">{{ C.home.apartment|money(2) }} a week</span></label>
 <label class="hh-opt"><input type="radio" name="home" value="condo" data-cost="{{ C.home.condo }}"{% if P.home == 'condo' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Condo</b><span class="small muted">Two bedrooms, a balcony and a parking space.</span><span class="hh-cost">{{ C.home.condo|money(2) }} a week</span></label>
 <label class="hh-opt"><input type="radio" name="home" value="house" data-cost="{{ C.home.house }}"{% if P.home == 'house' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>House</b><span class="small muted">A house with a yard and a driveway for the pickup.</span><span class="hh-cost">{{ C.home.house|money(2) }} a week</span></label>
 </div></div>
+{% endif %}
 <div class="card" id="hh-home_insurance" style="margin-bottom:16px"><h2>Home insurance</h2><p class="small muted">Covers your things and your home.</p>
 <div class="hh-opts" role="radiogroup" aria-label="Home insurance">
 <label class="hh-opt"><input type="radio" name="home_insurance" value="basic" data-cost="{{ C.home_insurance.basic }}"{% if P.home_insurance == 'basic' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Basic</b><span class="small muted">Fire and theft, with a high deductible.</span><span class="hh-cost">{{ C.home_insurance.basic|money(2) }} a week</span></label>
@@ -90,7 +92,7 @@
 {% if mine %}<div style="margin-bottom:16px"><button class="btn primary">Save</button></div>{% endif %}
 </form>
 <script>
-(function(){var f=document.getElementById("hh-form"),t=document.getElementById("hh-total"),l=document.getElementById("hh-left"),pay={{ pay|tojson }},cur={{ S.currency|default('$')|tojson }};
+(function(){var f=document.getElementById("hh-form"),t=document.getElementById("hh-total"),l=document.getElementById("hh-left"),pay={{ (pay - mortgage)|tojson }},cur={{ S.currency|default('$')|tojson }};
 function m(v){return (v<0?"-":"")+cur+Math.abs(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}
 function up(){var s=0;f.querySelectorAll("input[type=radio]:checked").forEach(function(i){s+=+i.dataset.cost});s=Math.round(s*100)/100;
 t.textContent=m(s);l.textContent=m(pay-s);l.classList.toggle("neg",pay-s<0)}

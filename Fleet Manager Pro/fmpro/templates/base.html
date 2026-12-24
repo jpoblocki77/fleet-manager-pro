@@ -72,6 +72,7 @@
         ('/bank', ep == 'bank.page', 'money', 'My Bank', true, ''),
         ('/retirement', ep.startswith('retirement.'), 'money', 'Retirement', true, ''),
         ('/household', ep == 'bank.household_page', 'home', 'Household', true, ''),
+        ('/house', ep.startswith('house.'), 'home', 'House', S.homes_on == '1', ''),
         ('/savegame', ep.startswith('saves.'), 'data', 'Save game', admin, ''),
         ('/insurance', ep.startswith('insurance.'), 'shield', 'Insurance', true, ''),
         ('/dividends', ep.startswith('dividends.'), 'money', 'Owner Dividends', can('owner'), ''),
