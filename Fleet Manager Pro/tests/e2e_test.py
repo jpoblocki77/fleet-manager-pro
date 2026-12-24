@@ -8538,6 +8538,88 @@ def main():
         db.set_setting("vacations_on", "0")
         db.set_setting("household_scale", scale_)
 
+    print("My Garage: hobby vehicles bought, restored, insured and sold from My Bank")
+    from fmpro import mygarage as mg
+    _cu2("gearhead", "Gear Head", "gearhead12345", role="driver")
+    g1 = db.val("SELECT id FROM users WHERE username='gearhead'")
+    bank.process()
+    economy.post("earnings", -bank.balance(g1), "test: starts with nothing", account="driver", user_id=g1)
+    gtell_ = lambda: [r_["text"] for r_ in db.q("SELECT text FROM notifications WHERE user_id=? AND link='/my-garage' ORDER BY id", (g1,))]
+    gcar_ = lambda: mg.owned(g1)[-1]
+    gdone_ = lambda: (db.ex("UPDATE hobby_vehicles SET work_until=1 WHERE user_id=? AND work_until IS NOT NULL", (g1,)), mg.process())
+    scale_, chance_ = db.setting("household_scale", "1"), mg.PROBLEM_CHANCE
+    try:
+        db.set_setting("household_scale", "1")
+        mg.PROBLEM_CHANCE = 0
+        ad_ = mg.ads()
+        check(not mg.enabled() and not mg.buy(g1, ad_[0]["ad"])[0] and 'id="mg-off"' in c.get("/my-garage").get_data(as_text=True) and 'href="/my-garage"' not in c.get("/bank").get_data(as_text=True), "off to start")
+        db.set_setting("my_garage_on", "1")
+        check(ad_ == mg.ads() and [a_["ad"] for a_ in ad_] != [a_["ad"] for a_ in mg.ads(bank.next_payday() + 60)] and len({a_["name"] for a_ in ad_}) == 6
+              and all(abs(a_["price"] / a_["usual"] - 1) <= mg.AD_SPREAD + 0.005 for a_ in ad_), "six ads, the same all week, new on Friday, near the usual price")
+        check("short" in mg.buy(g1, ad_[0]["ad"])[1] and not mg.owned(g1) and bank.balance(g1) == 0, "no money, no vehicle")
+        economy.post("earnings", 60000, "test", account="driver", user_id=g1)
+        check(not mg.buy(g1, "nope")[0] and not mg.buy(g1, "2020-01-03:0")[0] and bank.balance(g1) == 60000, "an old or made-up ad buys nothing")
+        check(mg.buy(g1, ad_[0]["ad"])[0] and bank.balance(g1) == round(60000 - ad_[0]["price"], 2) and mg.info(g1)["stored"] == 1 and mg.weekly(g1) == 20, "bought a motorcycle: $5 insurance and $15 storage a week")
+        check("already bought" in mg.buy(uid, ad_[0]["ad"])[1] and "storage spot is taken" in mg.buy(g1, ad_[1]["ad"])[1], "it's gone from the ads, and one storage spot holds one")
+        db.insert("homes", user_id=g1, kind="family", game="ats", city="Denver", price=120000, down=120000, next_due=4e9, seed="x", created_at=_time.time())
+        check(mg.info(g1)["room"] == 2 and mg.weekly(g1) == 5, "a family house has 3 spots, so no storage")
+        check(mg.buy(g1, ad_[2]["ad"])[0] and mg.buy(g1, ad_[3]["ad"])[0] and "garage is full" in mg.buy(g1, ad_[4]["ad"])[1], "and no more than 3")
+        db.ex("UPDATE homes SET rented_at=1 WHERE user_id=?", (g1,))
+        check(mg.info(g1)["stored"] == 3 and mg.weekly(g1) == 5 + 10 + 10 + 45 and len(mg.owned(g1)) == 3, "home rented out: they go to storage, none is lost")
+        db.ex("UPDATE homes SET rented_at=NULL WHERE user_id=?", (g1,))
+        v_ = mg.owned(g1)[0]
+        b_ = bank.balance(g1)
+        check(mg.work(g1, v_["id"])[0] and bank.balance(g1) == b_ - 500 and not mg.work(g1, v_["id"])[0] and not mg.work(g1, gcar_()["id"])[0] and bank.balance(g1) == b_ - 500, "a stage is paid once, one vehicle at a time")
+        check("in pieces" in mg.sell(g1, v_["id"])[1] and not mg.sell(uid, v_["id"])[0] and not mg.work(uid, v_["id"])[0], "not sold while in pieces, and never by somebody else")
+        n_ = len(gtell_())
+        mg.process(_time.time() + 4.9 * 86400)
+        check(mg.owned(g1)[0]["stage"] == 0, "not done before 5 days")
+        mg.process(_time.time() + 5.1 * 86400), mg.process(_time.time() + 5.1 * 86400)
+        check(mg.owned(g1)[0]["stage"] == 1 and len(gtell_()) == n_ + 1 and "engine done. Next: body, $500.00." in gtell_()[-1], f"then done, told once ({gtell_()[-1]})")
+        mg.PROBLEM_CHANCE = 1
+        check(mg.info(g1)["rows"][0]["cost"] == 750 and "hidden problem" in c.get(f"/my-garage?driver={g1}").get_data(as_text=True), "a hidden problem costs half as much again, and shows before it's paid")
+        mg.PROBLEM_CHANCE = 0
+        for _ in range(3):
+            mg.work(g1, v_["id"]), gdone_()
+        v_ = mg.owned(g1)[0]
+        check(v_["stage"] == 4 and v_["spent"] == 2000 and "is finished!" in gtell_()[-1] and not mg.work(g1, v_["id"])[0] and 3750 <= mg.value(v_) <= 6250, "four stages: finished, worth 25% around $5,000")
+        check(v_["name"] in c.get(f"/drivers/{g1}").get_data(as_text=True), "it shows on their driver page")
+        db.set_setting("household_scale", "2")
+        check(mg.value(mg.owned(g1)[0]) == mg.value(v_) and mg.ads()[0]["usual"] == 5000, "raising Household costs changes the ads, not what they own")
+        db.set_setting("household_scale", "1")
+        b_, val_ = bank.balance(g1), mg.value(v_)
+        check(mg.sell(g1, v_["id"])[0] and not mg.sell(g1, v_["id"])[0] and bank.balance(g1) == round(b_ + val_, 2), "sold once, for its value")
+        db.ex("UPDATE hobby_bills SET next_due=? WHERE user_id=?", (bank.last_payday() - 14 * 86400, g1))
+        b_ = bank.balance(g1)
+        bank.process(), bank.process()
+        check(bank.balance(g1) == b_ - 60 and db.val("SELECT next_due FROM hobby_bills WHERE user_id=?", (g1,)) == bank.next_payday(), "three missed Fridays of insurance are paid once each")
+        for r_ in mg.owned(g1):
+            check(mg.value(r_) == round(r_["usual"] * 0.8, 2) and mg.sell(g1, r_["id"])[0], "sold untouched: 80% of its usual price")
+        db.ex("UPDATE hobby_bills SET next_due=1 WHERE user_id=?", (g1,))
+        b_ = bank.balance(g1)
+        mg.process()
+        check(bank.balance(g1) == b_ and not db.val("SELECT 1 FROM hobby_bills WHERE user_id=?", (g1,)), "nothing owned, nothing charged")
+        economy.post("earnings", 9000, "test", account="driver", user_id=uid)
+        r_ = post("/my-garage/buy", {"ad": ad_[1]["ad"]}, follow_redirects=True).get_data(as_text=True)
+        o_ = mg.owned(uid)
+        check("is yours for" in r_ and 'id="mg-mine"' in r_ and len(o_) == 1 and 'id="my-garage"' in c.get("/bank").get_data(as_text=True), "bought on the page, shown on My Bank")
+        check("has started" in post(f"/my-garage/{o_[0]['id']}/work", {}, follow_redirects=True).get_data(as_text=True), "a stage started on the page")
+        db.ex("UPDATE hobby_vehicles SET work_until=NULL WHERE user_id=?", (uid,))
+        r_ = post(f"/my-garage/{o_[0]['id']}/sell", {}, follow_redirects=True).get_data(as_text=True)
+        check("Sold the" in r_ and 'id="mg-past"' in r_ and not mg.owned(uid), "and sold there")
+        check({"hobby", "hobby sale"} <= set(_hsm.DRIVER_KEPT), "a linked save game keeps the money")
+        mg.PROBLEM_CHANCE = chance_
+        gains_ = []
+        for i_ in range(4000):
+            r_ = {"seed": f"s{i_}", "parts": 20000, "usual": 22000, "worth": 45500, "stage": 4}
+            gains_.append(mg.value(r_) - 22000 - sum(mg.stage_cost(r_, s_) for s_ in range(4)))
+        check(500 < sum(gains_) / len(gains_) < 2500 and 0.45 < sum(g_ > 0 for g_ in gains_) / len(gains_) < 0.65, f"a big rig makes a little on average and often loses ({sum(gains_) / len(gains_):.0f})")
+    finally:
+        mg.PROBLEM_CHANCE = chance_
+        db.set_setting("my_garage_on", "0")
+        db.set_setting("household_scale", scale_)
+        db.ex("DELETE FROM homes WHERE user_id=?", (g1,))
+
     print("Taxes: income tax on paydays, the company's yearly return, the driver's tax summary")
     from fmpro import taxes as tx, economy as _txe
     _cu2("taxuser", "Tax User", "taxuser1234", role="driver")

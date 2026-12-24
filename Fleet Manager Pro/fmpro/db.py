@@ -284,6 +284,7 @@ DEFAULT_SETTINGS = {
     "household_scale": "1",                              # household costs x this
     "household_home_bonus": "100",                       # paid on payday when the week's last drive ended at home
     "homes_on": "0",                                     # drivers can buy a home of their own (house.py)
+    "my_garage_on": "0",                                 # drivers can buy and restore hobby vehicles (mygarage.py)
     "vacations_on": "0",                                 # drivers can pay for a trip (vacations.py)
     "surprises_on": "0", "surprises_limit": "4000",       # now and then the furnace quits (surprises.py)
     "medcard_on": "0", "medcard_block": "0", "medcard_company": "0", "medcard_cost": "120",      # medical cards (medcard.py)
@@ -412,7 +413,8 @@ def init(path):
     household.init()
     from . import house
     house.init()
-    from . import medcard, surprises, vacations
+    from . import medcard, mygarage, surprises, vacations
+    mygarage.init()
     vacations.init()
     surprises.init()
     medcard.init()

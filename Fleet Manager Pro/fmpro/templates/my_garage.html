@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf, stat %}
+{% block title %}My Garage{% endblock %}
+{% block head %}<style>
+.mg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:10px}
+.mg-ad{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.mg-ad .cost{font-weight:700;font-size:18px;font-variant-numeric:tabular-nums}
+.mg-ad form{margin-top:auto;padding-top:8px}
+.mg-v{padding:14px 0;border-top:1px solid var(--line)}
+.mg-v:first-of-type{border-top:0}
+</style>{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ 'My Garage' if mine else who.display_name ~ ': garage' }}</h1>
+  <p>Buy an old vehicle from your bank account, restore it, then keep it or sell it.</p></div>
+  <div class="actions"><a class="btn" href="/bank{{ '' if mine else '?driver=' ~ who.id }}">{{ icon('money') }} Bank</a></div></div>
+{% if not mine %}<div class="flash info" style="margin-bottom:16px">You're looking at {{ who.display_name }}'s garage. Only they can change it.</div>{% endif %}
+{% if not on %}<div class="flash info" id="mg-off" style="margin-bottom:16px">My Garage is off in this company.{% if g.rows %} The vehicles already bought carry on.{% endif %}{% if can('owner') %} <a href="/settings?tab=economy">Turn it on in Settings, Economy</a>{% endif %}</div>{% endif %}
+
+{% if g.rows %}<div class="grid g3" style="margin-bottom:16px" id="mg-stats">
+  {{ stat('Worth today', g.worth|money(2), (g.rows|length) ~ (' vehicle' if g.rows|length == 1 else ' vehicles')) }}
+  {{ stat('Every Friday', g.weekly|money(2), 'insurance' ~ (' and storage' if g.stored else '')) }}
+  {{ stat('Room at home', g.spots, (g.stored ~ ' in storage at ' ~ (storage|money(2)) ~ ' a week each') if g.stored else (g.room ~ ' free')) }}
+</div>
+<div class="card" id="mg-mine" style="margin-bottom:16px"><h2>{{ 'Your vehicles' if mine else 'Vehicles' }}</h2>
+  {% for v in g.rows %}<div class="mg-v"><div class="between" style="gap:10px;flex-wrap:wrap"><div><b>{{ v.name }}</b> {% if v.done %}<span class="badge ok">finished</span>{% elif v.working %}<span class="badge info">{{ v.now|lower }} until {{ v.work_until|dt('%b %d, %H:%M') }}</span>{% endif %}
+    <div class="small muted">Sells for {{ v.value|money(2) }} today. {{ 'You' if mine else 'They' }} put in {{ v.put_in|money(2) }}.{% if not v.done %} Usually worth {{ v.worth|money(2) }} when finished.{% endif %}</div></div>
+    {% if mine and not v.working %}<div class="row" style="gap:8px;flex-wrap:wrap">
+      {% if not v.done %}<form method="post" action="/my-garage/{{ v.id }}/work">{{ csrf() }}<button class="btn sm primary"{% if g.busy %} disabled title="One vehicle at a time"{% endif %}>{{ v.now }}: {{ v.cost|money(2) }}</button></form>{% endif %}
+      <form method="post" action="/my-garage/{{ v.id }}/sell">{{ csrf() }}<button class="btn sm" data-confirm="Sell the {{ v.name }} for {{ v.value|money(2) }}?">Sell</button></form></div>{% endif %}</div>
+    <div class="bar navy" style="margin:8px 0 4px" role="img" aria-label="{{ v.stage }} of {{ stages|length }} stages done"><i style="width:{{ (v.stage / stages|length * 100)|round }}%"></i></div>
+    <div class="small muted">{{ v.stage }} of {{ stages|length }} stages done.{% if not v.done and not v.working and v.problem %} <span class="neg">The {{ v.now|lower }} has a hidden problem, so it costs half as much again.</span>{% endif %}</div></div>{% endfor %}</div>{% endif %}
+
+{% if mine and on %}<div class="card" id="mg-ads" style="margin-bottom:16px"><h2>For sale this week</h2>
+  <p class="small muted">Bank balance {{ balance|money(2) }}, savings {{ saved|money(2) }}. New ads on {{ until|dt('%A, %b %d') }}.</p>
+  {% if not g.room %}<p class="small" id="mg-full">{% if g.spots %}Your garage is full. Sell a vehicle, or move to a bigger home.{% else %}Your storage spot is taken.{% endif %}</p>{% elif not g.spots %}<p class="small" id="mg-storage">Without a home of your own that you live in, you can rent one storage spot for {{ storage|money(2) }} a week.{% if homes_on %} <a href="/house">A house</a> has room for 1 to 6.{% endif %}</p>{% endif %}
+  <div class="mg-grid">{% for a in ads %}<div class="mg-ad"><b>{{ a.name }}</b><span class="small muted">{{ a.type }}</span><span class="cost">{{ a.price|money }}</span>
+    <span class="small">Parts about {{ a.parts|money }}</span><span class="small">Usually worth {{ a.worth|money }} when finished</span><span class="small">Insurance {{ a.insurance|money(2) }} a week</span>
+    {% if a.gone %}<span class="small muted" style="margin-top:auto;padding-top:8px">Sold</span>{% else %}<form method="post" action="/my-garage/buy">{{ csrf() }}<input type="hidden" name="ad" value="{{ a.ad }}"><button class="btn sm"{% if not g.room %} disabled{% endif %} data-confirm="Buy the {{ a.name }} for {{ a.price|money }}?" aria-label="Buy the {{ a.name }}">Buy</button></form>{% endif %}</div>{% endfor %}</div>
+  <p class="small muted" style="margin:12px 0 0">Each of the four stages takes {{ days }} real days. A finished vehicle can turn out worth up to 25% more or less than usual, so you can lose money on one.</p></div>{% endif %}
+{% if not g.rows and not (mine and on) %}<div class="card" style="margin-bottom:16px"><p class="empty">No vehicles.</p></div>{% endif %}
+
+{% if past %}<div class="card flush" id="mg-past"><div class="card-head pad"><h2>Sold</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Vehicle</th><th>Sold</th><th class="num">Put in</th><th class="num">Sold for</th><th class="num">Result</th></tr></thead><tbody>
+  {% for p in past %}{% set r = p.sold_for - p.price - p.spent %}<tr><td>{{ p.name }}</td><td class="small">{{ p.sold_at|dt('%b %d, %Y') }}</td><td class="num">{{ (p.price + p.spent)|money(2) }}</td><td class="num">{{ p.sold_for|money(2) }}</td><td class="num {{ 'neg' if r < 0 else 'pos' }}">{{ r|money(2) }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+{% endblock %}

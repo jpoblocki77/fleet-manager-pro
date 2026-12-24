@@ -104,6 +104,15 @@ GUIDES = {
         ("admin", "The team's cards shows who needs one. An exam you add on Driver Records counts too."),
         ("owner", "Turn cards on in Settings, Compliance, and choose who pays and whether drivers without one are held back."),
     ],
+    "my_garage": [
+        "Buy a vehicle from this week's ads. The list changes every Friday, and a vehicle someone buys is gone.",
+        "Restore it in four stages: engine, body, paint and interior. You pay for a stage when you start it, and it takes 5 real days. Work on one vehicle at a time.",
+        "Now and then a stage has a hidden problem and costs half as much again. You see that before you pay.",
+        "Sell it whenever nobody is working on it. You only learn what it's really worth once it's finished: up to 25% more or less than usual.",
+        "A home you live in has room: 1 for a mobile home or condo, 3 for a family house, 6 for a ranch. Otherwise you rent one storage spot.",
+        "Insurance and storage come out every Friday. These vehicles are for fun: driving pays much better.",
+        ("owner", "Turn it on in Settings, Economy. Prices follow Household costs there."),
+    ],
     "vacations": [
         "Pick a trip and its first day, then press Book. The price comes out of your bank account; savings make up what it lacks.",
         "Your time off is booked with it, so dispatch won't give you loads. These are real days, not game days.",

@@ -76,6 +76,8 @@ TABLES = {
     "hos_logs": (MERGE, {"user_id": U, "truck_id": T}),
     "hos_violations": (MERGE, {"user_id": U}),
     "homes": (MERGE, {"user_id": U}),
+    "hobby_bills": (MERGE, {"user_id": U}),
+    "hobby_vehicles": (MERGE, {"user_id": U}),
     "vacations": (MERGE, {"user_id": U, "time_off_id": "time_off"}),
     "surprise_draws": (MERGE, {"user_id": U}),
     "surprises": (MERGE, {"user_id": U}),

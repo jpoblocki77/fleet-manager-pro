@@ -74,6 +74,7 @@
         <div class="field"><label>Note</label><textarea name="note" maxlength="1000" rows="2"></textarea></div>
         <button class="btn sm primary">Save {{ reviews.quarter_label(sg.quarter) }} review</button></form>{% endif %}
     </div>{% endif %}{% endif %}
+    {% if restored %}<div class="card" id="restored"><h2>Restored vehicles</h2><ul class="feed">{% for v in restored %}<li><span>{{ v.name }}</span></li>{% endfor %}</ul></div>{% endif %}
     {% if souvenirs %}<div class="card" id="souvenirs"><h2>Souvenirs</h2><ul class="feed">{% for s in souvenirs[:8] %}<li><span>{{ s.souvenir }}</span><span class="small muted" style="margin-left:auto">{{ s.name }}</span></li>{% endfor %}</ul></div>{% endif %}
     {% if is_self or can('admin') or time_off %}<div class="card" id="time-off"><h2>Time off</h2>
       {% for t in time_off %}<div class="between small" style="padding:4px 0"><span><b>{{ t.start_day }}</b>{% if t.end_day != t.start_day %} to <b>{{ t.end_day }}</b>{% endif %}{% if t.note %} · {{ t.note }}{% endif %}{% set pu = pto.for_stretch(t.id) %}{% if pu %} · <span class="badge ok">{{ pu.days }} paid day{{ 's' if pu.days != 1 }}{{ ' (paid)' if pu.paid_at }}</span>{% endif %}</span>
