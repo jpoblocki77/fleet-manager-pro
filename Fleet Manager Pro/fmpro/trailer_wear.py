@@ -73,7 +73,10 @@ def _adopt(uid, t, game, now):
     row = next((r for r in free if plate and (r["plate"] or "").strip().lower() == plate.strip().lower()), None)
     if not row and body:
         kinds = _type_labels(body)
-        row = next((r for r in free if not (r["plate"] or "").strip() and (r["body_type"] or "").strip().lower() in kinds), None)
+        same = [r for r in free if not (r["plate"] or "").strip() and (r["body_type"] or "").strip().lower() in kinds]
+        row = next((r for r in same if _maker_fits(r, t)), None)
+        if not row and len(same) == 1 and _runs_company(uid):   # the only one it can be, for those who add the trailers
+            row = same[0]
     seen = dict(game_trailer_id=gid, plate=plate, wear_user=uid, wear_game=game, last_seen=now)
     if row:
         db.update("trailers", row["id"], **seen)
@@ -89,6 +92,16 @@ def _adopt(uid, t, game, now):
     else:
         return None
     return db.one("SELECT * FROM trailers WHERE id=?", (tid,))
+
+
+def _maker_fits(row, t):
+    """The game's trailer is of the make on the Fleet page: another driver's trailer of the same type isn't this one."""
+    make = (row["brand"] or "").strip().lower()
+    return bool(make) and make in " ".join(str(t.get(k) or "") for k in ("id", "brand_id", "brand", "name")).lower()
+
+
+def _runs_company(uid):
+    return db.val("SELECT role FROM users WHERE id=?", (uid,)) in ("owner", "admin")
 
 
 def _options():

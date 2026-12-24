@@ -7197,9 +7197,9 @@ def main():
         _ts = {}
         _tt = [_time.time()]
 
-        def _hook(wear=(0, 0, 0), clock=1000, secs=30, uid=_boss40, st=None, plate="TRL 1", gid="scs.reefer", **job):
+        def _hook(wear=(0, 0, 0), clock=1000, secs=30, uid=_boss40, st=None, plate="TRL 1", gid="scs.reefer", brand="SCS", **job):
             """The game shows this trailer hooked up for `secs` seconds."""
-            fr_ = [{"attached": True, "id": gid, "license_plate": plate, "body_type": "refrigerated", "brand": "SCS",
+            fr_ = [{"attached": True, "id": gid, "license_plate": plate, "body_type": "refrigerated", "brand": brand,
                     "name": "", "wear_chassis": wear[0], "wear_wheels": wear[1], "wear_body": wear[2]}]
             for _ in range(int(secs)):
                 _tt[0] += 1
@@ -7217,14 +7217,24 @@ def main():
         _hook((0.3, 0.3, 0.3), on_job=True, job_market="quick_job", plate="GAME 2", gid="scs.other")
         check(db.val("SELECT COUNT(*) FROM trailers") == _n_tr and _tr()["wear_user"] is None,
               "a freight-market or quick-job trailer is the game's: not added, not linked")
+        _hook((0.0001, 0.0008, 0.0001), plate="24K  6KX", gid="vehicle.hhf.box", brand="", uid=_d40, st={})
+        _dane = db.one("SELECT * FROM trailers WHERE plate='24K  6KX'")
+        check(_dane and _dane["auto_detected"] == 1 and _tr()["wear_user"] is None,
+              "another make of the same type, pulled by a driver, is added as its own trailer, not mixed up with the company's")
+        db.ex("DELETE FROM trailers WHERE plate='24K  6KX'")
         _hook((0.05, 0.04, 0.02), secs=10)
         check(_tr()["wear_user"] is None, "a trailer isn't linked in its first moments")
+        check("Not hooked up yet" in c.get("/fleet").get_data(as_text=True), "Fleet & Garages says it hasn't been hooked up yet")
         _hook((0.05, 0.04, 0.02))
         check(_tr()["plate"] == "TRL 1" and _trw.pct(_tr()) == 11.0 and db.val("SELECT COUNT(*) FROM trailers") == _n_tr,
               "the player's own trailer is linked to the one added by hand (same type), with its wear")
         _hook((0.05, 0.04, 0.02), on_job=True, job_market="cargo_market")
         _hook((0.02, 0, 0), plate="TRL 2", gid="scs.second", st={})
         _new_t = db.one("SELECT * FROM trailers WHERE plate='TRL 2'")
+        _mod = db.insert("trailers", name="My reefer", brand="SCS", body_type="Refrigerated (reefer)", created_at=_n40)
+        _hook((0.02, 0, 0), plate="KRB", gid="krone.krb", brand="Krone", st={})
+        check(db.val("SELECT plate FROM trailers WHERE id=?", (_mod,)) == "KRB", "the Owner's own trailer links to the only one it can be, whatever its make")
+        db.ex("DELETE FROM trailers WHERE id=?", (_mod,))
         check(_new_t and _new_t["auto_detected"] == 1 and _new_t["body_type"] == "Refrigerated (reefer)", "another one is added by itself")
         check(db.val("SELECT COUNT(*) FROM trailers") == _n_tr + 1, "and nothing is added twice")
         check("11.0%" in c.get("/fleet").get_data(as_text=True), "Fleet & Garages shows the trailer's wear")
