@@ -213,12 +213,13 @@ def build():
              "<b>Upload the zip</b> to the cloud server (AnyDesk / Remote Utilities) and unzip it into the "
              "<font face='Courier'>Fleet Manager License Host</font> folder there. It only adds files under "
              "<font face='Courier'>updates\\</font>. No restart is needed.",
-             "<b>Publish the new GitHub release</b> (the zip named Fleet-Manager-Pro-Windows.zip, so the website's download "
-             "button gets it) and upload the website's index.html, then commit the release "
-             "notes and push."]))
+             "<b>Upload the website's</b> index.html and whats-new.html. Ship Update has already published the release "
+             "notes: a GitHub release with the download (the website's button gets it) and a post on Discord. For that, "
+             "push the version's source to GitHub before you ship."]))
     a(Paragraph("From a terminal:", P))
     a(Paragraph('python "Ship Update.py" --notes "Adds X, fixes Y"<br/>'
                 'python "Ship Update.py" --dry-run        (just show what it would do)<br/>'
+                'python "Ship Update.py" --notes-only     (only publish the release notes again)<br/>'
                 'python "Ship Update.py" --only-public    (skip the older buyer channels)', CODE))
     a(Paragraph("<b>Tip:</b> the older buyer channels come from the server when License Manager can reach it, "
                 "otherwise from <font face='Courier'>Buyer Builds (PRIVATE).csv</font>.", TIP))

@@ -7,7 +7,9 @@ Fleet Manager Pro is free, so there is one build: the public copy. This
      the Setup, so their uninstaller stays current; older buyer copies moved to it with 1.5.29 or newer), puts a copy in the
      website's downloads folder (..\..\Website\downloads) when that folder is there, writes the new version,
      size and SHA-256 fingerprint into the website's index.html, and rebuilds Website.zip,
-  4. packs  Build Output\updates-for-cloud-<version>-<date>.zip  - everything the cloud server needs.
+  4. packs  Build Output\updates-for-cloud-<version>-<date>.zip  - everything the cloud server needs,
+  5. publishes the release notes (release_notes.py): the notes on GitHub, and a GitHub release with the Setup and the
+     zip, which also posts the notes to Discord. With --beta only the notes file goes on GitHub.
 Then upload that zip's updates\ folder to the server's License Host folder (and the website, for the new download),
 and send the new Setup to Microsoft (microsoft.com/wdsi/filesubmission) so Defender stops flagging it.
 
@@ -16,8 +18,12 @@ and send the new Setup to Microsoft (microsoft.com/wdsi/filesubmission) so Defen
     python "Ship Update.py" --dry-run                          just show what it would do
     python "Ship Update.py" --keys FMP-AAAA-...                public + an older copy's channel, by hand
     python "Ship Update.py" --no-installer                     skip step 3
+    python "Ship Update.py" --no-publish-notes                 skip step 5
+    python "Ship Update.py" --notes-only                       only step 5, for the version already shipped
+                                                               (add --beta for the beta's notes)
 
-Bump Fleet Manager Pro\VERSION FIRST, or nobody is offered the update.
+Bump Fleet Manager Pro\VERSION FIRST, or nobody is offered the update. For a public version, push its source to GitHub
+first too: the release is made from it, and shipping stops before the build when it isn't there.
 """
 import argparse
 import csv
@@ -32,6 +38,9 @@ import sys
 import zipfile
 
 DEV = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, DEV)
+import release_notes  # noqa: E402  # next to this file
+
 BUILD_OUTPUT = os.path.join(os.path.dirname(DEV), "Build Output")
 BUILD_SCRIPT = os.path.join(DEV, "Build Public Copy.py")
 INSTALLER_SCRIPT = os.path.join(DEV, "Build Installer.py")
@@ -318,15 +327,41 @@ def pack_cloud(ver, tags, label=""):
     return out
 
 
+def publish_notes(ver, beta):
+    """The last step of both ship routines. Returns what went wrong, or None."""
+    tag = channel_tag("--beta" if beta else "--public")
+    return release_notes.step(beta, dev=DEV, ver=ver, tag=tag, setup=SETUP, app_zip=os.path.join(BUILD_OUTPUT, PUBLIC_ZIP),
+                              package=os.path.join(UPDATES, tag, f"Fleet Manager Pro {ver}.zip"),
+                              main_folder=os.path.dirname(os.path.dirname(DEV)))
+
+
+def notes_only(a, ver):
+    """--notes-only: publish the notes of the version that was already shipped, without building anything."""
+    what = "beta notes on GitHub" if a.beta else "GitHub release and Discord post"
+    print(f"Publish the release notes of Fleet Manager Pro {ver}: {what}")
+    if a.dry_run:
+        print("\n(dry run - nothing done)")
+        return
+    if not a.yes and input("\nPublish them? Everyone can see them. [y/N] ").strip().lower() not in ("y", "yes"):
+        print("Cancelled.")
+        return
+    err = publish_notes(ver, a.beta)
+    if err:
+        sys.exit(f"  FAIL  release notes  - {err}")
+
+
 def ship_beta(a, ver):
     """--beta: build the beta testers' copy (the BETA build tag, its own update channel), publish it to that channel
-    only, make the beta Setup and a beta cloud zip. The public channel, the website and GitHub are left alone, and
-    fmpro/changelog.json is put back afterwards so beta notes don't reach the public What's new."""
+    only, make the beta Setup and a beta cloud zip, and put the notes file on GitHub. The public channel and the website
+    are left alone, there is no GitHub release, and fmpro/changelog.json is put back afterwards so beta notes don't reach the public What's new."""
     tag = channel_tag("--beta")
     print(f"Ship Fleet Manager Pro {ver} to the BETA TESTERS")
-    print(f"  Channel: beta only ({tag[:9]}...)  - the public channel, website and GitHub are not touched")
-    print("  Then: " + ("the beta Setup, " if not a.no_installer else "") + "the beta cloud upload zip")
+    print(f"  Channel: beta only ({tag[:9]}...)  - the public channel and website are not touched")
+    print("  Then: " + ("the beta Setup, " if not a.no_installer else "") + "the beta cloud upload zip"
+          + ("" if a.no_publish_notes else ", the release notes on GitHub"))
     problems = [p for p in preflight(ver, a.notes) if "website differ" not in p]   # the website isn't touched
+    if not a.no_publish_notes:
+        problems += release_notes.ready(DEV, beta=True)
     if problems:
         print("\nPre-ship check:")
         for p in problems:
@@ -375,6 +410,14 @@ def ship_beta(a, ver):
         except Exception as e:
             failed.append(("cloud zip", f"error: {e}"))
 
+    notes_done = False
+    if not a.no_publish_notes and not err:
+        print("\n[5] Release notes")
+        e = publish_notes(ver, beta=True)
+        notes_done = not e
+        if e:
+            failed.append(("release notes", e))
+
     print("\n" + "=" * 60)
     print(f"  Fleet Manager Pro {ver} beta: " + ("published to the beta channel." if not err else "NOT published."))
     for who, e in failed:
@@ -388,7 +431,7 @@ def ship_beta(a, ver):
     if setup_ok:
         print("   2. New testers: send them the beta Setup (installing it over the public copy keeps their data).")
         print("      Testers already on the beta get this version as an ordinary update.")
-    print("   Nothing to commit and no GitHub release for a beta.")
+    print("   " + ("The notes are on GitHub. " if notes_done else "") + "A beta gets no GitHub release or Discord post.")
     if failed or setup_ok is False:
         sys.exit(1)
 
@@ -407,11 +450,17 @@ def main():
     ap.add_argument("--yes", action="store_true", help="don't ask before starting")
     ap.add_argument("--force", action="store_true", help="ship even when the pre-ship check finds a problem")
     ap.add_argument("--beta", action="store_true",
-                    help="ship to the beta testers only: their own channel and Setup; no public channel, website or "
-                         "GitHub release")
+                    help="ship to the beta testers only: their own channel and Setup, and the notes file on GitHub; no "
+                         "public channel, website or GitHub release")
+    ap.add_argument("--no-publish-notes", action="store_true",
+                    help="don't publish the release notes (GitHub, and Discord for a public version)")
+    ap.add_argument("--notes-only", action="store_true",
+                    help="only publish the release notes of the version already shipped; builds nothing")
     a = ap.parse_args()
     if a.beta and (a.keys or a.stock):
         sys.exit("--beta ships to the beta testers only: leave out --keys and --stock.")
+    if a.notes_only and (a.no_publish_notes or a.notes or a.notes_file):
+        sys.exit("--notes-only publishes the notes the version was shipped with: leave out the other notes options.")
     if a.notes_file:
         with open(a.notes_file, "rb") as fh:
             raw = fh.read()
@@ -423,6 +472,8 @@ def main():
         a.notes = "\n\n".join("- " + line for line in note_lines(a.notes))   # a blank line between features
 
     ver = version()
+    if a.notes_only:
+        return notes_only(a, ver)
     if a.beta:
         return ship_beta(a, ver)
     # The public channel only. Older buyer copies moved to it when they installed 1.5.29 or newer, so their old
@@ -443,8 +494,13 @@ def main():
           + ("  + stock" if a.stock else ""))
     for k in keys:
         print(f"    - {k[:8]}...")
-    print("  Then: " + ("the installer, " if not a.no_installer else "") + "the cloud upload zip")
+    if a.no_installer:
+        a.no_publish_notes = True           # a GitHub release needs the Setup
+    print("  Then: " + ("the installer, " if not a.no_installer else "") + "the cloud upload zip"
+          + ("" if a.no_publish_notes else ", the release notes (GitHub release and Discord)"))
     problems = preflight(ver, a.notes)
+    if not a.no_publish_notes:
+        problems += release_notes.ready(DEV, beta=False)
     if problems:
         print("\nPre-ship check:")
         for p in problems:
@@ -514,6 +570,14 @@ def main():
     except Exception as e:
         failed.append(("cloud zip", f"error: {e}"))
 
+    notes_done = False
+    if not a.no_publish_notes:
+        print("\n[5] Release notes")
+        e = publish_notes(ver, beta=False) if setup_ok and "--public" in done else "not published: see the failure above."
+        notes_done = not e
+        if e:
+            failed.append(("release notes", e))
+
     print("\n" + "=" * 60)
     print(f"  Fleet Manager Pro {ver}: {len(done)} of {len(todo)} channels published.")
     for who, err in failed:
@@ -526,13 +590,14 @@ def main():
         print("      License Host folder there (it only adds files under updates\\).")
     if setup_ok and os.path.isdir(WEBSITE_DOWNLOAD):
         print("   2. Upload the website's index.html (new version, size and SHA-256), features.html and whats-new.html.")
-        print("      The download itself is the GitHub release (step 3): no need to upload the Setup.")
+        print("      The download itself is the GitHub release: no need to upload the Setup.")
     if setup_ok:
         print(f"   *. Send the new Setup to Microsoft so Defender doesn't flag it: {WDSI}")
         print(f"      (choose 'Software developer', then 'Incorrectly detected'; file: {SETUP})")
-    print("   3. Commit the release notes (Fleet Manager License Host\\updates\\...\\notes-*.txt and")
-    print("      Fleet Manager Pro\\fmpro\\changelog.json), push, and make the")
-    print("      GitHub release with the Setup and the zip: the website's Download button always takes the latest one.")
+    if notes_done:
+        print("   The release notes, the GitHub release and the Discord post are done.")
+    else:
+        print("   3. The release notes aren't published. When that's sorted out:  " + release_notes.AGAIN.format(""))
     if failed or setup_ok is False:
         sys.exit(1)
 

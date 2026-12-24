@@ -38,10 +38,13 @@ python tests\security_test.py
 python tests\fuzz_test.py
 ```
 
-All three must say **ALL PASSED**. Then bump `Fleet Manager Pro\VERSION`, double-click `Ship Update.bat`, upload the
+All three must say **ALL PASSED**. Then bump `Fleet Manager Pro\VERSION`, commit and push, and double-click
+`Ship Update.bat` (`Ship Beta.bat` for the beta testers). It also publishes the release notes: a GitHub release with the
+download and a Discord post, or for a beta only the notes file on GitHub. Then upload the
 `updates-for-cloud-...zip` it makes to the cloud server (unzip into its License Host folder), upload the website's
 `index.html` and `features.html` (the download itself is the GitHub release, so the Setup isn't uploaded), refresh the guides (`python tools\make_install_guide.py`,
 `make_install_page.py`, `make_features_page.py`, `make_author_guide.py`), commit and push.
+If only the notes failed (GitHub down): `python "Ship Update.py" --notes-only`, with `--beta` for a beta.
 After a game update or new DLC run `python tools\build_cargo.py`.
 
 A version with a serious bug: `python update_notice.py 1.5.30-beta "message"` in the License Host folder, then upload
