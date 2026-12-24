@@ -1,0 +1,27 @@
+- Back up first: this version adds to your company's database, so make a backup in System & Backups before you install it
+
+- Maintenance page: see what each truck needs next, plan work orders and track parts and time off the road
+
+- Trailers in the Repair Shop: send your own trailers in like trucks, once you've hooked them up in the game
+
+- Fairer repair bills: no second charge for wear the shop already fixed, and game repairs of it are refunded to your linked save
+
+- Distance page: pick two cities to see the miles, driving time with breaks, fuel cost and cheapest diesel, with up to four stops
+
+- Dispatch distances: open contracts and New contract show how far the trip is
+
+- Fuel card limit: diesel covered by a prepaid fuel contract no longer counts toward it. Drivers charged by mistake earlier aren't paid back automatically
+
+- Driver records: certifications, medical exams, training and scores, with a list of what expires soon
+
+- Terminal pages: each terminal's trucks, drivers, loads and last 12 months, plus suggested cities for new ones
+
+- Branch manager requests: ask for a garage or a truck, and the Owner or a Manager approves
+
+- Terminal rent: now counted in the cash forecast, the Money Calendar and the What-if Planner
+
+- Company buyouts: bought trucks keep their registration and permits
+
+- Hire and fire pop-ups: they no longer go missing, and whoever hires or fires sees them too
+
+- Phones: pages no longer run wider than the screen, and sign-out is easy to reach
