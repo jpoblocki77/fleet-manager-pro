@@ -1,0 +1,7 @@
+- Distance page: pick two cities to see the miles, driving time with breaks and rests, fuel cost and cheapest diesel on the way, and add up to four stops
+
+- Where a distance comes from: the game's own distance from your save when it has one, then your past loads, then an estimate from the map (marked as an estimate)
+
+- Dispatch distances: each open contract shows how far it is, and New contract shows the distance and driving time as you pick the cities
+
+- Cities that share a name: Distance asks for the state, so Springfield, Illinois and Springfield, Missouri aren't mixed up
