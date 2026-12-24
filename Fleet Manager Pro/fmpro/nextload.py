@@ -230,8 +230,9 @@ MAX_MISFIT = 0.25        # ...when the distances agree with the position to with
 NEAREST = 12             # only the nearest placed cities are used: short road distances are the most direct
 
 
-def _pairs(game, offers):
-    """{(city a, city b): road km} (names in lower case, a < b) from the offers' route distances."""
+def _pairs(game, offers, ids=False):
+    """{(city a, city b): road km} (names in lower case, a < b) from the offers' route distances. ids: the game's city
+    ids instead of names, which two cities can share."""
     cities = _names(game)[0]
     seen = {}
     for o, _co, src_city in offers:
@@ -242,8 +243,7 @@ def _pairs(game, offers):
             continue
         if km <= 0 or not dst_city or dst_city == src_city:
             continue
-        a = (cities.get(src_city) or nice(src_city)).lower()
-        b = (cities.get(dst_city) or nice(dst_city)).lower()
+        a, b = (src_city, dst_city) if ids else ((cities.get(c) or nice(c)).lower() for c in (src_city, dst_city))
         if a != b:
             seen.setdefault((a, b) if a < b else (b, a), []).append(km)
     return {k: sorted(v)[len(v) // 2] for k, v in seen.items()}
@@ -919,7 +919,7 @@ def top():
 
 
 # ------------------------------------------------------------------------------------------- road distances
-_pair_cache = {}     # game -> (save path, save time, {(a, b): km})
+_pair_cache = {}     # game -> (save path, save time, {(a, b): km}, the same by city id)
 
 
 def save_pairs(game):
@@ -937,12 +937,21 @@ def save_pairs(game):
     if hit and hit[0] == s["path"] and hit[1] == s["mtime"]:
         return hit[2]
     try:
-        pairs = _pairs(game, offers_from_save(s["path"]))
+        offers = offers_from_save(s["path"])
+        pairs, by_id = _pairs(game, offers), _pairs(game, offers, ids=True)
     except Exception:  # noqa: BLE001  # a save we can't read just means no road distances
         log.info("road distances: couldn't read %s", s["path"], exc_info=True)
-        pairs = {}
-    _pair_cache[game] = (s["path"], s["mtime"], pairs)
+        pairs, by_id = {}, {}
+    _pair_cache[game] = (s["path"], s["mtime"], pairs, by_id)
     return pairs
+
+
+def save_id_pairs(game):
+    """(save_pairs by the game's city ids, which save they came from)."""
+    if not save_pairs(game):
+        return {}, None
+    hit = _pair_cache[game]
+    return hit[3], hit[:2]
 
 
 def road_km(game, a, b):

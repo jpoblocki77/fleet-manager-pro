@@ -97,6 +97,20 @@
   pick.addEventListener("change", () => { const o = pick.value === "__other"; other.style.display = o ? "" : "none"; other.required = o; if (o) other.focus(); });
   game.addEventListener("change", fill);
   fill();
+  const far = document.getElementById("contract-distance"), src = document.getElementById("src-city"), dst = document.getElementById("dst-city");
+  let asked = 0;
+  function distance() {                            // the drive between the two cities picked (or typed)
+    const v = (s) => s.value === "__other" ? s.parentElement.querySelector("input").value.trim() : s.value;
+    const a = v(src), b = v(dst), n = ++asked;
+    if (!a || !b) { far.textContent = "Pick both cities to see the distance."; return; }
+    far.textContent = "Working out the distance...";
+    fetch("/distance/look?" + new URLSearchParams({ game: game.value, from: a, to: b }))
+      .then((r) => r.ok ? r.json() : Promise.reject(r.status))
+      .then((d) => { if (n === asked) far.textContent = d.ok ? "Distance: " + d.text : d.text; })
+      .catch(() => { if (n === asked) far.textContent = "Couldn't get the distance."; });
+  }
+  [src, dst].forEach((s) => { s.addEventListener("change", distance); s.parentElement.querySelector("input").addEventListener("change", distance); });
+  game.addEventListener("change", distance);
   const PROFILES = {{ profiles|tojson }};
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-togame]");
@@ -118,7 +132,7 @@
 {% block content %}
 <div class="page-head banner banner-dispatch" title="Photo: Rhys Moult / Unsplash">
   <div><h1>Dispatch Board</h1><p>Contracts with bonuses and deadlines. Pick up a matching load in-game and it's linked and completed automatically on delivery.</p></div>
-  <div class="actions"><a class="btn" href="/company-finder" title="Which cities a company is in, and which companies a city has">{{ icon('map') }}Company &amp; City Finder</a><a class="btn" href="/customers">Customer contracts</a>{% if can('dispatcher') %}<button class="btn primary" data-open="new-contract">{{ icon('plus') }}New contract</button>{% endif %}</div>
+  <div class="actions"><a class="btn" href="/company-finder" title="Which cities a company is in, and which companies a city has">{{ icon('map') }}Company &amp; City Finder</a><a class="btn" href="/distance">Distance</a><a class="btn" href="/customers">Customer contracts</a>{% if can('dispatcher') %}<button class="btn primary" data-open="new-contract">{{ icon('plus') }}New contract</button>{% endif %}</div>
 </div>
 {% if profiles.get('ats') or profiles.get('ets2') %}{% set open_ = rows|selectattr('status', 'in', ('open', 'assigned'))|list %}
 <div class="card" id="togame-help" style="border-left:4px solid var(--navy-600);display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap">
@@ -135,7 +149,7 @@
   <tr>
     <td class="muted">{{ c.id }}</td>
     <td><b>{{ c.title }}</b>{% if c.notes %}<div class="small muted">{{ c.notes|truncate(80) }}</div>{% endif %}</td>
-    <td>{% if c.deal %}<span class="badge ok" title="Counts toward the customer contract with {{ c.deal.company }} (+{{ '%g'|format(c.deal.bonus_pct) }}% if on time and clean)">Contract</span> {% endif %}{{ c.source_city or 'Any' }} → <b>{{ c.destination_city }}</b><div class="small faint">{{ c.game|upper }}{% if c.source_company or c.destination_company %} · {{ c.source_company or 'any company' }} {{ rep(c.rep_from) }} → {{ c.destination_company or 'any company' }} {{ rep(c.rep_to) }}{% endif %}</div></td>
+    <td>{% if c.deal %}<span class="badge ok" title="Counts toward the customer contract with {{ c.deal.company }} (+{{ '%g'|format(c.deal.bonus_pct) }}% if on time and clean)">Contract</span> {% endif %}{{ c.source_city or 'Any' }} → <b>{{ c.destination_city }}</b><div class="small faint">{{ c.game|upper }}{% if c.km %} · <a class="contract-km" href="/distance?{{ {'game': c.game, 'from': c.km_from, 'to': c.km_to}|urlencode }}" title="{{ 'Worked out from the map' if c.km_about else 'The game&#39;s own distance'|safe }}">{{ 'about ' if c.km_about }}{{ c.km|dist(0, c.game) }}</a>{% endif %}{% if c.source_company or c.destination_company %} · {{ c.source_company or 'any company' }} {{ rep(c.rep_from) }} → {{ c.destination_company or 'any company' }} {{ rep(c.rep_to) }}{% endif %}</div></td>
     <td>{{ c.cargo or 'Any' }}{% if c.min_mass_t %}<div class="small faint">≥ {{ (c.min_mass_t * 1000)|mass }}</div>{% endif %}</td>
     <td class="num">{{ c.bonus|money }}</td>
     <td>{{ status(c.priority) }}</td>
@@ -164,6 +178,7 @@
       <input name="source_city" maxlength="64" placeholder="City name exactly as the game shows it" style="display:none;margin-top:6px"></div>
     <div class="field"><label>To city *</label><select name="destination_city_pick" id="dst-city" data-city="required" required></select>
       <input name="destination_city" maxlength="64" placeholder="City name exactly as the game shows it" style="display:none;margin-top:6px"></div>
+    <div class="small muted" id="contract-distance" role="status" style="grid-column:1/-1">Pick both cities to see the distance.</div>
     <div class="field"><label>From company</label><select name="source_company_pick" id="src-co" data-company="src-city"></select>
       <input name="source_company" maxlength="64" placeholder="Company name exactly as the game shows it" style="display:none;margin-top:6px"></div>
     <div class="field"><label>To company</label><select name="destination_company_pick" id="dst-co" data-company="dst-city"></select>

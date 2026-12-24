@@ -63,6 +63,12 @@ GUIDES = {
         "Use your browser's Back button to return to the Logbook.",
         "Kudos: on someone else's delivered load, press Give kudos with a short note. Five a day; one per load.",
     ],
+    "distance": [
+        "Type or pick a From city and a To city, then press Get distance. Add a stop for a longer route (up to four).",
+        "The game's distance comes from the job offers in your newest save; From a past load is what the game said when your company took a load on that route.",
+        "Estimate is worked out from the map. It's usually close, but mountains, ferries and short trips can make the real drive longer.",
+        "Some cities share a name, like Springfield: pick the one in the right state.",
+    ],
     "company_finder": [
         "The table lists every company depot in the game: one row per company and city.",
         "Type a company, a city, a state or a country in the box; pick ATS or ETS2 next to it.",
@@ -76,7 +82,8 @@ GUIDES = {
     ],
     "dispatch": [
         "Contracts are jobs the company wants driven.",
-        ("dispatcher", "Press New contract to post one (route, cargo, pay and deadline)."),
+        ("dispatcher", "Press New contract to post one (route, cargo, pay and deadline). Pick both cities and the distance and driving time show."),
+        "Each open contract shows its distance. Press it for the driving time, fuel cost and a map of the route.",
         "Drivers press Claim to take an open contract (Release gives it back).",
         "Pick up the matching load in the game and the contract links up and completes by itself on delivery; Done finishes it by hand.",
         "Send to game puts the contract into your game's freight market so you can pick it up in the truck.",
