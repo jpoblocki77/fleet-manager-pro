@@ -1,0 +1,5 @@
+- Fuel card limit: diesel covered by a prepaid fuel contract no longer counts toward the weekly fuel card limit, so drivers aren't charged for fuel the company already paid for
+
+- Fill-ups a contract only partly covers: just the part paid at the pump goes on the fuel card
+
+- Fuel card used this week: worked out again when you update, leaving out contract diesel. Drivers who were charged by mistake before this update aren't paid back automatically
