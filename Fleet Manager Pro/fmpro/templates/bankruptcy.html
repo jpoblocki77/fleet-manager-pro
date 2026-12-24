@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf %}
+{% block title %}Bankruptcy{% endblock %}
+{% block head %}<style>
+.bk-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-bottom:16px;align-items:start}
+.bk-two table{margin:10px 0}.bk-two form.fields{margin:12px 0 0}
+.bk-two ul{margin:8px 0 12px;padding-left:18px}
+</style>{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Bankruptcy</h1>
+  <p>A way back when the company is far below zero. It never happens by itself: you decide, and you file here.</p></div>
+  <div class="actions"><a class="btn" href="/finance">{{ icon('money') }} Finance</a></div></div>
+{% if not on %}<div class="flash info" id="bk-off" style="margin-bottom:16px">Bankruptcy is off in this company.{% if plan %} The plan you're paying carries on.{% endif %} <a href="/settings?tab=economy">Turn it on in Settings, Economy</a></div>{% endif %}
+
+{% if plan %}<div class="card" id="bk-plan" style="margin-bottom:16px">{% if plan.status == 'failed' %}<h2>The payment plan failed</h2>
+  <p>{{ misses }} payments in a row were missed, with {{ plan.owed|money(2) }} still to pay. Closing out below is the only way left.</p>
+  {% else %}<h2>Payment plan</h2>
+  <p>{{ plan.payment|money(2) }} a week. {{ plan.owed|money(2) }} left of {{ plan.plan|money(2) }}, next payment {{ plan.next_due|dt('%b %d') }}.</p>
+  <div class="bar navy"><i style="width:{{ (1 - plan.owed / plan.plan) * 100 if plan.plan else 100 }}%"></i></div>
+  {% if plan.missed_row %}<p class="neg" style="margin-top:8px"><b>{{ plan.missed_row }} missed in a row.</b> After {{ misses }} the plan fails and closing out is the only way left.</p>{% endif %}
+  <form method="post" action="/bankruptcy/pay-off" style="margin-top:12px">{{ csrf() }}<button class="btn"{% if money.balance < plan.owed %} disabled{% endif %} data-confirm="Pay the remaining {{ plan.owed|money(2) }} now?">Pay off the rest</button></form>
+  <p class="small muted" style="margin:10px 0 0">Until it's paid off the company can't pay dividends or buy other companies.</p>{% endif %}</div>{% endif %}
+
+{% if not (plan and plan.status == 'active') %}
+<div class="card" id="bk-money" style="margin-bottom:16px"><h2>Where the company stands</h2>
+  <table style="max-width:560px"><tbody>
+    <tr><td>Company account</td><td class="num">{{ money.balance|money }}</td></tr>
+    {% if money.reserve %}<tr><td>Emergency reserve</td><td class="num">{{ money.reserve|money }}</td></tr>{% endif %}
+    {% if money.invested %}<tr><td>Investments</td><td class="num">{{ money.invested|money }}</td></tr>{% endif %}
+    {% if money.invoices %}<tr><td>Unpaid invoices</td><td class="num">{{ money.invoices|money }}</td></tr>{% endif %}
+    <tr><td><b>All together</b></td><td class="num"><b class="{{ 'neg' if money.position < 0 }}">{{ money.position|money }}</b></td></tr>
+    <tr><td class="muted">You can file at</td><td class="num muted">{{ (-limit)|money }}</td></tr>
+  </tbody></table>
+  {% if why.closeout %}<p id="bk-why" style="margin:8px 0 0">{{ why.closeout }}</p>{% endif %}
+  {% if money.reserve or money.invested %}<p class="small muted" style="margin:8px 0 0">Filing puts the reserve and investments into the company account first.</p>{% endif %}</div>
+
+{% macro debt(t) %}
+    {% if t.below %}<tr><td>Below zero</td><td class="num">{{ t.below|money }}</td></tr>{% endif %}
+    {% if t.loans %}<tr><td>Company loans</td><td class="num">{{ t.loans|money }}</td></tr>{% endif %}
+    {% if t.plan %}<tr><td>Left of the failed plan</td><td class="num">{{ t.plan|money }}</td></tr>{% endif %}
+    <tr><td>Filing fee</td><td class="num">{{ t.fee|money }}</td></tr>
+    <tr><td><b>Debt</b></td><td class="num"><b>{{ t.debt|money }}</b></td></tr>
+{% endmacro %}
+{% macro confirm(kind, label, what) %}<form method="post" action="/bankruptcy/file">{{ csrf() }}<input type="hidden" name="kind" value="{{ kind }}">
+  {% if kind == 'closeout' %}<input type="hidden" name="truck" value="{{ closeout.keep_truck.id if closeout.keep_truck }}"><input type="hidden" name="garage" value="{{ closeout.keep_garage.id if closeout.keep_garage }}">{% endif %}
+  <div class="field"><label for="bk-name-{{ kind }}">Type <b>{{ name }}</b> to confirm</label><input id="bk-name-{{ kind }}" name="confirm" autocomplete="off" required></div>
+  <button class="btn primary" data-confirm="{{ what }}">{{ label }}</button></form>{% endmacro %}
+<div class="bk-two">
+  <div class="card" id="bk-reorganize"><h2>Reorganize</h2>
+    <p class="muted">Keep everything and pay back half.</p>
+    <table><tbody>{{ debt(reorganize) }}
+      <tr><td>Forgiven</td><td class="num pos">{{ reorganize.forgiven|money }}</td></tr>
+      <tr><td>You pay</td><td class="num"><b>{{ reorganize.payment|money(2) }}</b> a week for {{ plan_weeks }} weeks</td></tr>
+      <tr><td>The account restarts at</td><td class="num">{{ 0|money }}</td></tr></tbody></table>
+    <ul class="small"><li>No truck, trailer or garage is sold.</li><li>No dividends or buying other companies until the plan is paid.</li><li>Miss {{ misses }} payments in a row and you have to close out.</li></ul>
+    {% if why.reorganize %}<p class="small muted">{{ why.reorganize }}</p>{% else %}{{ confirm('reorganize', 'File to reorganize', 'File to reorganize? This can\'t be undone here.') }}{% endif %}</div>
+
+  <div class="card" id="bk-closeout"><h2>Close out and start over</h2>
+    <p class="muted">Keep one truck, one garage, your drivers and all history.</p>
+    {% if trucks or garages %}<form method="get" action="/bankruptcy#bk-closeout" class="fields">
+      {% if trucks %}<div class="field"><label for="bk-truck">Truck to keep</label><select id="bk-truck" name="truck" onchange="this.form.submit()">{% for t in trucks %}<option value="{{ t.id }}"{% if closeout.keep_truck and t.id == closeout.keep_truck.id %} selected{% endif %}>{{ t.label }}{% if t.leased %} (leased){% endif %}</option>{% endfor %}</select></div>{% endif %}
+      {% if garages %}<div class="field"><label for="bk-garage">Garage to keep</label><select id="bk-garage" name="garage" onchange="this.form.submit()">{% for g in garages %}<option value="{{ g.id }}"{% if closeout.keep_garage and g.id == closeout.keep_garage.id %} selected{% endif %}>{{ g.city }} ({{ g.size }})</option>{% endfor %}</select></div>{% endif %}
+    </form>{% endif %}
+    <table><tbody>{{ debt(closeout) }}
+      <tr><td>Sold ({{ closeout.sell_trucks|length + closeout.sell_trailers|length + closeout.sell_garages|length }}), at 60% of value</td><td class="num">{{ closeout.sold|money }}</td></tr>
+      <tr><td>Forgiven</td><td class="num pos">{{ closeout.forgiven|money }}</td></tr>
+      <tr><td>The company starts over with</td><td class="num"><b>{{ closeout.restart|money }}</b></td></tr></tbody></table>
+    {% if closeout.sell_trucks or closeout.sell_trailers or closeout.sell_garages %}<details class="small"><summary>What is sold</summary><ul>
+      {% for x in closeout.sell_trucks %}<li>{{ x.label }}: {{ 'goes back to the leasing company' if x.leased else x.price|money }}</li>{% endfor %}
+      {% for x in closeout.sell_trailers %}<li>Trailer {{ x.name }}: {{ 'goes back to the leasing company' if x.leased else x.price|money }}</li>{% endfor %}
+      {% for x in closeout.sell_garages %}<li>Garage in {{ x.city }}: {{ x.price|money }}</li>{% endfor %}</ul></details>{% endif %}
+    {% if why.closeout %}<p class="small muted" style="margin-top:12px">{{ why.closeout }}</p>{% else %}<div style="margin-top:12px">{{ confirm('closeout', 'Close out the company', 'Close out and sell everything listed? This can\'t be undone here.') }}</div>{% endif %}</div>
+</div>
+<div class="card" id="bk-after" style="margin-bottom:16px"><h2>What happens either way</h2><ul style="padding-left:18px;margin:8px 0 0">
+  <li>The company's credit score drops by 120 points if you reorganize, 180 if you close out. It fades over two years.</li>
+  <li>The bank lends the company nothing for 13 weeks, and charges more for 26 weeks after that.</li>
+  <li>Customers trust you less and brokers may offer less until your reputation recovers.</li>
+  <li>You can't file again for 52 weeks.</li>
+  <li>Drivers keep their bank accounts, homes, vehicles and the pay they're owed. Loads under way carry on.</li>
+  <li>A backup is made just before.</li>
+  <li>Your game save isn't changed: trucks and garages sold here are still in the game. If you drive a sold truck again, it comes back on the fleet list, so sell it in the game too.</li>
+</ul></div>
+{% endif %}
+{% if past %}<div class="card flush" id="bk-past"><div class="card-head" style="padding:16px 18px 0"><h2>Filings so far</h2></div><div class="table-wrap"><table><thead><tr><th>Filed</th><th>Way</th><th class="num">Debt</th><th class="num">Sold</th><th class="num">Forgiven</th><th>Now</th></tr></thead><tbody>
+  {% for r in past %}<tr><td>{{ r.filed_at|dt('%b %d, %Y') }}</td><td>{{ kinds[r.kind] }}{% if r['items'] %}<details class="small muted"><summary>What was sold</summary>{% for n, p in r['items'] %}{{ n }}: {{ p|money }}<br>{% endfor %}</details>{% endif %}</td><td class="num">{{ r.debt|money }}</td><td class="num">{{ r.sold|money }}</td><td class="num">{{ r.forgiven|money }}</td>
+    <td>{{ {'active': 'paying it off', 'failed': 'plan failed', 'converted': 'closed out instead', 'done': 'finished'}[r.status] }}{% if r.missed %} <span class="small muted">({{ r.missed }} missed)</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+{% endblock %}

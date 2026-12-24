@@ -23,9 +23,10 @@ DAY = 86400
 HISTORY_DAYS = 28
 # never income or a running cost: money moved in or out once
 SKIP = ("capital", "loan", "receivable", "save game", "corporate tax", "fuel tax", "truck purchase", "truck sale", "trailer purchase",
-        "trailer sale", "garage purchase", "garage sale", "terminal fee", "terminal garage", "investment", "reserve", "reserve cover")
+        "trailer sale", "garage purchase", "garage sale", "terminal fee", "terminal garage", "investment", "reserve", "reserve cover",
+        "bankruptcy fee", "bankruptcy settlement", "bankruptcy sale")
 # booked on their own schedule below, so left out of the averages
-SCHEDULED = ("loan repayment", "lease payment", "trailer lease payment", "garage upkeep", "terminal rent", "insurance")
+SCHEDULED = ("loan repayment", "lease payment", "trailer lease payment", "garage upkeep", "terminal rent", "insurance", "bankruptcy payment")
 WARN_EVERY = DAY                     # the Owner is told at most once a day
 
 
@@ -87,6 +88,9 @@ def _scheduled(a, b, late=False):
                 if counts(due):
                     add(label, r["payment"])
                 due, made = due + WEEK, made + 1
+    from . import bankruptcy
+    for _when, amount in bankruptcy.due(a, b, late):
+        add("Bankruptcy plan", amount)
     upkeep = db.val("SELECT SUM(upkeep_per_week) FROM garages", (), 0.0) or 0.0
     last = float(db.setting("last_upkeep", "0") or 0)
     if upkeep and last:

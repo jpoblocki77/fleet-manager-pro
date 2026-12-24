@@ -225,6 +225,9 @@ def buy(rid, uid, now=None):
     r = db.one("SELECT * FROM rivals WHERE id=?", (rid,))
     if not r or r["status"] != "broke":
         return False, "Only a rival that has gone broke can be bought."
+    from . import bankruptcy
+    if bankruptcy.blocked("buy another company"):
+        return False, bankruptcy.blocked("buy another company")
     price = buyout_price(r)
     if economy.balance() < price:
         return False, f"The company needs {reports.money_txt(price)} to buy {r['name']}."

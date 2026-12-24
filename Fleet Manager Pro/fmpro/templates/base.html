@@ -64,6 +64,7 @@
       ]),
       ('Finance & Expenses', [
         ('/finance', ep == 'pages.finance', 'money', 'Finance', true, ''),
+        ('/bankruptcy', ep.startswith('bankruptcy.'), 'shield', 'Bankruptcy', can('owner') and S.bankruptcy_on == '1', ''),
         ('/income', ep.startswith('income.'), 'money', 'Income', true, ''),
         ('/money-calendar', ep.startswith('moneycal.'), 'cal', 'Money Calendar', perm('finance'), ''),
         ('/what-if', ep.startswith('whatif.'), 'chart', 'What-if Planner', perm('finance'), ''),

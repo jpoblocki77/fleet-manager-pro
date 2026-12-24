@@ -64,6 +64,9 @@ def events(a, b):
                 add(due, f"{label} · {r['what'] or 'payment'}", -r["payment"], "lease", f"payment {made} of {r['weeks']}",
                     "/leasing" if table == "leases" else "/trailer-leasing")
                 due += WEEK
+    from . import bankruptcy
+    for t, amount in bankruptcy.due(a, b, late=True):
+        add(t, "Bankruptcy plan", -amount, "loan", "weekly payment", "/finance#bankruptcy")
     upkeep = db.val("SELECT SUM(upkeep_per_week) FROM garages", (), 0.0) or 0.0
     last = float(db.setting("last_upkeep", "0") or 0)
     if upkeep and last:

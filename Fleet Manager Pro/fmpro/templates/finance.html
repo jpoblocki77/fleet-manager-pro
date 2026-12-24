@@ -16,6 +16,12 @@
   {{ stat('Expenses', expense|money, 'selected period') }}
   {{ stat('Net', (income + expense)|money, 'selected period') }}
 </div>
+{% if bk %}<div class="card" id="bankruptcy" style="margin-bottom:16px;scroll-margin-top:72px"><div class="between" style="gap:12px;flex-wrap:wrap">
+  {% if bk.plan and bk.plan.status == 'failed' %}<div><h2>The bankruptcy plan failed</h2><p class="small muted" style="margin:4px 0 0">Three payments in a row were missed. Closing out is the only way left.</p></div>
+  {% elif bk.plan %}<div><h2>Bankruptcy plan</h2><p class="small muted" style="margin:4px 0 0">{{ bk.plan.payment|money(2) }} a week · {{ bk.plan.owed|money(2) }} left · next payment {{ bk.plan.next_due|dt('%b %d') }}{% if bk.plan.missed_row %} · <b class="neg">{{ bk.plan.missed_row }} missed in a row</b>{% endif %}</p></div>
+  {% else %}<div><h2>The company is far below zero</h2><p class="small muted" style="margin:4px 0 0">It's past the limit set in Settings. The Owner can file for bankruptcy, or keep trading.</p></div>{% endif %}
+  {% if can('owner') %}<a class="btn{% if bk.can %} primary{% endif %}" href="/bankruptcy">{{ ('Close out' if bk.plan else 'File for bankruptcy') if bk.can else 'See the plan' }}</a>{% endif %}</div></div>
+{% endif %}
 {% if shared %}{% set sh = shared %}
 <div class="card" id="game-bank" style="margin-bottom:16px;scroll-margin-top:72px"><div class="card-head"><h2>The game's bank</h2>
   <span class="right small muted">shared with {{ sh.label }}'s My Bank since {{ sh.since|dt('%b %d') }}</span></div>
@@ -97,7 +103,7 @@
 <dialog id="dlg-loan"><form method="post" action="/finance/loan">{{ csrf() }}
   <div class="dhead"><h2>Business loan</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
   {% set top = credit.limit if credit else 5000000 %}
-  <div class="dbody">{% if credit %}<p class="small" style="margin:0 0 10px">Credit score <b>{{ credit.score }}</b> ({{ credit.band }}):
+  <div class="dbody">{% if no_loans %}<div class="flash warn" style="margin:0 0 10px">{{ no_loans }}</div>{% elif dear %}<p class="small" style="margin:0 0 10px">The rates below are higher because of the bankruptcy.</p>{% endif %}{% if credit %}<p class="small" style="margin:0 0 10px">Credit score <b>{{ credit.score }}</b> ({{ credit.band }}):
     {% if credit.add > 0 %}{{ credit.add }} points added to each plan's rate{% elif credit.add < 0 %}{{ -credit.add }} points off each plan's rate{% else %}each plan's normal rate{% endif %},
     up to {{ top|money }} on one loan. <a href="#credit" data-open="dlg-credit">What makes the score</a></p>{% endif %}
   <div class="field"><label>Plan</label><select name="plan">{% for k, p in plans.items() %}<option value="{{ k }}">{{ p.name }} ({{ p.weeks }} weeks, {{ rates[k] if k in rates else p.apr }}%)</option>{% endfor %}</select></div>
@@ -106,7 +112,7 @@
   <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Borrow</button></div></form></dialog>
 {% if credit %}<dialog id="dlg-credit"><div class="dhead"><h2>Credit score {{ credit.score }} · {{ credit.band }}</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
   <div class="dbody"><p class="small muted" style="margin:0 0 10px">The bank's score for the company, from 300 to 850. It sets the rate on a new loan and the most one loan can be; loans you already have keep their rate.{% if credit.thin %} No loads in the last 90 days, so it's mostly the starting score.{% endif %}</p>
-    <table class="small"><tbody>{% for code, pts, n in credit.factors %}<tr><td>{% if code == 'start' %}Starting score{% elif code == 'margin' %}Profit margin on loads, 90 days: {{ n|pct(0) }}{% elif code == 'fines' %}Loads with a fine, 90 days: {{ n|pct(0) }}{% elif code == 'missed' %}Instalments that left the account overdrawn, last year: {{ n }}{% elif code == 'paid' %}Loans paid off: {{ n }}{% elif code == 'debt' %}Still owed on loans{% if n is not none %}: {{ '%.1f'|format(n) }}x 90 days of revenue{% else %}, with no revenue in 90 days{% endif %}{% elif code == 'overdrawn' %}Company account overdrawn: {{ n|money }}{% endif %}</td>
+    <table class="small"><tbody>{% for code, pts, n in credit.factors %}<tr><td>{% if code == 'start' %}Starting score{% elif code == 'margin' %}Profit margin on loads, 90 days: {{ n|pct(0) }}{% elif code == 'fines' %}Loads with a fine, 90 days: {{ n|pct(0) }}{% elif code == 'missed' %}Instalments that left the account overdrawn, last year: {{ n }}{% elif code == 'paid' %}Loans paid off: {{ n }}{% elif code == 'debt' %}Still owed on loans{% if n is not none %}: {{ '%.1f'|format(n) }}x 90 days of revenue{% else %}, with no revenue in 90 days{% endif %}{% elif code == 'overdrawn' %}Company account overdrawn: {{ n|money }}{% elif code == 'bankruptcy' %}Bankruptcy filed {{ n|dt('%b %d, %Y') }} (fades over two years){% endif %}</td>
       <td class="num {{ 'pos' if pts > 0 and code != 'start' else 'neg' if pts < 0 }}"><b>{{ ('+' if pts > 0 and code != 'start' else '') ~ pts }}</b></td></tr>{% endfor %}
       <tr><td><b>Score</b> <span class="faint">(between 300 and 850)</span></td><td class="num"><b>{{ credit.score }}</b></td></tr></tbody></table>
     <table class="small" style="margin-top:12px"><thead><tr><th>Band</th><th class="num">From</th><th class="num">Rate</th><th class="num">Most on one loan</th></tr></thead><tbody>

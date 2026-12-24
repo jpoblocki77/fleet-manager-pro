@@ -20,8 +20,8 @@ PERIODS = [("week", "7 days"), ("month", "30 days"), ("year", "Year"), ("all", "
 
 # kind -> (label, categories). Anything not listed is earned income.
 KINDS = {
-    "sales": ("Sales", ("truck sale", "trailer sale", "garage sale")),
-    "borrowed": ("Capital & loans", ("capital", "loan", "receivable")),
+    "sales": ("Sales", ("truck sale", "trailer sale", "garage sale", "bankruptcy sale")),
+    "borrowed": ("Capital & loans", ("capital", "loan", "receivable", "bankruptcy settlement")),
     "transfers": ("Back from savings", ("investment", "reserve", "reserve cover")),
     "adjust": ("Save game matches", ("save game",)),
 }

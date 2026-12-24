@@ -194,6 +194,12 @@ GUIDES = {
         "Driver earnings shows what each driver has earned; it reaches their own bank account on Friday at noon.",
         ('admin', "Profit Share (when it's on in Settings): approve or skip last month's share of the profit; drivers are paid on payday."),
     ],
+    "bankruptcy": [
+        ("owner", "Turn bankruptcy on in Settings, Economy, and set how far below zero the company has to be. It never happens by itself: you file here, by typing the company's name."),
+        ("owner", "Reorganize keeps everything. Half the debt is forgiven and the rest is paid in 26 weekly payments. Miss 3 in a row and closing out is the only way left."),
+        ("owner", "Close out keeps one truck, one garage, your drivers and all history. The rest is sold at 60% of its value and the company starts over with 10,000."),
+        ("owner", "Afterwards the credit score drops (it fades over two years), the bank lends nothing for 13 weeks and charges more for 26 weeks after that, your reputation drops, and you can't file again for 52 weeks. Drivers' own money is never touched."),
+    ],
     "income": [
         "Every bit of money that has come into the company account: freight, broker premiums, sales, loans, capital and the rest.",
         "Earned income is what the company makes by working; the other kinds of money in are shown apart so they don't flatter the numbers.",

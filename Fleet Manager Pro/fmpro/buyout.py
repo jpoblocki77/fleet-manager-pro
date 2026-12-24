@@ -209,6 +209,9 @@ def import_offer(o):
             return
         price = float(o["price"])
         try:
+            from . import bankruptcy
+            if bankruptcy.blocked("buy another company"):
+                raise ValueError(bankruptcy.blocked("buy another company"))
             if economy.balance() < price:
                 raise ValueError(f"the company account can't cover {_money(price)}")
             d = _call("download", timeout=180, offer_id=oid)
@@ -334,6 +337,10 @@ def offer():
         return redirect(url_for("buyout.page"))
     if state():
         flash("This company is being sold; it can't buy another.", "error")
+        return redirect(url_for("buyout.page"))
+    from . import bankruptcy
+    if bankruptcy.blocked("buy another company"):
+        flash(bankruptcy.blocked("buy another company"), "error")
         return redirect(url_for("buyout.page"))
     try:
         seen = float(request.form.get("price") or 0)

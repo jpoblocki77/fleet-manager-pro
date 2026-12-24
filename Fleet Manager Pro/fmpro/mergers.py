@@ -145,6 +145,9 @@ def bid(rid, uid, amount, hostile=False, now=None):
     r = db.one("SELECT * FROM rivals WHERE id=?", (rid,))
     if not r or r["status"] != "active":
         return False, "Only a rival that is still trading can be bought this way."
+    from . import bankruptcy
+    if bankruptcy.blocked("buy another company"):
+        return False, bankruptcy.blocked("buy another company")
     if hostile:
         price = hostile_price(r)
     else:

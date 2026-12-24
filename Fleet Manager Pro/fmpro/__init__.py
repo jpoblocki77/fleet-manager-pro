@@ -195,6 +195,8 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     app.register_blueprint(vacations.bp)
     from . import mygarage                  # hobby vehicles paid from My Bank
     app.register_blueprint(mygarage.bp)
+    from . import bankruptcy                # a way back for a company far below zero
+    app.register_blueprint(bankruptcy.bp)
     from . import scorecard, roadside, mergers, shares, newsletter  # 2.2.07
     for m in (scorecard, roadside, mergers, shares, newsletter):
         app.register_blueprint(m.bp)
