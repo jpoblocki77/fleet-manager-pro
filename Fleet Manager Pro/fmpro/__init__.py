@@ -191,6 +191,8 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     app.register_blueprint(house.bp)
     from . import medcard                   # medical cards: exams paid from My Bank
     app.register_blueprint(medcard.bp)
+    from . import vacations                 # trips paid from My Bank
+    app.register_blueprint(vacations.bp)
     from . import scorecard, roadside, mergers, shares, newsletter  # 2.2.07
     for m in (scorecard, roadside, mergers, shares, newsletter):
         app.register_blueprint(m.bp)
