@@ -1,0 +1,7 @@
+- Buy a house: drivers can buy a home from My Bank with cash or a mortgage, live in it instead of paying the weekly home bill, rent it out, or sell it. Turn it on in Settings, Economy
+
+- Rainy-day surprises: about once a month something breaks at home, with the car or at the doctor's, and the driver pays their part from My Bank. The insurance picked on the Household page pays the rest. Turn it on in Settings, Economy
+
+- Medical cards: drivers book an exam on the new Medical Card page and get reminders before it runs out. You choose who pays, and whether new loads wait for a manager when a driver has no card. Turn it on in Settings, Compliance
+
+- All three start turned off, so nothing changes until the Owner turns them on
