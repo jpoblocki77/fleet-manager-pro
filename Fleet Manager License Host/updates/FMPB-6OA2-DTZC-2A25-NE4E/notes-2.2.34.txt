@@ -1,0 +1,3 @@
+- Trailer mix-up fixed: another driver's trailer of the same type is no longer taken for yours, it gets its own entry on Fleet & Garages
+
+- Trailers not seen yet: Fleet & Garages now says "Not hooked up yet" until you hook your own trailer up in the game
