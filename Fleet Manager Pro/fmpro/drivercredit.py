@@ -29,6 +29,9 @@ MARKS = {
     "oo_paid": (2, "Truck payment paid"),
     "oo_short": (-10, "Truck payment took the account below zero"),
     "savings": (2, "Kept money in savings"),
+    "home_paid": (2, "Mortgage payment paid"),
+    "home_short": (-10, "Mortgage payment took the account below zero"),
+    "home_paid_off": (15, "Mortgage paid in full"),
 }
 MIN_APR = 0.9
 

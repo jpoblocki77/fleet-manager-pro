@@ -187,6 +187,8 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     app.jinja_env.globals.update(shop=shop, weather=weather, market=market, registration=registration)
     from . import distance
     app.register_blueprint(distance.bp)
+    from . import house                     # a home of your own, from My Bank
+    app.register_blueprint(house.bp)
     from . import scorecard, roadside, mergers, shares, newsletter  # 2.2.07
     for m in (scorecard, roadside, mergers, shares, newsletter):
         app.register_blueprint(m.bp)

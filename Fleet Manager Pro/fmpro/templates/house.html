@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf, stat %}
+{% block title %}House{% endblock %}
+{% block head %}<style>
+.ho-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:10px 0 16px}
+.ho-opt{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer;position:relative}
+.ho-opt input{position:absolute;opacity:0;pointer-events:none}
+.ho-opt:has(input:checked){border-color:var(--accent,var(--navy-600));box-shadow:0 0 0 2px var(--accent,var(--navy-600)) inset}
+.ho-opt:has(input:focus-visible){outline:2px solid var(--accent,var(--navy-600));outline-offset:2px}
+.ho-opt .cost{font-weight:700;font-variant-numeric:tabular-nums}
+</style>{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ 'House' if mine else who.display_name ~ ': house' }}</h1>
+  <p>Buy a home of your own from your bank account. Live in it, rent it out or sell it.</p></div>
+  <div class="actions"><a class="btn" href="/household{{ '' if mine else '?driver=' ~ who.id }}">{{ icon('home') }} Household</a><a class="btn" href="/bank{{ '' if mine else '?driver=' ~ who.id }}">{{ icon('money') }} Bank</a></div></div>
+{% if not mine %}<div class="flash info" style="margin-bottom:16px">You're looking at {{ who.display_name }}'s house. Only they can change it.</div>{% endif %}
+{% if not on %}<div class="flash info" id="ho-off" style="margin-bottom:16px">Buying a house is off in this company.{% if h %} The home already bought carries on.{% endif %}{% if can('owner') %} <a href="/settings?tab=economy">Turn it on in Settings, Economy</a>{% endif %}</div>{% endif %}
+
+{% if h %}
+<div class="grid g3" style="margin-bottom:16px" id="ho-stats">
+  {{ stat('Worth today', h.value|money(2), 'bought for ' ~ (h.price|money(2))) }}
+  {{ stat('Owed on the mortgage', h.owed|money(2), (h.installment|money(2)) ~ ' every Friday' if h.balance > 0.01 else 'paid off') }}
+  {{ stat('Yours', h.equity|money(2), 'value less mortgage') }}
+</div>
+<div class="card" id="ho-home" style="margin-bottom:16px"><div class="card-head"><h2>{{ h.name }}, {{ h.city }}</h2>{% if h.rented_at %}<span class="badge ok right">rented out</span>{% endif %}</div>
+  {% if h.principal > 0 %}<div class="small muted">{{ h.payments_made }}/{{ h.weeks }} payments · {{ '%g'|format(h.apr) }}% interest{% if h.balance > 0.01 %} · next {{ h.next_due|dt('%b %d') }}{% endif %}</div>
+  <div class="bar navy" style="margin:6px 0 12px"><i style="width:{{ 100 if h.balance <= 0.01 else (h.payments_made / h.weeks * 100)|round(1) }}%"></i></div>{% endif %}
+  <p class="small">{% if h.rented_at %}Tenants pay about {{ h.rent|money(2) }} every Friday. You pay for the home picked on the Household page.{% else %}You live here, so the home bill on the Household page isn't charged. Rented out, it would bring in about {{ h.rent|money(2) }} a week.{% endif %}</p>
+  {% if mine %}<div class="row" style="gap:8px;flex-wrap:wrap">
+    <form method="post" action="/house/rent">{{ csrf() }}<input type="hidden" name="out" value="{{ '0' if h.rented_at else '1' }}"><button class="btn sm">{{ 'Move back in' if h.rented_at else 'Rent it out' }}</button></form>
+    {% if h.balance > 0.01 %}<form method="post" action="/house/payoff">{{ csrf() }}<button class="btn sm" data-confirm="Pay off the mortgage for {{ h.owed|money(2) }}?">Pay off the mortgage</button></form>{% endif %}
+    <form method="post" action="/house/sell">{{ csrf() }}<button class="btn sm danger" data-confirm="Sell your home for {{ h.value|money(2) }}? Fees and the mortgage come off that.">Sell</button></form>
+  </div>
+  <p class="small muted" style="margin:10px 0 0">Selling today: {{ h.value|money(2) }}, less {{ h.fee|money(2) }} in fees{% if h.owed %} and {{ h.owed|money(2) }} of mortgage{% endif %}, leaves <b>{{ h.proceeds|money(2) }}</b>.{% if h.saves >= 0.01 %} Paying off the mortgage today saves {{ h.saves|money(2) }} of interest.{% endif %}</p>{% endif %}
+</div>
+{% elif mine and on %}
+{% if not cities.ats and not cities.ets2 %}<div class="card" id="ho-nocity" style="margin-bottom:16px"><h2>Where will you live?</h2><p>The house is in your home city. Pick that first on the Household page.</p><a class="btn primary" href="/household#hh-city">Pick your home city</a></div>
+{% else %}<div class="card" id="ho-buy" style="margin-bottom:16px"><h2>Buy a home</h2>
+  <p class="small muted">Bank balance {{ balance|money(2) }}, savings {{ saved|money(2) }}. Average pay a week {{ pay|money(2) }}.</p>
+  <form method="post" action="/house/buy" id="ho-form">{{ csrf() }}
+  <div class="ho-opts" role="radiogroup" aria-label="Home">{% for k, n, p in kinds %}<label class="ho-opt"><input type="radio" name="kind" value="{{ k }}" data-price="{{ p }}" required{% if loop.first %} checked{% endif %}><b>{{ n }}</b><span class="cost">{{ p|money }}</span></label>{% endfor %}</div>
+  <div class="fields">
+    <div class="field"><label for="ho-game">City</label><select id="ho-game" name="game">{% for g in ('ats', 'ets2') if cities[g] %}<option value="{{ g }}">{{ cities[g] }} ({{ g|upper }})</option>{% endfor %}</select></div>
+    <div class="field"><label for="ho-down">Pay now</label><select id="ho-down" name="down">{% if credit.oo %}<option value="20" data-apr="{{ rates[20] }}">20% down ({{ '%g'|format(rates[20]) }}% interest)</option><option value="10" data-apr="{{ rates[10] }}">10% down ({{ '%g'|format(rates[10]) }}% interest)</option>{% endif %}<option value="100">All of it, no mortgage</option></select></div>
+    <div class="field"><label for="ho-weeks">Mortgage length</label><select id="ho-weeks" name="weeks">{% for w in terms %}<option value="{{ w }}"{% if w == 104 %} selected{% endif %}>{{ w }} weeks</option>{% endfor %}</select></div>
+  </div>
+  <p id="ho-sum" role="status" style="font-weight:600"></p>
+  {% if not credit.oo %}<p class="small muted">The bank doesn't give a mortgage with a Poor credit score. At Fair (580) or better it does.</p>{% endif %}
+  <button class="btn primary" data-confirm="Buy this home?">Buy</button></form>
+  <p class="small muted" style="margin:10px 0 0">{% if bills_on %}While you live there, the home bill on the Household page isn't charged. {% endif %}Payments come out every Friday after payday and can take your account below zero. The value goes up and down a little each week. Selling costs {{ '%g'|format(fee_pct) }}% of it.</p>
+</div>{% endif %}
+{% else %}<div class="card" style="margin-bottom:16px"><p class="empty">No house yet.</p></div>{% endif %}
+
+{% if past %}<div class="card flush" id="ho-past"><div class="card-head pad"><h2>Homes sold</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Home</th><th>Bought</th><th class="num">For</th><th>Sold</th><th class="num">For</th></tr></thead><tbody>
+  {% for p in past %}<tr><td>{{ p.name }}, {{ p.city }}</td><td class="small">{{ p.created_at|dt('%b %d, %Y') }}</td><td class="num">{{ p.price|money(2) }}</td><td class="small">{{ p.sold_at|dt('%b %d, %Y') }}</td><td class="num">{{ p.sold_for|money(2) }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+{% if mine and on and not h and (cities.ats or cities.ets2) %}<script>
+(function(){var f=document.getElementById("ho-form"),o=document.getElementById("ho-sum"),d=document.getElementById("ho-down"),w=document.getElementById("ho-weeks"),cur={{ S.currency|default('$')|tojson }};
+function m(v){return cur+v.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}
+function up(){var k=f.querySelector("input[name=kind]:checked"),p=+k.dataset.price,n=+d.value,first=Math.round(p*n)/100,left=p-first,cash=n===100;w.disabled=cash;
+if(cash){o.textContent=m(first)+" now, nothing after.";return}
+var r=+d.selectedOptions[0].dataset.apr/5200;o.textContent=m(first)+" now, then "+m(left*r/(1-Math.pow(1+r,-w.value)))+" every Friday."}
+f.addEventListener("change",up);up()})();
+</script>{% endif %}
+{% endblock %}

@@ -283,6 +283,7 @@ DEFAULT_SETTINGS = {
     "household_bills": "0",                              # drivers pay their household bills on Fridays (household.py)
     "household_scale": "1",                              # household costs x this
     "household_home_bonus": "100",                       # paid on payday when the week's last drive ended at home
+    "homes_on": "0",                                     # drivers can buy a home of their own (house.py)
     "owner_operators": "0",                              # drivers can buy or lease their own truck (owneroperator.py)
     "mentor_xp": "100",                                  # mentors.py: XP a mentor gets per clean trainee load
     "promote_on": "1", "promote_loads": "10", "promote_damage_free": "1", "promote_max_points": "3",  # promotion.py
@@ -406,6 +407,8 @@ def init(path):
     cdl.init()
     personal_loans.init()
     household.init()
+    from . import house
+    house.init()
     drivercredit.init()
     owneroperator.init()
     taxes.init()

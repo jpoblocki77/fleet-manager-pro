@@ -52,8 +52,9 @@ def _savings(uid):
 
 
 def _household(uid):
-    from . import household
-    return {"total": household.bills(uid)[1], "on": household.enabled(), "due": household.next_due(uid)}
+    from . import house, household
+    return {"total": household.bills(uid)[1], "on": household.enabled(), "due": household.next_due(uid),
+            "house": house.info(uid), "homes_on": house.enabled()}
 
 
 @bp.route("/household", methods=["GET", "POST"])
@@ -79,12 +80,13 @@ def household_page():
         who = db.one("SELECT id, display_name, role FROM users WHERE id=? AND status!='removed'", (int(pick[:9]),)) or abort(404)
         if not may_see(who):
             abort(403)
+    from . import house
     uid, s = who["id"], household.scale()
     _, total = household.bills(uid)
     cost = {k: {o[0]: round(o[2] * s, 2) for o in opts} for k, _, opts in household.ITEMS}
     crash = {"medical": {k: round(v * s, 2) for k, v in household.CRASH_MEDICAL.items()},
              "car_insurance": {k: round(v * s, 2) for k, v in household.CRASH_DEDUCTIBLE.items()}}
-    return render_template("household.html", who=who, mine=uid == me["id"], P=household.picks(uid), C=cost,
+    return render_template("household.html", own=house.lives_in(uid), mortgage=house.payment(uid), homes_on=house.enabled(), who=who, mine=uid == me["id"], P=household.picks(uid), C=cost,
                            total=total, pay=household.weekly_pay(uid), on=household.enabled(),
                            due=household.next_due(uid), balance=bank.balance(uid), crash=crash,
                            city={g: household.city(uid, g) for g in household.GAMES},

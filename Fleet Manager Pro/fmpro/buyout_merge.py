@@ -75,6 +75,7 @@ TABLES = {
     "handbook_versions": (SKIP, {}),
     "hos_logs": (MERGE, {"user_id": U, "truck_id": T}),
     "hos_violations": (MERGE, {"user_id": U}),
+    "homes": (MERGE, {"user_id": U}),
     "household_bills": (MERGE, {"user_id": U}),
     "household_choices": (MERGE, {"user_id": U}),
     "household_where": (MERGE, {"user_id": U}),

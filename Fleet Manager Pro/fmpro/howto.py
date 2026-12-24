@@ -96,6 +96,14 @@ GUIDES = {
         "Best next legs suggests where to head after you arrive; Most profitable lanes shows your best routes overall.",
         "A new lane gets its distance from the game's road distances in your save; a distance you type is used first.",
     ],
+    "house": [
+        "Pick your home city on the Household page first: the house is there.",
+        "Pick a home, how much to pay now and how long the mortgage runs, then press Buy. Savings make up what your bank account lacks.",
+        "The mortgage comes out every Friday after payday. A better credit score means less interest; a Poor score means cash only.",
+        "While you live there, the home bill on the Household page isn't charged. Rent it out and tenants pay you every Friday, but the home bill comes back.",
+        "The value moves a little each week. Selling pays you the value, less the fees and what you still owe.",
+        ("owner", "Turn it on in Settings, Economy: Drivers can buy a house."),
+    ],
     "bank": [
         "Your own bank account, separate from the company account. Your pay is deposited every Friday at noon.",
         "Next payday shows what you have earned so far and the loads it comes from.",
