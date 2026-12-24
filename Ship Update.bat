@@ -12,6 +12,8 @@ echo  Version to ship:  %VER%
 echo.
 echo  This builds Fleet Manager Pro once, publishes it as an update for
 echo  everyone, makes the installer and packs the zip for the cloud server.
+echo  Then it publishes the release notes: a GitHub release with the download,
+echo  and a post on Discord. Push this version's source to GitHub first.
 echo  It takes about 10 minutes.
 echo.
 echo  BEFORE you run this: bump  Fleet Manager Pro\VERSION  and run the tests,

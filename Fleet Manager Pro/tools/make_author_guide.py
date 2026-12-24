@@ -65,14 +65,14 @@ def build():
     A(Paragraph("2. Shipping a new version", H1))
     A(steps(["Change and test the development copy: <b>tests\\e2e_test.py</b>, <b>security_test.py</b> and "
              "<b>fuzz_test.py</b> must all end with <b>ALL PASSED</b>.",
-             "Raise <b>Fleet Manager Pro\\VERSION</b> (for example 1.5.29-beta to 1.5.30-beta).",
+             "Raise <b>Fleet Manager Pro\\VERSION</b> (for example 1.5.29-beta to 1.5.30-beta), commit and push.",
              "Double-click <b>Development\\Ship Update.bat</b> and type one line saying what's new. It builds the copy once, "
              "publishes it to everyone, makes the installer (and copies it to the website's downloads folder) and packs "
              "<b>Build Output\\updates-for-cloud-&lt;version&gt;-&lt;date&gt;.zip</b>. About 10 minutes.",
              "Upload that zip to the cloud server and unzip it into its <b>Fleet Manager License Host</b> folder. Every copy "
              "sees <b>Update available</b> at its next check (start-up or within a day).",
-             "Make the release zip (Setup, Installation Guide, READ ME with the new SHA-256) and publish it as a GitHub release "
-             "named <b>v&lt;version&gt;</b> with the zip as <b>Fleet-Manager-Pro-Windows.zip</b>; refresh the guides "
+             "Ship Update also publishes the release notes: a GitHub release <b>v&lt;version&gt;</b> with the Setup and the "
+             "zip, and a post on Discord (for a beta, only the notes file on GitHub). Refresh the guides "
              "(<b>python tools\\make_install_guide.py</b>, <b>make_install_page.py</b>, <b>make_features_page.py</b>), "
              "commit and push."]))
     A(Paragraph("<b>Publishing an Update.pdf</b> has the details and pictures. After a game update or new DLC: "

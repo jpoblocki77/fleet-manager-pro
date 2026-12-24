@@ -11,14 +11,16 @@ channel; the same package is published there too, and once installed they are on
 
 ## Shipping a new version
 
-1. Run the tests and bump `Fleet Manager Pro\VERSION` (e.g. `1.5.29-beta` → `1.5.30-beta`).
+1. Run the tests, bump `Fleet Manager Pro\VERSION` (e.g. `1.5.29-beta` → `1.5.30-beta`), commit and push.
 2. Double-click **`Ship Update.bat`** in the Development folder and type one line saying what's new. It builds the
    copy once, publishes it to every channel in `updates\` here, makes the installer and packs
-   `Build Output\updates-for-cloud-<version>-<date>.zip`.
+   `Build Output\updates-for-cloud-<version>-<date>.zip`. Then it publishes the release notes: a GitHub release with the
+   download, which also posts them to Discord. (`Ship Beta.bat` only puts the notes file on GitHub.)
 3. Upload that zip to the cloud box (AnyDesk / Remote Utilities) and unzip it into this folder there. It only adds
    files under `updates\`; there's no restart.
 
-`python "Ship Update.py" --dry-run` shows what it would do; `--only-public` skips the older buyer channels.
+`python "Ship Update.py" --dry-run` shows what it would do; `--only-public` skips the older buyer channels,
+`--no-publish-notes` leaves the notes out and `--notes-only` publishes just the notes of the version already shipped.
 To publish one package by hand: `python publish_update.py --zip "...\For Everyone.zip" --public --notes "..."`.
 
 ## Telling a bad version to update ("Please update")
