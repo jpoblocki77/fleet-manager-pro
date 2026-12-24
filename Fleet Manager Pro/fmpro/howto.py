@@ -96,6 +96,14 @@ GUIDES = {
         "Best next legs suggests where to head after you arrive; Most profitable lanes shows your best routes overall.",
         "A new lane gets its distance from the game's road distances in your save; a distance you type is used first.",
     ],
+    "medical_card": [
+        "Your card shows how long your medical exam is good for. Press Book exam to take one: it's paid straight away and you get the result at once.",
+        "Most exams give a full card, good for 26 weeks. A short card lasts 13 weeks, with a follow-up at half price after 4 weeks.",
+        "Silver and Gold medical insurance, picked on the Household page, pay part of the exam.",
+        "A full card can be renewed in its last 30 days without losing any. You're reminded 14 and 3 days before it runs out.",
+        ("admin", "The team's cards shows who needs one. An exam you add on Driver Records counts too."),
+        ("owner", "Turn cards on in Settings, Compliance, and choose who pays and whether drivers without one are held back."),
+    ],
     "house": [
         "Pick your home city on the Household page first: the house is there.",
         "Pick a home, how much to pay now and how long the mortgage runs, then press Buy. Savings make up what your bank account lacks.",

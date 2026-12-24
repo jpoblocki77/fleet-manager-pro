@@ -2,6 +2,7 @@
 
     python tests/e2e_test.py
 """
+import time as _time
 import json
 import math
 import os
@@ -7867,6 +7868,27 @@ def main():
     clock.t += 1
     feed(lt, dict(clean, on_job=False, job_delivered=True, job_delivered_revenue=1000, job_starting_time=70000, job_finished_time=70060, cargo="Licence Load"))
     check(db.val("SELECT status FROM jobs WHERE cargo='Licence Load'") == "pending_review", "and its pay waits for a manager")
+    # the same for a medical card that has run out, but never for a load already under way
+    from fmpro import medcard as _mct, drivers as _mcd
+    lb_ = db.setting("licence_block", "1")
+    for k_, v_ in (("licence_block", "0"), ("medcard_on", "1"), ("medcard_block", "1"), ("medcard_since", str(_time.time() - 40 * 86400))):
+        db.set_setting(k_, v_)
+    db.ex("UPDATE users SET created_at=? WHERE id=?", (_time.time() - 40 * 86400, cu))
+    for i_, (name_, valid_) in enumerate((("Card Load", False), ("Way Load", True))):
+        if valid_:
+            _mcd.add_medical(cu, _time.time(), _time.time() + 9 * 86400)
+        clock.t += 5
+        feed(lt, dict(clean, on_job=True, cargo=name_, cargo_id=f"mcl{i_}", job_starting_time=71000 + i_ * 500, game_time_abs=71000 + i_ * 500))
+        db.ex("DELETE FROM medical_exams WHERE user_id=?", (cu,))        # gone while the load is under way
+        clock.t += 1
+        feed(lt, dict(clean, on_job=False, job_delivered=True, job_delivered_revenue=1000 + i_, job_starting_time=71000 + i_ * 500, job_finished_time=71060 + i_ * 500, cargo=name_))
+    j_ = {n_: db.one("SELECT * FROM jobs WHERE cargo=?", (n_,)) for n_ in ("Card Load", "Way Load")}
+    check("no-medical-card" in (j_["Card Load"]["flags"] or "") and j_["Card Load"]["status"] == "pending_review", "a load started without a medical card is held for a manager")
+    check("no-medical-card" not in (j_["Way Load"]["flags"] or ""), "a card that ends while a load is under way doesn't touch it")
+    db.update("jobs", j_["Card Load"]["id"], flags="no-medical-card")        # without the test load's own anti-cheat flags
+    check("no valid medical card" in c.get(f"/jobs/{j_['Card Load']['id']}").get_data(as_text=True), "and the load says why")
+    for k_, v_ in (("licence_block", lb_), ("medcard_on", "0"), ("medcard_block", "0"), ("medcard_since", "")):
+        db.set_setting(k_, v_)
 
     # the drivers test
     live = {}
@@ -8343,6 +8365,116 @@ def main():
         db.ex("DELETE FROM homes")
         hh.set_city(uid, "ats", hcity_)
         bank.process()
+
+    print("Rainy-day surprises: now and then something breaks, and the insurance pays its part")
+    from fmpro import surprises as su
+    _cu2("rainy", "Rainy Day", "rainy12345", role="driver")
+    r1 = db.val("SELECT id FROM users WHERE username='rainy'")
+    bank.process()
+    economy.post("earnings", 100000, "test", account="driver", user_id=r1)
+    spent_ = lambda: -round(db.val("SELECT SUM(amount) FROM ledger WHERE account='driver' AND user_id=? AND category='surprise'", (r1,), 0.0) or 0.0, 2)
+    chance_ = su.CHANCE
+    try:
+        su.CHANCE = 1.0
+        su.process(bank.next_payday() + 60)
+        check(not su.enabled() and db.val("SELECT COUNT(*) FROM surprises") == 0 and 'id="hh-surprises"' not in c.get("/household").get_data(as_text=True), "off to start: nothing happens")
+        check(all(set(su.SHARE[k_]) == {o_[0] for o_ in hh.BY_KEY[k_][1]} and [su.SHARE[k_][o_[0]] for o_ in hh.BY_KEY[k_][1]] == sorted(su.SHARE[k_].values(), reverse=True) for k_ in su.SHARE),
+              "every insurance choice has a share, and a dearer one never pays less")
+        keys_ = lambda: {e_[0] for e_ in su.possible(r1)}
+        check(not keys_() & {"furnace", "roof", "pipe", "bumper", "windshield", "hail"} and "dentist" in keys_(), "no house or car of their own: only what can happen to them")
+        hh.choose(r1, {"car": "sedan", "car_insurance": "full", "medical": "gold"})
+        check("hail" in keys_(), "a car brings car trouble")
+        db.insert("homes", user_id=r1, kind="condo", game="ats", city="Denver", price=72000, down=72000, next_due=4e9, seed="x", created_at=_time.time())
+        check("furnace" in keys_(), "a home of their own brings a furnace")
+        s_ = su.hit(r1, "hail")
+        check(600 <= s_["cost"] <= 2200 and abs(s_["paid"] - s_["cost"] * 0.3) < 0.01 and abs(spent_() - s_["paid"]) < 0.01, "full car insurance: they pay 30%")
+        n_ = db.val("SELECT text FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 1", (r1,))
+        check("Hail dented your car" in n_ and "Full coverage car insurance paid" in n_, f"and are told what it cost ({n_})")
+        db.set_setting("surprises_limit", str(round(s_["paid"] + 10, 2)))
+        s2_ = su.hit(r1, "furnace")                                # basic home insurance: 80% of at least 1,800
+        check(abs(s2_["paid"] - 10) < 0.02 and abs(su.year_paid(r1) - s_["paid"] - 10) < 0.02 and su.hit(r1, "pipe")["paid"] == 0, "the year's limit: the insurance pays the rest")
+        db.ex("DELETE FROM surprises")
+        db.set_setting("surprises_limit", "4000")
+        db.set_setting("surprises_on", "1")
+        su.process()
+        db.ex("DELETE FROM surprise_draws WHERE user_id!=?", (r1,))
+        f1_ = bank.next_payday()
+        only_ = lambda t_: r1 in su.process(t_)
+        check(not only_(f1_) or f1_ - _time.time() >= su.GAP, "two quiet weeks first")
+        check(not only_(f1_ + 14 * 86400 + 60), "a driver who isn't being paid is left alone")
+        db.insert("ledger", account="driver", user_id=r1, category="payday", amount=500, description="t", created_at=f1_ + 20 * 86400)
+        check(only_(f1_ + 21 * 86400 + 60) and not only_(f1_ + 21 * 86400 + 120) and not only_(f1_ + 28 * 86400 + 60), "then one at most, and not two within two weeks")
+        db.insert("ledger", account="driver", user_id=r1, category="payday", amount=500, description="t", created_at=f1_ + 100 * 86400)
+        before_ = db.val("SELECT COUNT(*) FROM surprises WHERE user_id=?", (r1,))
+        su.process(f1_ + 16 * 7 * 86400 + 60)
+        check(db.val("SELECT COUNT(*) FROM surprises WHERE user_id=?", (r1,)) == before_ + 1, "weeks the program was closed bring one surprise, not a pile")
+        check('id="hh-surprises"' in c.get(f"/household?driver={r1}").get_data(as_text=True), "listed on the Household page")
+        check("surprise" in _hsm.DRIVER_KEPT and "medical exam" in _hsm.KEPT, "a linked save game doesn't hand the money back")
+    finally:
+        su.CHANCE = chance_
+        db.set_setting("surprises_on", "0")
+        su.process()
+        db.ex("DELETE FROM surprises")
+        db.ex("DELETE FROM homes")
+    check(db.val("SELECT COUNT(*) FROM surprise_draws") == 0, "turned off: it starts afresh next time")
+
+    print("Medical cards: exams booked and paid from My Bank")
+    from fmpro import medcard as mc, drivers as mcd
+    _cu2("carded", "Card Holder", "carded12345", role="driver")
+    m1 = db.val("SELECT id FROM users WHERE username='carded'")
+    bank.process()
+    day_, spct_ = 86400, mc.SHORT_PCT
+    told_ = lambda: [r_["text"] for r_ in db.q("SELECT text FROM notifications WHERE user_id=? AND link='/medical-card' ORDER BY id", (m1,))]
+    try:
+        check(not mc.enabled() and not mc.blocked(m1) and not mc.book(m1)[0] and 'id="mc-off"' in c.get("/medical-card").get_data(as_text=True), "off to start: nobody needs one")
+        db.set_setting("medcard_on", "1")
+        db.set_setting("medcard_block", "1")
+        mc.process(), mc.process()
+        check(mc.days_left(m1) == 14 and not mc.blocked(m1) and told_() == ["You need a medical card within 14 days. Book an exam."], f"turned on: 14 days to book, told once {told_()}")
+        db.set_setting("medcard_since", str(_time.time() - 11 * day_))
+        db.ex("UPDATE users SET created_at=? WHERE id=?", (_time.time() - 99 * day_, m1))
+        mc.process()
+        check("within 3 days" in told_()[-1] and len(told_()) == 2, "told again 3 days before")
+        db.set_setting("medcard_since", str(_time.time() - 15 * day_))
+        mc.process(), mc.process()
+        check(mc.blocked(m1) and "held for a manager" in told_()[-1] and len(told_()) == 3 and any("medical card" in h_ for h_ in compliance.holds(m1)), "then held back, and told once")
+        db.set_setting("medcard_block", "0")
+        check(not mc.blocked(m1), "reminders only: never held back")
+        db.set_setting("medcard_block", "1")
+        db.ex("DELETE FROM ledger WHERE user_id=?", (m1,))
+        check("Not enough money" in mc.book(m1)[1] and not mc.card(m1), "no money, no exam")
+        economy.post("earnings", 1000, "test", account="driver", user_id=m1)
+        mc.SHORT_PCT = 100
+        ok_, msg_ = mc.book(m1)
+        check(ok_ and "short card" in msg_ and bank.balance(m1) == 880 and mc.days_left(m1) == 91 and not mc.blocked(m1), f"a short card: $120, 13 weeks ({msg_})")
+        check(not mc.book(m1)[0] and bank.balance(m1) == 880, "a second press doesn't pay twice")
+        db.ex("UPDATE medical_exams SET exam_date=exam_date-? WHERE user_id=?", (29 * day_, m1))
+        hh.choose(m1, {"medical": "silver"})
+        mc.SHORT_PCT = 0
+        check(mc.info(m1)["price"] == 60 and mc.info(m1)["pays"] == 30 and mc.book(m1)[0] and bank.balance(m1) == 850 and not mc.info(m1)["short"] and mc.days_left(m1) == 182,
+              "the follow-up is half price, and Silver insurance pays half of that")
+        db.ex("DELETE FROM medical_exams WHERE user_id=?", (m1,))
+        mcd.add_medical(m1, _time.time() - 100 * day_, _time.time() + 20 * day_, "Dr. Lee", "Passed")
+        check(mc.info(m1)["valid"] and mc.info(m1)["can_book"], "an exam a manager typed in counts")
+        db.set_setting("medcard_company", "1")
+        comp_ = economy.balance()
+        economy.post("capital", 5000, "test")
+        check(mc.book(m1)[0] and economy.balance() == round(comp_ + 5000 - 120, 2) and bank.balance(m1) == 850 and mc.days_left(m1) in (201, 202, 203), "the company can pay; renewing early loses no days")
+        db.set_setting("medcard_company", "0")
+        pg_ = c.get("/medical-card").get_data(as_text=True)
+        check('id="mc-card"' in pg_ and 'id="mc-team"' in pg_ and "Card Holder" in pg_ and 'href="/medical-card"' in pg_, "the page, the team's cards and the menu")
+        economy.post("earnings", 500, "test", account="driver", user_id=uid)
+        db.ex("DELETE FROM medical_exams WHERE user_id=?", (uid,))
+        check("Your medical card is good until" in post("/medical-card/book", {}, follow_redirects=True).get_data(as_text=True), "booked on the page")
+        db.set_setting("medcard_on", "0")
+        mc.process()
+        check(db.setting("medcard_since", "") == "" and db.val("SELECT COUNT(*) FROM medcard_told") == 0 and not mc.blocked(m1), "turned off: starts afresh next time")
+    finally:
+        mc.SHORT_PCT = spct_
+        for k_ in ("medcard_on", "medcard_block", "medcard_company"):
+            db.set_setting(k_, "0")
+        db.ex("DELETE FROM medical_exams WHERE user_id IN (?,?)", (m1, uid))
+        mc.process()
 
     print("Taxes: income tax on paydays, the company's yearly return, the driver's tax summary")
     from fmpro import taxes as tx, economy as _txe

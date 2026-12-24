@@ -533,7 +533,8 @@ def inspect(uid, v, job_id=None, truck_id=None, level=None):
 
 def holds(uid, game="ats"):
     """Reasons a driver can't be dispatched right now."""
-    out = [t for t in (cdl.hold_text(uid),) if t]
+    from . import medcard
+    out = [t for t in (cdl.hold_text(uid), medcard.hold_text(uid)) if t]
     if db.setting("hos_enabled") == "1":
         c = clocks(uid, None, game)
         if c and c["out_of_hours"]:
