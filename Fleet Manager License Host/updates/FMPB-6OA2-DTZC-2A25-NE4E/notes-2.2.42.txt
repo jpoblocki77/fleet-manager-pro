@@ -1,0 +1,5 @@
+- Vacations: drivers can pay for a trip from My Bank, from camping by a lake to a tour of Europe. It books their time off, so dispatch leaves them alone, and paid days off can be used on it
+
+- Cancel a trip before its first day and all the money comes back. When a trip ends, the driver gets a souvenir on their Vacations page and driver page
+
+- Vacations start turned off. Turn them on in Settings, Economy
