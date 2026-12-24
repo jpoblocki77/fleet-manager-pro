@@ -35,6 +35,7 @@
         ('/jobs', ep.startswith('pages.job'), 'jobs', 'Logbook', true, ''),
         ('/dispatch', ep.startswith('pages.dispatch'), 'dispatch', 'Dispatch', true, ''),
         ('/company-finder', ep == 'pages.company_finder', 'map', 'Company &amp; City Finder', true, ''),
+        ('/distance', ep.startswith('distance.'), 'route', 'Distance', true, ''),
         ('/trips', ep.startswith('trips.'), 'route', 'Trip Planner', S.trips_on != '0', ''),
         ('/accidents', ep.startswith('accidents.'), 'help', 'Accident Reports', true, ''),
         ('/customers', ep.startswith('customers.'), 'apply', 'Customer Contracts', true, ''),

@@ -4261,7 +4261,7 @@ def main():
     m_ = re.search(r'<details class="nav-grp" data-grp="finance" open data-here="1">(.*?)</details>', fin_, re.S)
     check(m_ and 'href="/finance" class="active"' in m_.group(1) and fin_.count("data-here") == 1,
           "on Finance only the Finance & Expenses group is open, with Finance highlighted")
-    for href_ in ("/jobs", "/dispatch", "/planner", "/map", "/fuel", "/sessions", "/compliance", "/cdl", "/fleet",
+    for href_ in ("/jobs", "/dispatch", "/distance", "/planner", "/map", "/fuel", "/sessions", "/compliance", "/cdl", "/fleet",
                   "/leasing", "/trailer-leasing", "/expenses", "/bank", "/savegame", "/reports", "/insights",
                   "/performance", "/telemetry", "/drivers", "/recruitment", "/vtc-profile", "/find-vtc", "/events",
                   "/leaderboard", "/achievements", "/announcements", "/overlay/setup", "/tablet", "/settings",
@@ -6339,6 +6339,72 @@ def main():
         post(f"/trips/{_tid}/assign", {"driver": str(_d9b)})
         check(db.val("SELECT driver_id FROM trips WHERE id=?", (_tid,)) == _d9b, "a dispatcher can reassign a trip")
         check(_tid and "F9 &lt;trip&gt;" in c.get("/trips").get_data(as_text=True), "the Trip Planner lists saved trips")
+
+        print("Distance between two cities")
+        from fmpro import distance as _dst, nextload as _nld
+        import math as _mth
+        _real_sp, _den = _nld.save_id_pairs, "denver"
+        with app.test_request_context("/"):
+            _ats = _dst.cities("ats")
+        _slc = next(i for i, (n_, _l) in _ats.items() if n_ == "Salt Lake City")
+        _game_km = {tuple(sorted((_den, _slc))): 830, tuple(sorted((_den, "springfie_il"))): 1500}
+        _nld.save_id_pairs = lambda g_: (_game_km, "test") if g_ == "ats" else ({}, None)
+        try:
+            def _far(**a_):
+                return c.get("/distance", query_string=dict({"game": "ats"}, **{k_.rstrip("_"): v_ for k_, v_ in a_.items()})).get_data(as_text=True)
+            check(_den in _ats and 'id="distance-form"' in _far() and "Springfield, Illinois" in _far(), "the Distance page opens with the game's cities")
+            _p = _far(from_="Denver", to="Salt Lake City")
+            check("516 mi" in _p and "The game&#39;s distance" in _p.replace("The game's distance", "The game&#39;s distance") and "/map?game=ats" in _p,
+                  "a route in the save shows the game's own distance, and a map link")
+            check(c.get(re.search(r'href="(/map[^"]*route=[^"]+)"', _p).group(1).replace("&amp;", "&")).status_code == 200, "the map link opens")
+            check("516 mi" in _far(from_="salt lake city, utah", to="DENVER, colorado"), "either way round, typed with the state, any capitals")
+            _p = _far(from_="Denver", to="Springfield")
+            check("more than one Springfield" in _p and "Springfield, Missouri" in _p and 'id="distance-result"' not in _p, "two Springfields: it asks which")
+            check("932 mi" in _far(from_="Denver", to="Springfield, Illinois"), "and tells them apart")
+            check("Did you mean" in _far(from_="Denvr", to="Reno") and "no city called" in _far(from_="Denver", to="Atlantis"), "a wrong name is explained")
+            check("two different cities" in _far(from_="Denver", to="Denver") and "both a From" in _far(from_="Denver"), "the same city twice, or only one, is refused")
+            check("<script>x" not in _far(from_="<script>x", to="Reno"), "what's typed is escaped")
+            _p = _far(from_="Los Angeles", to="San Francisco")
+            _est = int(re.search(r'id="distance-km">.*?([\d,]+) mi', _p, re.S).group(1).replace(",", ""))
+            check("Estimate" in _p and "about" in _p and 250 < _est < 550, f"a route nobody knows is estimated from the map ({_est} mi)")
+            _jd = db.insert("jobs", user_id=_d9, game="ats", source="telemetry", status="delivered", cargo="Pipes", source_city="San Francisco",
+                            destination_city="Los Angeles", planned_km=644, driven_km=700, started_at=_n9 - 600, finished_at=_n9)
+            _p = _far(from_="Los Angeles", to="San Francisco")
+            check("From a past load" in _p and "400 mi" in _p, "once driven, the distance the game gave is used")
+            _p = c.get("/distance?game=ats&from=Los+Angeles&stop=San+Francisco&stop=&stop=Denver&to=Salt+Lake+City").get_data(as_text=True)
+            check(_p.count("<tr><td>") == 3 and "Los Angeles, California to Salt Lake City, Utah" in _p and "rest" in _p, "stops on the way are added up, with breaks and rests")
+            check(" km" in c.get("/distance?game=ets2&from=London&to=Birmingham").get_data(as_text=True), "ETS2 is in km")
+            db.ex("DELETE FROM jobs WHERE id=?", (_jd,))
+
+            _lk = lambda a_, b_: c.get("/distance/look", query_string={"game": "ats", "from": a_, "to": b_}).get_json()
+            check(_lk("denver|Denver", _slc + "|Salt Lake City")["text"].startswith("516 mi, ") and _lk("denver|Denver", "springfie_il|Springfield")["ok"]
+                  and not _lk("denver|Denver", "denver|Denver")["ok"] and "no city" in _lk("denver|Denver", "Atlantis")["text"],
+                  "New contract looks the distance up from its city lists")
+            _dc = db.insert("contracts", title="Far one", game="ats", source_city="Denver", destination_city="Springfield", source_city_id="denver",
+                            destination_city_id="springfie_il", created_at=_n9)
+            _dp = c.get("/dispatch").get_data(as_text=True)
+            check('class="contract-km"' in _dp and "932 mi</a>" in _dp and 'id="contract-distance"' in _dp and 'href="/distance"' in _dp,
+                  "Dispatch shows each open contract's distance, and has the lookup")
+            check("932 mi" in c.get(re.search(r'class="contract-km" href="([^"]+)"[^>]*>932 mi', _dp).group(1).replace("&amp;", "&")).get_data(as_text=True),
+                  "which opens the Distance page for that route")
+            db.ex("DELETE FROM contracts WHERE id=?", (_dc,))
+            check(_d9c.get("/distance").status_code == 200 and app.test_client().get("/distance").status_code == 302
+                  and app.test_client().get("/distance/look").status_code in (302, 401), "every member can use it, only when signed in")
+
+            def _boom(_g):
+                raise OSError("no save")
+            _nld.save_id_pairs = _boom
+            check("Estimate" in _far(from_="Denver", to="Salt Lake City") and c.get("/dispatch").status_code == 200, "an unreadable save only means estimates")
+        finally:
+            _nld.save_id_pairs = _real_sp
+            _dst._placed.clear()
+        _fix = {"a": (0.0, 0.0), "b": (10000.0, 0.0), "c": (0.0, 10000.0), "d": (10000.0, 12000.0), "e": (20000.0, 3000.0)}
+        _want = (6000.0, 4000.0)
+        _ex = {(k_, "new"): _mth.dist(p_, _want) * 0.025 for k_, p_ in _fix.items()}
+        _ex[("e", "new")] *= 6                         # one that makes no sense, like a ferry
+        _got = _dst.place(_fix, _ex, 0.025)
+        check(_mth.dist(_got["new"], _want) < 300 and _dst.place(_fix, {("a", "new"): 50, ("b", "new"): 90}, 0.025) == _fix,
+              "a city the map doesn't have is located from its distances, a wrong one doesn't move it, and two aren't enough")
 
         print("Rival companies")
         db.set_setting("rivals_count", "3")

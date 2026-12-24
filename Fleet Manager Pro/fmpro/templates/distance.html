@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Distance{% endblock %}
+{% macro source(how) %}{% if how == 'game' %}<span class="badge ok" title="From the job offers in your save">The game's distance</span>{% elif how == 'past' %}<span class="badge ok" title="What the game said when your company took a load on this route">From a past load</span>{% elif how == 'map' %}<span class="badge warn" title="Worked out from the map, so the real drive can be longer or shorter">Estimate</span>{% else %}<span class="badge">Not known yet</span>{% endif %}{% endmacro %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Distance</h1><p>How far it is between two cities, how long the drive takes and what the fuel costs.</p></div>
+  <div class="actions"><a class="btn" href="/planner">Route Planner</a><a class="btn" href="/dispatch">Dispatch</a></div>
+</div>
+<form class="card" method="get" action="/distance" id="distance-form" style="margin-bottom:16px">
+  <div class="fields">
+    <div class="field"><label for="dist-game">Game</label><select name="game" id="dist-game"><option value="ats"{% if game == 'ats' %} selected{% endif %}>ATS</option><option value="ets2"{% if game == 'ets2' %} selected{% endif %}>ETS2</option></select></div>
+    <div class="field"><label for="dist-from">From city</label><input name="from" id="dist-from" value="{{ src }}" list="dist-{{ game }}" maxlength="80" autocomplete="off" required></div>
+    {% for i in range(max_stops) %}<div class="field dist-stop"{% if i >= stops|length %} hidden{% endif %}><label for="dist-stop{{ i }}">Stop {{ i + 1 }}</label><input name="stop" id="dist-stop{{ i }}" value="{{ stops[i] if i < stops|length else '' }}" list="dist-{{ game }}" maxlength="80" autocomplete="off"></div>
+    {% endfor %}<div class="field"><label for="dist-to">To city</label><input name="to" id="dist-to" value="{{ dst }}" list="dist-{{ game }}" maxlength="80" autocomplete="off" required></div>
+  </div>
+  {% for g in ('ats', 'ets2') %}<datalist id="dist-{{ g }}">{% for n in labels[g] %}<option value="{{ n }}">{% endfor %}</datalist>{% endfor %}
+  <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary">Get distance</button><button type="button" class="btn" id="dist-add">Add a stop</button><button type="button" class="btn ghost" id="dist-swap">Swap cities</button></div>
+</form>
+{% if error %}<div class="card" id="distance-error" role="alert"><b>{{ error }}</b></div>{% endif %}
+{% if result %}{% set r = result %}
+<div class="card" id="distance-result">
+  {% if r.km is none %}<h2>Distance not known yet</h2>
+  <p>{% for x in r.unknown %}{{ x['from'] }} to {{ x.to }}{{ '' if loop.last else ', ' }}{% endfor %}: one of these cities isn't on the app's map, and no save or past load covers it. It fills in when your save has a job on that route, or once your company drives it.</p>
+  {% else %}<h2>{{ r.legs[0]['from'] }} to {{ r.legs[-1].to }}</h2>
+  <div class="grid g3" style="margin-bottom:12px">
+    <div class="card stat"><div class="label">Distance</div><div class="value" id="distance-km">{% if r.about %}<span class="small muted">about</span> {% endif %}{{ r.km|dist(0, game) }}</div></div>
+    <div class="card stat"><div class="label">Driving time</div><div class="value">{{ r.drive_h }} h</div></div>
+    <div class="card stat"><div class="label">Fuel cost</div><div class="value">{% if r.fuel %}{{ r.fuel|money }}{% else %}—{% endif %}</div></div>
+  </div>
+  <p class="muted">{% if r.breaks or r.rests %}About {{ r.hours }} in-game hours in all, with {{ r.breaks }} break{{ '' if r.breaks == 1 else 's' }} and {{ r.rests }} rest{{ '' if r.rests == 1 else 's' }} ({{ r.rules }}).{% else %}No break or rest needed on the way ({{ r.rules }}).{% endif %}{% if not r.fuel %} The fuel cost shows once your company has fuel on record in this game.{% endif %}{% if r.diesel %} Cheapest diesel on the way: <b>{{ r.diesel.state }}</b>{% if r.diesel.near %} near {{ r.diesel.near }}{% endif %}.{% endif %}</p>
+  {% endif %}
+  <div class="table-wrap"><table><thead><tr><th>From</th><th>To</th><th class="num">Distance</th><th class="num">Driving</th><th>Source</th></tr></thead><tbody>
+  {% for x in r.legs %}<tr><td>{{ x['from'] }}</td><td>{{ x.to }}</td><td class="num">{% if x.km is none %}—{% else %}{{ x.km|dist(0, game) }}{% endif %}</td><td class="num">{% if x.hours is none %}—{% else %}{{ x.hours }} h{% endif %}</td><td>{{ source(x.how) }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% if r.map %}<p style="margin-top:12px"><a class="btn sm" href="{{ r.map }}">{{ icon('map') }}Show on the Fleet Map</a></p>{% endif %}
+</div>{% endif %}
+<script>
+(function () {
+  const f = document.getElementById("distance-form"), game = document.getElementById("dist-game"), add = document.getElementById("dist-add");
+  const hidden = () => [...f.querySelectorAll(".dist-stop")].filter((x) => x.hidden);
+  game.addEventListener("change", () => f.querySelectorAll("input[list]").forEach((i) => { i.setAttribute("list", "dist-" + game.value); i.value = ""; }));
+  add.addEventListener("click", () => {
+    const h = hidden();
+    if (h[0]) { h[0].hidden = false; h[0].querySelector("input").focus(); }
+    add.disabled = h.length < 2;
+  });
+  add.disabled = !hidden().length;
+  document.getElementById("dist-swap").addEventListener("click", () => {
+    const all = [...f.querySelectorAll("input[list]")].filter((i) => !i.closest("[hidden]")), v = all.map((i) => i.value).reverse();
+    all.forEach((i, n) => { i.value = v[n]; });
+  });
+})();
+</script>
+{% endblock %}

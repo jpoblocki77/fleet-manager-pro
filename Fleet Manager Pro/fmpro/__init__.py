@@ -185,6 +185,8 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     for m in (budget, seasons, trips, rivals, terminals, tenders, shop, weather, market, registration, emissions):
         app.register_blueprint(m.bp)
     app.jinja_env.globals.update(shop=shop, weather=weather, market=market, registration=registration)
+    from . import distance
+    app.register_blueprint(distance.bp)
     from . import scorecard, roadside, mergers, shares, newsletter  # 2.2.07
     for m in (scorecard, roadside, mergers, shares, newsletter):
         app.register_blueprint(m.bp)

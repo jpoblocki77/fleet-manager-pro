@@ -448,10 +448,10 @@ def _tank_plan(game, plan, seen, prices, total, per_unit, cheapest, live=None):
 
 
 def _map_plan():
-    """A route to draw on the Fleet Map (from Best next load): ?route=x,z;x,z[;x,z]&names=A|B[|C]."""
+    """A route to draw on the Fleet Map (from Best next load, Distance): ?route=x,z;x,z[;x,z]&names=A|B[|C]."""
     names = (request.args.get("names") or "").split("|")
     plan = []
-    for i, part in enumerate((request.args.get("route") or "").split(";")[:4]):
+    for i, part in enumerate((request.args.get("route") or "").split(";")[:6]):
         try:
             x, z = (float(v) for v in part.split(","))
         except ValueError:
@@ -836,6 +836,8 @@ def dispatch():
             if (c["source_company"] or c["destination_company"]) else None
     from . import latecheck
     latecheck.mark(rows)
+    from . import distance
+    distance.mark(rows)
     return render_template("dispatch.html", rows=rows, drivers=users_list(), cargo=cargo_options(), off_ids=timeoff.off_ids(),
                            form_game=game_scope() or db.setting("default_game", "ats"), profiles=profiles)
 
