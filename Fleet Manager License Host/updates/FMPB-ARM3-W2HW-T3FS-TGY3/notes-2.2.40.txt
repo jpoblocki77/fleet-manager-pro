@@ -1,0 +1,3 @@
+- Send to game distances: a contract to or from a city missing from the app's own map (some map mod cities) now uses the Distance page's miles instead of 0
+
+- Send to game and cargo mods: when your save has no jobs for a cargo, the message now says why. Its mod may be off, or the game couldn't load it, so pick a different cargo
