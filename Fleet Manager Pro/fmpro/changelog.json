@@ -1,4 +1,8 @@
 {
+ "2.2.40": [
+  "Send to game distances: a contract to or from a city missing from the app's own map (some map mod cities) now uses the Distance page's miles instead of 0",
+  "Send to game and cargo mods: when your save has no jobs for a cargo, the message now says why. Its mod may be off, or the game couldn't load it, so pick a different cargo"
+ ],
  "2.2.37": [
   "Back up first: this version adds to your company's database, so make a backup in System & Backups before you install it",
   "Maintenance page: see what each truck needs next, plan work orders and track parts and time off the road",
