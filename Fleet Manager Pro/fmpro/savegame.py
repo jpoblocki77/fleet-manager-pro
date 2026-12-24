@@ -185,43 +185,8 @@ def _game_km(game, a, b, cities_xy):
     return int(round(straight_real_km * ROAD_FACTOR))
 
 
-def _trailer_bodies(offers, needs):
-    """{trailer definition: the one body type it has}, worked out from what the game hauls on it: every cargo lists the
-    body types it can go in, and the trailer's own is on all of those lists. A trailer that's still unclear is left out."""
-    out = {}
-    for o in offers.values():
-        need = needs.get(o["cargo"].split(".", 1)[-1])
-        d = o.get("trailer_definition", "null")
-        if need and d not in ("null", '""'):
-            out[d] = out[d] & need["bodies"] if d in out else set(need["bodies"])
-    return {d: next(iter(b)) for d, b in out.items() if len(b) == 1}
-
-
-def borrow_trailer(save, offers, cargo_id, needs, src_city=""):
-    """Offers for a cargo this save has no jobs for: the game's own offers of other cargo, on trailers with a body type the
-    cargo's file allows, with the cargo swapped. The load never takes more room or weighs more than what the game put on
-    that same trailer. Best first: a single trailer (doubles aren't allowed everywhere), one leaving the same city, the
-    biggest load. {} when nothing fits."""
-    need = needs.get(cargo_id)
-    if not need or not (need["volume"] or need["mass"]):
-        return {}
-    bodies, found = _trailer_bodies(offers, needs), []
-    for n, o in offers.items():
-        have = needs.get(o["cargo"].split(".", 1)[-1])
-        if not have or bodies.get(o.get("trailer_definition")) not in need["bodies"] or not o.get("units_count", "").isdigit():
-            continue
-        if any(need[k] and not have[k] for k in ("volume", "mass")):
-            continue
-        units = int(min(int(o["units_count"]) * have[k] / need[k] + 1e-6 for k in ("volume", "mass") if need[k]))
-        if units >= 1:
-            rank = (".single" not in o["trailer_definition"], save.owner.get(n, ("", ""))[1] != src_city, -units * (need["mass"] or 1))
-            found.append((rank, n, dict(o, cargo="cargo." + cargo_id, units_count=str(units))))
-    return {n: o for _rank, n, o in sorted(found, key=lambda x: x[:2])}
-
-
-def plan_offer(save, game, contract, lists, cities_xy, market="freight", game_dirs=(), cargo_needs=None, road_km=None):
+def plan_offer(save, game, contract, lists, cities_xy, market="freight", game_dirs=(), road_km=None):
     """Work out the offer to add (market "cargo": the Cargo Market job to write instead, see plan_cargo_job).
-    cargo_needs: a function giving mapmods.cargo_needs, only called when the save has no jobs for the cargo.
     road_km: a function giving the Distance page's km for the trip (or None), for when the save has no job between them.
     Returns a dict, or raises SaveError with what the dispatcher should change."""
     city_names = {c["id"]: c["name"] for c in lists.get("cities", {}).get(game, [])}
@@ -264,19 +229,11 @@ def plan_offer(save, game, contract, lists, cities_xy, market="freight", game_di
 
     real = save.real_offers()
     with_cargo = {n: o for n, o in real.items() if o["cargo"].split(".", 1)[-1] in cargo_ids}
-    borrowed = not with_cargo
-    if borrowed:                                        # the trailer from the cargo's own file instead
-        needs = (cargo_needs() if cargo_needs else None) or {}
-        for i in sorted(cargo_ids, key=lambda i: (i != contract.get("cargo_id"), i)):
-            with_cargo = borrow_trailer(save, real, i, needs, src_city)
-            if with_cargo:
-                break
-        else:
-            kinds = sorted(set().union(*(needs[i]["bodies"] for i in cargo_ids if i in needs)))
-            raise SaveError(f"This save has no {contract.get('cargo')} jobs anywhere, "
-                            + (f"and no trailer of a kind it can go in ({', '.join(k.strip('_').replace('_', ' ') for k in kinds)}). " if kinds
-                               else "so the trailer it needs is unknown. ")
-                            + "Pick a different cargo, or drive a little and save again.")
+    if not with_cargo:
+        # never write a cargo the save doesn't show: the game may not have it (a mod that's off, or whose files it couldn't
+        # load), and then it drops the job and resets the whole job market of that save
+        raise SaveError(f"This save has no {contract.get('cargo')} jobs anywhere, so the game may not have that cargo: "
+                        "its mod may be off, or the game couldn't load it. Pick a different cargo.")
 
     # pickup company: the chosen one in the From city, else a company there that already ships this cargo
     src_options = [k for k in save.companies if k[1] == src_city]
@@ -286,7 +243,7 @@ def plan_offer(save, game, contract, lists, cities_xy, market="freight", game_di
         src_options = [k for k in src_options if k[0] in want(contract["source_company"])]
         if not src_options:
             raise SaveError(f"{contract['source_company']} has no depot in {city_names.get(src_city, src_city)}.")
-    ships = [] if borrowed else [k for k in src_options if any(save.owner.get(n) == k for n in with_cargo)]
+    ships = [k for k in src_options if any(save.owner.get(n) == k for n in with_cargo)]
     src = (ships or src_options)[0]
 
     # delivery company: the chosen one in the To city, else one that receives this cargo there, else any
@@ -297,14 +254,13 @@ def plan_offer(save, game, contract, lists, cities_xy, market="freight", game_di
         dst_options = [k for k in dst_options if k[0] in want(contract["destination_company"])]
         if not dst_options:
             raise SaveError(f"{contract['destination_company']} has no depot in {city_names.get(dst_city, dst_city)}.")
-    receives = set() if borrowed else {o["target"].strip('"') for o in with_cargo.values()}
+    receives = {o["target"].strip('"') for o in with_cargo.values()}
     dst = next((k for k in dst_options if f"{k[0]}.{k[1]}" in receives), dst_options[0])
     if dst == src:
         raise SaveError("The pickup and delivery company are the same.")
 
     # trailer, truck and load size: from an offer for this cargo, preferably at the pickup company itself
-    # (borrow_trailer's are sorted already: the best one first)
-    tpl_name = next((n for n in with_cargo if not borrowed and save.owner.get(n) == src), next(iter(with_cargo)))
+    tpl_name = next((n for n in with_cargo if save.owner.get(n) == src), next(iter(with_cargo)))
     tpl = dict(with_cargo[tpl_name])
 
     # distance: an existing offer between the same two cities, else an estimate
@@ -316,8 +272,7 @@ def plan_offer(save, game, contract, lists, cities_xy, market="freight", game_di
         km = km or round((road_km() if road_km else None) or 0)       # a city the bundled map doesn't have
     urgency = {"urgent": "2", "high": "1"}.get(contract.get("priority"), "0")
     if market == "cargo":
-        plan = plan_cargo_job(save, src, dst, with_cargo, km, urgency, game, game_dirs, city_names)
-        return dict(plan, source_ships_cargo=False, borrowed=True) if borrowed else plan
+        return plan_cargo_job(save, src, dst, with_cargo, km, urgency, game, game_dirs, city_names)
     # Every depot has a fixed set of job slots. A job added as an extra slot loads, but the game trims the list
     # back at its next market update and the extra job is gone. So the contract takes over one of the depot's own
     # slots: the live job with the most time left, keeping the expiry (and trailer spot) the game gave that slot.
@@ -345,7 +300,7 @@ def plan_offer(save, game, contract, lists, cities_xy, market="freight", game_di
     return {"source": src, "target": dst, "offer": offer, "km": km, "template": tpl_name, "slot": slot,
             "replaces": "" if replaced.get("cargo", "null") == "null" else replaced["cargo"].split(".", 1)[-1],
             "hours_to_take": max(1, (expires - save.game_time) // 60),
-            "source_ships_cargo": bool(ships), "cargo": tpl["cargo"].split(".", 1)[-1], "borrowed": borrowed}
+            "source_ships_cargo": bool(ships), "cargo": tpl["cargo"].split(".", 1)[-1]}
 
 
 # ------------------------------------------------------------------------------------------- a Cargo Market job
@@ -615,10 +570,10 @@ def write_slot(profile_dir, source_save_dir, contract_id, new_game_text, title):
 
 
 def send_contract(game, profile_dir, source_save_dir, contract, lists, cities_xy, title, market="freight", unit_kg=None,
-                  game_dirs=(), cargo_needs=None, road_km=None):
+                  game_dirs=(), road_km=None):
     """Everything in one go. Returns a summary dict for the dispatcher."""
     save = Save(read_sii(os.path.join(source_save_dir, "game.sii")))
-    plan = plan_offer(save, game, contract, lists, cities_xy, market, game_dirs, cargo_needs, road_km)
+    plan = plan_offer(save, game, contract, lists, cities_xy, market, game_dirs, road_km)
     if market == "cargo":
         text, name = add_cargo_job(save, plan, unit_kg)
         plan["kg"] = round(unit_kg * plan["units"]) if unit_kg else None

@@ -871,25 +871,6 @@ def _is_local():
         return False
 
 
-def _contract_km(c):
-    """The Distance page's km between a contract's cities, or None."""
-    from . import distance
-    row = dict(c)
-    distance.mark([row])
-    return row["km"]
-
-
-def _game_files(g):
-    """(Steam library folders, install folders of game g): where its own files and its Workshop mods are."""
-    libs = current_app.config.get("STEAM_LIBRARIES")              # tests point this at a temp folder
-    try:
-        if libs is not None:
-            return libs, [os.path.join(x, "steamapps", "common", GAME_DIRS[g]) for x in libs]
-        return _steam_libraries(), _installed(g)
-    except Exception:  # nosec B110  # no Steam found: the Documents mod folder only
-        return [], []
-
-
 @bp.route("/dispatch/scan-mods", methods=["POST"])
 @login_required
 def dispatch_scan_mods():
@@ -911,7 +892,13 @@ def dispatch_scan_mods():
         newest = max((s for p in profs for s in p["saves"]), key=lambda s: s["time"], default=None)
         if not newest:
             continue
-        libs, gdirs = _game_files(g)
+        libs = current_app.config.get("STEAM_LIBRARIES")          # tests point this at a temp folder
+        try:
+            gdirs = ([os.path.join(x, "steamapps", "common", GAME_DIRS[g]) for x in libs] if libs is not None
+                     else [d for gid, _f, d in _game_dirs() if gid == g])
+            libs = _steam_libraries() if libs is None else libs
+        except Exception:  # nosec B110  # no Steam found: the Documents mod folder only
+            libs, gdirs = [], []
         names = mapmods.mod_names(g, os.path.dirname(os.path.dirname(newest["dir"])), libs, gdirs)
         try:
             n, cities, cos, named, n_cargo = mapmods.scan(g, os.path.join(newest["dir"], "game.sii"), _RAW_LISTS, names)
@@ -927,6 +914,14 @@ def dispatch_scan_mods():
         db.audit(user()["id"], "map mods scanned", "; ".join(said)[:300])
         flash("Map mods scanned from your newest saves. " + "; ".join(said) + ".", "success")
     return redirect(url_for("pages.company_finder"))
+
+
+def _contract_km(c):
+    """The Distance page's km between a contract's cities, or None."""
+    from . import distance
+    row = dict(c)
+    distance.mark([row])
+    return row["km"]
 
 
 @bp.route("/dispatch/<int:cid>/to-game", methods=["POST"])
@@ -964,9 +959,7 @@ def dispatch_to_game(cid):
         unit_kg = row["kg"] if row and row["kg"] else None
     try:
         r = savegame.send_contract(c["game"], profile["dir"], save["dir"], c, lists, xy.get(c["game"], {}), title,
-                                   market, unit_kg, _installed(c["game"]) if market == "cargo" else (),
-                                   lambda: mapmods.cargo_needs(c["game"], profile["dir"], *_game_files(c["game"])),
-                                   lambda: _contract_km(c))
+                                   market, unit_kg, _installed(c["game"]) if market == "cargo" else (), lambda: _contract_km(c))
     except savegame.SaveError as e:
         flash(f"Couldn't put contract #{cid} into the game: {e}", "error")
         return redirect(url_for("pages.dispatch"))
@@ -1003,8 +996,7 @@ def dispatch_to_game(cid):
           f"Take it within about {r['hours_to_take']} in-game hours"
           + (f" (it takes the place of the {r['replaces'].replace('_', ' ')} job there). " if r.get("replaces") else ". ")
           +
-          f"Your other saves were not changed."
-          + (f" This save had no {c['cargo']} jobs, so the trailer comes from the cargo's own file." if r.get("borrowed") else ""), "success")
+          f"Your other saves were not changed.", "success")
     return redirect(url_for("pages.dispatch"))
 
 
