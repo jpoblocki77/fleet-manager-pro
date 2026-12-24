@@ -74,6 +74,7 @@
         ('/retirement', ep.startswith('retirement.'), 'money', 'Retirement', true, ''),
         ('/household', ep == 'bank.household_page', 'home', 'Household', true, ''),
         ('/house', ep.startswith('house.'), 'home', 'House', S.homes_on == '1', ''),
+        ('/my-garage', ep.startswith('mygarage.'), 'truck', 'My Garage', S.my_garage_on == '1', ''),
         ('/vacations', ep.startswith('vacations.'), 'map', 'Vacations', S.vacations_on == '1', ''),
         ('/savegame', ep.startswith('saves.'), 'data', 'Save game', admin, ''),
         ('/insurance', ep.startswith('insurance.'), 'shield', 'Insurance', true, ''),
