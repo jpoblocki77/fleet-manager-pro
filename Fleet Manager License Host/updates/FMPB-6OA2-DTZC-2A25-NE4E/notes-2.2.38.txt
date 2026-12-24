@@ -1,0 +1,5 @@
+- Send to game with any cargo: when your save has no jobs for a contract's cargo, the trailer now comes from the cargo's own game or mod file instead of stopping with an error
+
+- Sensible loads: that load is never heavier or bigger than what the game itself puts on the same trailer, and a single trailer is picked before doubles
+
+- Cities missing from the map: a contract sent to one now gets the Distance page's estimate instead of 0 miles
