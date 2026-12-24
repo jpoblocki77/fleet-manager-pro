@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-head">
   <div><h1>Fuel &amp; AdBlue</h1><p>Live tank levels and a bar graph of the levels over time, straight from the game. Readings are kept for 30 days.</p>
-    {% if card %}<p class="small" id="fuel-card">Fuel card this pay week: {{ card.spent|money(2) }} of {{ card.limit|money(0) }} used, {{ card.left|money(2) }} left. Past the limit, fill-ups come out of the driver's own bank account.</p>{% endif %}</div>
+    {% if card %}<p class="small" id="fuel-card">Fuel card this pay week: {{ card.spent|money(2) }} of {{ card.limit|money(0) }} used, {{ card.left|money(2) }} left. Diesel covered by a fuel contract doesn't count. Past the limit, fill-ups come out of the driver's own bank account.</p>{% endif %}</div>
   <div class="actions">
     <select id="range" style="width:auto" aria-label="Time range">{% for k, label in ranges.items() %}<option value="{{ k }}" {{ 'selected' if k == rng }}>{{ label }}</option>{% endfor %}</select>
     <select id="who" style="width:auto" aria-label="Driver">{% for d in drivers %}<option value="{{ d.id }}" {{ 'selected' if d.id == me }}>{{ d.display_name }}</option>{% endfor %}</select>

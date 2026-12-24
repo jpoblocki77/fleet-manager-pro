@@ -10072,6 +10072,33 @@ def main():
     db.set_setting("fuel_card_limit", "0")
     fu5_.book(up_, "fuel", 40, "ats", 0, 0)
     check(abs(eco5_.balance("driver", up_) - dd1_) < 0.01 and fu5_.card(up_) is None, "no limit: the company pays it all")
+    # a fuel contract's diesel was paid for when it was signed: it's not on the card
+    from fmpro import fuelcontracts as fc5_
+    db.set_setting("fuel_card_limit", "50")
+    old5_ = db.q("SELECT id, status FROM fuel_contracts")
+    db.ex("UPDATE fuel_contracts SET status='used'")
+    k5_ = db.insert("fuel_contracts", game="ats", litres=500, used=0, price=1, pump=1.2, cost=500, saved=0, created_at=_t5.time(),
+                    ends_at=_t5.time() + 86400, status="open", by_user=boss_)
+    sp1_ = fu5_.card_spent(up_)
+    fu5_.book(up_, "fuel", 400, "ats", 0, 0)
+    f5_ = db.one("SELECT * FROM fuel_fills WHERE user_id=? ORDER BY id DESC LIMIT 1", (up_,))
+    check(f5_["cost"] > 100 and f5_["covered"] == f5_["cost"] and fu5_.card_spent(up_) == sp1_ and abs(eco5_.balance("driver", up_) - dd1_) < 0.01,
+          "diesel covered by a fuel contract isn't on the card, and the driver isn't charged for it")
+    fu5_.book(up_, "fuel", 200, "ats", 0, 0)
+    f6_ = db.one("SELECT * FROM fuel_fills WHERE user_id=? ORDER BY id DESC LIMIT 1", (up_,))
+    check(abs(f6_["covered"] - f6_["cost"] / 2) < 0.02 and abs(dd1_ - eco5_.balance("driver", up_) - (f6_["cost"] - f6_["covered"])) < 0.02,
+          "a contract that runs out: only the rest of that fill-up counts")
+    fu5_.undo_fill(f6_)
+    check(abs(eco5_.balance("driver", up_) - dd1_) < 0.01 and db.val("SELECT used FROM fuel_contracts WHERE id=?", (k5_,)) == 400,
+          "taking the fill-up back returns the charge and the litres")
+    db.ex("ALTER TABLE fuel_fills DROP COLUMN covered")
+    fu5_.init()
+    check(db.val("SELECT covered FROM fuel_fills WHERE id=?", (f5_["id"],)) == f5_["cost"] and fu5_.card_spent(up_) == sp1_,
+          "an update works out which older fill-ups a contract covered")
+    fu5_.undo_fill(f5_)
+    db.ex("DELETE FROM fuel_contracts WHERE id=?", (k5_,))
+    for r_ in old5_:
+        db.ex("UPDATE fuel_contracts SET status=? WHERE id=?", (r_["status"], r_["id"]))
     post("/settings", {"section": "economy", "fuel_card_limit": "300"})
     check(db.setting_f("fuel_card_limit") == 300, "the fuel card limit is set in Settings")
     db.set_setting("fuel_card_limit", "0")
