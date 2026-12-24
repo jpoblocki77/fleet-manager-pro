@@ -1,0 +1,13 @@
+- Bankruptcy: when the company is far below zero, the Owner can file from Finance. The Owner sets the limit, $50,000 below zero to start with. It never happens by itself
+
+- Reorganize keeps everything: half the debt is forgiven and the rest is paid over 26 weeks. Miss 3 payments in a row and you have to close out
+
+- Close out keeps one truck, one garage, your drivers and all history. The rest is sold at 60% of its value and the company starts over with $10,000
+
+- A bankruptcy lowers the company's credit score and reputation, and the bank won't lend for 13 weeks. The credit score recovers over two years
+
+- Drivers' own money, homes, vehicles and unpaid wages are never touched, and a backup is made just before filing
+
+- Trucks and garages sold in a bankruptcy are still in your game save, so sell them in the game too
+
+- Bankruptcy starts turned off. Turn it on in Settings, Economy
