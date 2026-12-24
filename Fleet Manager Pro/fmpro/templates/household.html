@@ -18,6 +18,11 @@
   <div class="actions"><a class="btn" href="/bank{{ '' if mine else '?driver=' ~ who.id }}">{{ icon('money') }} Bank</a></div></div>
 {% if not on %}<div class="flash info" id="hh-off" style="margin-bottom:16px">Household bills are off in this company: nothing is charged. You can still pick what you'd have.{% if can('owner') %} <a href="/settings?tab=economy">Turn them on in Settings, Economy</a>{% endif %}</div>{% endif %}
 {% if not mine %}<div class="flash info" style="margin-bottom:16px">You're looking at {{ who.display_name }}'s choices. Only they can change them.</div>{% endif %}
+{% if sur.on or sur.rows %}<div class="card" id="hh-surprises" style="margin-bottom:16px;scroll-margin-top:72px"><h2>Rainy-day surprises</h2>
+<p class="small muted">Now and then something breaks. The insurance {{ 'you pick' if mine else 'they picked' }} below decides who pays:</p>
+<ul class="feed">{% for x in sur.shares %}<li><span>{{ x.name }}: {{ x.plan }}</span><span style="margin-left:auto">{{ 'you pay' if mine else 'they pay' }} {{ x.pct }}%</span></li>{% endfor %}</ul>
+<p class="small muted">Paid in the last year: {{ sur.year|money(2) }}. After {{ sur.limit|money }} the insurance pays it all.</p>
+{% if sur.rows %}<div class="table-wrap"><table><thead><tr><th>When</th><th>What</th><th class="num">Cost</th><th class="num">{{ 'You paid' if mine else 'They paid' }}</th></tr></thead><tbody>{% for r in sur.rows %}<tr><td class="small">{{ r.created_at|dt('%b %d') }}</td><td>{{ r.text }}</td><td class="num">{{ r.cost|money(2) }}</td><td class="num">{{ r.paid|money(2) }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}</div>{% endif %}
 <form method="post" action="/household" id="hh-form">{{ csrf() }}
 <div class="card hh-sum" style="margin-bottom:16px"><div class="grid g3">
   <div><div class="small muted">Bills a week</div><div class="big" id="hh-total">{{ total|money(2) }}</div></div>

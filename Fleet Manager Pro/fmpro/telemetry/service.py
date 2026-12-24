@@ -337,6 +337,8 @@ class JobTracker:
                              f"({v['cargo']}, {v['source_city']} to {v['destination_city']}). If it was delivered, "
                              "it's found in the save and paid.")
         unlicensed = cdl.blocked(self.user_id) and not self.demo and not cdl.active_test(self.user_id)
+        from .. import medcard
+        no_card = medcard.blocked(self.user_id) and not self.demo and not cdl.active_test(self.user_id)
         trailer = next((t for t in trailers if t.get("attached")), None)
         contract = db.one("SELECT * FROM contracts WHERE status IN ('open','assigned') AND "
                           "(assigned_user_id IS NULL OR assigned_user_id=?) "
@@ -366,7 +368,8 @@ class JobTracker:
                                                          v["wear_chassis"], v["wear_wheels"]),
             game_time_start=v["job_starting_time"] or v["game_time_abs"], game_time_deadline=v["job_delivery_time_abs"] or None,
             contract_id=contract["id"] if contract else None,
-            flags=",".join((["joined-late"] if not self.seen_idle else []) + (["no-licence"] if unlicensed else [])),
+            flags=",".join((["joined-late"] if not self.seen_idle else []) + (["no-licence"] if unlicensed else [])
+                           + (["no-medical-card"] if no_card else [])),
             started_at=now)
         jlog.info("driver #%s: job #%s STARTED in %s: %s (%.1f t) %s, %s -> %s, %s; pays %s; %.0f km planned; truck #%s; "
                   "contract %s%s", self.user_id, self.job_id, v["game"].upper(), v["cargo"], v["cargo_mass"] / 1000,
@@ -919,10 +922,11 @@ class LocalSampler(threading.Thread):
                             fn()
                         except Exception:  # noqa: BLE001  # never stop the tracker over it
                             logging.getLogger(__name__).exception(name)
-                    from .. import budget, market, registration, rivals, seasons, shop, tenders, terminals, weather
+                    from .. import budget, market, medcard, registration, rivals, seasons, shop, tenders, terminals, weather
                     for name, fn in (("budget alerts", budget.process), ("season close", seasons.process),
                                      ("rivals", rivals.process), ("terminals", terminals.process),
                                      ("tenders", tenders.process), ("repair shop", shop.process), ("registration", registration.remind),
+                                     ("medical cards", medcard.process),
                                      ("weather", weather.process), ("market", market.process)):
                         try:
                             fn()

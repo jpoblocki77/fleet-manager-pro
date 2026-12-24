@@ -22,7 +22,8 @@ PERSONAL = [("messages", "from_id"), ("messages", "to_id"), ("notifications", "u
             ("licence_tests", "user_id"), ("personal_loans", "user_id"), ("fuel_fills", "user_id"),
             ("household_choices", "user_id"), ("household_bills", "user_id"), ("household_where", "user_id"),
             ("driver_credit", "user_id"), ("driver_credit_marks", "user_id"), ("tax_paid", "user_id"),
-            ("oo_trucks", "user_id"), ("homes", "user_id"),
+            ("oo_trucks", "user_id"), ("homes", "user_id"), ("surprises", "user_id"), ("surprise_draws", "user_id"),
+            ("medcard_told", "user_id"),
             ("empty_driving", "user_id"), ("reset_codes", "user_id"), ("certifications", "user_id"),
             ("medical_exams", "user_id"), ("training_records", "user_id"), ("driver_scorecards", "user_id"),
             ("terminal_requests", "user_id")]
@@ -133,7 +134,7 @@ RECORDS = [("expense_claims", "user_id"), ("fuel_fills", "user_id"), ("fuel_aler
            ("inspections", "user_id"), ("licence_points", "user_id"), ("accident_reports", "user_id"),
            ("cargo_claims", "user_id"), ("city_visits", "user_id"), ("play_sessions", "user_id"), ("rest_saves", "user_id"),
            ("nl_estimates", "user_id"), ("perdiem_days", "user_id"), ("perdiem_weeks", "user_id"), ("tax_paid", "user_id"),
-           ("household_bills", "user_id"), ("homes", "user_id"), ("personal_loans", "user_id"), ("pto_used", "user_id"), ("perk_paid", "user_id"),
+           ("household_bills", "user_id"), ("homes", "user_id"), ("surprises", "user_id"), ("personal_loans", "user_id"), ("pto_used", "user_id"), ("perk_paid", "user_id"),
            ("retire_paid", "user_id"), ("profit_share_lines", "user_id"), ("weather_pay", "user_id"), ("job_emissions", "user_id"),
            ("user_milestones", "user_id"), ("user_achievements", "user_id"), ("season_awards", "user_id"),
            ("driver_scorecards", "user_id"), ("ledger", "user_id"), ("ledger", "driver_id")]

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf %}
+{% block title %}Medical Card{% endblock %}
+{% macro state(x) %}{% if x.valid %}<span class="badge {{ 'warn' if x.ends <= 14 else 'ok' }}">{{ 'short card' if x.short else 'valid' }}</span>{% elif x.left >= 0 %}<span class="badge warn">needed soon</span>{% else %}<span class="badge bad">{{ 'expired' if x.card else 'no card' }}</span>{% endif %}{% endmacro %}
+{% block content %}
+<div class="page-head"><div><h1>Medical Card</h1><p>Drivers need a medical exam that hasn't run out.</p></div>
+  <div class="actions"><a class="btn" href="/bank">{{ icon('money') }} Bank</a></div></div>
+{% if not on %}<div class="flash info" id="mc-off" style="margin-bottom:16px">Medical cards are off in this company: nobody needs one.{% if can('owner') %} <a href="/settings?tab=compliance">Turn them on in Settings, Compliance</a>{% endif %}</div>
+{% else %}<div class="card" id="mc-card" style="margin-bottom:16px"><div class="card-head"><h2>Your card</h2><span class="right">{{ state(i) }}</span></div>
+  <div style="font-size:22px;font-weight:750">{% if i.valid %}Good until {{ i.card.expiry_date|dt('%b %d, %Y') }}{% elif i.left >= 0 %}Needed by {{ i.deadline|dt('%b %d, %Y') }}{% elif i.card %}Ran out {{ i.card.expiry_date|dt('%b %d, %Y') }}{% else %}No card{% endif %}</div>
+  {% if i.blocked %}<p class="neg">You can't claim contracts, and loads you start are held for a manager until you have a card.</p>{% endif %}
+  {% if i.short %}<p class="small">This is a short card. Come back for a follow-up at half price.</p>{% endif %}
+  {% if i.can_book %}<form method="post" action="/medical-card/book" style="margin-top:12px">{{ csrf() }}<button class="btn primary">{{ 'Book the follow-up' if i.short else 'Book exam' }}</button></form>
+  <p class="small muted" style="margin:8px 0 0">{% if i.company %}The company pays the {{ i.price|money(2) }}.{% else %}Costs {{ i.price|money(2) }}{% if i.covered %}; your {{ i.plan }} insurance pays {{ i.covered }}%, you pay <b>{{ i.pays|money(2) }}</b>{% endif %}. Bank balance {{ balance|money(2) }}.{% endif %} You get the result right away. A full card lasts {{ full }} weeks, a short one {{ short }}.</p>
+  {% else %}<p class="small muted" style="margin:8px 0 0">You can book the next exam from {{ i.opens|dt('%b %d, %Y') }}.</p>{% endif %}</div>{% endif %}
+{% if exams %}<div class="card flush" id="mc-exams" style="margin-bottom:16px"><div class="card-head pad"><h2>Your exams</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Exam</th><th>Result</th><th>Good until</th></tr></thead><tbody>
+  {% for e in exams %}<tr><td>{{ e.exam_date|dt('%b %d, %Y') }}</td><td>{{ e.result or '—' }}</td><td>{{ e.expiry_date|dt('%b %d, %Y') }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+{% if on and team %}<div class="card flush" id="mc-team"><div class="card-head pad"><h2>The team's cards</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Driver</th><th>Card</th><th>Until</th></tr></thead><tbody>
+  {% for t in team %}<tr><td><a href="/drivers/{{ t.id }}/records">{{ t.display_name }}</a></td><td>{{ state(t.i) }}</td><td>{{ (t.i.card.expiry_date if t.i.valid else t.i.deadline)|dt('%b %d, %Y') }}</td></tr>{% endfor %}</tbody></table></div>
+  <p class="small muted" style="padding:0 18px 14px">Exams you add on Driver Records count too.{% if not hold %} Without a card, drivers are only reminded.{% endif %}</p></div>{% endif %}
+{% endblock %}
