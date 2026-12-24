@@ -1,0 +1,5 @@
+- Send to game fixed: 2.2.38 could send a cargo your game doesn't really have, and loading that save dropped the job and reset its job market. The app now refuses and tells you why, so please update
+
+- If you sent a contract with 2.2.38: if its job didn't show up in the game, go back to your own save from before it and don't play on from the contract's save
+
+- Cargo mods that don't load: when a save has no jobs for a cargo, the message now says its mod may be off or the game couldn't load it
