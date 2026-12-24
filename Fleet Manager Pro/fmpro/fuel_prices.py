@@ -30,7 +30,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS fuel_fills (
     id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, t REAL NOT NULL, game TEXT DEFAULT '', kind TEXT NOT NULL,
     litres REAL NOT NULL, price REAL NOT NULL, cost REAL NOT NULL, place TEXT DEFAULT '', from_pct REAL, to_pct REAL,
-    job_id INTEGER, game_t REAL, undo TEXT);
+    job_id INTEGER, game_t REAL, undo TEXT, covered REAL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS ix_fuel_fills ON fuel_fills(user_id, t);
 """
 DAY = 86400
@@ -43,6 +43,11 @@ def init():
     for col in ("game_t REAL", "undo TEXT"):          # 2.2.27: the game time of a fill and what it booked
         if col.split()[0] not in have:
             db.conn().execute(f"ALTER TABLE fuel_fills ADD COLUMN {col}")
+    if "covered" not in have:       # 2.2.36: what a fuel contract had already paid of a fill, from its credit line
+        db.conn().execute("ALTER TABLE fuel_fills ADD COLUMN covered REAL DEFAULT 0")
+        db.conn().execute("UPDATE fuel_fills SET covered=COALESCE((SELECT CASE WHEN l.amount>fuel_fills.cost-0.15 THEN "
+                          "fuel_fills.cost ELSE l.amount END FROM ledger l WHERE l.category='fuel contract' AND l.amount>0 "
+                          "AND l.amount<fuel_fills.cost+0.15 AND ABS(l.created_at-fuel_fills.t)<0.001 LIMIT 1), 0) WHERE kind='fuel' AND cost>0")
     if new:                         # the refuels booked by earlier versions, at what was charged for them
         for e in db.q("SELECT * FROM job_events WHERE kind='refuel'"):
             m = re.match(r"(\d+) L$", e["detail"] or "")
@@ -146,8 +151,9 @@ def card_week_start(now=None):
 
 
 def card_spent(uid, now=None):
-    """Fuel and AdBlue on this driver's company card this pay week."""
-    return round(db.val("SELECT SUM(cost) FROM fuel_fills WHERE user_id=? AND t>=?", (uid, card_week_start(now)), 0.0) or 0.0, 2)
+    """Fuel and AdBlue on this driver's company card this pay week. Diesel from a fuel contract isn't on it: the company
+    paid for that when it signed."""
+    return round(db.val("SELECT SUM(cost-COALESCE(covered, 0)) FROM fuel_fills WHERE user_id=? AND t>=?", (uid, card_week_start(now)), 0.0) or 0.0, 2)
 
 
 def card(uid, now=None):
@@ -182,17 +188,20 @@ def book(uid, kind, litres, game, x, z, job_id=None, from_pct=None, to_pct=None,
         led.append(economy.post(kind, -cost, text + " - own truck", account="driver", user_id=uid, job_id=job_id))
     else:
         led.append(economy.post(kind, -cost, text, job_id=job_id))
-        lim = card_limit()
-        over = round(min(cost, max(0.0, before + cost - lim)), 2) if lim else 0.0
+        from . import fuelcontracts, upgrades
+        covered = 0.0
+        if kind == "fuel":                 # litres bought ahead: already paid for, so never the driver's to pay
+            covered = fuelcontracts.draw(uid, litres, price, game, now, job_id=job_id, undo=undo)
+            covered = cost if covered > cost - 0.15 else covered        # the litres are rounded, so cents can differ
+            db.update("fuel_fills", fill_id, covered=covered)
+        lim, card_cost = card_limit(), cost - covered
+        over = round(min(card_cost, max(0.0, before + card_cost - lim)), 2) if lim else 0.0
         if over >= 0.01:                   # past the weekly fuel card limit: the driver pays that part
             note = f"Over the {db.setting('currency', '$')}{lim:,.0f} weekly fuel card limit ({economy.user_name(uid)})"
             led.append(economy.post("fuel card", over, note + " - paid by the driver", job_id=job_id))
             led.append(economy.post("fuel card", -over, note, account="driver", user_id=uid, job_id=job_id))
             db.notify(uid, f"Your fuel card limit is used up for this week: {db.setting('currency', '$')}{over:,.2f} of that fill-up came out of your bank account.", "/fuel")
-        from . import fuelcontracts, upgrades
         upgrades.on_fill(uid, kind, litres, price, cost, game, now, job_id=job_id, undo=undo)   # eco-driving, routing, aero, APU
-        if kind == "fuel":
-            fuelcontracts.draw(uid, litres, price, game, now, job_id=job_id, undo=undo)      # litres bought ahead
     for k in ("ledger", "job_events", "upgrade_savings"):
         undo[k] = [i for i in undo[k] if i]
     db.update("fuel_fills", fill_id, undo=json.dumps(undo))
