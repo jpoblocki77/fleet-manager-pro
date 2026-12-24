@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf %}
+{% block title %}Vacations{% endblock %}
+{% block head %}<style>
+.va-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:10px 0 16px}
+.va-opt{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer;position:relative}
+.va-opt input{position:absolute;opacity:0;pointer-events:none}
+.va-opt:has(input:checked){border-color:var(--accent,var(--navy-600));box-shadow:0 0 0 2px var(--accent,var(--navy-600)) inset}
+.va-opt:has(input:focus-visible){outline:2px solid var(--accent,var(--navy-600));outline-offset:2px}
+.va-opt .cost{font-weight:700;font-variant-numeric:tabular-nums}
+</style>{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ 'Vacations' if mine else who.display_name ~ ': vacations' }}</h1>
+  <p>Pay for a trip from your bank account. It books your time off, and you bring home a souvenir.</p></div>
+  <div class="actions"><a class="btn" href="/bank{{ '' if mine else '?driver=' ~ who.id }}">{{ icon('money') }} Bank</a></div></div>
+{% if not mine %}<div class="flash info" style="margin-bottom:16px">You're looking at {{ who.display_name }}'s vacations. Only they can book one here.</div>{% endif %}
+{% if not on %}<div class="flash info" id="va-off" style="margin-bottom:16px">Vacations are off in this company.{% if booked %} Trips already booked carry on.{% endif %}{% if can('owner') %} <a href="/settings?tab=economy">Turn them on in Settings, Economy</a>{% endif %}</div>{% endif %}
+
+{% if booked %}<div class="card" id="va-booked" style="margin-bottom:16px"><h2>Booked</h2>
+  {% for b in booked %}<div class="between" style="padding:8px 0;gap:10px;flex-wrap:wrap"><div><b>{{ b.name }}</b>{% if b.started %} <span class="badge ok">on vacation</span>{% endif %}<div class="small muted">{{ b.from_nice }} to {{ b.to_nice }} · {{ b.price|money(2) }}</div></div>
+    {% if mine and not b.started %}<form method="post" action="/vacations/{{ b.id }}/cancel">{{ csrf() }}<button class="btn sm" data-confirm="Cancel this trip? You get {{ b.price|money(2) }} back.">Cancel the trip</button></form>{% endif %}</div>{% endfor %}
+  <p class="small muted" style="margin:6px 0 0">Cancel before the first day and you get all your money back.</p></div>{% endif %}
+
+{% if mine and on %}<div class="card" id="va-book" style="margin-bottom:16px"><h2>Book a trip</h2>
+  <p class="small muted">Bank balance {{ balance|money(2) }}, savings {{ saved|money(2) }}.</p>
+  <form method="post" action="/vacations/book">{{ csrf() }}
+  <div class="va-opts" role="radiogroup" aria-label="Trip">{% for k, n, d, p in trips %}<label class="va-opt"><input type="radio" name="trip" value="{{ k }}" required{% if loop.first %} checked{% endif %}><b>{{ n }}</b><span class="small muted">{{ d }} days</span><span class="cost">{{ p|money }}</span></label>{% endfor %}</div>
+  <div class="fields"><div class="field"><label for="va-start">First day</label><input id="va-start" type="date" name="start_day" min="{{ first }}" max="{{ last }}" required></div></div>
+  {% if pto_days %}<label class="small" style="display:block;margin-bottom:10px"><input type="checkbox" name="use_pto" value="1"> Use my paid days off ({{ pto_days }} left)</label>{% endif %}
+  <button class="btn primary">Book</button></form>
+  <p class="small muted" style="margin:10px 0 0">These are real days, not game days. Dispatch won't give you loads while you're away.</p></div>{% endif %}
+
+<div class="card" id="va-shelf" style="scroll-margin-top:72px"><h2>Souvenirs</h2>
+  {% if shelf %}<ul class="feed">{% for s in shelf %}<li><span><b>{{ s.souvenir }}</b> <span class="small muted">{{ s.name }}</span></span><span class="small muted" style="margin-left:auto">{{ s.to_nice }}</span></li>{% endfor %}</ul>
+  {% else %}<p class="small muted">None yet. You get one when a trip ends.</p>{% endif %}</div>
+{% endblock %}

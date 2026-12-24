@@ -52,9 +52,10 @@ def _savings(uid):
 
 
 def _household(uid):
-    from . import house, household
+    from . import house, household, vacations
     return {"total": household.bills(uid)[1], "on": household.enabled(), "due": household.next_due(uid),
-            "house": house.info(uid), "homes_on": house.enabled()}
+            "house": house.info(uid), "homes_on": house.enabled(),
+            "trip": next(iter(vacations.booked(uid)), None), "trips_on": vacations.enabled()}
 
 
 @bp.route("/household", methods=["GET", "POST"])

@@ -104,6 +104,13 @@ GUIDES = {
         ("admin", "The team's cards shows who needs one. An exam you add on Driver Records counts too."),
         ("owner", "Turn cards on in Settings, Compliance, and choose who pays and whether drivers without one are held back."),
     ],
+    "vacations": [
+        "Pick a trip and its first day, then press Book. The price comes out of your bank account; savings make up what it lacks.",
+        "Your time off is booked with it, so dispatch won't give you loads. These are real days, not game days.",
+        "Cancel before the first day to get all your money back. Once the trip has started, nothing comes back.",
+        "When the trip ends you get a souvenir. It shows here and on your driver page.",
+        ("owner", "Turn vacations on in Settings, Economy. Prices follow Household costs there."),
+    ],
     "house": [
         "Pick your home city on the Household page first: the house is there.",
         "Pick a home, how much to pay now and how long the mortgage runs, then press Buy. Savings make up what your bank account lacks.",

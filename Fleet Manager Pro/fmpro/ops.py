@@ -300,7 +300,7 @@ CLEAR_TABLES = [("job_points", "route points"), ("job_events", "job events"), ("
                 ("household_choices", "household choices"), ("household_bills", "household bill dates"),
                 ("household_where", "where drivers ended a drive"), ("driver_credit_marks", "credit score history"),
                 ("driver_credit", "credit scores"), ("tax_paid", "income tax lines"), ("tax_returns", "tax returns"),
-                ("homes", "drivers' homes"), ("surprises", "rainy-day surprises"), ("surprise_draws", "surprise dates"), ("medcard_told", "medical card reminders"),
+                ("homes", "drivers' homes"), ("vacations", "vacations"), ("surprises", "rainy-day surprises"), ("surprise_draws", "surprise dates"), ("medcard_told", "medical card reminders"),
                 ("oo_trucks", "owner-operator trucks"), ("customer_rep", "customer reputations"),
                 ("customer_rep_jobs", "loads counted for reputation"), ("company_rep", "delivery reputation"), ("company_rep_jobs", "loads counted for delivery reputation"), ("tax_paid", "income tax records"),
                 ("tax_returns", "company tax returns"),

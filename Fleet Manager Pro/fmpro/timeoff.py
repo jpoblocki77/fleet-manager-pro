@@ -62,6 +62,10 @@ def remove(toid, by, admin=False):
         return False, "Not found."
     db.ex("DELETE FROM time_off WHERE id=?", (toid,))
     db.audit(by, "time off removed", f"#{r['user_id']} {r['start_day']} to {r['end_day']}")
+    from . import vacations
+    back = vacations.time_off_removed(toid, by)              # it was a trip that hasn't started: paid back
+    if back is not None:
+        return True, f"Time off removed and the vacation cancelled. {db.setting('currency', '$')}{back:,.2f} was paid back."
     return True, "Time off removed."
 
 

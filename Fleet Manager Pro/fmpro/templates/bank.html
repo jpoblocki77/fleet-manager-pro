@@ -39,6 +39,8 @@
   {% if hh.house %}<div style="font-size:22px;font-weight:750">{{ hh.house.value|money(2) }} <span class="small muted" style="font-weight:400">{{ hh.house.name }}, {{ hh.house.city }}</span></div>
   <p class="small muted">{% if hh.house.balance > 0.01 %}{{ hh.house.owed|money(2) }} owed on the mortgage, {{ hh.house.installment|money(2) }} every Friday.{% else %}The mortgage is paid off.{% endif %}{% if hh.house.rented_at %} Rented out for about {{ hh.house.rent|money(2) }} a week.{% endif %}</p>
   {% else %}<p class="small muted">Put money down on a home of your own, or pay cash.</p>{% endif %}</div>{% endif %}
+{% if hh and (hh.trip or (mine and hh.trips_on)) %}<div class="card" id="vacation" style="margin-bottom:16px"><div class="card-head"><h2>Vacations</h2><a class="btn sm right" href="/vacations{{ '' if mine else '?driver=' ~ who.id }}">{{ 'View' if hh.trip else 'Book a trip' }}</a></div>
+  {% if hh.trip %}<p class="small"><b>{{ hh.trip.name }}</b>, {{ hh.trip.from_nice }} to {{ hh.trip.to_nice }}</p>{% else %}<p class="small muted">Pay for a trip. It books your time off, too.</p>{% endif %}</div>{% endif %}
 <div class="card" id="credit" style="margin-bottom:16px;scroll-margin-top:72px"><div class="card-head"><h2>Credit score</h2></div>
   <div style="font-size:26px;font-weight:750">{{ credit.score }} <span class="small muted" style="font-weight:400">{% if credit.key == 'excellent' %}Excellent{% elif credit.key == 'very_good' %}Very good{% elif credit.key == 'good' %}Good{% elif credit.key == 'fair' %}Fair{% else %}Poor{% endif %}</span></div>
   <div class="bar navy" style="margin-top:6px" role="img" aria-label="Credit score {{ credit.score }} of 850"><i style="width:{{ credit.pct }}%"></i></div>
