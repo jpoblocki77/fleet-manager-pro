@@ -305,7 +305,7 @@ CLEAR_TABLES = [("job_points", "route points"), ("job_events", "job events"), ("
                 ("customer_rep_jobs", "loads counted for reputation"), ("company_rep", "delivery reputation"), ("company_rep_jobs", "loads counted for delivery reputation"), ("tax_paid", "income tax records"),
                 ("tax_returns", "company tax returns"),
                 ("licences", "driver's licences"), ("maintenance", "maintenance records"),
-                ("leases", "truck leases"), ("trailer_leases", "trailer leases"), ("jobs", "jobs"), ("contracts", "contracts"), ("loans", "loans"), ("trucks", "trucks"),
+                ("leases", "truck leases"), ("trailer_leases", "trailer leases"), ("jobs", "jobs"), ("contracts", "contracts"), ("loans", "loans"), ("bankruptcies", "bankruptcies"), ("trucks", "trucks"),
                 ("trailers", "trailers"), ("garages", "garages"), ("event_rsvps", "event sign-ups"),
                 ("events", "events"), ("announcements", "announcements"), ("messages", "messages"),
                 ("user_achievements", "achievements"), ("notifications", "notifications"),

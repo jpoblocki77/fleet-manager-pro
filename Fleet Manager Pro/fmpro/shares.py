@@ -252,6 +252,9 @@ def declare(key, uid, per_share, now=None):
     now = now or time.time()
     if not public():
         return False, "Dividends per share are paid once the company is public."
+    from . import bankruptcy
+    if bankruptcy.blocked("pay a dividend"):
+        return False, bankruptcy.blocked("pay a dividend")
     q = db.one("SELECT * FROM share_quarters WHERE quarter=?", (key,))
     if not q:
         return False, "That quarter's earnings aren't in yet."

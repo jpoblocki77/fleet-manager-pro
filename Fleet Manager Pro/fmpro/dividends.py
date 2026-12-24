@@ -37,6 +37,9 @@ def pay(uid, amount, note=""):
         amount = 0.0
     if amount < 0.01:
         return False, "Enter an amount to pay out."
+    from . import bankruptcy
+    if bankruptcy.blocked("pay a dividend"):
+        return False, bankruptcy.blocked("pay a dividend")
     note = (note or "").strip()[:80]
     with bank.lock:
         bal = economy.balance()

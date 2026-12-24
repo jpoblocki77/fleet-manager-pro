@@ -70,7 +70,9 @@ KEPT = ("maintenance", "repairs", "compliance fine", "inspection fine", "licence
         # 2.2.12: money a load earns on top that the game never pays (they used to be undone at the next save)
         "hazard pay", "terminal bonus", "market premium",
         # 2.2.16: the delivery reputation's bonus or penalty on every load
-        "reputation bonus", "reputation penalty")
+        "reputation bonus", "reputation penalty",
+        # 2.2.44: bankruptcy: without these the next save would bring the debt back
+        "bankruptcy fee", "bankruptcy settlement", "bankruptcy sale", "bankruptcy payment")
 # on a driver's own profile (not sharing the company's save), also kept: interest and growth Fleet Manager Pro pays into
 # their savings and retirement accounts, which count as part of the game's bank but the game never paid
 # (and a home of their own: what they paid for it, its rent and its sale; rainy-day surprises, vacations and hobby vehicles)

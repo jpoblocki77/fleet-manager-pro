@@ -15,7 +15,8 @@ import time
 from . import bank, db, economy
 
 log = logging.getLogger("fmpro.bank")
-NOT_PROFIT = ("capital", "loan", "loan repayment", "corporate tax", "receivable", "investment", "reserve", "reserve cover")
+NOT_PROFIT = ("capital", "loan", "loan repayment", "corporate tax", "receivable", "investment", "reserve", "reserve cover",
+              "bankruptcy settlement", "bankruptcy sale", "bankruptcy payment")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tax_paid (

@@ -34,6 +34,7 @@ TABLES = {
     "announcements": (SKIP, {}),
     "applications": (SKIP, {}),
     "audit_log": (SKIP, {}),
+    "bankruptcies": (SKIP, {}),
     "broker_offers": (SKIP, {}),
     "broker_relations": (SKIP, {}),
     "budget_alerts": (SKIP, {}),

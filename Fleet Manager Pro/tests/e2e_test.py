@@ -8620,6 +8620,251 @@ def main():
         db.set_setting("household_scale", scale_)
         db.ex("DELETE FROM homes WHERE user_id=?", (g1,))
 
+    print("Bankruptcy: past the limit, reorganizing, missed payments, closing out, and what it holds back")
+    import json as _bkj, sqlite3 as _bksq
+    from fmpro import bankruptcy as _bk, bank as _bkb, brokers as _bkbr, buyout_merge as _bkbm, cashflow as _bkcf, companyrep as _bkcr
+    from fmpro import credit as _bkcredit, dividends as _bkdiv, economy as _bke, investments as _bki, moneycal as _bkmc, ops as _bkops
+    from fmpro import personal_loans as _bkpl, reports as _bkr, rivals as _bkrv, savemoney as _bksm, mergers as _bkmg, shares as _bksh, taxes as _bktx
+    _bk_snap = _bksq.connect(":memory:")
+    db.conn().backup(_bk_snap)                       # the whole company is put back afterwards
+    try:
+        _BW, _bnow = 7 * 86400, _time.time()
+
+        def _bkset(v):                               # the company account at exactly v
+            _bke.post("capital", v - _bke.balance(), "bankruptcy test")
+
+        def _bkclear():
+            db.ex("DELETE FROM bankruptcies")
+            db.ex("DELETE FROM loans")
+            db.ex("DELETE FROM ledger WHERE account IN ('receivable','invest','reserve')")
+            db.ex("DELETE FROM invest_deposits")
+            db.ex("DELETE FROM invest_fund")
+
+        def _bkfile(kind, name=None, **kw):
+            return post("/bankruptcy/file", dict({"kind": kind, "confirm": _bkname if name is None else name}, **kw), follow_redirects=True)
+        db.set_setting("company_name", "Test Haulage")
+        _bkname = "Test Haulage"
+        _bkclear()
+        _bkset(-60000)
+        check(db.setting("bankruptcy_on") == "0" and db.setting("bankruptcy_limit") == "50000", "bankruptcy starts off, with the limit at 50,000")
+        check(b'href="/bankruptcy"' not in c.get("/finance").data and _bk.why_not("reorganize"), "off: nothing on Finance, and no filing")
+        db.set_setting("bankruptcy_on", "1")
+        db.set_setting("bankruptcy_limit", "50000")
+        _bkset(-49999)
+        check(not _bk.past_limit() and b"File for bankruptcy</a>" not in c.get("/finance").data, "a dollar short of the limit: no button")
+        _bkset(-50000)
+        check(_bk.past_limit() and b"File for bankruptcy</a>" in c.get("/finance").data, "at the limit: the button is on Finance")
+        db.insert("ledger", account="receivable", category="receivable", amount=5000, description="t", created_at=_bnow)
+        check(not _bk.past_limit(), "invoices customers still owe count as money the company has")
+        db.ex("DELETE FROM ledger WHERE account='receivable'")
+        db.insert("ledger", account="reserve", category="reserve", amount=5000, description="t", created_at=_bnow)
+        check(not _bk.past_limit(), "so does the emergency reserve")
+        db.ex("DELETE FROM ledger WHERE account='reserve'")
+
+        def _bkwarned():
+            return db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '%past your limit%'", (uid,), 0)
+        _w0 = _bkwarned()
+        _bk.process(); _bk.process()
+        check(_bkwarned() == _w0 + 1, "the Owner is told once")
+        _bkset(10); _bk.process(); _bkset(-60000); _bk.process()
+        check(_bkwarned() == _w0 + 2, "and again after the company had recovered")
+        check(not db.val("SELECT COUNT(*) FROM bankruptcies"), "nothing is ever filed by itself")
+        check(b"Type <b>Test Haulage</b>" in c.get("/bankruptcy").data, "the page asks for the company's name")
+
+        # only the Owner
+        _bku = _cu2("bkmanager", "Bk Manager", "Bankrupt99!", role="admin")
+        _bkc = app.test_client()
+        _bkc.post("/login", data={"username": "bkmanager", "password": "Bankrupt99!"})
+        check(_bkc.get("/bankruptcy").status_code in (302, 403) and b"Where the company stands" not in _bkc.get("/bankruptcy", follow_redirects=True).data, "a Manager can't open it")
+        _bkc.post("/bankruptcy/file", data={"kind": "closeout", "confirm": _bkname})
+        check(not _bk.last(), "or file")
+
+        # reorganize
+        _bkfile("reorganize", "Wrong name")
+        check(not _bk.last(), "the wrong name files nothing")
+        _bktrucks = db.val("SELECT COUNT(*) FROM trucks WHERE status NOT IN ('sold','returned')")
+        db.insert("trucks", brand="Volvo", model="BkKeep", plate="BK1", status="active", purchase_price=100000, game="ats", created_at=_bnow, assigned_user_id=uid)
+        _bkl = _bke.take_loan("standard", 20000, 8.9)
+        _bkset(-60000)
+        db.ex("INSERT OR REPLACE INTO company_rep(game, score) VALUES ('ats', 80)")
+        db.ex("INSERT OR REPLACE INTO customer_rep(game, company, score, loads, late, damaged, updated_at) VALUES ('ats','BkCo',50,1,0,0,?)", (_bnow,))
+        _bkwages = db.q("SELECT account, user_id, ROUND(SUM(amount),2) s FROM ledger WHERE account NOT IN ('company') GROUP BY account, user_id ORDER BY 1,2")
+        _bktax0 = _bktx.year_return(_time.localtime().tm_year)["profit"]
+        _bkpay = _bke.payoff_amount(db.one("SELECT * FROM loans WHERE id=?", (_bkl,)))
+        _bkt = _bk.terms("reorganize")
+        check(abs(_bkt["debt"] - (60000 + 2500 + _bkpay)) < 0.02, "the debt is what's below zero, the loans' pay-off and the fee")
+        _bkreal = _bkops.backup_database
+
+        def _bkfail(tag):
+            raise OSError("no room")
+        _bkops.backup_database = _bkfail
+        try:
+            _bkfile("reorganize")
+            check(not _bk.last() and _bke.balance() == -60000, "no backup, no filing")
+        finally:
+            _bkops.backup_database = _bkreal
+        _bkbook = _bk._book
+
+        def _bkbreak(cc, t, who, now):
+            _bkbook(cc, t, who, now)
+            raise RuntimeError("half way")
+        _bk._book = _bkbreak
+        try:
+            _bk.file(uid, "reorganize", _bkname)
+            check(False, "a filing that breaks half way raises")
+        except RuntimeError:
+            check(not _bk.last() and _bke.balance() == -60000 and db.val("SELECT status FROM loans WHERE id=?", (_bkl,)) == "active"
+                  and db.val("SELECT score FROM company_rep WHERE game='ats'") == 80, "a filing that breaks half way changes nothing")
+        finally:
+            _bk._book = _bkbook
+        _bkfile("reorganize", "  test haulage ")
+        _bkp = _bk.plan()
+        check(_bkp and _bkp["kind"] == "reorganize" and _bkp["status"] == "active", "reorganized (the name in any case)")
+        check(_bke.balance() == 0, "the account restarts at zero")
+        check(abs(_bkp["owed"] - _bkt["debt"] / 2) < 0.02 and abs(_bkp["forgiven"] + _bkp["plan"] - _bkp["debt"]) < 0.01, "half is forgiven, half is the plan")
+        check(db.val("SELECT status FROM loans WHERE id=?", (_bkl,)) == "discharged", "the loan is part of the plan now")
+        check(db.val("SELECT COUNT(*) FROM trucks WHERE status NOT IN ('sold','returned')") == _bktrucks + 1, "no truck was sold")
+        check(db.val("SELECT score FROM company_rep WHERE game='ats'") == 55 and db.val("SELECT score FROM customer_rep WHERE company='BkCo'") == 40, "both reputations dropped")
+        check(_bkwages == db.q("SELECT account, user_id, ROUND(SUM(amount),2) s FROM ledger WHERE account NOT IN ('company') GROUP BY account, user_id ORDER BY 1,2"), "drivers' accounts and unpaid wages are untouched")
+        check(abs(_bktx.year_return(_time.localtime().tm_year)["profit"] - (_bktax0 - 2500)) < 0.01, "forgiven debt isn't taxed as profit")
+        check(any(f.startswith("fleet-before-bankruptcy") for f in os.listdir(os.path.join(os.path.dirname(db.DB_PATH), "backups"))), "a backup was made")
+        _bkfile("closeout")
+        check(db.val("SELECT COUNT(*) FROM bankruptcies") == 1, "sent twice: filed once")
+        check(b"Bankruptcy plan" in c.get("/finance").data and b"Pay off the rest" in c.get("/bankruptcy").data, "the plan is on Finance and its own page")
+
+        # what it holds back
+        _bkset(500000)
+        check(not _bkdiv.pay(uid, 100)[0] and "bankruptcy" in _bkdiv.pay(uid, 100)[1], "no owner dividend while it's being paid")
+        _bkrid = db.insert("rivals", name="BkRival", game="ats", home="Reno", fleet=2, status="broke", created_at=_bnow)
+        if _bkrid:
+            check("bankruptcy" in _bkrv.buy(_bkrid, uid)[1], "no buying a broke rival")
+            db.ex("UPDATE rivals SET status='active' WHERE id=?", (_bkrid,))
+            check("bankruptcy" in _bkmg.bid(_bkrid, uid, 1)[1], "no bid for a trading one")
+        _bkn = db.val("SELECT COUNT(*) FROM loans")
+        _bkr1 = post("/finance/loan", {"plan": "standard", "amount": "20000"}, follow_redirects=True).data
+        check(b"because of its bankruptcy" in _bkr1 and db.val("SELECT COUNT(*) FROM loans") == _bkn, "no company loan for 13 weeks")
+        _bkat = _bkp["filed_at"]
+        check(_bk.no_loans_until(_bkat + 13 * _BW - 60) and not _bk.no_loans_until(_bkat + 13 * _BW + 60), "to the week")
+        check(_bk.extra_apr(_bkat + 38 * _BW) == 6 and _bk.extra_apr(_bkat + 39 * _BW + 60) == 0, "then dearer loans for 26 more")
+        _bksc = _bkcredit.score()
+        _bkf = {f[0]: f for f in _bksc["factors"]}
+        check(_bkf["bankruptcy"][1] == -120 and _bkf["bankruptcy"][2] == _bkat, "the credit score loses 120 points")
+        check(b"Bankruptcy filed" in c.get("/finance").data, "with its own line in what makes the score")
+        check({f[0]: f[1] for f in _bkcredit.score(_bkat + 52 * _BW)["factors"]}["bankruptcy"] == -60
+              and "bankruptcy" not in {f[0] for f in _bkcredit.score(_bkat + 104 * _BW)["factors"]}, "half as much a year on, gone after two")
+        check(_bk.credit_hit(_bkat + 103 * _BW)[0] == 1, "fading evenly")
+        check(abs(_bkcredit.apr(8.9, _bksc) - (8.9 + max(_bksc["add"], _bksc["add_clean"] + 6))) < 0.01, "at least 6 points on the rate")
+        check(_bkcredit.apr(8.9, dict(_bksc, add=6.0, add_clean=0.0)) == 14.9 and _bkcredit.apr(8.9, dict(_bksc, add=0.0, add_clean=0.0)) == 14.9
+              and _bkcredit.apr(8.9, dict(_bksc, add=6.0, add_clean=2.5)) == 17.4, "the lower score and the 6 points aren't both charged")
+
+        # paying
+        check(sum(a for _t, a in _bk.due(0, 1e12)) == _bkp["owed"] or abs(sum(a for _t, a in _bk.due(0, 1e12)) - _bkp["owed"]) < 0.02, "the payments add up to the plan")
+        check(len(_bk.due(0, 1e12)) == 26, "in 26 of them")
+        check("Bankruptcy plan" in _bkcf._scheduled(_bnow, _bnow + 8 * 86400), "the forecast knows them")
+        check(c.get("/money-calendar").status_code == 200 and b"Bankruptcy plan" in c.get("/money-calendar").data, "and the Money Calendar")
+        _bk.process(_bkat + _BW - 60)
+        check(_bk.plan()["payments_made"] == 0, "nothing before it's due")
+        _bk.process(_bkat + _BW + 60); _bk.process(_bkat + _BW + 60)
+        check(_bk.plan()["payments_made"] == 1 and abs(_bke.balance() - (500000 - _bkp["payment"])) < 0.01, "one payment a week")
+        _bkset(10)
+        _bk.process(_bkat + 6 * _BW)
+        check(_bk.plan()["missed_row"] == 1 and _bke.balance() == 10, "no money: missed once, however long the app was closed, and nothing taken")
+        _bkset(500000)
+        _bk.process(_bkat + 7 * _BW + 60)
+        check(_bk.plan()["missed_row"] == 0 and _bk.plan()["payments_made"] == 2, "a payment made starts the count again")
+        _bkend = _bkat + 8 * _BW
+        for _i in range(40):
+            _bk.process(_bkend + _i * _BW)
+        check(not _bk.plan() and _bk.last()["status"] == "done" and _bk.last()["payments_made"] == 26, "26 payments finish it")
+        check(abs(-db.val("SELECT SUM(amount) FROM ledger WHERE category='bankruptcy payment'") - _bkp["plan"]) < 0.01, "to the cent")
+        check(_bkdiv.pay(uid, 100)[0], "dividends are back")
+        _bkset(-90000)
+        check("52 weeks" in _bk.why_not("reorganize") and "52 weeks" in _bk.why_not("closeout"), "no second filing within 52 weeks")
+        check(not _bk.why_not("closeout", _bkat + 52 * _BW + 60), "after them it's open")
+
+        # paid off early
+        _bkclear(); _bkset(-60000); _bkfile("reorganize")
+        _bkset(100); post("/bankruptcy/pay-off", {})
+        check(_bk.plan(), "paying it off needs the money")
+        _bko = _bk.plan()["owed"]
+        _bkset(50000); post("/bankruptcy/pay-off", {}); post("/bankruptcy/pay-off", {})
+        check(not _bk.plan() and abs(_bke.balance() - (50000 - _bko)) < 0.01, "the rest is paid once")
+
+        # 3 missed in a row, then closing out
+        _bkclear(); _bkset(-60000); _bkfile("reorganize")
+        _bkset(300); _bkat = _bk.plan()["filed_at"]
+        for _i in (1, 2, 3, 4):
+            _bk.process(_bkat + _i * _BW + 3600 * _i)
+        check(_bk.plan()["status"] == "failed" and _bk.plan()["missed"] == 3, "3 missed in a row: the plan failed")
+        check(_bk.why_not("reorganize") and not _bk.why_not("closeout"), "only closing out is left, with no waiting")
+        check(b"The payment plan failed" in c.get("/bankruptcy").data and b"Close out</a>" in c.get("/finance").data, "the pages say so")
+        check("closed out" in _bk.loan_note(_bkat + 20 * _BW), "and the bank waits for it")
+        db.set_setting("bankruptcy_on", "0")
+        check(not _bk.why_not("closeout"), "also when bankruptcy was turned off since")
+        db.set_setting("bankruptcy_on", "1")
+        _bkowed = _bk.plan()["owed"]
+        db.ex("UPDATE trucks SET status='sold' WHERE status NOT IN ('sold','returned')")
+        db.ex("UPDATE trailers SET status='sold' WHERE status NOT IN ('sold','returned')")
+        db.ex("UPDATE trucks SET garage_id=NULL"); db.ex("UPDATE trailers SET garage_id=NULL"); db.ex("UPDATE users SET garage_id=NULL")
+        db.ex("DELETE FROM garages")
+        _bkt1 = db.insert("trucks", brand="Volvo", model="BkOne", plate="B1", status="active", purchase_price=100000, game="ats", created_at=_bnow, assigned_user_id=uid)
+        _bkt2 = db.insert("trucks", brand="Volvo", model="BkTwo", plate="B2", status="active", purchase_price=50000, game="ats", created_at=_bnow, assigned_user_id=_bku)
+        _bkt3 = db.insert("trucks", brand="Volvo", model="BkLease", plate="B3", status="active", purchase_price=0, leased=1, game="ats", created_at=_bnow)
+        _bkle = db.insert("leases", truck_id=_bkt3, plan_name="t", price=1, down=0, residual=0, apr=1, weeks=10, payment=5, km_allowed=1, excess_per_km=0, early_fee_pct=30, next_due=_bnow + _BW, started_at=_bnow)
+        _bkq = db.insert("trucks", brand="Volvo", model="BkQuick", plate="B4", status="active", quick_job=1, game="ats", created_at=_bnow)
+        _bktl = db.insert("trailers", name="BkTrailer", status="active", purchase_price=10000, created_at=_bnow)
+        _bkg1 = db.insert("garages", city="Reno", game="ats", size="large", slots=5, upkeep_per_week=100, purchase_price=100000, created_at=_bnow)
+        _bkg2 = db.insert("garages", city="Elko", game="ats", size="small", slots=1, upkeep_per_week=100, purchase_price=20000, created_at=_bnow)
+        db.update("users", _bku, garage_id=_bkg1)
+        db.update("trucks", _bkt2, garage_id=_bkg1)
+        check(_bk.terms("closeout")["keep_truck"]["id"] == _bkt1 and _bk.terms("closeout")["keep_garage"]["id"] == _bkg1, "suggests the Owner's own truck and the biggest garage")
+        _bkv = {t["id"]: t["price"] for t in _bk.trucks()}
+        from fmpro import fleetplus as _bkfp
+        check(abs(_bkv[_bkt1] - _bkfp.truck_value(db.one("SELECT * FROM trucks WHERE id=?", (_bkt1,)))["offer"] * 0.6) < 0.01 and _bkv[_bkt3] == 0 and _bkq not in _bkv, "60% of the dealer's price; a leased truck brings nothing, a quick-job truck isn't the company's")
+        _bkt = _bk.terms("closeout", _bkt2, _bkg2)
+        check(abs(_bkt["sold"] - (_bkv[_bkt1] + 6000 + 60000)) < 0.01, "everything but what's kept is sold")
+        check(abs(_bkt["debt"] - (_bkowed + 2500)) < 0.01, "the failed plan's debt comes back into it")
+        check(b"selected>Volvo BkTwo" in c.get(f"/bankruptcy?truck={_bkt2}&garage={_bkg2}").data, "the page prices the truck that's picked")
+        _bkfile("closeout", truck=str(_bkt2), garage=str(_bkg2))
+        _bkx = _bk.last()
+        check(_bkx["kind"] == "closeout" and _bkx["status"] == "done" and not _bk.plan(), "closed out, with nothing left to pay")
+        check(db.val("SELECT status FROM trucks WHERE id=?", (_bkt2,)) == "active" and db.val("SELECT status FROM trucks WHERE id=?", (_bkt1,)) == "sold"
+              and db.val("SELECT status FROM trucks WHERE id=?", (_bkq,)) == "active", "the truck picked is kept")
+        check(db.val("SELECT status FROM trucks WHERE id=?", (_bkt3,)) == "returned" and db.val("SELECT status FROM leases WHERE id=?", (_bkle,)) == "returned", "the lease ended")
+        check(db.val("SELECT status FROM trailers WHERE id=?", (_bktl,)) == "sold" and [g["id"] for g in db.q("SELECT id FROM garages")] == [_bkg2], "trailers and the other garage went")
+        check(db.val("SELECT garage_id FROM users WHERE id=?", (_bku,)) == _bkg2 and db.val("SELECT garage_id FROM trucks WHERE id=?", (_bkt2,)) == _bkg2, "who was based there moved to the garage that's kept")
+        check(abs(_bke.balance() - _bkt["restart"]) < 0.01 and abs(_bke.balance() - (10000 + max(0, _bkt["sold"] + 300 - _bkt["debt"]))) < 0.01, "it starts again with 10,000 and what the sale left over")
+        check(db.val("SELECT COUNT(*) FROM users WHERE status!='removed'") >= 2 and len(_bkj.loads(_bkx["sold_items"])) == 4, "members stay, and what was sold is listed")
+        check(_bk.credit_hit() == (180, _bkx["filed_at"]), "closing out takes 180 off the credit score: the heaviest filing counts, not both")
+        check(b"What was sold" in c.get("/bankruptcy").data and db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '%BkTwo%'", (_bku,), 0) == 0, "the page keeps the record")
+        check(_bkdiv.pay(uid, 1)[0], "no plan: dividends aren't held back")
+
+        # debt bigger than the sale, with a loan, straight to closing out
+        _bkclear(); _bke.take_loan("standard", 100000, 8.9); _bkset(-200000)
+        _bkt = _bk.terms("closeout")
+        _bkfile("closeout")
+        check(_bke.balance() == 10000 and abs(_bk.last()["forgiven"] - (_bkt["debt"] - _bkt["sold"])) < 0.01, "a debt bigger than the sale: 10,000, and the rest forgiven")
+        check(db.val("SELECT COUNT(*) FROM loans WHERE status='active'") == 0, "and no loan left")
+
+        # reserve and investments go in first
+        _bkclear(); _bkset(20000)
+        _bki.reserve_move(5000); _bki.buy(5000); _bki.open_deposit(5000, 4)
+        _bkset(-80000)
+        _bkm = _bk.money()
+        _bkt = _bk.terms("reorganize")
+        check(abs(_bkm["position"] - (-65000)) < 60 and abs(_bkt["below"] - 65000) < 60, "the reserve and investments are set against the debt")
+        _bkfile("reorganize")
+        check(_bki.balance("reserve") == 0 and _bki.balance("invest") == 0 and abs(_bk.last()["debt"] - _bkt["debt"]) < 0.02 and _bke.balance() == 0, "and filing cashes them in, for exactly what the page said")
+
+        # the save game, and the lists every table and money line has to be in
+        for _cat in ("bankruptcy fee", "bankruptcy settlement", "bankruptcy sale", "bankruptcy payment"):
+            check(_cat in _bksm.KEPT, f"a linked save keeps '{_cat}'")
+        check("bankruptcies" in _bkbm.TABLES and any(t[0] == "bankruptcies" for t in _bkops.CLEAR_TABLES), "the table is in the merge and clear lists")
+        check(b"How far below zero" in c.get("/settings?tab=economy").data, "the limit is in Settings")
+    finally:
+        _bk_snap.backup(db.conn())
+        _bk_snap.close()
+
     print("Taxes: income tax on paydays, the company's yearly return, the driver's tax summary")
     from fmpro import taxes as tx, economy as _txe
     _cu2("taxuser", "Tax User", "taxuser1234", role="driver")

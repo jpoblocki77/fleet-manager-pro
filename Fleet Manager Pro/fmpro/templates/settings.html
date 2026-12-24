@@ -109,6 +109,8 @@
   <div class="fields"><div class="field"><label>A driver's bank account starts with</label><input name="bank_opening" type="number" min="0" step="100" value="{{ S.bank_opening }}"><div class="hint">Given once, when a member's account opens. It doesn't come out of the company account.</div></div></div>
   {{ check('fuel_price_game', "Use the game's own diesel prices", 'Each fill-up is charged at the price in the state or country the truck is in.') }}
   {{ check('personal_loans', 'Drivers can take personal loans', "The money goes into the driver's own bank account and is paid back from it every Friday. Loans already taken carry on when you turn this off.") }}
+  {{ check('bankruptcy_on', 'The company can file for bankruptcy', "When the company is far enough below zero, the Owner can file: pay back half the debt over 26 weeks, or close out and start over. It never happens by itself.") }}
+  <div class="fields"><div class="field"><label>How far below zero before the Owner can file</label><input name="bankruptcy_limit" type="number" min="0" step="1000" value="{{ S.bankruptcy_limit }}"><div class="hint">The reserve, investments and unpaid invoices count as money the company still has.</div></div></div>
   {{ check('auto_charge_repairs', 'Charge in-game repairs to the company account') }}
   {{ check('drivers_pay_fines', 'Drivers pay their own fines', "Game fines, Hours of Service, inspection report and roadside inspection fines come out of the driver's bank account. Off: the company pays them.") }}
   {{ check('household_bills', 'Drivers pay household bills', 'Every Friday after payday, the home, insurance, food, car and other bills each member picks on their Household page come out of their own bank account. Off: nobody pays them.') }}
