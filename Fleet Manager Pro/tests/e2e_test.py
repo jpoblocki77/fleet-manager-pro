@@ -1060,6 +1060,76 @@ def main():
     except savegame.SaveError as e:
         check("Kansas City, Kansas or Kansas City, Missouri" in str(e), f"ambiguous city without a company is explained ({e})")
 
+    print("Send contract to the game: a cargo the save has no jobs for")
+    import zipfile as zf28_
+    from fmpro import mapmods as mm28_
+    st28_ = tempfile.mkdtemp(prefix="fmp-steam-")
+    gd28_ = os.path.join(st28_, "steamapps", "common", "American Truck Simulator")
+    os.makedirs(gd28_)
+
+    def cargo28_(name, vol, kg, *bodies):
+        return f'SiiNunit\n{{\ncargo_data : cargo.{name}\n{{\n\tname: "@@{name}@@"\n\tvolume: {vol}\n\tmass: {kg}\n' + "".join(f"\tbody_types[]: {b}\n" for b in bodies) + "}\n}\n"
+    with zf28_.ZipFile(os.path.join(gd28_, "def.scs"), "w") as z:
+        for a in (("tractors", 10, 9000, "dropdeck"), ("computers", 4, 300, "dryvan", "curtainside"), ("clothes", 4, 200, "dryvan"),
+                  ("frozen_food", 4, 500, "refrigerated"), ("pet_food", 5, 600, "dryvan", "curtainside"), ("helicopter", 90, 5000, "lowboy")):
+            z.writestr(f"def/cargo/{a[0]}.sui", cargo28_(*a))
+    need28_ = mm28_.cargo_needs("ats", None, [], [gd28_])
+    check(need28_["pet_food"] == {"bodies": {"dryvan", "curtainside"}, "volume": 5.0, "mass": 600.0} and len(need28_) == 6,
+          "a cargo's own file gives the trailers it can go in, its size and its weight")
+
+    def offer28_(n, cargo, trailer, units):
+        return [f"job_offer_data : _nameless.2.8.{n} {{", ' target: "vp_epw_sit.denver"', " expiration_time: 5400", " urgency: 0",
+                " shortest_distance_km: 581", " ferry_time: 0", " ferry_price: 0", f" cargo: cargo.{cargo}", ' company_truck: "heavy/x"',
+                f" trailer_variant: trailer.{n}", f" trailer_definition: trailer_def.scs.box.{trailer}", f" units_count: {units}", " fill_ratio: 1", " trailer_place: 0", "}", ""]
+    txt28_ = game_txt.replace(" job_offer: 1" + NL + " job_offer[0]: _nameless.1.2.a", NL.join([" job_offer: 4", " job_offer[0]: _nameless.1.2.a"]
+                              + [f" job_offer[{i}]: _nameless.2.8.{n}" for i, n in enumerate("bce", 1)])).replace(
+        "permanent.vp_epw_sit" + NL + " job_offer: 0", "permanent.vp_epw_sit" + NL + " job_offer: 1" + NL + " job_offer[0]: _nameless.2.8.d").replace(
+        "company : company.volatile.gld_frm.dodge_city {", NL.join(offer28_("b", "computers", "double_p.dryvan", 90) + offer28_("c", "clothes", "double_p.dryvan", 90)
+                              + offer28_("d", "clothes", "single_53f.dryvan", 40) + offer28_("e", "frozen_food", "single_53f.reefer", 40)
+                              + ["company : company.volatile.gld_frm.dodge_city {"]), 1)
+    con28_ = {"game": "ats", "source_city": "Dodge City", "source_city_id": "dodge_city", "destination_city": "Denver", "destination_city_id": "denver",
+              "cargo": "Pet Food", "cargo_id": "pet_food", "priority": "normal"}
+    sv28_ = savegame.Save(txt28_)
+    p28_ = savegame.plan_offer(sv28_, "ats", con28_, lists, xy["ats"], cargo_needs=lambda: need28_)
+    check(p28_["borrowed"] and p28_["offer"]["cargo"] == "cargo.pet_food" and p28_["offer"]["trailer_definition"] == "trailer_def.scs.box.single_53f.dryvan"
+          and p28_["offer"]["trailer_variant"] == "trailer.d", "a cargo with no jobs in the save goes on a trailer its file allows, a single one before the pickup company's doubles")
+    check(p28_["offer"]["units_count"] == "13", f"the load isn't heavier than what the game put on that trailer ({p28_['offer']['units_count']})")
+    new28_ = savegame.Save(savegame.add_offer(sv28_, p28_)[0])
+    check(sum(new28_.offers[n] != sv28_.offers[n] for n in sv28_.offers) == 1 and len(new28_.offers) == len(sv28_.offers), "only one job slot changes")
+    for need_, con_, say_, what_ in ((lambda: need28_, dict(con28_, cargo="Helicopter", cargo_id="helicopter"), "no trailer of a kind it can go in (lowboy)", "no trailer of that kind: it says which kind it needs"),
+                                     (lambda: {}, con28_, "the trailer it needs is unknown", "no game files to read: it says so")):
+        try:
+            savegame.plan_offer(sv28_, "ats", con_, lists, xy["ats"], cargo_needs=need_)
+            check(False, what_)
+        except savegame.SaveError as e:
+            check(say_ in str(e), what_)
+    asked28_ = []
+    savegame.plan_offer(sv28_, "ats", dict(con28_, cargo="Tractor", cargo_id="tractors"), lists, xy["ats"], cargo_needs=lambda: asked28_.append(1))
+    check(not asked28_, "a cargo the save has jobs for works as before, without reading the game's files")
+    far28_ = savegame.Save(txt28_.replace(".denver", ".nowhere_xx"))
+    p28_ = savegame.plan_offer(far28_, "ats", dict(con28_, destination_city="Nowhere", destination_city_id="nowhere_xx", source_company=""), lists, xy["ats"],
+                               cargo_needs=lambda: need28_, road_km=lambda: 812.4)
+    check(p28_["km"] == 581, "the save's own distance is used first")
+    far28_.offers = {n: dict(o, shortest_distance_km="0") for n, o in far28_.offers.items()}
+    p28_ = savegame.plan_offer(far28_, "ats", dict(con28_, destination_city="Nowhere", destination_city_id="nowhere_xx"), lists, xy["ats"],
+                               cargo_needs=lambda: need28_, road_km=lambda: 812.4)
+    check(p28_["km"] == 812 and p28_["offer"]["shortest_distance_km"] == "812", "a city the bundled map doesn't have gets the Distance page's distance")
+    s28_ = os.path.join(prof, "save", "28")
+    os.makedirs(s28_)
+    open(os.path.join(s28_, "game.sii"), "wb").write(scsc(txt28_))
+    open(os.path.join(s28_, "info.sii"), "wb").write(scsc(info_txt.replace("My own save", "No pet food")))
+    app.config["STEAM_LIBRARIES"] = [st28_]
+    id28_ = db.insert("contracts", title="Pet Food run", status="open", created_at=1, **con28_)
+    post(f"/dispatch/{id28_}/to-game", {"save": s28_})
+    page = c.get("/dispatch").get_data(as_text=True)
+    w28_ = os.path.join(prof, "save", "29")
+    check("the trailer comes from the cargo" in page and os.path.isdir(w28_)
+          and " cargo: cargo.pet_food" in savegame.read_sii(os.path.join(w28_, "game.sii")), "Send to game puts it in the game and says where the trailer came from")
+    app.config.pop("STEAM_LIBRARIES", None)
+    db.ex("DELETE FROM contracts WHERE id=?", (id28_,))
+    for d_ in (s28_, w28_, st28_):
+        shutil.rmtree(d_)
+
     print("Send contract to the game as a Cargo Market job")
     own = NL.join([
         "player : _nameless.p.1 {", " current_job: null", " selected_job: null", " current_bus_job: null",

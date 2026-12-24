@@ -49,6 +49,7 @@ _CITY_DEF = re.compile(r"city_data\s*:\s*city\.(\w+)\s*\{(.*?)\}", re.S)
 _COUNTRY_DEF = re.compile(r"country_data\s*:\s*country\.data\.(\w+)\s*\{(.*?)\}", re.S)
 _COMPANY_DEF = re.compile(r"company_permanent\s*:\s*company\.permanent\.(\w+)\s*\{(.*?)\}", re.S)
 _CARGO_DEF = re.compile(r"cargo_data\s*:\s*cargo\.(\w+)\s*\{(.*?)\}", re.S)
+_BODY_TYPE = re.compile(r"(?m)^\s*body_types\s*\[\d*\]\s*:\s*(\w+)")
 _LOCALE_PAIR = re.compile(r'key\[\]\s*:\s*"([^"]{1,80})"\s*val\[\]\s*:\s*"((?:[^"\\]|\\.){1,128})"')
 _KINDS = ("city", "country", "company", "cargo")
 LOCALE_DIR = "locale/en_us"             # a mod's English names for "@@key@@" (cargo names are often only there)
@@ -223,6 +224,40 @@ def mod_names(game, profile_dir, steam_libraries=(), game_dirs=()):
                 continue
         break
     return out
+
+
+def cargo_needs(game, profile_dir=None, steam_libraries=(), game_dirs=()):
+    """What each cargo's own file says it can go in: {cargo id: {"bodies": {body type}, "volume": per unit, "mass": kg per
+    unit}}, from the profile's active mods (highest priority first), then the game's own files."""
+    out, paths = {}, []
+    try:
+        for pkg in active_packages(profile_dir) if profile_dir else ():
+            paths += package_paths(game, profile_dir, pkg, steam_libraries)
+    except Exception:  # nosec B110  # no readable profile: the game's own cargo only
+        pass
+    for gdir in game_dirs or ():
+        try:
+            paths += [os.path.join(gdir, f) for f in sorted(os.listdir(gdir)) if f == "def.scs" or (f.startswith("dlc_") and f.endswith(".scs"))]
+        except OSError:
+            continue
+        break
+    for p in paths:
+        try:
+            for data in _files(p, ("cargo",)):
+                if data[:4] in (b"ScsC", b"BSII"):
+                    continue
+                for gid, body in _CARGO_DEF.findall(data.decode("utf-8", "replace")):
+                    bodies = set(_BODY_TYPE.findall(body))
+                    if bodies and gid.lower() not in out:
+                        out[gid.lower()] = {"bodies": bodies, "volume": _number(body, "volume"), "mass": _number(body, "mass")}
+        except Exception:  # nosec B112  # one unreadable mod doesn't stop the others
+            continue
+    return out
+
+
+def _number(body, key):
+    m = re.search(r"(?m)^\s*" + key + r"\s*:\s*(\d+(?:\.\d+)?)\s*$", body)
+    return float(m.group(1)) if m else 0.0
 
 
 def nice(token):
