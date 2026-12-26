@@ -1,0 +1,7 @@
+- Fleet Manager Pro can now show you messages from its makers, such as news or planned server downtime. A message opens as a popup, and each member sees it once: press OK and it won't come back
+
+- The program looks for messages when it starts and then every hour. A popup waits while you're typing or have another window open
+
+- Some messages are only for Owners and Managers. Important ones are marked in red and shown first
+
+- Messages are signed, so only the makers of the program can send them. Checking for them sends only the program's name, version and update channel, nothing about your company
