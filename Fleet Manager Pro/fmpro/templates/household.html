@@ -45,6 +45,7 @@
 <label class="hh-opt"><input type="radio" name="home" value="house" data-cost="{{ C.home.house }}"{% if P.home == 'house' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>House</b><span class="small muted">A house with a yard and a driveway for the pickup.</span><span class="hh-cost">{{ C.home.house|money(2) }} a week</span></label>
 </div></div>
 {% endif %}
+{% if fam.rows %}<div class="card" id="hh-family" style="margin-bottom:16px"><h2>Family and pets</h2><p>{% for r in fam.rows %}{{ r.icon }} {{ r.name }}{{ ', ' if not loop.last }}{% endfor %}: {{ fam.week|money(2) }} a week. <a href="/family{{ '' if mine else '?driver=' ~ who.id }}">See the family</a></p></div>{% endif %}
 <div class="card" id="hh-home_insurance" style="margin-bottom:16px"><h2>Home insurance</h2><p class="small muted">Covers your things and your home.</p>
 <div class="hh-opts" role="radiogroup" aria-label="Home insurance">
 <label class="hh-opt"><input type="radio" name="home_insurance" value="basic" data-cost="{{ C.home_insurance.basic }}"{% if P.home_insurance == 'basic' %} checked{% endif %}{% if not mine %} disabled{% endif %}><b>Basic</b><span class="small muted">Fire and theft, with a high deductible.</span><span class="hh-cost">{{ C.home_insurance.basic|money(2) }} a week</span></label>
@@ -99,7 +100,7 @@
 <script>
 (function(){var f=document.getElementById("hh-form"),t=document.getElementById("hh-total"),l=document.getElementById("hh-left"),pay={{ (pay - mortgage)|tojson }},cur={{ S.currency|default('$')|tojson }};
 function m(v){return (v<0?"-":"")+cur+Math.abs(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}
-function up(){var s=0;f.querySelectorAll("input[type=radio]:checked").forEach(function(i){s+=+i.dataset.cost});s=Math.round(s*100)/100;
+function up(){var s={{ fam.week|tojson }};f.querySelectorAll("input[type=radio]:checked").forEach(function(i){s+=+i.dataset.cost});s=Math.round(s*100)/100;
 t.textContent=m(s);l.textContent=m(pay-s);l.classList.toggle("neg",pay-s<0)}
 f.addEventListener("change",up)})();
 </script>

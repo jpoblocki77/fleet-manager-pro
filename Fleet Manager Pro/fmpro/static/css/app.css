@@ -179,6 +179,7 @@ textarea { min-height: 90px; resize: vertical; }
 .flash.success { background: rgba(47,182,124,.1); border-color: rgba(47,182,124,.4); }
 .flash.error { background: rgba(226,53,82,.1); border-color: rgba(226,53,82,.45); }
 .flash.info { background: rgba(77,143,224,.1); border-color: rgba(77,143,224,.4); }
+.flash.warn { background: rgba(230,160,40,.1); border-color: rgba(230,160,40,.45); }
 
 /* ---------- progress ---------- */
 .bar { height: 8px; background: var(--panel-2); border-radius: 999px; overflow: hidden; border: 1px solid var(--line-soft); }

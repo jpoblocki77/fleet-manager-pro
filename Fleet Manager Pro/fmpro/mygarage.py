@@ -102,7 +102,8 @@ def problem(row, stage):
 
 
 def stage_cost(row, stage):
-    return round(row["parts"] / len(STAGES) * (PROBLEM if problem(row, stage) else 1), 2)
+    from . import nightschool
+    return round(row["parts"] / len(STAGES) * (PROBLEM if problem(row, stage) else 1) * nightschool.repair_factor(row.get("user_id")), 2)
 
 
 def value(row):
@@ -165,7 +166,7 @@ def buy(uid, ad):
         if have >= (room or 1):
             return False, ("Your garage is full. Sell one first, or move to a bigger home." if room else
                            "Your storage spot is taken. A home of your own has room for more.")
-        short = _take(uid, a["price"], "hobby vehicle")
+        short = _take(uid, a["price"], "hobby vehicle", "hobby", a["name"])
         if short:
             return False, f"Not enough money: it costs {_cur(a['price'])} and your bank account and savings are {_cur(short)} short."
         vid = db.insert("hobby_vehicles", user_id=uid, kind=a["kind"], name=a["name"], ad=ad, price=a["price"], usual=a["usual"],
@@ -194,7 +195,7 @@ def work(uid, vid):
         if busy:
             return False, f"You're still working on the {busy['name']}. One vehicle at a time."
         cost, what = stage_cost(r, r["stage"]), STAGES[r["stage"]].lower()
-        short = _take(uid, cost, "hobby vehicle")
+        short = _take(uid, cost, "hobby vehicle", "hobby", f"{r['name']}, {what}")
         if short:
             return False, f"Not enough money: the {what} costs {_cur(cost)} and your bank account and savings are {_cur(short)} short."
         economy.post("hobby", -cost, f"My Garage #{vid}: {r['name']}, {what}", account="driver", user_id=uid)

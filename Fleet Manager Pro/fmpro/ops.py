@@ -300,7 +300,7 @@ CLEAR_TABLES = [("job_points", "route points"), ("job_events", "job events"), ("
                 ("household_choices", "household choices"), ("household_bills", "household bill dates"),
                 ("household_where", "where drivers ended a drive"), ("driver_credit_marks", "credit score history"),
                 ("driver_credit", "credit scores"), ("tax_paid", "income tax lines"), ("tax_returns", "tax returns"),
-                ("homes", "drivers' homes"), ("vacations", "vacations"), ("hobby_vehicles", "hobby vehicles"), ("hobby_bills", "hobby vehicle bill dates"), ("surprises", "rainy-day surprises"), ("surprise_draws", "surprise dates"), ("medcard_told", "medical card reminders"),
+                ("homes", "drivers' homes"), ("vacations", "vacations"), ("hobby_vehicles", "hobby vehicles"), ("hobby_bills", "hobby vehicle bill dates"), ("side_businesses", "side businesses"), ("credit_card_lines", "credit card activity"), ("credit_cards", "credit cards"), ("night_courses", "night school courses"), ("family_members", "families and pets"), ("show_entries", "truck show entries"), ("surprises", "rainy-day surprises"), ("surprise_draws", "surprise dates"), ("medcard_told", "medical card reminders"),
                 ("oo_trucks", "owner-operator trucks"), ("customer_rep", "customer reputations"),
                 ("customer_rep_jobs", "loads counted for reputation"), ("company_rep", "delivery reputation"), ("company_rep_jobs", "loads counted for delivery reputation"), ("tax_paid", "income tax records"),
                 ("tax_returns", "company tax returns"),
@@ -318,7 +318,8 @@ CLEAR_TABLES = [("job_points", "route points"), ("job_events", "job events"), ("
                 ("certifications", "driver certifications"), ("medical_exams", "medical exams"),
                 ("training_records", "training records"), ("driver_scorecards", "driver scorecards"),
                 ("terminal_requests", "branch manager requests"), ("job_emissions", "CO2 records"),
-                ("truck_permits", "truck registrations and permits")]
+                ("truck_permits", "truck registrations and permits"),
+                ("trailer_permits", "trailer registrations"), ("game_clocks", "in-game clocks")]
 
 
 def data_counts():

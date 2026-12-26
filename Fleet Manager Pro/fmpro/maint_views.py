@@ -186,14 +186,23 @@ def complete_workorder(wid):
         return _orders("That truck isn't in the fleet any more. Cancel the work order instead.", False)
     if w["job_type"] == "other" and not affordable(cost, w["kind"]):          # a typed cost: a slip can't empty the account
         return redirect(url_for("maint.workorders"))
+    if w["job_type"] == "inspection":
+        from . import annualinsp
+        short = annualinsp.cant_pay("truck", annualinsp.row("truck", w["truck_id"]), annualinsp.price("truck"), "The inspection")
+        if short:
+            return _orders(short, False)
     paid = maint_schedule.complete_work_order(wid, cost, request.form.get("notes", "").strip()[:300], user()["id"])
     if paid is None:
         return _orders("That work order is already finished.", False)
     cur = db.setting("currency", "$")
     msg = f"Work order done. {cur}{paid['cost']:,.2f} paid from the company account." if paid["cost"] else "Work order done."
+    if paid["driver"]:
+        msg = f"Work order done. {cur}{paid['driver']:,.2f} paid by the driver."
     for who, k in (("Insurance", "insured"), ("Warranty", "warranty")):
         if paid[k]:
             msg += f" {who} paid {cur}{paid[k]:,.2f}."
+    if paid["failed"]:
+        return _orders(f"{msg} The truck failed its inspection: {'; '.join(paid['failed'])}. Repair it, then have it inspected again.", False)
     if w["job_type"] == "service":
         msg += " The truck's service countdown starts again."
     return _orders(msg)

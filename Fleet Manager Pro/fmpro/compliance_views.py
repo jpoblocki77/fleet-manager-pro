@@ -337,9 +337,11 @@ def inspect_now():
     if not v:
         flash("That driver has no live telemetry — the inspection needs the truck's current data.", "error")
         return redirect(url_for("comp.page", tab="inspections"))
+    from . import trailer_wear
     tr = HUB.tracker(uid)
     lvl = request.form.get("level", "")
-    compliance.inspect(uid, v, tr.job_id, tr.truck_id, int(lvl) if lvl in ("1", "2", "3") else None)
+    compliance.inspect(uid, v, tr.job_id, tr.truck_id, int(lvl) if lvl in ("1", "2", "3") else None,
+                       trailer_wear.hooked(getattr(tr, "trailer", None)))
     return redirect(url_for("comp.page", tab="inspections"))
 
 

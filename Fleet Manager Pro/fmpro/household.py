@@ -90,18 +90,34 @@ def scale():
 def picks(uid):
     """{item: option key}: what the member picked, the cheapest where they haven't."""
     got = {r["item"]: r["choice"] for r in db.q("SELECT item, choice FROM household_choices WHERE user_id=?", (uid,))}
-    return {k: got[k] if got.get(k) in {o[0] for o in opts} else opts[0][0] for k, _, opts in ITEMS}
+    p = {k: got[k] if got.get(k) in {o[0] for o in opts} else opts[0][0] for k, _, opts in ITEMS}
+    if p["home"] == "room":
+        from . import family
+        if family.needs_space(uid):
+            p["home"] = "apartment"                         # a family doesn't fit in a shared house
+    return p
+
+
+def saved_pick(uid, item):
+    """What the member picked themself, the cheapest when they haven't."""
+    return db.val("SELECT choice FROM household_choices WHERE user_id=? AND item=?", (uid, item)) or BY_KEY[item][1][0][0]
+
+
+def owns_home(uid):
+    from . import house
+    return bool(house.lives_in(uid))
 
 
 def bills(uid):
     """[{item, name, option, cost}] this week, scaled, and the total."""
-    from . import house
+    from . import family, house
     s, p, out, own = scale(), picks(uid), [], house.lives_in(uid)
     for k, name, opts in ITEMS:
         o = next(o for o in opts if o[0] == p[k])
         if k == "home" and own:
             o = ("own", house.name(own), 0)                 # their own home: the mortgage takes the bill's place
         out.append({"item": k, "name": name, "option": o[1], "cost": round(o[2] * s, 2)})
+    out += family.bill_lines(uid, s)                        # the pets, partner and kids
     return out, round(sum(b["cost"] for b in out), 2)
 
 
@@ -246,7 +262,8 @@ def process(now=None):
     """Friday's household bills, taken after payday and loan instalments, and the home time bonus for a member whose
     last drive in the past week ended in their home state. Returns the members charged."""
     now = now or time.time()
-    charged, homed, bonus = [], [], round(home_bonus(), 2)
+    from . import family
+    charged, homed, base = [], [], round(home_bonus(), 2)
     with bank.lock:
         if not enabled():
             db.ex("DELETE FROM household_bills")            # on again: starts from the next Friday, nothing made up
@@ -262,6 +279,9 @@ def process(now=None):
                 if uid not in cdl.SIMULATED:
                     rows, _ = bills(uid)
                     when = time.strftime("%b %d", time.localtime(due))
+                    from . import creditcard
+                    creditcard.charge(uid, round(sum(b["cost"] for b in rows if b["cost"] >= 0.01), 2), "household",
+                                      f"Household bills (week of {when})")
                     for b in rows:
                         if b["cost"] >= 0.01:
                             economy.post("household", -b["cost"], f"{b['name']}: {b['option']} (week of {when})",
@@ -273,13 +293,15 @@ def process(now=None):
             db.ex("UPDATE household_bills SET next_due=? WHERE user_id=?", (due, uid))
             if weeks:
                 charged.append(uid)
-                home = at_home(uid, now - 7 * 86400) if bonus >= 0.01 else None
+                home = at_home(uid, now - 7 * 86400) if base >= 0.01 else None
                 if home:                                     # once, however many Fridays were made up
-                    text = f"Home time bonus: last drive ended at home ({home[1]})"
+                    more = family.home_pct(uid)              # someone was waiting
+                    bonus = round(base * (1 + more / 100), 2)
+                    text = f"Home time bonus: last drive ended at home ({home[1]}{f', family +{more}%' if more else ''})"
                     economy.post("home time", -bonus, f"{text} ({economy.user_name(uid)})")
                     economy.post("home time", bonus, text, account="driver", user_id=uid)
-                    homed.append(uid)
-    for uid in homed:
+                    homed.append((uid, bonus))
+    for uid, bonus in homed:
         cur = db.setting("currency", "$")
         db.notify(uid, f"Home time bonus: {cur}{bonus:,.2f} for ending the week at home.", "/household", "success")
     for uid in charged:

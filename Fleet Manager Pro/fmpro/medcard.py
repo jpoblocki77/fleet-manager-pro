@@ -106,7 +106,7 @@ def info(uid):
 
 def book(uid):
     """Take the exam now. Returns (ok, message)."""
-    from . import savings
+    from . import creditcard, savings
     cur = db.setting("currency", "$")
     if not enabled():
         return False, "Medical cards are turned off in this company."
@@ -121,7 +121,9 @@ def book(uid):
             economy.post("medical exam", -i["pays"], f"{what}: {economy.user_name(uid)}")
         elif i["pays"]:
             have = bank.balance(uid) + max(0.0, savings.balance(uid))
-            if have + 0.001 < i["pays"] or not savings.cover(uid, i["pays"], "medical exam"):
+            if creditcard.charge(uid, i["pays"], "medical", what):
+                pass                                          # on their credit card
+            elif have + 0.001 < i["pays"] or not savings.cover(uid, i["pays"], "medical exam"):
                 return False, f"Not enough money: the exam takes {cur}{i['pays']:,.2f} and your bank account and savings have {cur}{max(0.0, have):,.2f}."
             economy.post("medical exam", -i["pays"], what, account="driver", user_id=uid)
         short = _rand.random() * 100 < SHORT_PCT

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf, stat %}
+{% block title %}Credit Card{% endblock %}
+{% block head %}<style>
+.cc-face{background:linear-gradient(135deg,#1c2a44,#7a1f33);color:#fff;border-radius:16px;padding:18px 20px;display:flex;flex-direction:column;gap:10px;min-height:150px}
+.cc-face .big{font-size:30px;font-weight:750;font-variant-numeric:tabular-nums}.cc-face .lbl{font-size:12px;opacity:.85}
+.cc-face .num{letter-spacing:.14em;font-variant-numeric:tabular-nums;margin-top:auto}
+.cc-pay{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:12px}
+</style>{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ 'Credit Card' if mine else who.display_name ~ ': credit card' }}</h1>
+  <p>Buy now, pay when the statement is due. Pay it in full and there's no interest.</p></div>
+  <div class="actions"><a class="btn" href="/bank{{ '' if mine else '?driver=' ~ who.id }}">{{ icon('money') }} Bank</a></div></div>
+{% if not mine %}<div class="flash info" style="margin-bottom:16px">You're looking at {{ who.display_name }}'s card. Only they can use it.</div>{% endif %}
+{% if not on %}<div class="flash info" id="cc-off" style="margin-bottom:16px">Credit cards are off in this company.{% if c %} Nothing new goes on the card, but what's owed still has to be paid.{% endif %}{% if can('owner') %} <a href="/settings?tab=economy">Turn them on in Settings, Economy</a>{% endif %}</div>{% endif %}
+
+{% if c %}
+{% if c.hold %}<div class="flash error" id="cc-hold" style="margin-bottom:16px">A payment was missed. Nothing new goes on the card until {{ c.past_due|money(2) }} is paid.</div>{% endif %}
+<div class="grid g2" style="gap:16px;margin-bottom:16px">
+  <div class="card"><div class="cc-face"><div><div class="lbl">Owed on the card</div><div class="big" id="cc-balance">{{ c.balance|money(2) }}</div></div>
+      <div class="num">•••• •••• •••• {{ number[-4:] }}</div><div class="lbl">{{ who.display_name }}</div></div>
+    <div class="bar navy" style="margin:12px 0 4px" role="img" aria-label="{{ c.pct }}% of the limit used"><i style="width:{{ c.pct }}%"></i></div>
+    <div class="small muted">{{ c.room|money(2) }} left of a {{ c.limit|money }} limit. {{ c.apr }}% interest a year. A better <a href="/bank{{ '' if mine else '?driver=' ~ who.id }}#credit">credit score</a> ({{ score }} now) raises the limit and lowers the interest.</div></div>
+  <div class="card" id="cc-statement"><h2>Statement</h2>
+    {% if c.due_at and c.left > 0.01 %}<div style="font-size:26px;font-weight:750">{{ c.left|money(2) }}</div>
+    <p class="small">Due {{ c.due_at|dt('%A, %b %d') }}. The minimum is {{ c.least|money(2) }}.{% if c.interest %} Paying only that costs about {{ c.interest|money(2) }} in interest.{% endif %}</p>
+    <p class="small muted">{% if c.autopay == 'full' %}Autopay pays all of it on the due date.{% elif c.autopay == 'min' %}Autopay pays only the minimum on the due date.{% else %}Autopay is off, so pay it by then. A missed payment adds {{ late|money(2) }} and lowers the credit score.{% endif %}</p>
+    {% else %}<p>{% if c.hold %}The {{ c.past_due|money(2) }} you missed is due now.{% elif c.due_at %}This statement is paid.{% else %}Nothing is due.{% endif %}</p><p class="small muted">The next statement comes {{ c.next_statement|dt('%A, %b %d') }}.</p>{% endif %}
+    {% if mine and c.balance > 0.01 %}<div class="cc-pay" id="cc-pay">
+      {% for how, label, amount in [('min', 'Missed payment' if c.hold and c.left < 0.01 else 'Minimum', c.least if c.least < c.balance else 0), ('statement', 'Statement', c.left if c.left < c.balance else 0), ('all', 'Everything', c.balance)] if amount > 0.01 %}<form method="post" action="/credit-card/pay">{{ csrf() }}<input type="hidden" name="how" value="{{ how }}"><button class="btn sm{% if loop.last %} primary{% endif %}">{{ label }}: {{ amount|money(2) }}</button></form>{% endfor %}
+      <form method="post" action="/credit-card/pay" class="row" style="gap:6px">{{ csrf() }}<input name="amount" type="number" min="0.01" step="0.01" max="{{ c.balance }}" aria-label="Another amount" placeholder="Amount" style="width:110px" required><button class="btn sm">Pay</button></form></div>
+    <p class="small muted" style="margin:8px 0 0">Bank balance {{ balance|money(2) }}, savings {{ saved|money(2) }}.</p>{% endif %}</div>
+</div>
+{% if mine %}<div class="card" id="cc-choices" style="margin-bottom:16px"><h2>What goes on the card</h2>
+  <form method="post" action="/credit-card/save">{{ csrf() }}
+    {% for k, label in uses %}<label class="check"><input type="checkbox" name="uses" value="{{ k }}"{% if k in c.picked %} checked{% endif %}> {{ label }}</label>{% endfor %}
+    <p class="small muted">When there's no room for something on the card, your bank account pays for it.</p>
+    <div class="field" style="max-width:320px"><label for="cc-auto">Autopay on the due date</label><select id="cc-auto" name="autopay">{% for k, label in autopays %}<option value="{{ k }}"{% if c.autopay == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <div class="row" style="gap:8px;margin-top:10px"><button class="btn primary">Save</button></div></form>
+  <form method="post" action="/credit-card/close" style="margin-top:12px">{{ csrf() }}<button class="btn sm"{% if c.balance > 0.01 %} disabled title="Pay off what you owe first"{% endif %} data-confirm="Close your credit card?">Close the card</button></form></div>{% endif %}
+{% elif mine and on %}<div class="card" id="cc-apply" style="margin-bottom:16px"><h2>Get a card</h2>
+  {% if score >= lowest %}<p>With your credit score of {{ score }} you'd get a <b>{{ limit|money }}</b> limit at <b>{{ apr }}%</b> interest a year.</p>
+  <ul class="small"><li>A statement comes every {{ weeks }} weeks, and you have {{ grace }} weeks to pay it.</li><li>Pay it in full and there's no interest. Otherwise pay at least the minimum.</li><li>Paying on time raises your credit score. Missing a payment lowers it and costs {{ late|money(2) }}.</li></ul>
+  <form method="post" action="/credit-card/apply">{{ csrf() }}<button class="btn primary">Get the card</button></form>
+  {% else %}<p>A card takes a credit score of {{ lowest }} or more. Yours is {{ score }}.</p>{% endif %}</div>
+{% else %}<div class="card" style="margin-bottom:16px"><p class="empty">No credit card.</p></div>{% endif %}
+
+{% if lines %}<div class="card flush" id="cc-lines"><div class="card-head pad"><h2>Card activity</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Date</th><th>What</th><th class="num">Amount</th></tr></thead><tbody>
+  {% for l in lines %}<tr><td class="small">{{ l.created_at|dt('%b %d, %Y') }}</td><td>{{ l.text }}</td><td class="num {{ 'pos' if l.amount < 0 }}">{{ l.amount|money(2) }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+{% endblock %}

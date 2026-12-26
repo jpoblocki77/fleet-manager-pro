@@ -4185,12 +4185,14 @@ def main():
     page = c.get("/fleet").get_data(as_text=True)
     check('data-price="3100.00"' in page and 'data-price="55.00"' in page, "maintenance prices can be changed in Settings")
     mt = db.one("SELECT id FROM trucks WHERE status NOT IN ('sold','returned') LIMIT 1")["id"]
+    db.set_setting("registration_driver_pays", "0")      # the company pays for the inspection too
     for kind_, price_ in (("tyres", 3100), ("wash", 55), ("service", 800), ("inspection", 150), ("upgrade", 0)):
         bal_ = economy.balance()
         post("/fleet/maintenance", {"truck_id": str(mt), "kind": kind_, "cost": "1", "notes": "forged cost"})
         got = db.one("SELECT kind, cost FROM maintenance ORDER BY id DESC LIMIT 1")
         check(got == {"kind": kind_, "cost": price_} and abs(economy.balance() - (bal_ - price_)) < 0.01,
               f"{kind_} always costs the Settings price ({price_}), a different cost sent with the form is ignored")
+    db.set_setting("registration_driver_pays", "1")
     db.update("trucks", mt, wear_engine=0.03, wear_transmission=0.02, wear_cabin=0.0, wear_chassis=0.0, wear_wheels=0.0)
     post("/fleet/maintenance", {"truck_id": str(mt), "kind": "repair", "cost": "1234"})
     check(db.val("SELECT cost FROM maintenance ORDER BY id DESC LIMIT 1") == round(5 * db.setting_f("repair_cost_per_pct"), 2),
@@ -7569,9 +7571,9 @@ def main():
         print("Registration and permits (2.2.22)")
         from fmpro import registration as _rg, roadside as _rds, companyrep as _crp, emissions as _ems, \
             compliance as _cmp, cargoclaims as _ccl
+        db.set_setting("registration_driver_pays", "0")      # the company pays here; the drivers' turn is further down
         _rgt = db.insert("trucks", brand="Kenworth", model="W900", plate="REG1", status="active",
-                         assigned_user_id=_d40, odometer=1000, created_at=_n40 - 400 * 86400)
-        db.set_setting("registration_since", str(round(_n40 - 400 * 86400)))
+                         assigned_user_id=_d40, odometer=1000, created_at=_n40, game_age=400 * 1440)
         _rgs = _rg.reg_status(db.one("SELECT * FROM trucks WHERE id=?", (_rgt,)), _n40)
         check(_rgs and _rgs["state"] == "expired" and _rg.expired(_rgt, _n40), f"a truck past its year is expired ({_rgs})")
         _rgi = _cmp.inspect(_d40, {"game": "ats", "game_time_abs": 50000}, truck_id=_rgt, level=2)
@@ -7579,15 +7581,21 @@ def main():
         check('"REG"' in _rgf, "an inspection finds the expired registration and fines it")
         _bal = _e40.balance()
         check(_d40c.p(f"/registration/{_rgt}/renew", {}).status_code == 403, "a driver can't renew")
+        _ok0, _ms0 = _rg.renew(_rgt, None)
+        check(not _ok0 and "needs a passed inspection" in _ms0 and _rg.expired(_rgt), "without a passed inspection it can't be renewed")
+        check(_d40c.p(f"/registration/{_rgt}/inspect", {}).status_code == 403, "a driver can't order an inspection")
+        post(f"/registration/{_rgt}/inspect", {})
+        check(not _rg.needs_inspection(_rgt) and round(_bal - _e40.balance(), 2) == 150, "the Inspect button passes a sound truck for $150")
+        _bal = _e40.balance()
         post(f"/registration/{_rgt}/renew", {})
         check(not _rg.expired(_rgt) and round(_bal - _e40.balance(), 2) == _rg.reg_fee()
               and db.val("SELECT COUNT(*) FROM ledger WHERE category='registration'") >= 1, "a Manager renews it and the fee is booked")
         ok_, msg_ = _rg.renew(_rgt, None)
         check(not ok_ and "nearer the time" in msg_, "a fresh registration can't be renewed again yet")
         _rgt2 = db.insert("trucks", brand="Mack", model="Anthem", plate="REG2", status="active",
-                          odometer=1000, created_at=_n40 - 400 * 86400)
+                          odometer=1000, created_at=_n40, game_age=400 * 1440)
         post("/registration/renew-due", {})
-        check(not _rg.expired(_rgt2), "Renew all due renews every expired truck")
+        check(not _rg.expired(_rgt2), "Inspect and renew all due sees to every expired truck")
         check(not _rg.has_permit(_rgt), "no overweight permit to start with")
         db.set_setting("delivery_rep_on", "1")     # off in the rest of the run; on for the reputation checks
         _wv = {"game": "ats", "cargo_mass": 30000}
@@ -7607,6 +7615,168 @@ def main():
         check(c.get(f"/fleet/truck/{_rgt}").status_code == 200 and c.get("/fleet").status_code == 200,
               "the fleet and truck pages open with the registration badges")
 
+        print("Yearly inspections and trailer registration (2.2.45)")
+        import sqlite3 as _sq45
+        from fmpro import annualinsp as _ai45, trailer_wear as _tw45, maint_schedule as _ms45
+        _snap45 = _sq45.connect(":memory:"); db.conn().backup(_snap45)
+        try:
+            _y = 86400
+            _one = lambda t_, i_: db.one(f"SELECT * FROM {t_} WHERE id=?", (i_,))
+            db.set_setting("roadside_on", "0")
+            _bt = db.insert("trucks", brand="Volvo", model="VNL", plate="INS45", status="active", assigned_user_id=_d40, game="ats",
+                            last_seen=_n40 + 99, wear_wheels=0.31, created_at=_n40, game_age=400 * 1440)
+            _b0 = _e40.balance()
+            _ok, _m = _ai45.inspect("truck", _bt, uid)
+            check(_ok is False and "tires 31% worn" in _m and round(_b0 - _e40.balance(), 2) == 150, f"a worn part fails it and the fee is still paid ({_m})")
+            check(_rg.needs_inspection(_bt) and _ai45.last_done(_bt) is None, "a failed inspection doesn't count")
+            db.update("trucks", _bt, shop_credit=31)
+            check(_ai45.problems("truck", _one("trucks", _bt)) == [], "wear the company's shop fixed doesn't fail it")
+            db.update("trucks", _bt, shop_credit=0, wear_wheels=0.24)
+            _dv = db.insert("dvirs", user_id=_d40, truck_id=_bt, kind="post", items="[]", defects="Brake light", status="defects", created_at=_n40)
+            check(_ai45.inspect("truck", _bt, uid)[0] is False, "an unrepaired defect on a driver's report fails it")
+            check(_ms45.record(_bt, "inspection", "", uid)["failed"], "Record maintenance follows the same rule")
+            db.update("dvirs", _dv, status="repaired")
+            check(_ai45.inspect("truck", _bt, uid)[0] is True and not _rg.needs_inspection(_bt), "repaired, it passes")
+            _ad = lambda t_, i_, d_: db.ex(f"UPDATE {t_} SET game_age=game_age+? WHERE id=?", (d_ * 1440, i_))
+            _ad("trucks", _bt, 364); _in364 = _rg.needs_inspection(_bt); _ad("trucks", _bt, 2)
+            check(not _in364 and _rg.needs_inspection(_bt), "and that lasts a year of game time")
+            _ad("trucks", _bt, -366)
+
+            _tl = db.insert("trailers", name="Test Flatbed", plate="TL45", owned=1, status="active", created_at=_n40 - 900 * _y)
+            _rg.init(); _ai45.init()
+            _per = db.insert("trailers", name="Mine", plate="OWN45", owned=1, status="active", owner_user_id=_d40, created_at=_n40 - 900 * _y)
+            _st = _rg.reg_status(_one("trailers", _tl), what="trailer")
+            check(_st["state"] == "ok" and _st["days"] >= 360 and _ai45.status(_one("trailers", _tl), kind="trailer")["state"] == "ok",
+                  "a trailer starts with a full year of game time, however old it is")
+            check(_rg.reg_status(_one("trailers", _per), what="trailer") is None, "a driver's own trailer isn't the company's to register")
+            _ad("trailers", _tl, 400)
+            check(_rg.expired(_tl, what="trailer") and _ai45.overdue(_tl, kind="trailer"), "past its year it's expired and overdue")
+            _fl = c.get("/fleet").get_data(as_text=True)
+            check("registration expired" in _fl and "inspection overdue" in _fl, "Fleet flags the trailer")
+            _pg = c.get("/registration").get_data(as_text=True)
+            check(f'data-trailer="{_tl}"' in _pg and f'data-trailer="{_per}"' not in _pg and "needs a passed inspection first" in _pg,
+                  "the page lists it with Renew off")
+
+            _in = lambda lv_, tr_: db.val("SELECT findings FROM inspections WHERE id=?", (_cmp.inspect(
+                _d40, {"game": "ats", "game_time_abs": 50200}, truck_id=_bt, level=lv_, trailer_id=tr_),)) or ""
+            check('"TRL-REG"' in _in(2, _tl) and '"TRL-ANNUAL"' in _in(2, _tl), "a roadside inspection fines the trailer being pulled")
+            check("TRL-" not in _in(2, None) and "TRL-" not in _in(3, _tl), "but not one the game lent, or at a driver-only check")
+            db.update("trailers", _tl, game_trailer_id="g.tl45", wear_user=_d40, wear_game="ats", last_seen=_n40 + 99)
+            check(_tw45.hooked({"key": ("ats", "g.tl45", "TL45")}) == _tl and _tw45.hooked({}) is None and _tw45.hooked(None) is None,
+                  "the hooked trailer is recognised")
+
+            _nt = _rg.dispatch_notes(_d40, "ats")
+            check(any("TL45" in n_ for n_ in _nt) and any("INS45" in n_ for n_ in _nt), f"Dispatch knows what's expired ({_nt})")
+            _new = lambda: post("/dispatch/new", {"destination_city": "Reno", "game": "ats", "assigned_user_id": _d40}, follow_redirects=True).get_data(as_text=True)
+            _cn = lambda: db.val("SELECT COUNT(*) FROM contracts")
+            _c0 = _cn(); _tx = _new()
+            check(_cn() == _c0 + 1 and "has expired" in _tx, "with the hold off, Dispatch warns and gives the load")
+            db.set_setting("registration_block", "1")
+            _tx = _new()
+            check(_cn() == _c0 + 1 and "Dispatch blocked" in _tx, "with it on, the load isn't given")
+            check(any("has expired" in h_ for h_ in _cmp.holds(_d40)), "and the driver can't claim one")
+            check(_rg.dispatch_notes(uid, "ets2") == [], "a driver with nothing expired isn't held")
+
+            _bad = db.insert("trailers", name="Worn Reefer", plate="WR45", owned=1, status="active", wear_wheels=0.4, created_at=_n40, game_age=400 * 1440)
+            _tx = post("/registration/renew-due", {}, follow_redirects=True).get_data(as_text=True)
+            check(not _rg.expired(_tl, what="trailer") and not _rg.expired(_bt) and not _rg.needs_inspection(_tl, what="trailer"),
+                  "one press inspects and renews the truck and the trailer")
+            check(_rg.expired(_bad, what="trailer") and "Worn Reefer" in _tx and "failed its inspection" in _tx, "and lists the one that failed")
+            check(db.val("SELECT cost FROM trailer_permits WHERE trailer_id=?", (_tl,)) == 300
+                  and db.val("SELECT cost FROM maintenance WHERE trailer_id=? AND kind='inspection'", (_tl,)) == 75, "at the trailer prices")
+            check(not any("has expired" in h_ for h_ in _cmp.holds(_d40)), "nothing holds the driver any more")
+            check(_d40c.p(f"/registration/trailer/{_tl}/renew", {}).status_code == 403
+                  and post("/registration/trailer/999999/inspect", {}).status_code == 404, "drivers can't, and unknown ids are refused")
+            check('id="reg-history"' in c.get("/registration").get_data(as_text=True), "the history shows it")
+            db.set_setting("registration_reminded", ""); _rg.remind(_time.time())
+            check("yearly inspection" in (db.val("SELECT text FROM notifications WHERE link='/registration' ORDER BY id DESC LIMIT 1") or ""),
+                  "managers are reminded about what's left")
+            # the driver pays
+            from fmpro import savings as _sv45, savemoney as _sm45
+            db.set_setting("registration_driver_pays", "1"); db.set_setting("registration_block", "0")
+            db.ex("DELETE FROM truck_permits"); db.ex("DELETE FROM trailer_permits"); db.ex("DELETE FROM maintenance")
+            db.ex("UPDATE trucks SET status='sold' WHERE id!=?", (_bt,)); db.ex("UPDATE trailers SET status='sold' WHERE id!=?", (_tl,))
+            db.ex("DELETE FROM ledger WHERE user_id=? AND account IN ('driver','savings')", (_d40,))
+            _dp = f"/registration/{_bt}"
+            _tx = _d40c.p(_dp + "/inspect", {}, follow_redirects=True).get_data(as_text=True)
+            check("in their bank account and savings" in _tx and _rg.needs_inspection(_bt), "a driver without the money gets no inspection")
+            check(post("/fleet/maintenance", {"truck_id": _bt, "kind": "inspection"}).status_code == 302 and _rg.needs_inspection(_bt),
+                  "nor through Record maintenance")
+            _e40.post("earnings", 2000, "t", account="driver", user_id=_d40)
+            _cb, _db = _e40.balance(), _e40.balance("driver", _d40)
+            _d40c.p(_dp + "/inspect", {}); _d40c.p(_dp + "/renew", {})
+            check(not _rg.needs_inspection(_bt) and not _rg.expired(_bt) and round(_db - _e40.balance("driver", _d40), 2) == 1650
+                  and _e40.balance() == _cb, "the driver sees to their own truck and pays, the company doesn't")
+            _mr = db.one("SELECT * FROM maintenance WHERE truck_id=?", (_bt,))
+            check(_mr["cost"] == 0 and _mr["driver_paid"] == 150, "it isn't counted as a cost of the company's")
+            _n1 = db.val("SELECT COUNT(*) FROM notifications WHERE user_id=?", (_d40,))
+            _tx = post("/registration/renew-due", {}, follow_redirects=True).get_data(as_text=True)
+            check(not _rg.needs_inspection(_tl, what="trailer") and _rg.expired(_tl, what="trailer")
+                  and "in their bank account and savings" in _tx, "a Manager does the trailer at the expense of who last pulled it")
+            check(_e40.balance() == _cb and db.val("SELECT COUNT(*) FROM notifications WHERE user_id=?", (_d40,)) > _n1, "and the driver is told")
+            check(round(_e40.balance("driver", _d40), 2) == 2000 - 1650 - 75, "a driver short of the fee keeps their money")
+            _e40.post("savings", 500, "t", account="savings", user_id=_d40)
+            check(_rg.renew(_tl, uid, what="trailer")[0] and _sv45.balance(_d40) == 475 and _e40.balance("driver", _d40) == 0, "savings make up the rest")
+            check(_d40c.p(f"/registration/{_rgt2}/inspect", {}).status_code == 403 and _d40c.p(_dp + "/permit", {}).status_code == 403,
+                  "a driver can't touch someone else's, or buy permits")
+            check({"vehicle inspection", "vehicle registration"} <= set(_sm45.DRIVER_KEPT), "a linked save game keeps what they paid")
+            db.update("trucks", _bt, assigned_user_id=None); db.ex("DELETE FROM truck_permits"); _e40.post("other", 90000, "t"); _cb = _e40.balance()
+            check(_rg.renew(_bt, uid)[0] and round(_cb - _e40.balance(), 2) == 1500, "the company pays for a truck without a driver")
+            db.update("trucks", _bt, assigned_user_id=_d40); db.ex("DELETE FROM truck_permits"); db.set_setting("registration_told", "")
+            _rg.remind(_time.time()); _n1 = db.val("SELECT COUNT(*) FROM notifications WHERE user_id=?", (_d40,)); _rg.remind(_time.time())
+            check("Your Volvo VNL" in (db.val("SELECT text FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 1", (_d40,)) or "")
+                  and _n1 == db.val("SELECT COUNT(*) FROM notifications WHERE user_id=?", (_d40,)), "the driver is reminded once")
+            _tx = _d40c.get("/registration").get_data(as_text=True)
+            check(f'action="{_dp}/renew"' in _tx and "Buy permit" not in _tx, "and has the button for it")
+            # the game clock
+            from fmpro import gametime as _gt45
+            _age = lambda t_, i_: _one(t_, i_)["game_age"]
+            _un = db.insert("trucks", brand="Mack", model="Pinnacle", plate="NODRV", status="active", game="ats", created_at=_n40)
+            _e2 = db.insert("trucks", brand="Scania", model="S", plate="ETSX", status="active", game="ets2", assigned_user_id=_d40, created_at=_n40)
+            db.ex("DELETE FROM game_clocks"); db.update("trailers", _tl, wear_user=_d40, wear_game="ats")
+            _st45, _a0, _l0 = {}, _age("trucks", _bt), _age("trailers", _tl)
+            _tick = lambda u_, m_, g_="ats", s_=None: _gt45.advance(_st45 if s_ is None else s_, u_, {"game": g_, "game_time_abs": m_})
+            _tick(_d40, 50000)
+            check(_age("trucks", _bt) == _a0, "the first look at a driver's clock adds nothing")
+            _tick(_d40, 50004)
+            _tick(_d40, 50060); _tick(_d40, 50660)
+            check(_age("trucks", _bt) == _a0 + 660 and _age("trailers", _tl) == _l0 + 660, "an hour's driving and ten hours' sleep age the driver's truck and trailer 11 game hours")
+            check(_age("trucks", _un) == 0 and _age("trucks", _e2) == 0, "but not a truck without a driver, or one in the other game")
+            _tick(_d40, 50100); _tick(_d40, 50400)
+            check(_age("trucks", _bt) == _a0 + 660, "an older save adds nothing until it catches up")
+            _tick(_d40, 50760)
+            check(_age("trucks", _bt) == _a0 + 760, "then only what's new")
+            _tick(_d40, 500000); _tick(_d40, 500060)
+            check(_age("trucks", _bt) == _a0 + 820, "another profile's clock isn't counted as years gone by")
+            _tick(_d40, 600); _tick(_d40, 700)
+            check(_age("trucks", _bt) == _a0 + 920, "a new game carries on from its own start")
+            _bs = db.val("SELECT id FROM users WHERE role='owner'")
+            _tick(_bs, 9000, s_={}); _tick(_bs, 9100, s_={})
+            check(_age("trucks", _un) == 100 and _age("trucks", _bt) == _a0 + 920, "a truck without a driver follows the Owner's clock")
+            _c45 = _one("trucks", _un)
+            check(_rg.reg_status(_c45)["when"] == "in 364 game days" and _rg.reg_status(dict(_c45, game_age=366 * 1440))["when"] == "1 game day ago", "the page says how many game days are left")
+            check("game day" in c.get("/registration").get_data(as_text=True), "and shows it")
+            # the change-over from real days
+            _nw = _time.time()
+            db.set_setting("registration_since", str(_nw - 100 * _y)); db.set_setting("annual_insp_since", str(_nw - 300 * _y))
+            db.ex("UPDATE trucks SET game_age=0"); db.ex("DELETE FROM truck_permits"); db.ex("DELETE FROM maintenance")
+            db.update("trucks", _un, created_at=_nw - 900 * _y); db.update("trucks", _e2, created_at=_nw - 10 * _y)
+            db.insert("truck_permits", truck_id=_bt, kind="registration", cost=1, starts=_nw, expires=_nw + 40 * _y + 60, created_at=_nw)
+            db.insert("maintenance", truck_id=_bt, kind="inspection", cost=1, created_at=_nw - 65 * _y + 60)
+            _gt45.backfill(_nw)
+            check([_rg.reg_status(_one("trucks", i_))["days"] for i_ in (_un, _e2, _bt)] == [265, 355, 40]
+                  and [_ai45.status(_one("trucks", i_))["days"] for i_ in (_un, _bt)] == [65, 300], "on the update every truck keeps the days it had left")
+            db.set_setting("registration_driver_pays", "0"); db.update("trailers", _bad, status="active")
+            db.set_setting("inspection_due_days", "0")
+            check(not _rg.needs_inspection(_bad, what="trailer") and _rg.renew(_bad, uid, what="trailer")[0], "with inspections off, registering needs none")
+            check(c.get("/registration").status_code == 200, "and the page still opens")
+            db.ex("UPDATE ledger SET amount=0"); db.set_setting("inspection_due_days", "365")
+            if _e40.balance() < 75:
+                check(_ai45.inspect("trailer", _bad, uid)[0] is None, "a company that can't pay gets no inspection")
+        finally:
+            _snap45.backup(db.conn()); _snap45.close()
+
+        db.set_setting("registration_driver_pays", "1")
         print("Reputation from inspections and claims (2.2.22)")
         db.ex("UPDATE company_rep SET score=60 WHERE game='ats'")
         _i0 = (_crp.info("ats") or {}).get("inspections", 0)
@@ -8536,6 +8706,305 @@ def main():
         check("vacation" in _hsm.DRIVER_KEPT, "a linked save game keeps the money")
     finally:
         db.set_setting("vacations_on", "0")
+        db.set_setting("household_scale", scale_)
+
+    print("Credit card: purchases, statements, interest, missed payments and the credit score")
+    from fmpro import creditcard as cc, drivercredit as _ccs, household as _cch, mygarage as _ccg, savings as _ccv, savemoney as _ccm, vacations as _cct
+    import datetime as _ccd
+    _cu2("cardholder", "Card Holder", "cardholder123", role="driver")
+    k1 = db.val("SELECT id FROM users WHERE username='cardholder'")
+    bank.process()
+    economy.post("earnings", 1000 - bank.balance(k1), "test", account="driver", user_id=k1)
+    ccold_ = {k_: db.setting(k_, "") for k_ in ("household_scale", "household_bills", "my_garage_on", "vacations_on", "credit_card_on")}
+    kc_ = lambda: cc.card(k1)
+    kset_ = lambda **v_: db.ex("UPDATE credit_cards SET " + ",".join(f"{n_}=?" for n_ in v_) + " WHERE user_id=?", (*v_.values(), k1))
+    knew_ = lambda **v_: (db.ex("DELETE FROM credit_cards WHERE user_id=?", (k1,)), cc.apply(k1), kset_(**v_) if v_ else None)
+    ktell_ = lambda: db.val("SELECT text FROM notifications WHERE user_id=? AND link='/credit-card' ORDER BY id DESC LIMIT 1", (k1,)) or ""
+    try:
+        for k_, v_ in (("household_scale", "1"), ("household_bills", "0"), ("my_garage_on", "1"), ("vacations_on", "1")):
+            db.set_setting(k_, v_)
+        check(not cc.enabled() and not cc.apply(k1)[0] and 'id="cc-off"' in c.get("/credit-card").get_data(as_text=True)
+              and 'href="/credit-card"' not in c.get("/bank").get_data(as_text=True), "off to start")
+        db.set_setting("credit_card_on", "1")
+        db.ex("INSERT INTO driver_credit(user_id, score, week, updated_at) VALUES (?,499,?,0) ON CONFLICT(user_id) DO UPDATE SET score=499", (k1, bank.last_payday()))
+        check("takes 500" in cc.apply(k1)[1] and not kc_(), "a score under 500 gets no card")
+        lim_ = []
+        for s_ in (550, 600, 700, 760, 820):
+            db.ex("UPDATE driver_credit SET score=? WHERE user_id=?", (s_, k1)); lim_.append(cc.terms(k1))
+        check([l_[0] for l_ in lim_] == [500, 1200, 3000, 6000, 10000] and [l_[1] for l_ in lim_] == sorted((l_[1] for l_ in lim_), reverse=True), "a better score: a higher limit, less interest")
+        db.ex("UPDATE driver_credit SET score=700 WHERE user_id=?", (k1,))
+        check(cc.apply(k1)[0] and not cc.apply(k1)[0] and kc_()["next_statement"] == cc._fridays(_time.time(), 4) and kc_()["autopay"] == "full", "one card each, first statement in four Fridays")
+
+        ad_ = _ccg.ads()[0]                                     # a motorcycle, about $2,500: more than the bank has
+        check(_ccg.buy(k1, ad_["ad"])[0] and bank.balance(k1) == 1000 and kc_()["balance"] == ad_["price"], "a purchase goes on the card, the bank account doesn't change")
+        check(db.val("SELECT SUM(amount) FROM ledger WHERE user_id=? AND category='hobby'", (k1,)) == -ad_["price"], "and still counts as what it was")
+        ad2_ = _ccg.ads()[1]
+        db.insert("homes", user_id=k1, kind="family", game="ats", city="Denver", price=1, down=1, next_due=4e9, seed="x", created_at=_time.time())
+        check("short" in _ccg.buy(k1, ad2_["ad"])[1] and kc_()["balance"] == ad_["price"], "over the limit: the bank account has to pay")
+        cc.save(k1, ["vacation"], "full")
+        v_ = _ccg.owned(k1)[0]
+        kset_(balance=0)
+        check(_ccg.work(k1, v_["id"])[0] and kc_()["balance"] == 0 and bank.balance(k1) < 1000, "not ticked: paid from the bank account")
+
+        b_, p_ = bank.balance(k1), _cct.price(_cct.TRIPS[0][0])
+        day_ = (_ccd.date.today() + _ccd.timedelta(days=20)).isoformat()
+        kset_(balance=0)
+        check(_cct.book(k1, _cct.TRIPS[0][0], day_)[0] and kc_()["balance"] == p_ and bank.balance(k1) == b_, "a vacation on the card")
+        tid_ = db.val("SELECT id FROM vacations WHERE user_id=?", (k1,))
+        _cct._refund(db.one("SELECT * FROM vacations WHERE id=?", (tid_,)))
+        check(kc_()["balance"] == 0 and bank.balance(k1) == b_, "cancelled: the money goes back on the card, not to the bank")
+
+        cc.save(k1, ["household", "vehicle", "nonsense"], "bogus")
+        check(kc_()["uses"] == "household,vehicle" and kc_()["autopay"] == "full", "only real choices are saved")
+        db.set_setting("household_bills", "1")
+        db.ex("INSERT INTO household_bills(user_id, next_due) VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET next_due=excluded.next_due", (k1, bank.last_payday()))
+        _cch.process()
+        week_ = round(sum(r_["cost"] for r_ in _cch.bills(k1)[0]), 2)
+        check(kc_()["balance"] == week_ > 0 and bank.balance(k1) == b_, "the week's household bills go on it together")
+        db.set_setting("household_bills", "0")
+        from fmpro import annualinsp as _cca, registration as _ccr
+        kt_ = db.insert("trucks", brand="Volvo", model="VNL", plate="CARD1", status="active", assigned_user_id=k1, game="ats", created_at=_time.time())
+        kset_(balance=0)
+        check(_cca.inspect("truck", kt_, k1)[0] and kc_()["balance"] == 150 and bank.balance(k1) == b_, "an inspection goes on it")
+        db.update("trucks", kt_, status="sold")
+        from fmpro import medcard as _ccx
+        db.set_setting("medcard_on", "1"); kset_(balance=0, uses="medical"); mp_ = _ccx.info(k1)["pays"]
+        check(_ccx.book(k1)[0] and kc_()["balance"] == mp_ > 0 and bank.balance(k1) == b_, "and a medical card exam, which the driver pays")
+        db.ex("DELETE FROM medical_exams WHERE user_id=?", (k1,)); db.set_setting("medcard_on", "0")
+
+        # statements
+        fri_ = bank.last_payday()
+        knew_(balance=800, next_statement=fri_)
+        cc.process(); cc.process()
+        r_ = kc_()
+        check(r_["statement"] == 800 and r_["min_due"] == 40 and r_["due_at"] == cc._fridays(fri_, 2) and r_["next_statement"] == cc._fridays(fri_, 4) and "$800.00" in ktell_(), "a statement: 5% minimum, two weeks to pay")
+        s0_, b_ = _ccs.score(k1), bank.balance(k1)
+        economy.post("earnings", 2000 - b_, "test", account="driver", user_id=k1)
+        kset_(due_at=fri_, balance=900); cc.process(); cc.process()
+        check(bank.balance(k1) == 1200 and kc_()["balance"] == 100 and kc_()["due_at"] is None and _ccs.score(k1) == s0_ + 4, "autopay pays the statement in full: no interest, a better score, and newer purchases wait")
+        knew_(balance=5000, statement=5000, min_due=250, due_at=fri_); cc.process()
+        check(bank.balance(k1) == 950 and kc_()["balance"] == round(4750 + 4750 * .209 * 4 / 52, 2), "not enough for all of it: the minimum is paid, and the rest is charged interest")
+        s0_ = _ccs.score(k1)
+        economy.post("earnings", -950, "test", account="driver", user_id=k1)
+        knew_(balance=600, statement=600, min_due=30, due_at=fri_); cc.process()
+        r_ = kc_()
+        check(r_["past_due"] == 30 and r_["balance"] == round(600 + 35 + 600 * .209 * 4 / 52, 2) and _ccs.score(k1) == s0_ - 20 and "missed" in ktell_(), "no money: late fee, interest, a lower score")
+        check(not cc.can(k1, 5, "hobby") and "The $30.00 you missed is due now" in c.get(f"/credit-card?driver={k1}").get_data(as_text=True), "and the card is on hold")
+        economy.post("earnings", 1000, "test", account="driver", user_id=k1)
+        kset_(next_statement=fri_); cc.process()
+        check(kc_()["min_due"] == round(max(25, r_["balance"] * .05) + 30, 2), "the missed part is added to the next minimum")
+        check(cc.pay(k1, 30)[0] and kc_()["past_due"] == 0 and cc.can(k1, 5, "hobby") and bank.balance(k1) == 970, "paid: it works again")
+        knew_(balance=300, statement=300, min_due=25, due_at=_time.time() + 2 * 86400, autopay="off")
+        n_ = db.val("SELECT COUNT(*) FROM notifications WHERE user_id=?", (k1,))
+        cc.process(); cc.process()
+        check(db.val("SELECT COUNT(*) FROM notifications WHERE user_id=?", (k1,)) == n_ + 1 and "at least $25.00" in ktell_(), "without autopay: one reminder before it's due")
+        cc.pay(k1, 25); kset_(due_at=fri_); s0_ = _ccs.score(k1); cc.process()
+        check(_ccs.score(k1) == s0_ + 4 and kc_()["past_due"] == 0 and kc_()["balance"] == round(275 + 275 * .209 * 4 / 52, 2), "the minimum paid by hand is on time, with interest on the rest")
+        knew_(balance=100, next_statement=cc._fridays(fri_ - 70 * 86400, 1), autopay="full"); economy.post("earnings", 500, "test", account="driver", user_id=k1)
+        cc.process()
+        check(kc_()["balance"] == 0 and kc_()["next_statement"] > _time.time() and not kc_()["due_at"], "ten weeks closed: every date is made up in order")
+        check(cc.close(k1)[0] and not kc_() and not cc.pay(k1, 5)[0], "nothing owed: the card can be closed")
+        knew_(balance=50)
+        check(not cc.close(k1)[0] and "Nothing" in cc.pay(k1, 9999)[1] and kc_()["balance"] == 0, "not while money is owed, and never overpaid")
+        kset_(balance=80); db.set_setting("credit_card_on", "0")
+        check(not cc.can(k1, 5, "hobby") and cc.pay(k1, 80)[0], "turned off: nothing new goes on it, but it can be paid")
+        db.set_setting("credit_card_on", "1")
+
+        t_ = post("/credit-card/apply", {}, follow_redirects=True).get_data(as_text=True)
+        check("Approved!" in t_ and 'id="cc-choices"' in t_ and 'id="credit-card"' in c.get("/bank").get_data(as_text=True), "a card from the page, shown on My Bank")
+        economy.post("earnings", 5000 - bank.balance(uid), "test", account="driver", user_id=uid)
+        db.ex("UPDATE credit_cards SET balance=400 WHERE user_id=?", (uid,))
+        check("$100.00 paid" in post("/credit-card/pay", {"amount": "100"}, follow_redirects=True).get_data(as_text=True)
+              and "$300.00 paid" in post("/credit-card/pay", {"how": "all"}, follow_redirects=True).get_data(as_text=True), "paid there, some or all of it")
+        check("choices saved" in post("/credit-card/save", {"uses": "hobby", "autopay": "min"}, follow_redirects=True).get_data(as_text=True) and cc.card(uid)["autopay"] == "min", "choices saved there")
+        check("is closed" in post("/credit-card/close", {}, follow_redirects=True).get_data(as_text=True), "and closed there")
+        check({"credit card", "card payment"} <= set(_ccm.DRIVER_KEPT), "a linked save game keeps the money")
+    finally:
+        for k_, v_ in ccold_.items():
+            db.set_setting(k_, v_)
+        db.ex("DELETE FROM credit_cards WHERE user_id IN (?,?)", (k1, uid))
+        for t_ in ("hobby_vehicles", "hobby_bills", "homes", "vacations", "household_bills"):    # the ads and lists start afresh
+            db.ex(f"DELETE FROM {t_} WHERE user_id=?", (k1,))
+        db.ex("UPDATE users SET status='inactive' WHERE id=?", (k1,)); db.set_setting("medcard_on", "0")
+
+    print("Night school: courses, exams and the perks they give")
+    from fmpro import nightschool as ns, creditcard as _nsc, drivercredit as _nsd, mygarage as _nsg, sidebiz as _nsb, savemoney as _nsm
+    _cu2("nightowl", "Night Owl", "nightowl123", role="driver")
+    n1 = db.val("SELECT id FROM users WHERE username='nightowl'")
+    bank.process()
+    economy.post("earnings", 1000 - bank.balance(n1), "test", account="driver", user_id=n1)
+    nsold_ = {k_: db.setting(k_, "") for k_ in ("household_scale", "night_school_on", "credit_card_on")}
+    nall_ = lambda right_=True: ns.questions(ns.current(n1))[1] if right_ else [(a_ + 1) % 3 for a_ in ns.questions(ns.current(n1))[1]]
+    nend_ = lambda: db.ex("UPDATE night_courses SET ends_at=? WHERE user_id=? AND status='studying'", (_time.time() - 1, n1))
+    try:
+        db.set_setting("household_scale", "1")
+        check(not ns.enabled() and not ns.enroll(n1, "money")[0] and 'id="ns-off"' in c.get("/night-school").get_data(as_text=True), "off to start")
+        db.set_setting("night_school_on", "1")
+        for key_, k_ in ns.COURSES.items():
+            check(len(k_["questions"]) == 8 and all(len({q_[1], *q_[2]}) == 3 and q_[3] for q_ in k_["questions"]), f"{key_}: 8 questions, three different answers each, and a note")
+        check("short" in ns.enroll(n1, "money")[1] and not ns.current(n1) and not ns.enroll(n1, "cooking")[0], "no money, no course")
+        economy.post("earnings", 9000, "test", account="driver", user_id=n1)
+        check(ns.enroll(n1, "money")[0] and bank.balance(n1) == 8500 and abs(ns.current(n1)["ends_at"] - _time.time() - 28 * 86400) < 60, "enrolled: $1,500, four weeks")
+        check(not ns.enroll(n1, "diesel")[0] and bank.balance(n1) == 8500, "one at a time")
+        check("opens" in ns.hand_in(n1, nall_(), 0)[1] and ns.current(n1)["tries"] == 0, "no exam before the course is over")
+        nend_(); ns.process(); ns.process()
+        check(db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND link='/night-school'", (n1,)) == 1, "told once when it's over")
+        q1_ = ns.questions(ns.current(n1))
+        check(q1_ == ns.questions(ns.current(n1)) and len({q_["q"] for q_ in q1_[0]}) == 5, "the same five questions until it's handed in")
+        a0_ = _nsd.apr(n1, 9.0)
+        three_ = [r_ if i_ < 3 else (r_ + 1) % 3 for i_, r_ in enumerate(nall_())]
+        check("3 of 5" in ns.hand_in(n1, three_, 0)[1] and ns.current(n1)["retake"] == 1 and _nsd.apr(n1, 9.0) == a0_, "three right isn't enough")
+        check("Pay for" in ns.hand_in(n1, nall_(), 1)[1] and ns.questions(ns.current(n1)) != q1_, "another try has to be paid for, with other questions")
+        check(ns.retake(n1)[0] and bank.balance(n1) == 8300 and not ns.retake(n1)[0], "$200 for it, once")
+        check("already handed in" in ns.hand_in(n1, nall_(), 0)[1], "an old exam form doesn't count")
+        four_ = nall_(); four_[2] = (four_[2] + 1) % 3
+        check(ns.hand_in(n1, four_, 1)[0] and not ns.current(n1) and _nsd.apr(n1, 9.0) == round(a0_ - 1, 2) and _nsd.apr(n1, 0) >= .9, "four right: passed, one point less interest")
+        check(not ns.enroll(n1, "money")[0] and [o_["key"] for o_ in ns.info(n1)["offers"]] == ["diesel", "business"], "a passed course isn't offered again")
+
+        nt_ = db.insert("trucks", brand="Mack", model="Anthem", plate="NIGHT1", status="active", game="ats", assigned_user_id=n1, wear_engine=.2, created_at=_time.time())
+        p0_ = economy.repair_price(nt_)
+        hv_ = {"parts": 3000, "seed": "x", "user_id": n1, "stage": 0, "usual": 1, "worth": 1}
+        h0_ = _nsg.stage_cost(hv_, 0)
+        check(ns.enroll(n1, "diesel")[0] and economy.repair_price(nt_) == p0_ > 0, "nothing off while still studying")
+        nend_(); ns.hand_in(n1, nall_(), 0)
+        check(economy.repair_price(nt_) == round(p0_ * .95, 2) and _nsg.stage_cost(hv_, 0) == round(h0_ * .95, 2), "diesel: 5% off their truck's repairs and My Garage")
+        db.update("trucks", nt_, game_truck_id="vehicle.mack.night")
+        ntr_, nv_ = service.JobTracker(n1), dict(truck_id="vehicle.mack.night", license_plate="NIGHT1", on_job=False, job_market="", odometer=1000, game="ats",
+                                                  game_time_abs=5000, **{f"wear_{w_}": .3 for w_ in ("engine", "transmission", "cabin", "chassis", "wheels")})
+        ntr_._truck(nv_, _time.time())
+        ntr_._truck(dict(nv_, wear_engine=0.10), _time.time())
+        check(db.val("SELECT bill FROM maintenance WHERE truck_id=? AND auto=1", (nt_,)) == round(20 * db.setting_f("repair_cost_per_pct", 40) * .95, 2), "and 5% off a repair made in the game")
+        p0_ = round(economy.repair_price(nt_) / .95, 2)
+        db.update("trucks", nt_, assigned_user_id=None)
+        check(economy.repair_price(nt_) == p0_, "but not a truck they don't drive")
+        db.update("trucks", nt_, status="sold")
+
+        fri_ = bank.last_payday()
+        nb_ = lambda sales_: db.insert("side_businesses", user_id=n1, kind="storage", price=150000, sales=sales_, costs=1250, seed="n", next_due=fri_, created_at=1)
+        w_ = lambda bid_: db.val("SELECT earned FROM side_businesses WHERE id=?", (bid_,))
+        b1_ = nb_(4300); _nsb.process(); e1_ = w_(b1_); wk1_ = _nsb.info(n1)["week"]
+        check(ns.enroll(n1, "business")[0], "the last course")
+        nend_(); ns.hand_in(n1, nall_(), 0); db.ex("UPDATE night_courses SET closed_at=? WHERE user_id=? AND course='business'", (fri_ - 9, n1))
+        db.ex("DELETE FROM side_businesses WHERE user_id=?", (n1,))
+        b2_ = nb_(4300); _nsb.process(); e2_ = w_(b2_)
+        check(e1_ > 0 and abs(e2_ - e1_ * 1.1) < .02 and abs(_nsb.info(n1)["week"] - wk1_ * 1.1) < .02, f"business: 10% more from a week that makes money ({e1_} -> {e2_})")
+        db.ex("DELETE FROM side_businesses WHERE user_id=?", (n1,))
+        b3_ = nb_(500); _nsb.process()
+        check(-1250 < w_(b3_) < -700, "a losing week isn't changed")
+        db.ex("DELETE FROM side_businesses WHERE user_id=?", (n1,))
+
+        db.ex("DELETE FROM night_courses WHERE user_id=?", (n1,))
+        db.set_setting("credit_card_on", "1"); _nsc.apply(n1)
+        bal_ = bank.balance(n1)
+        check(ns.enroll(n1, "money")[0] and _nsc.card(n1)["balance"] == 1500 and bank.balance(n1) == bal_, "a course on the credit card")
+        nend_(); ns.hand_in(n1, nall_(False), 0)
+        check(ns.retake(n1)[0] and _nsc.card(n1)["balance"] == 1700 and bank.balance(n1) == bal_, "and taking the exam again")
+        db.set_setting("night_school_on", "0")
+        check(ns.hand_in(n1, nall_(), 1)[0] and ns.apr_off(n1) == 1 and not ns.enroll(n1, "diesel")[0], "turned off: a course can be finished and its perk stays, but no new ones")
+        db.set_setting("night_school_on", "1"); db.set_setting("credit_card_on", "0")
+
+        economy.post("earnings", 9000 - bank.balance(uid), "test", account="driver", user_id=uid)
+        t_ = post("/night-school/enroll", {"course": "diesel"}, follow_redirects=True).get_data(as_text=True)
+        check("enrolled in Diesel mechanic" in t_ and "Study notes" in t_ and 'id="night-school"' in c.get("/bank").get_data(as_text=True), "enrolled on the page, with its notes, and shown on My Bank")
+        check("exam opens" in c.get("/night-school/exam", follow_redirects=True).get_data(as_text=True), "no exam page yet")
+        db.ex("UPDATE night_courses SET ends_at=1 WHERE user_id=?", (uid,))
+        t_ = c.get("/night-school/exam").get_data(as_text=True)
+        check(t_.count("<fieldset") == 5 and t_.count('type="radio"') == 15 and "Study notes" not in t_, "the exam: five questions, without the notes")
+        check("0 of 5" in post("/night-school/exam", {"tries": "0", "q0": "junk"}, follow_redirects=True).get_data(as_text=True), "nothing answered: nothing right")
+        check("$200.00 paid" in post("/night-school/retake", {}, follow_redirects=True).get_data(as_text=True), "paid to try again")
+        ans_ = ns.questions(ns.current(uid))[1]
+        t_ = post("/night-school/exam", dict({f"q{i_}": str(a_) for i_, a_ in enumerate(ans_)}, tries="1"), follow_redirects=True).get_data(as_text=True)
+        check("You passed with 5 of 5" in t_ and 'id="ns-passed"' in t_, "and passed")
+        post("/night-school/enroll", {"course": "money"})
+        check("dropped out" in post("/night-school/drop", {}, follow_redirects=True).get_data(as_text=True) and not ns.current(uid) and not ns.has(uid, "money"), "dropping out gives nothing")
+        check("tuition" in _nsm.DRIVER_KEPT, "a linked save game keeps the money")
+    finally:
+        for k_, v_ in nsold_.items():
+            db.set_setting(k_, v_)
+        for t_ in ("credit_cards", "night_courses"):
+            db.ex(f"DELETE FROM {t_} WHERE user_id IN (?,?)", (n1, uid))
+        db.ex("UPDATE users SET status='inactive' WHERE id=?", (n1,))
+
+    print("Side business: bought, paid every Friday, repaired, upgraded and sold from My Bank")
+    from fmpro import sidebiz as sb, savemoney as _sbsm
+    import json as _sbj
+    _cu2("sidehustle", "Side Hustle", "sidehustle123", role="driver")
+    s1 = db.val("SELECT id FROM users WHERE username='sidehustle'")
+    bank.process()
+    economy.post("earnings", -bank.balance(s1), "test: starts with nothing", account="driver", user_id=s1)
+    scale_, kinds_ = db.setting("household_scale", "1"), {k_: dict(v_) for k_, v_ in sb.KINDS.items()}
+    sone_ = lambda: sb.owned(s1)[0]
+    try:
+        db.set_setting("household_scale", "1")
+        check(not sb.enabled() and not sb.buy(s1, "food")[0] and 'id="sb-off"' in c.get("/side-business").get_data(as_text=True)
+              and 'href="/side-business"' not in c.get("/bank").get_data(as_text=True), "off to start")
+        db.set_setting("side_business_on", "1")
+        for k_ in sb.KINDS:                                 # steady until the luck is tested
+            sb.KINDS[k_].update(spread=0, slow=0, breaks=0)
+        check("short" in sb.buy(s1, "food")[1] and not sb.owned(s1) and bank.balance(s1) == 0, "no money, no business")
+        economy.post("earnings", 300000, "test", account="driver", user_id=s1)
+        check(not sb.buy(s1, "casino")[0] and sb.buy(s1, "food")[0] and bank.balance(s1) == 275000, "a food truck costs $25,000")
+        check(3 * 86400 <= sone_()["next_due"] - _time.time() <= 11 * 86400, "its first money comes at least 3 days later, on a Friday")
+        check(sb.buy(s1, "storage")[0] and "already run 2" in sb.buy(s1, "food")[1] and bank.balance(s1) == 125000, "two at most")
+        b_ = bank.balance(s1)
+        check(sb.sell(s1, sb.owned(s1)[1]["id"])[0] and bank.balance(s1) == b_ + 127500, "sold for 85% of its price")
+        r_ = sone_()
+        check(not any(f_(uid, r_["id"])[0] for f_ in (sb.upgrade, sb.repair, sb.sell)) and not sb.repair(s1, r_["id"])[0], "nobody else can touch it, and there's nothing to repair")
+        db.update("side_businesses", r_["id"], next_due=bank.last_payday() - 14 * 86400)
+        b_ = bank.balance(s1)
+        bank.process(), bank.process()
+        r_ = sone_()
+        check(bank.balance(s1) == b_ + 3 * 720 and r_["earned"] == 2160 and r_["next_due"] == bank.next_payday() and len(_sbj.loads(r_["weeks"])) == 3,
+              "three missed Fridays pay once each: sales less costs")
+        check(sb.upgrade(s1, r_["id"])[0] and bank.balance(s1) == b_ + 2160 - 5000 and sb.week(sone_(), 1e9)[0] == 1620, "an upgrade costs 20% of the price and adds 8% to sales")
+        check(sb.upgrade(s1, r_["id"])[0] and not sb.upgrade(s1, r_["id"])[0] and sone_()["level"] == 2, "two upgrades, no more")
+        sb.KINDS["food"]["breaks"] = 1
+        db.update("side_businesses", r_["id"], next_due=bank.last_payday() - 14 * 86400)
+        bank.process()
+        r_ = sone_()
+        check(r_["fault"] and 500 <= r_["fault_cost"] <= 1500 and not any(w_["broken"] for w_ in _sbj.loads(r_["weeks"])), "something breaks, but made-up Fridays pay in full")
+        check("sells half as much" in db.val("SELECT text FROM notifications WHERE user_id=? AND link='/side-business' ORDER BY id DESC LIMIT 1", (s1,)), "and the owner is told")
+        check(sb.week(r_, 1e9)[0] == 870 and sb.value(r_) == round(21250 + 6000 - r_["fault_cost"], 2), "half the sales, and worth less, until it's fixed")
+        old_ = r_["fault"]
+        db.update("side_businesses", r_["id"], next_due=bank.last_payday())
+        bank.process()
+        check(sone_()["fault"] == old_ and _sbj.loads(sone_()["weeks"])[-1]["net"] == 90, "one thing breaks at a time")
+        b_ = bank.balance(s1)
+        check(sb.repair(s1, r_["id"])[0] and bank.balance(s1) == round(b_ - r_["fault_cost"], 2) and not sone_()["fault"], "the repair is paid once and it's back to full sales")
+        db.set_setting("household_scale", "2")
+        check(sone_()["price"] == 25000 and sb.offers()[0]["price"] == 50000, "raising Household costs changes what's for sale, not what they own")
+        db.set_setting("household_scale", "1"); db.set_setting("side_business_on", "0")
+        db.update("side_businesses", r_["id"], next_due=bank.last_payday())
+        b_ = bank.balance(s1); bank.process()
+        check(bank.balance(s1) == b_ + 960 and "carry on" in c.get(f"/side-business?driver={s1}").get_data(as_text=True), "turned off, what they own carries on")
+        db.set_setting("side_business_on", "1")
+        check(app.test_client().get("/side-business").status_code == 302 and not sb.sell(uid, r_["id"])[0], "signed out, no page")
+        economy.post("earnings", 40000, "test", account="driver", user_id=uid)
+        t_ = post("/side-business/buy", {"kind": "food"}, follow_redirects=True).get_data(as_text=True)
+        o_ = sb.owned(uid)
+        check("is yours for" in t_ and 'id="sb-mine"' in t_ and len(o_) == 1 and 'id="side-business"' in c.get("/bank").get_data(as_text=True), "bought on the page, shown on My Bank")
+        check("added for" in post(f"/side-business/{o_[0]['id']}/upgrade", {}, follow_redirects=True).get_data(as_text=True), "upgraded on the page")
+        db.update("side_businesses", o_[0]["id"], next_due=bank.last_payday()); bank.process()
+        t_ = c.get("/side-business").get_data(as_text=True)
+        check("Fix it:" in t_ and "sb-weeks" in t_ and "Fixed for" in post(f"/side-business/{o_[0]['id']}/repair", {}, follow_redirects=True).get_data(as_text=True), "a repair and the last weeks show, and it's fixed there")
+        t_ = post(f"/side-business/{o_[0]['id']}/sell", {}, follow_redirects=True).get_data(as_text=True)
+        check("Sold the food truck" in t_ and 'id="sb-past"' in t_ and not sb.owned(uid), "and sold there")
+        check(post("/side-business/1/burn", {}).status_code == 404, "nothing else can be done to one")
+        check({"side business", "side income"} <= set(_sbsm.DRIVER_KEPT), "a linked save game keeps the money")
+        # the luck: each earns its price back in about a year
+        for k_, v_ in kinds_.items():
+            sb.KINDS[k_].update(v_)
+            tot_, n_ = 0.0, 3000
+            for i_ in range(n_):
+                tot_ += sb.week({"kind": k_, "seed": f"t{i_}", "sales": v_["sales"], "level": 0, "fault": ""}, 1.7e9)[0] - v_["costs"]
+            wk_ = tot_ / n_ - v_["breaks"] * v_["price"] * sum(sb.FAULT) / 2
+            check(44 <= v_["price"] / wk_ <= 62, f"a {v_['name'].lower()} earns its price back in {v_['price'] / wk_:.0f} weeks")
+            up_ = v_["price"] * sb.UPGRADE_SHARE / (sb.usual(k_, v_["sales"], 0, 1) - sb.usual(k_, v_["sales"], 0))
+            check(35 <= up_ <= 60, f"and its upgrade in {up_:.0f}")
+    finally:
+        for k_, v_ in kinds_.items():
+            sb.KINDS[k_].update(v_)
+        db.set_setting("side_business_on", "0")
         db.set_setting("household_scale", scale_)
 
     print("My Garage: hobby vehicles bought, restored, insured and sold from My Bank")
@@ -11084,11 +11553,11 @@ def main():
     it_ = db.insert("trucks", brand="Peterbilt", model="389", plate="INSP1", purchase_price=150000, odometer=0, status="active",
                     created_at=now7_ - 400 * 86400)
     since7_ = db.setting("annual_insp_since")
-    check(since7_ and not ai7_.overdue(it_), "an old truck isn't overdue right after the update (the clock starts then)")
-    db.set_setting("annual_insp_since", "0")
+    check(since7_ and not ai7_.overdue(it_), "a truck isn't overdue when it joins, however old it is")
+    db.update("trucks", it_, game_age=400 * 1440)
     check(ai7_.overdue(it_) and "inspection overdue" in c.get("/fleet").get_data(as_text=True)
           and 'id="annual-insp"' in c.get(f"/fleet/truck/{it_}").get_data(as_text=True),
-          "a truck past a year since it joined is overdue, flagged on Fleet and its page")
+          "a truck past a year of game time since it joined is overdue, flagged on Fleet and its page")
     iid_ = cp7_.inspect(pd_, {"game": "ats"}, truck_id=it_, level=2)
     fd_ = _j7.loads(db.val("SELECT findings FROM inspections WHERE id=?", (iid_,)))
     check(any(f_["code"] == "ANNUAL" and f_["fine"] == 500 for f_ in fd_), "a roadside inspection fines the overdue inspection")
@@ -11098,11 +11567,11 @@ def main():
     db.insert("maintenance", truck_id=it_, kind="inspection", cost=150, odometer=0, user_id=boss_, created_at=now7_)
     check(not ai7_.overdue(it_) and ai7_.status(db.one("SELECT * FROM trucks WHERE id=?", (it_,)))["state"] == "ok",
           "logging an inspection clears it")
-    db.ex("UPDATE maintenance SET created_at=? WHERE truck_id=? AND kind='inspection'", (now7_ - 350 * 86400, it_))
+    db.ex("UPDATE maintenance SET game_age=? WHERE truck_id=? AND kind='inspection'", ((400 - 350) * 1440, it_))
     check(ai7_.status(db.one("SELECT * FROM trucks WHERE id=?", (it_,)))["state"] == "soon", "due within 30 days: due soon")
     db.set_setting("inspection_due_days", "0")
     check(ai7_.status(db.one("SELECT * FROM trucks WHERE id=?", (it_,))) is None, "0 days turns the rule off")
-    db.set_setting("inspection_due_days", "365"); db.set_setting("annual_insp_since", since7_)
+    db.set_setting("inspection_due_days", "365")
 
     fj_ = {"id": 0, "user_id": pd_, "game": "ats", "driven_km": 500, "fuel_used": 1, "source_city": "A", "destination_city": "B"}
     check(fb7_.check(fj_) == 0, "the fuel bonus is off by default")

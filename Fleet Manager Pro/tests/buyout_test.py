@@ -97,6 +97,8 @@ def main():
         jb0 = db.insert("jobs", user_id=drv, truck_id=tr0, game="ats", status="delivered", started_at=now, finished_at=now)
         db.insert("job_emissions", job_id=jb0, user_id=drv, truck_id=tr0, game="ats", litres=100, co2_kg=268, created_at=now)
         db.insert("truck_permits", truck_id=tr0, kind="registration", cost=1500, starts=now, expires=now + 9e6, created_by=drv, created_at=now)
+        tl0 = db.insert("trailers", name="Flatbed", plate="BRT", owned=1, created_at=now)
+        db.insert("trailer_permits", trailer_id=tl0, kind="registration", cost=300, starts=now, expires=now + 9e6, created_by=drv, created_at=now)
         seller_cid = online_id.identity()["company_id"]
         check(sc.get("/buyout").status_code == 200, "the buyout page opens")
         spost("/settings", {"buyout_open": "1"})
@@ -167,6 +169,8 @@ def main():
         check(t and t["assigned_user_id"] == sam["id"], "links between rows follow the new ids")
         reg = db.one("SELECT * FROM truck_permits WHERE truck_id=?", (t["id"],))
         check(reg and reg["created_by"] == sam["id"], "a bought truck keeps its registration")
+        check(db.val("SELECT p.created_by FROM trailer_permits p JOIN trailers v ON v.id=p.trailer_id WHERE v.plate='BRT'") == sam["id"],
+              "and so does a bought trailer")
         em = db.one("SELECT * FROM job_emissions WHERE truck_id=?", (t["id"],))
         check(em and em["user_id"] == sam["id"] and db.val("SELECT user_id FROM jobs WHERE id=?", (em["job_id"],)) == sam["id"],
               "and its loads keep their CO2 records")

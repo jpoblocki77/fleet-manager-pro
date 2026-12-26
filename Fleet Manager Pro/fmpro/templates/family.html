@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf, stat %}
+{% block title %}Family{% endblock %}
+{% block head %}<style>
+.fm-form{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:10px}
+.fm-form input,.fm-form select{width:auto;min-width:150px;flex:0 1 220px}
+.fm-row{padding:12px 0;border-top:1px solid var(--line)}.fm-row:first-of-type{border-top:0}
+</style>{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ 'Family' if mine else who.display_name ~ ': family' }}</h1>
+  <p>Someone to come home to. Pets help you earn XP, and a family makes your home time bonus bigger.</p></div>
+  <div class="actions"><a class="btn" href="/bank{{ '' if mine else '?driver=' ~ who.id }}">{{ icon('money') }} Bank</a></div></div>
+{% if not mine %}<div class="flash info" style="margin-bottom:16px">You're looking at {{ who.display_name }}'s family. Only they can change it.</div>{% endif %}
+{% if not on %}<div class="flash info" id="fm-off" style="margin-bottom:16px">Family and pets are off in this company.{% if f.rows %} Those already here stay.{% endif %}{% if can('owner') %} <a href="/settings?tab=economy">Turn them on in Settings, Economy</a>{% endif %}</div>{% endif %}
+
+{% if f.rows %}<div class="grid g3" style="margin-bottom:16px" id="fm-stats">
+  {{ stat('Costs a week', f.week|money(2), 'part of the household bills' if bills else 'not charged: household bills are off') }}
+  {{ stat('More XP on every load', f.xp ~ '%', 'from the pets') }}
+  {{ stat('Bigger home time bonus', f.home ~ '%', (bonus * (1 + f.home / 100))|money(2) ~ ' for a week that ends at home') }}
+</div>
+<div class="card" id="fm-home" style="margin-bottom:16px"><h2>At home</h2>
+  {% for r in f.rows %}<div class="fm-row"><div class="between" style="gap:10px;flex-wrap:wrap"><div><b>{{ r.icon }} {{ r.name }}</b>
+    <div class="small muted">{% if r.kind == 'partner' %}Married since {{ r.joined_at|dt('%b %d, %Y') }}. {{ r.week|money(2) }} a week.{% elif r.kind == 'kid' and r.age < 0 %}Due {{ r.joined_at|dt('%A, %b %d') }}.{% elif r.kind == 'kid' %}{{ r.age if r.age else 'Under 1' }}{{ ' years old' if r.age > 1 else ' year old' }}. Next birthday {{ r.birthday|dt('%b %d') }}. {{ r.week|money(2) }} a week.{% else %}{{ r.kind|capitalize }}, here since {{ r.joined_at|dt('%b %d, %Y') }}. {{ r.week|money(2) }} a week.{% endif %}</div></div>
+    {% if mine and r.kind != 'kid' %}<form method="post" action="/family/{{ r.id }}/leave">{{ csrf() }}<button class="btn sm" data-confirm="{% if r.kind == 'partner' %}Divorce {{ r.name }}? It costs {{ divorce|money(2) }}.{% else %}Find {{ r.name }} a new home? You don't get any money back.{% endif %}">{{ 'Divorce' if r.kind == 'partner' else 'Rehome' }}</button></form>{% endif %}</div></div>{% endfor %}</div>
+{% elif not (mine and on) %}<div class="card"><p class="empty">Nobody here yet.</p></div>{% endif %}
+
+{% if mine and on %}
+<p class="small muted">Bank balance {{ balance|money(2) }}, savings {{ saved|money(2) }}.</p>
+{% if f.pets < most_pets %}<div class="card" id="fm-adopt" style="margin-bottom:16px"><h2>Adopt a pet</h2>
+  <ul class="small">{% for p in pets %}<li>{{ p.icon }} {{ p.name }}: {{ p.price|money }}, then {{ p.week|money(2) }} a week. {{ xp[p.key] }}% more XP on every load.</li>{% endfor %}</ul>
+  <p class="small muted">Up to {{ most_pets }} pets. Two of the same kind don't add more XP.</p>
+  <form method="post" action="/family/adopt" class="fm-form">{{ csrf() }}<select name="kind" aria-label="Pet">{% for p in pets %}<option value="{{ p.key }}">{{ p.name }}</option>{% endfor %}</select><input name="name" maxlength="30" placeholder="Name" aria-label="The pet's name" required><button class="btn primary">Adopt</button></form></div>{% endif %}
+{% if not f.married %}<div class="card" id="fm-marry" style="margin-bottom:16px"><h2>Get married</h2>
+  <p>The wedding costs {{ wedding|money }}, then {{ partner_week|money(2) }} a week. Your home time bonus gets {{ home_partner }}% bigger.</p>
+  {% if room %}<p class="small muted">There's no space for two in a shared house, so your home bill becomes an apartment's.</p>{% endif %}
+  <form method="post" action="/family/marry" class="fm-form">{{ csrf() }}<input name="name" maxlength="30" placeholder="Their name" aria-label="Who you're marrying" required><button class="btn primary" data-confirm="Get married for {{ wedding|money(2) }}?">Get married</button></form></div>
+{% elif f.kids < most_kids and not f.expecting %}<div class="card" id="fm-baby" style="margin-bottom:16px"><h2>Have a baby</h2>
+  <p>The hospital costs {{ baby|money(2) }}{% if covered %} after your medical insurance pays {{ covered }}%{% endif %}. The baby comes in {{ baby_weeks }} weeks. Your home time bonus gets {{ home_kid }}% bigger for each kid.</p>
+  <p class="small muted">Up to {{ most_kids }} kids at home. They grow a year every {{ year_weeks }} weeks and move out at {{ grown }}. Birthday parties cost {{ party|money }}.</p>
+  <form method="post" action="/family/baby" class="fm-form">{{ csrf() }}<input name="name" maxlength="30" placeholder="Baby's name" aria-label="The baby's name" required><button class="btn primary" data-confirm="Have a baby for {{ baby|money(2) }}?">Have a baby</button></form></div>{% endif %}
+{% endif %}
+{% endblock %}
