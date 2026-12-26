@@ -1,0 +1,29 @@
+- Yearly inspections: a truck or trailer needs a passed inspection from the last year before its registration can be renewed
+
+- Trailers are registered now too. A year for both is a year of game time, and every truck keeps the days it had left
+
+- Drivers now pay for inspections and registration from My Bank. To have the company pay, turn off Drivers pay for inspections and registration in Settings
+
+- Buy a house: pay cash or take a mortgage, live in it, rent it out or sell it
+
+- Vacations: pay for a trip and it books your time off. You bring home a souvenir
+
+- My Garage: buy an old motorcycle, pickup, muscle car or classic big rig, restore it, then keep it or sell it
+
+- Side business: a food truck, laundromat, car wash or storage units that pays you every Friday
+
+- Credit card: your credit score sets the limit and interest. Pay it in full on time and it costs nothing
+
+- Night school: pass an exam for cheaper repairs, more from side businesses or lower loan interest
+
+- Family and pets: more XP, a bigger home time bonus, and more bills
+
+- Truck shows: once a month, win up to $2,000 and a trophy
+
+- Rainy-day surprises: things break at home, and your insurance pays part
+
+- Medical cards: drivers need an exam once every game year
+
+- Bankruptcy: a company deep in debt can reorganize or start over
+
+- Everything from Buy a house down starts turned off. Turn on Medical cards in Settings, Compliance, and the rest in Settings, Economy
