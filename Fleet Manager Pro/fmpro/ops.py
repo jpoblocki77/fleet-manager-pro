@@ -314,9 +314,9 @@ CLEAR_TABLES = [("job_points", "route points"), ("job_events", "job events"), ("
                 ("audit_log", "audit log lines"), ("save_sync", "save game checks"), ("play_sessions", "play sessions"),
                 ("empty_driving", "empty driving days"),
                 ("work_order_parts", "work order parts"), ("downtime_records", "truck downtime records"),
-                ("work_orders", "work orders"), ("maint_plans", "maintenance plans"), ("parts_inventory", "parts inventory"),
+                ("work_orders", "work orders"), ("maint_plan_state", "maintenance plan countdowns"), ("maint_plans", "maintenance plans"), ("parts_inventory", "parts inventory"),
                 ("certifications", "driver certifications"), ("medical_exams", "medical exams"),
-                ("training_records", "training records"), ("driver_scorecards", "driver scorecards"),
+                ("training_records", "training records"), ("career_moves", "career path history"), ("driver_scorecards", "driver scorecards"),
                 ("terminal_requests", "branch manager requests"), ("job_emissions", "CO2 records"),
                 ("truck_permits", "truck registrations and permits"),
                 ("trailer_permits", "trailer registrations"), ("game_clocks", "in-game clocks")]
@@ -352,11 +352,11 @@ def clear_all_data(owner_id, keep_members=True, restore_capital=True):
             for table, label in CLEAR_TABLES:
                 removed[label] = c.execute(f"DELETE FROM {table}").rowcount  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
             if keep_members:
-                c.execute("UPDATE users SET xp=0")
+                c.execute("UPDATE users SET xp=0, career_step=1, career_told=0")
             else:
                 removed["members"] = c.execute("DELETE FROM users WHERE id != ?", (owner_id,)).rowcount
                 c.execute("DELETE FROM divisions")
-                c.execute("UPDATE users SET xp=0, division_id=NULL WHERE id=?", (owner_id,))
+                c.execute("UPDATE users SET xp=0, career_step=1, career_told=0, division_id=NULL WHERE id=?", (owner_id,))
                 c.execute("UPDATE settings SET value=? WHERE key='telemetry_user_id'", (str(owner_id),))
             c.execute("DELETE FROM settings WHERE key='last_upkeep'")
             if restore_capital:
@@ -618,6 +618,7 @@ def clear_demo_jobs():
             c.execute("UPDATE downtime_records SET truck_id=NULL WHERE truck_id=?", (t["id"],))
             c.execute("UPDATE work_orders SET truck_id=NULL WHERE truck_id=?", (t["id"],))
             c.execute("UPDATE maint_plans SET truck_id=NULL WHERE truck_id=?", (t["id"],))
+            c.execute("DELETE FROM maint_plan_state WHERE truck_id=?", (t["id"],))
             c.execute("DELETE FROM trucks WHERE id=?", (t["id"],))
             out["trucks"] += 1
     return out

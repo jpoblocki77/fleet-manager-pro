@@ -99,6 +99,11 @@ def main():
         db.insert("truck_permits", truck_id=tr0, kind="registration", cost=1500, starts=now, expires=now + 9e6, created_by=drv, created_at=now)
         tl0 = db.insert("trailers", name="Flatbed", plate="BRT", owned=1, created_at=now)
         db.insert("trailer_permits", trailer_id=tl0, kind="registration", cost=300, starts=now, expires=now + 9e6, created_by=drv, created_at=now)
+        db.insert("maint_plans", scope="trucks", job_type="service", kind="BR service", interval_days=30, active=1, created_at=now)
+        db.insert("maint_plans", scope="trailer", trailer_id=tl0, job_type="wash", kind="BR wash", interval_days=30, active=1, created_at=now)
+        db.update("users", drv, career_step=4); db.update("trucks", tr0, career_step=3)
+        db.ex("UPDATE career_ranks SET name='BR rank' WHERE step=1")
+        db.insert("career_moves", user_id=drv, from_name="A", to_name="BR rank", by_id=drv, created_at=now)
         seller_cid = online_id.identity()["company_id"]
         check(sc.get("/buyout").status_code == 200, "the buyout page opens")
         spost("/settings", {"buyout_open": "1"})
@@ -169,6 +174,12 @@ def main():
         check(t and t["assigned_user_id"] == sam["id"], "links between rows follow the new ids")
         reg = db.one("SELECT * FROM truck_permits WHERE truck_id=?", (t["id"],))
         check(reg and reg["created_by"] == sam["id"], "a bought truck keeps its registration")
+        check(sam["career_step"] == 1 and t["career_step"] == 0 and not db.val("SELECT 1 FROM career_ranks WHERE name='BR rank'")
+              and db.val("SELECT user_id FROM career_moves WHERE to_name='BR rank'") == sam["id"],
+              "its drivers start on the buyer's own career ladder, with their history")
+        _mp = {r["kind"]: r for r in db.q("SELECT p.*, v.plate FROM maint_plans p LEFT JOIN trailers v ON v.id=p.trailer_id")}
+        check(set(_mp) == {"BR service", "BR wash"} and not any(r["active"] for r in _mp.values()) and _mp["BR wash"]["plate"] == "BRT",
+              "its maintenance plans came along paused, on the right trailer")
         check(db.val("SELECT p.created_by FROM trailer_permits p JOIN trailers v ON v.id=p.trailer_id WHERE v.plate='BRT'") == sam["id"],
               "and so does a bought trailer")
         em = db.one("SELECT * FROM job_emissions WHERE truck_id=?", (t["id"],))

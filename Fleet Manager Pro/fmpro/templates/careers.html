@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Career Paths{% endblock %}
+{% macro goals(p) %}<table class="small career-goals"><tbody>{% for x in p.goals %}<tr><td>{{ '✅' if x.ok else '⬜' }} {{ x.what }}</td><td class="num">{{ x.have }}</td><td class="num muted">{{ x.need }}</td></tr>{% endfor %}</tbody></table>{% endmacro %}
+{% macro pick(sel, first) %}<option value="0" {{ 'selected' if not sel }}>{{ first }}</option>{% for s in steps if s.step > 1 %}<option value="{{ s.step }}" {{ 'selected' if sel == s.step }}>{{ s.name }} and up</option>{% endfor %}{% endmacro %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Career Paths</h1><p>Steps for the company's drivers, with clear goals for each. Nobody moves up until the Owner or a Manager approves it.</p></div>
+  {% if can('admin') %}<div class="actions"><form method="post" action="/careers/options">{{ csrf() }}<button class="btn">{{ 'Turn off' if active else 'Turn on' }}</button></form></div>{% endif %}
+</div>
+{% if not active %}<div class="flash info">Career paths are off. Nobody sees them, and trucks and special loads are open to everyone.</div>
+{% else %}
+{% if mine %}<div class="card" id="my-career" style="margin-bottom:16px"><div class="card-head"><h2>You: {{ mine.rank.name }}</h2>{% if mine.ready %}<span class="right badge ok">Ready for {{ mine.next.name }}</span>{% endif %}</div>
+  {% if mine.next %}<p class="small">Next step: <b>{{ mine.next.name }}</b>{% if mine.next.raise_pct %}, with a {{ '%g'|format(mine.next.raise_pct) }}% raise{% endif %}.{% if mine.ready %} You've met every goal, and it's waiting for approval.{% endif %}</p>
+  <div class="bar" style="margin:4px 0 10px"><i style="width:{{ mine.pct }}%"></i></div>{{ goals(mine) }}{% else %}<p class="small">You're at the top of the ladder.</p>{% endif %}</div>{% endif %}
+
+{% if can('admin') %}<div class="card flush" id="career-team" style="margin-bottom:16px"><div class="card-head pad"><h2>Drivers</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Driver</th><th>Step</th><th>Next step</th><th></th></tr></thead><tbody>
+  {% for r in team %}<tr><td><a href="/drivers/{{ r.id }}"><b>{{ r.display_name }}</b></a></td><td>{{ r.p.rank.name }}</td>
+    <td style="min-width:240px">{% if r.p.next %}<b>{{ r.p.next.name }}</b> <span class="small muted">{{ r.p.goals|selectattr('ok')|list|length }} of {{ r.p.goals|length }} goals met</span><div class="bar" style="margin:4px 0"><i style="width:{{ r.p.pct }}%"></i></div>
+      <details class="small"><summary>Goals</summary>{{ goals(r.p) }}</details>{% else %}<span class="muted">At the top</span>{% endif %}</td>
+    <td class="num">{% if r.p.ready and r.mine %}<form method="post" action="/careers/{{ r.id }}/promote">{{ csrf() }}{% if r.p.next.raise_pct %}<label class="small" style="display:block;margin-bottom:6px"><input type="checkbox" name="raise" value="1" checked> {{ '%g'|format(r.p.next.raise_pct) }}% raise{% if r.costs %} <span class="muted">(about {{ r.costs|money }} a week)</span>{% endif %}</label>{% endif %}<button class="btn primary sm" data-confirm="Move {{ r.display_name }} up to {{ r.p.next.name }}?">Approve</button></form>
+      {% elif r.p.ready %}<span class="small muted">Somebody above them approves it</span>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="4" class="empty">No drivers yet. Trainees join once they're promoted to Driver.</td></tr>{% endfor %}</tbody></table></div>
+  {% if team %}<form method="post" action="/careers/place" class="row" style="gap:8px;padding:12px 18px 16px;flex-wrap:wrap">{{ csrf() }}<span class="small muted">Place somebody by hand, without a raise:</span>
+    <select name="user_id" style="width:auto" aria-label="Driver">{% for r in team if r.mine %}<option value="{{ r.id }}">{{ r.display_name }}</option>{% endfor %}</select>
+    <select name="step" style="width:auto" aria-label="Step">{% for s in steps %}<option value="{{ s.step }}">{{ s.name }}</option>{% endfor %}</select><button class="btn sm">Place</button></form>{% endif %}</div>{% endif %}
+
+<div class="card flush" id="ladder" style="margin-bottom:16px"><div class="card-head pad"><h2>The ladder</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Step</th><th>Goals</th><th class="num">Raise</th></tr></thead><tbody>
+  {% for s in steps %}<tr><td><span class="muted">{{ s.step }}.</span> <b>{{ s.name }}</b></td>
+    <td>{% if s.step == 1 %}<span class="muted">Where every driver starts</span>{% else %}{% set g = [] %}{% if s.loads %}{% set _ = g.append(s.loads ~ ' loads') %}{% endif %}{% if s.safe_km %}{% set _ = g.append((s.safe_km|dist) ~ ' safe') %}{% endif %}{% if s.ontime_pct %}{% set _ = g.append('%g%% on time'|format(s.ontime_pct)) %}{% endif %}{% if s.damage_pct %}{% set _ = g.append('damage %g%% or less'|format(s.damage_pct)) %}{% endif %}{% if s.max_points %}{% set _ = g.append(s.max_points ~ ' penalty points at most') %}{% endif %}{% if courses_on %}{% for k in s.courses %}{% set _ = g.append(courses.get(k, k)) %}{% endfor %}{% endif %}{% for k in s.certs %}{% set _ = g.append(k) %}{% endfor %}{{ g|join(' · ') }}{% endif %}
+    {% if can('admin') %}<details class="small" style="margin-top:4px"><summary>Edit</summary><form method="post" action="/careers/step/save" style="margin-top:8px">{{ csrf() }}<input type="hidden" name="step" value="{{ s.step }}"><div class="fields">
+      <div class="field"><label>Name</label><input name="name" maxlength="40" required value="{{ s.name }}"></div>
+      {% if s.step > 1 %}<div class="field"><label>Loads delivered</label><input name="loads" type="number" min="0" step="1" value="{{ s.loads }}"></div>
+      <div class="field"><label>Safe distance ({{ U.dist_unit() }})</label><input name="safe_dist" type="number" min="0" step="1" value="{{ U.dist_val(s.safe_km)|round|int }}"></div>
+      <div class="field"><label>On time, last {{ last }} loads (%)</label><input name="ontime_pct" type="number" min="0" max="100" step="any" value="{{ '%g'|format(s.ontime_pct) }}"></div>
+      <div class="field"><label>Average damage at most (%)</label><input name="damage_pct" type="number" min="0" max="100" step="any" value="{{ '%g'|format(s.damage_pct) }}"></div>
+      <div class="field"><label>Penalty points at most</label><input name="max_points" type="number" min="0" max="12" step="1" value="{{ s.max_points }}"></div>
+      <div class="field"><label>Raise (%)</label><input name="raise_pct" type="number" min="0" max="50" step="any" value="{{ '%g'|format(s.raise_pct) }}"></div>{% endif %}</div>
+      {% if s.step > 1 %}<p>Courses: {% for k, n in courses.items() %}<label style="display:inline-block;margin-right:14px"><input type="checkbox" name="courses" value="{{ k }}" {{ 'checked' if k in s.courses }}> {{ n }}</label>{% endfor %}</p>
+      <p>Certifications: {% for k in cert_kinds %}<label style="display:inline-block;margin-right:14px"><input type="checkbox" name="certs" value="{{ k }}" {{ 'checked' if k in s.certs }}> {{ k }}</label>{% endfor %}</p><p class="muted">0 means it isn't asked for.</p>{% endif %}
+      <button class="btn primary sm">Save step</button></form></details>{% endif %}</td>
+    <td class="num">{{ ('%g%%'|format(s.raise_pct)) if s.raise_pct else '—' }}</td></tr>{% endfor %}</tbody></table></div>
+  {% if can('admin') %}<div class="row" style="gap:8px;padding:12px 18px 16px">{% if steps|length < max_steps %}<form method="post" action="/careers/step/add">{{ csrf() }}<button class="btn sm">Add a step</button></form>{% endif %}
+    {% if steps|length > 2 %}<form method="post" action="/careers/step/remove">{{ csrf() }}<button class="btn ghost sm" data-confirm="Remove {{ steps[-1].name }} from the ladder?">Remove {{ steps[-1].name }}</button></form>{% endif %}</div>{% endif %}</div>
+
+<div class="card" id="unlocks" style="margin-bottom:16px"><h2>What a step opens</h2>
+  {% if can('admin') %}<form method="post" action="/careers/options" class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">{{ csrf() }}<label for="special-step">Brokers' hazmat and oversize loads</label><select name="special_step" id="special-step" style="width:auto">{{ pick(special, 'Every driver with the course') }}</select><button class="btn sm">Save</button></form>
+  {% if trucks %}<form method="post" action="/careers/truck" class="row" style="gap:8px;flex-wrap:wrap">{{ csrf() }}<label for="kept-truck">Keep a truck</label><select name="truck_id" id="kept-truck" style="width:auto">{% for t in trucks %}<option value="{{ t.id }}">{{ t.brand }} {{ t.model }}{% if t.plate %} ({{ t.plate }}){% endif %}</option>{% endfor %}</select>
+    <select name="step" style="width:auto" aria-label="For">{{ pick(0, 'Open to everyone') }}</select><button class="btn sm">Save</button></form>{% endif %}
+  {% else %}<p class="small">Brokers' hazmat and oversize loads: {% if special > 1 %}<b>{{ steps[[special, steps|length]|min - 1].name }}</b> and up, with the course.{% else %}every driver with the course.{% endif %}</p>{% endif %}
+  {% set kept = trucks|selectattr('career_step', 'gt', 1)|list %}{% if kept %}<table class="small" style="margin-top:10px"><thead><tr><th>Kept truck</th><th>For</th><th>Driver</th></tr></thead><tbody>{% for t in kept %}<tr><td>{{ t.brand }} {{ t.model }} <span class="muted">{{ t.plate }}</span></td><td>{{ steps[[t.career_step, steps|length]|min - 1].name }} and up</td><td>{{ t.driver or '—' }}</td></tr>{% endfor %}</tbody></table>{% endif %}</div>
+
+{% if moves %}<div class="card flush" id="career-moves"><div class="card-head pad"><h2>History</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>When</th><th>Driver</th><th>Step</th><th class="num">Raise</th><th>By</th></tr></thead><tbody>
+  {% for m in moves %}<tr><td>{{ m.created_at|dt('%b %d, %Y') }}</td><td>{{ m.display_name }}</td><td>{{ m.from_name }} → <b>{{ m.to_name }}</b></td><td class="num">{{ ('%g%%'|format(m.raise_pct)) if m.raise_pct else '—' }}</td><td>{{ m.by_name or '—' }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+{% endif %}
+{% endblock %}

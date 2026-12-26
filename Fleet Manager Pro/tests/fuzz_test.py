@@ -51,9 +51,13 @@ def main():
                 f"/fleet/truck/{tid}", "/finance", "/expenses", "/expenses.csv", "/performance", "/drivers",
                 f"/drivers/{uid}", "/events", "/leaderboard", "/achievements", "/announcements", "/messages",
                 "/recruitment", "/settings", "/settings?tab=data", "/settings?tab=audit", "/settings?tab=licence", "/profile",
-                "/leasing", f"/fleet/lease/{lsid}", "/api/live", "/api/live/all", "/api/hos", "/api/export/jobs.csv", "/api/export/ledger.csv"]
+                "/leasing", "/profit-planner", "/careers", "/maintenance/schedule", "/maintenance/plans", "/maintenance/plans?edit=1", "/maintenance/workorders", "/maintenance/downtime", f"/fleet/lease/{lsid}", "/api/live", "/api/live/all", "/api/hos", "/api/export/jobs.csv", "/api/export/ledger.csv"]
     params = ["period", "category", "truck", "driver", "q", "kind", "page", "status", "game", "day", "tab", "user", "all"]
     posts = {
+        "/careers/step/save": ["step", "name", "loads", "safe_dist", "ontime_pct", "damage_pct", "max_points", "raise_pct", "courses", "certs"],
+        "/careers/place": ["user_id", "step"], "/careers/truck": ["truck_id", "step"], "/careers/options": ["special_step"],
+        "/maintenance/plans/save": ["id", "vehicle", "job_type", "kind", "interval_km", "interval_days", "est_cost", "notes"],
+        "/maintenance/workorders/new": ["vehicle", "job_type", "kind", "due_odometer", "due_date", "notes"],
         "/expenses/save": ["amount", "date", "category", "category_other", "description", "truck_id", "driver_id", "job_id", "id"],
         f"/expenses/{eid}/delete": [], "/compliance/reset": ["driver", "game", "logbook", "confirm"],
         "/settings/clear-data": ["understand", "confirm", "password"], f"/fleet/garage/{gid}/delete": ["sale_price"],
@@ -83,6 +87,7 @@ def main():
         "/jobs/new": {"cargo": "Hay", "source_city": "A", "destination_city": "B", "driven_km": "10", "dist_unit": "mi",
                       "units": "imperial", "revenue": "100"},
         "/dispatch/new": {"title": "x", "game": "ats", "destination_city_pick": "denver|Denver"},
+        "/careers/step/save": {"step": "2", "name": "F", "loads": "5"}, "/careers/options": {"special_step": "0"},
         "/finance/entry": {"direction": "expense", "amount": "1", "category": "x"},
         "/leasing/new": {"plan_id": "1", "price": "50000", "source": "new", "brand": "Mack", "model": "Anthem", "game": "ats"},
         f"/fleet/lease/{lsid}/end": {"action": "renew", "plan_id": "1"},

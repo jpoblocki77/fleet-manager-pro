@@ -60,6 +60,7 @@
         ('/trailer-leasing', ep in ('tlease.page', 'tlease.detail'), 'truck', 'Trailer Leasing', true, ''),
         ('/trailer-market', ep.startswith('trailermarket.'), 'truck', 'Trailer Market', true, ''),
         ('/maintenance/schedule', ep.startswith('maint.'), 'cog', 'Maintenance', true, ''),
+        ('/profit-planner', ep.startswith('profitplan.'), 'chart', 'Profit Planner', can('dispatcher'), ''),
         ('/registration', ep.startswith('registration.'), 'shield', 'Registration &amp; Permits', S.registration_on != '0', ''),
       ]),
       ('Finance & Expenses', [
@@ -112,6 +113,7 @@
       ]),
       ('Team', [
         ('/drivers', ep in ('pages.drivers', 'pages.driver_profile', 'pages.drivers_connect'), 'users', 'Drivers', true, ''),
+        ('/careers', ep.startswith('careers.'), 'medal', 'Career Paths', S.careers_on != '0' or admin, ''),
         ('/drivers/records' if admin else '/drivers/%d/records'|format(u.id if u else 0), ep.startswith('drivers.'), 'medal', 'Driver Records' if admin else 'My Records', true, ''),
         ('/recruitment', ep == 'pages.recruitment', 'apply', 'Recruitment', perm('recruitment'),
           '<span class="pill" id="nav-app-pill"' ~ ('' if NEW_APPS else ' style="display:none"') ~ '>' ~ (NEW_APPS.n if NEW_APPS else 0) ~ '</span>'),

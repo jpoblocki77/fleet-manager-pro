@@ -54,6 +54,27 @@ def unit_num(name, kind, lo=0.0, hi=1e12, default=0.0):
     return max(lo, min(hi, v))
 
 
+MAX_CONTRACT_KG = 200000                             # heavier than any load in either game
+
+
+def contract_min_mass(game):
+    """(tonnes, error) for a contract's minimum weight, typed in the contract's own game's units: lb for ATS, t for
+    ETS2. A weight no load can reach is refused, never cut down: such a contract could never match a job."""
+    raw = txt("min_weight", 30).replace(",", "")
+    if not raw:
+        return 0.0, None
+    imperial = units.imp(game)
+    try:
+        kg = float(raw) * (KG_PER_LB if imperial else 1000)
+    except ValueError:
+        kg = -1.0
+    if not 0 <= kg <= MAX_CONTRACT_KG:               # also refuses nan and inf
+        unit = "pounds (lb)" if imperial else "tonnes (t)"
+        return 0.0, (f"The minimum weight for {game.upper()} is in {unit} and can be 0 to "
+                     f"{units.mass(MAX_CONTRACT_KG, game)}. Leave it blank for any weight.")
+    return kg / 1000, None
+
+
 # standard garage prices: size -> (trucks, price, weekly upkeep)
 GARAGE_SIZES = {"small": (1, 100000, 500), "medium": (3, 250000, 1500), "large": (5, 450000, 2500)}
 
@@ -1068,6 +1089,10 @@ def dispatch_new():
             source_city_id = cid_
         else:
             dest_id = cid_
+    min_mass_t, problem = contract_min_mass(game)
+    if problem:
+        flash(problem, "error")
+        return redirect(url_for("pages.dispatch"))
     picked = {}
     for field, city_id, city_name, label in (("source_company", source_city_id, source_city, "From"),
                                              ("destination_company", dest_id, dest, "To")):
@@ -1084,7 +1109,7 @@ def dispatch_new():
                     destination_company=picked["destination_company"], title=txt("title", 100) or f"Load to {dest}", game=game,
                     source_city=source_city, destination_city=dest, source_city_id=source_city_id,
                     destination_city_id=dest_id, cargo=cargo_name, cargo_id=cargo_id,
-                    min_mass_t=num("min_mass_t", 0, 200), bonus=num("bonus", 0, 1e7),
+                    min_mass_t=min_mass_t, bonus=num("bonus", 0, 1e7),
                     priority=request.form.get("priority") if request.form.get("priority") in ("low", "normal", "high", "urgent") else "normal",
                     deadline=time.time() + hours * 3600 if hours else None, assigned_user_id=assignee,
                     status="assigned" if assignee else "open", notes=txt("notes", 1000),
@@ -1123,8 +1148,11 @@ def dispatch_action(cid, action):
     elif action == "release" and c["assigned_user_id"] == u["id"] and c["status"] == "assigned":
         db.update("contracts", cid, assigned_user_id=None, status="open")
     elif action in ("cancel", "reopen", "complete") and can("dispatcher"):
-        st = {"cancel": "cancelled", "reopen": "open", "complete": "completed"}[action]
-        db.update("contracts", cid, status=st, completed_at=time.time() if st == "completed" else None)
+        if action == "complete":
+            from . import contracts
+            flash(*contracts.complete(c, u["id"]))       # pays the bonus if a delivery earned it
+        else:
+            db.update("contracts", cid, status="cancelled" if action == "cancel" else "open", completed_at=None)
     else:
         abort(403)
     return redirect(url_for("pages.dispatch"))
@@ -1148,6 +1176,10 @@ def fleet():
     for tr in trailers:
         tr["lease_id"] = tleases.get(tr["id"])
         tr["wear_left"] = trailer_wear.pct(tr) if tr["wear_user"] is not None else None
+    t_spent = {r["trailer_id"]: r["s"] for r in db.q("SELECT trailer_id, SUM(cost) s FROM maintenance WHERE trailer_id IS NOT NULL GROUP BY trailer_id")}
+    for tr in trailers:
+        tr["maint_spent"], tr["repair_est"] = t_spent.get(tr["id"]) or 0, maint_schedule.price(None, "repair", tr["id"])
+        tr["label"] = trailer_wear.label(tr)
     garages = db.q("""SELECT g.*, (SELECT COUNT(*) FROM trucks WHERE garage_id=g.id AND status NOT IN ('sold','returned')) used,
                       (SELECT COUNT(*) FROM users WHERE garage_id=g.id AND status!='removed') drivers,
                       (SELECT COUNT(*) FROM trailers WHERE garage_id=g.id AND status NOT IN ('sold','returned')) trailers_here
@@ -1183,7 +1215,8 @@ def fleet():
     return render_template("fleet.html", trade_ins=trade_ins, vehicles=vehicle_options(), trucks=trucks, trailers=trailers, garages=garages, maint=maint, idle=idle,
                            hired=_hired_trucks(), worn_at=_worn_at(),
                            drivers=users_list(), garage_list=garage_options(), garage_sizes=GARAGE_SIZES,
-                           balance=economy.balance(), maint_prices=maint_prices, repair_rate=rate,
+                           balance=economy.balance(), maint_prices=maint_prices, repair_rate=rate, trailer_rate=trailer_wear.rate(),
+                           trailer_insp=maint_schedule.price(None, "inspection", -1),
                            form_game=game_scope() or db.setting("default_game", "ats"))
 
 
@@ -1243,6 +1276,13 @@ def truck_save():
         flash("Brand and model are required.", "error")
         return back("pages.fleet")
     if tid.isdecimal():
+        was = db.one("SELECT * FROM trucks WHERE id=?", (int(tid),))
+        if was and cols["assigned_user_id"] and cols["assigned_user_id"] != was["assigned_user_id"]:
+            from . import careers
+            kept = careers.truck_block(cols["assigned_user_id"], was)
+            if kept:
+                flash(kept + " Nothing was saved.", "error")
+                return redirect(url_for("pages.truck_detail", tid=int(tid)))
         db.update("trucks", int(tid), **cols)
         flash("Truck updated.", "success")
         return redirect(url_for("pages.truck_detail", tid=int(tid)))
@@ -1388,8 +1428,17 @@ def garage_save():
 @bp.route("/fleet/maintenance", methods=["POST"])
 @login_required(role="admin")
 def maintenance_add():
-    tid = opt_id("truck_id", "trucks")
+    from . import maint_views
+    trailer = maint_views.picked()[1]
+    tid = None if trailer else maint_views.picked()[0]
+    if tid and not db.val("SELECT 1 FROM trucks WHERE id=?", (tid,)):
+        tid = None
     kind = request.form.get("kind") if request.form.get("kind") in ("service", "repair", "tyres", "inspection", "upgrade", "wash") else "service"
+    if trailer:
+        problem = maint_schedule.trailer_problem(trailer, kind)
+        if problem:
+            flash(problem, "error")
+            return back("pages.fleet")
     if tid and db.val("SELECT quick_job FROM trucks WHERE id=?", (tid,)):
         flash("That's a quick-job truck: the game looks after it, so there's no maintenance to pay.", "error")
         return back("pages.fleet")
@@ -1400,9 +1449,9 @@ def maintenance_add():
         if short:
             flash(short, "error")
             return redirect(url_for("pages.fleet"))
-    paid = maint_schedule.record(tid, kind, txt("notes", 500), user()["id"])
+    paid = maint_schedule.record(tid, kind, txt("notes", 500), user()["id"], trailer_id=trailer)
     if paid["failed"]:
-        flash(f"The truck failed its inspection: {'; '.join(paid['failed'])}. Repair it, then have it inspected again.", "error")
+        flash(f"The {'trailer' if trailer else 'truck'} failed its inspection: {'; '.join(paid['failed'])}. Repair it, then have it inspected again.", "error")
     else:
         flash("Maintenance recorded.", "success")
     return back("pages.fleet")

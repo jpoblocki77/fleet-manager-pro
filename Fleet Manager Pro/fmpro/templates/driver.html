@@ -96,6 +96,9 @@
       <table class="small mentees"><thead><tr><th>Member</th><th class="num">Loads</th><th class="num">Avg damage</th><th>Promotion</th><th class="num">XP earned</th></tr></thead><tbody>
       {% for t in mentees %}<tr><td><a href="/drivers/{{ t.id }}">{{ t.display_name }}</a></td><td class="num">{{ t.loads }}</td><td class="num">{{ '%.1f'|format((t.dmg or 0) * 100) }}%</td>
         <td>{% if t.promo %}{{ t.promo.loads }}/{{ t.promo.need }}{% if t.promo.ready %} 🎓{% endif %}{% else %}<span class="muted">promoted</span>{% endif %}</td><td class="num">{{ t.xp }}</td></tr>{% endfor %}</tbody></table>{% endif %}</div>{% endif %}
+    {% if is_self or can('admin') %}{% set cp = careers.of(p.id) %}{% if cp %}<div class="card" id="career"><div class="between"><h2>Career path</h2><span class="badge {{ 'ok' if cp.ready }}">{{ cp.rank.name }}</span></div>
+      {% if cp.next %}<p class="small">{{ 'Ready for' if cp.ready else 'Next step:' }} <b>{{ cp.next.name }}</b> · {{ cp.goals|selectattr('ok')|list|length }} of {{ cp.goals|length }} goals met. <a href="/careers">Career Paths</a></p>
+      <div class="bar" style="margin:4px 0 0"><i style="width:{{ cp.pct }}%"></i></div>{% else %}<p class="small">At the top of the ladder.</p>{% endif %}</div>{% endif %}{% endif %}
     {% if promo %}<div class="card" id="promotion"><div class="between"><h2>Promotion to Driver</h2>{% if promo.ready %}<span class="badge ok">🎓 Ready for promotion</span>{% endif %}</div>
       <p class="small">{{ promo.loads }} of {{ promo.need }} {{ 'damage-free ' if promo.damage_free }}loads delivered{% if promo.points is not none %} · {{ promo.points }} licence point{{ '' if promo.points == 1 else 's' }} (at most {{ promo.max_points }}){% endif %}.{% if not promo.on %} <span class="muted">Promotion notices are off in Settings.</span>{% endif %}</p>
       <div class="bar" style="margin:4px 0 8px"><i style="width:{{ promo.pct }}%"></i></div>

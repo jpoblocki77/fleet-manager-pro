@@ -55,7 +55,8 @@
     <td class="num trailer-wear">{% if t.wear_left is none %}<span class="small muted" title="Hook your own trailer up in the game and its wear shows here. Freight market and quick job trailers belong to the game, so they aren't tracked.">Not hooked up yet</span>{% elif S.shop_on != '0' and t.status == 'active' and t.wear_left >= 1 %}<a href="/shop" title="Send it to the Repair Shop">{{ t.wear_left|round(1) }}%</a>{% else %}{{ t.wear_left|round(1) }}%{% endif %}</td>
     <td class="num">{{ t.purchase_price|money }}</td><td>{{ status(t.status) }}{% set ai = annualinsp.status(t, kind='trailer') %}{% if ai and ai.state != 'ok' %} <a href="/registration#reg-trailer" class="badge {{ 'bad' if ai.state == 'overdue' else 'warn' }}">inspection {{ 'overdue' if ai.state == 'overdue' else 'due soon' }}</a>{% endif %}{% set rg = registration.reg_status(t, what='trailer') %}{% if rg and rg.state != 'ok' %} <a href="/registration#reg-trailer" class="badge {{ 'bad' if rg.state == 'expired' else 'warn' }}">registration {{ 'expired' if rg.state == 'expired' else 'due soon' }}</a>{% endif %}</td>
     {% if can('admin') %}<td class="num">{% if t.lease_id %}<a class="btn sm" href="/fleet/trailer-lease/{{ t.lease_id }}">Lease</a>{% elif t.status not in ('sold', 'returned') %}<button type="button" class="btn sm danger" data-trailer-sell="{{ t.id }}" data-name="{{ t.name }}" data-paid="{{ t.purchase_price|int }}">Sell</button>{% else %}<form method="post" action="/fleet/trailer/{{ t.id }}/delete" style="display:inline">{{ csrf() }}<button class="btn sm" data-confirm="Delete {{ t.status }} trailer {{ t.name }} from the list for good? Its ledger lines stay.">Delete</button></form>{% endif %}</td>{% endif %}</tr>
-  {% else %}<tr><td colspan="8" class="empty">No company trailers.</td></tr>{% endfor %}</tbody></table></div></div>
+  {% else %}<tr><td colspan="8" class="empty">No company trailers.</td></tr>{% endfor %}</tbody></table></div>
+  {% if trailers|selectattr('wear_left', 'none')|rejectattr('status', 'in', ['sold', 'returned'])|list %}<p class="small muted" id="trailer-link-help" style="margin:8px 18px 14px"><b>To see a trailer's wear, link it:</b> with Fleet Manager Pro running, hook up your own trailer in the game with no job, or on a Cargo Market job, and keep the game unpaused for about 20 seconds. It links by itself and its wear shows here. Trailers on freight market and quick jobs belong to the game, so they aren't linked.</p>{% endif %}</div>
 </div>
 
 {% if hired %}
@@ -74,7 +75,7 @@
 {% endif %}
 <div class="card flush" style="margin-top:16px"><div class="card-head" style="padding:16px 18px 0"><h2>Maintenance log</h2>
   {% if perm('fleet') %}<div class="right"><a class="btn sm" href="/maintenance/schedule">Schedule</a><button class="btn sm" data-open="dlg-maint">{{ icon('plus') }}Record</button></div>{% endif %}</div>
-<div class="table-wrap"><table><thead><tr><th>Date</th><th>Truck</th><th>Type</th><th>Notes</th><th>By</th><th class="num">Cost</th></tr></thead><tbody>
+<div class="table-wrap"><table><thead><tr><th>Date</th><th>Vehicle</th><th>Type</th><th>Notes</th><th>By</th><th class="num">Cost</th></tr></thead><tbody>
 {% for m in maint %}<tr><td class="small">{{ m.created_at|dt }}</td><td>{% if m.truck_id %}<a href="/fleet/truck/{{ m.truck_id }}">{{ m.brand }} {{ m.model }}</a>{% elif m.trailer %}{{ m.trailer }} <span class="badge">Trailer</span>{% else %}—{% endif %}</td>
   <td>{{ status(m.kind) }}{% if m.auto %} <span class="badge info">auto</span>{% endif %}</td><td class="small muted">{{ m.notes }}</td><td>{{ m.display_name or '—' }}</td><td class="num">{{ (m.cost + (m.driver_paid or 0))|money }}{% if m.driver_paid %}<div class="small muted">driver paid</div>{% endif %}</td></tr>
 {% else %}<tr><td colspan="6" class="empty">No maintenance recorded. In-game repairs are detected automatically.</td></tr>{% endfor %}</tbody></table></div></div>
@@ -173,20 +174,20 @@
 {% if perm('fleet') %}<dialog id="dlg-maint"><form method="post" action="/fleet/maintenance" id="maint-form">{{ csrf() }}
   <div class="dhead"><h2>Record maintenance</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
   <div class="dbody"><div class="fields">
-    <div class="field"><label>Truck</label><select name="truck_id" class="m-truck">{% for t in trucks if t.status not in ('sold','returned') and not t.quick_job %}<option value="{{ t.id }}" data-repair="{{ '%.2f'|format(t.repair_est) }}" data-repairf="{{ t.repair_est|money }}" data-wear="{{ '%.1f'|format(t.wear_total) }}" data-since="{{ t.since_service|dist }}" data-due="{{ 1 if t.service_due else 0 }}" data-spent="{{ t.maint_spent|money }}">{{ t.brand }} {{ t.model }} {{ t.plate }}</option>{% endfor %}</select></div>
-    <div class="field"><label>Type</label><select name="kind" class="m-kind">{% for k in ['service','repair','tyres','inspection','upgrade','wash'] %}<option value="{{ k }}" data-price="{{ '%.2f'|format(maint_prices[k]) if k in maint_prices else '' }}">{{ k }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Truck or trailer</label><select name="vehicle" class="m-truck"><optgroup label="Trucks">{% for t in trucks if t.status not in ('sold','returned') and not t.quick_job %}<option value="truck-{{ t.id }}" data-repair="{{ '%.2f'|format(t.repair_est) }}" data-repairf="{{ t.repair_est|money }}" data-wear="{{ '%.1f'|format(t.wear_total) }}" data-since="{{ t.since_service|dist }}" data-due="{{ 1 if t.service_due else 0 }}" data-spent="{{ t.maint_spent|money }}">{{ t.brand }} {{ t.model }} {{ t.plate }}</option>{% endfor %}</optgroup>{% if trailers|rejectattr('status', 'in', ['sold', 'returned'])|list %}<optgroup label="Trailers">{% for t in trailers if t.status not in ('sold','returned') %}<option value="trailer-{{ t.id }}" data-trailer="1" data-repair="{{ '%.2f'|format(t.repair_est) }}" data-repairf="{{ t.repair_est|money if t.wear_left is not none else '—' }}" data-wear="{{ '%.1f'|format(t.wear_left or 0) }}" data-linked="{{ 0 if t.wear_left is none else 1 }}" data-spent="{{ t.maint_spent|money }}">{{ t.label }}</option>{% endfor %}</optgroup>{% endif %}</select></div>
+    <div class="field"><label>Type</label><select name="kind" class="m-kind">{% for k in ['service','repair','tyres','inspection','upgrade','wash'] %}<option value="{{ k }}" data-price="{{ '%.2f'|format(maint_prices[k]) if k in maint_prices else '' }}"{% if k == 'inspection' %} data-trailer-price="{{ '%.2f'|format(trailer_insp) }}"{% endif %}>{{ k }}</option>{% endfor %}</select></div>
     <div class="field"><label>Cost</label><input name="cost" class="m-cost" type="number" min="0" step="0.01" value="{{ '%.2f'|format(maint_prices.service) }}" readonly title="Set in Settings > Economy"><div class="hint m-lock">Price set in Settings &gt; Economy</div></div>
   </div><div class="field"><label>Notes</label><input name="notes" maxlength="500"></div>
   <table class="small" style="margin:4px 0 8px"><thead><tr><th>Maintenance prices</th><th class="num">Cost</th></tr></thead><tbody>
     <tr><td><b>Service</b> <span class="faint">oil, filters and check-up; clears the "service due" reminder</span></td><td class="num">{{ maint_prices.service|money }}</td></tr>
-    <tr><td><b>Repair</b> <span class="faint">this truck's wear <b class="m-wear">0</b>% &times; {{ repair_rate|money }} per 1%</span></td><td class="num m-repair">—</td></tr>
+    <tr><td><b>Repair</b> <span class="faint">its wear <b class="m-wear">0</b>% &times; <span class="m-rate">{{ repair_rate|money }}</span> per 1%</span></td><td class="num m-repair">—</td></tr>
     <tr><td><b>Tyres</b> <span class="faint">a new set</span></td><td class="num">{{ maint_prices.tyres|money }}</td></tr>
-    <tr><td><b>Inspection</b>{% if S.registration_driver_pays != '0' %} <span class="faint">paid by the truck's driver, if it has one</span>{% endif %}</td><td class="num">{{ maint_prices.inspection|money }}</td></tr>
+    <tr><td><b>Inspection</b>{% if S.registration_driver_pays != '0' %} <span class="faint">paid by its driver, if it has one</span>{% endif %}</td><td class="num m-insp">{{ maint_prices.inspection|money }}</td></tr>
     <tr><td><b>Wash</b></td><td class="num">{{ maint_prices.wash|money }}</td></tr>
     <tr><td><b>Upgrade</b> <span class="faint">parts or tuning</span></td><td class="num">{{ maint_prices.upgrade|money }}</td></tr>
   </tbody></table>
   <p class="hint m-info"></p>
-  <p class="hint">Every type always costs the price above (a repair: this truck's wear &times; the repair rate). Prices can only be changed in Settings &gt; Economy (<a href="/settings?tab=economy">open</a>). The cost is taken from the company account: <b>{{ balance|money }}</b>.</p></div>
+  <p class="hint">Every type always costs the price above (a repair: its wear &times; the repair rate). Prices can only be changed in Settings &gt; Economy (<a href="/settings?tab=economy">open</a>). The cost is taken from the company account: <b>{{ balance|money }}</b>.</p></div>
   <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Save</button></div></form></dialog>{% endif %}
 {% endblock %}
 {% block scripts %}
@@ -197,14 +198,17 @@
   const truck = f.querySelector(".m-truck"), kind = f.querySelector(".m-kind"), cost = f.querySelector(".m-cost");
   const lock = f.querySelector(".m-lock");
   function show() {
-    const t = truck.selectedOptions[0], k = kind.selectedOptions[0];
+    const t = truck.selectedOptions[0], k = kind.selectedOptions[0], trailer = !!(t && t.dataset.trailer);
+    f.querySelector(".m-rate").textContent = trailer ? {{ trailer_rate|money|string|tojson }} : {{ repair_rate|money|string|tojson }};
+    f.querySelector(".m-insp").textContent = trailer ? {{ trailer_insp|money|string|tojson }} : {{ maint_prices.inspection|money|string|tojson }};
     f.querySelector(".m-wear").textContent = t ? t.dataset.wear : "0";
     f.querySelector(".m-repair").textContent = t ? t.dataset.repairf : "—";
-    f.querySelector(".m-info").textContent = t ? ("This truck: " + t.dataset.since + " since its last service" +
+    f.querySelector(".m-info").textContent = trailer ? ("This trailer: " + t.dataset.spent + " spent on maintenance so far." +
+      (t.dataset.linked === "1" ? "" : " Its wear isn't known until you hook it up in the game, so it can't have a repair yet.")) : t ? ("This truck: " + t.dataset.since + " since its last service" +
       (t.dataset.due === "1" ? " (service due)" : "") + ", " + t.dataset.spent + " spent on maintenance so far.") : "";
     cost.readOnly = true;
     lock.textContent = k && k.value === "repair" ? "Wear x repair rate (Settings > Economy)" : "Price set in Settings > Economy";
-    if (k) cost.value = k.value === "repair" ? (t ? t.dataset.repair : 0) : (k.dataset.price || 0);
+    if (k) cost.value = k.value === "repair" ? (t ? t.dataset.repair : 0) : ((trailer && k.dataset.trailerPrice) || k.dataset.price || 0);
   }
   truck.addEventListener("change", show);
   kind.addEventListener("change", show);

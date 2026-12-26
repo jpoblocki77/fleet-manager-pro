@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "_macros.html" import stat %}
+{% block title %}Profit Planner{% endblock %}
+{% macro line(label, v, minus=true) %}<tr><td>{{ label }}</td><td class="num">{{ ('−' if minus and v|round(0) > 0) }}{{ v|money }}</td></tr>{% endmacro %}
+{% macro signed(v) %}<b class="{{ 'neg' if v < 0 else 'pos' }}">{{ v|money }}</b>{% endmacro %}
+{% macro verdict(r) %}<span class="badge {{ verdicts[r.verdict][1] }}">{{ verdicts[r.verdict][0] }}</span>{% endmacro %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Profit Planner</h1><p>What each truck and trailer really earns, where it's heading over the next 12 months, and what to do about it. It only advises: nothing is bought, sold or paid here.</p></div>
+  <div class="actions"><a class="btn" href="/maintenance/plans">Maintenance plans</a><a class="btn" href="/insights#keep-replace">Insights</a></div>
+</div>
+<div class="grid g4" style="margin-bottom:16px">
+  {{ stat('Trucks, last ' ~ window ~ ' days', profit|money, 'after upkeep, leases, insurance and garages') }}
+  {{ stat('Trucks, next 12 months', ahead|money if judged else '—', judged ~ ' truck' ~ ('' if judged == 1 else 's') ~ ' with enough to go on') }}
+  {{ stat('Upkeep, next 12 months', upkeep|money, 'trucks and trailers') }}
+  {{ stat('Lost to downtime', lost|money, '%.1f days, at what each truck usually makes'|format(down)) }}
+</div>
+<div class="card flush" id="plan-trucks" style="margin-bottom:16px"><div class="card-head pad"><h2>Trucks</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Truck</th><th>Advice</th><th class="num">Last {{ window }} days</th><th class="num">Next 12 months</th><th class="num">Value it loses</th><th class="num">Dealer offer</th></tr></thead><tbody>
+  {% for r in trucks %}{% set known = r.verdict not in ('early', 'hired') %}<tr><td><a href="/fleet/truck/{{ r.id }}"><b>{{ r.name }}</b></a><div class="small muted">{{ r.loads }} load{{ '' if r.loads == 1 else 's' }}{% if r.down >= 0.05 %} · {{ '%.1f'|format(r.down) }} days off the road{% endif %}</div></td>
+    <td style="min-width:220px">{{ verdict(r) }}<div class="small muted" style="margin-top:4px">{{ r.why }}</div></td>
+    <td class="num">{{ signed(r.profit) if r.verdict != 'hired' else '—' }}</td><td class="num">{{ signed(r.ahead) if known else '—' }}</td><td class="num">{{ r.fall|money if known and r.value else '—' }}</td><td class="num">{{ r.value.offer|money if r.value else '—' }}</td></tr>
+  {% if r.verdict != 'hired' %}<tr class="plan-detail"><td colspan="6" style="padding-top:0"><details class="small" style="margin-top:4px"><summary>How it adds up</summary><table style="margin-top:6px;max-width:520px"><thead><tr><th>Last {{ r.days|round(0)|int }} day{{ '' if r.days|round(0) == 1 else 's' }}</th><th class="num"></th></tr></thead><tbody>
+        {{ line('Freight', r.revenue, false) }}{{ line('Fuel, tolls, fines, ferries and driver pay', r.running) }}{{ line('Repairs and services', r.upkeep) }}{{ line('Lease', r.lease_paid) }}{{ line('Insurance and its share of the garage', r.fixed) }}<tr><td><b>Left over</b></td><td class="num">{{ signed(r.profit) }}</td></tr></tbody>
+        {% if known %}<thead><tr><th>Next 12 months</th><th class="num"></th></tr></thead><tbody>{{ line('What its loads leave', r.year.margin, false) }}{{ line('Upkeep', r.year.upkeep) }}{{ line('Lease', r.year.lease) }}{{ line('Insurance and its share of the garage', r.year.fixed) }}<tr><td><b>Left over</b></td><td class="num">{{ signed(r.ahead) }}</td></tr>{% if r.value %}{{ line('Value it loses', r.fall) }}<tr><td><b>After that</b></td><td class="num">{{ signed(r.after) }}</td></tr>{% endif %}</tbody>{% endif %}</table></details></td></tr>{% endif %}
+  {% else %}<tr><td colspan="6" class="empty">No trucks in the fleet yet.</td></tr>{% endfor %}</tbody></table></div></div>
+<div class="card flush" id="plan-trailers"><div class="card-head pad"><h2>Trailers</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Trailer</th><th>Advice</th><th class="num">Freight hauled</th><th class="num">Its loads made</th><th class="num">Upkeep and lease</th><th class="num">Next 12 months</th></tr></thead><tbody>
+  {% for r in trailers %}<tr><td><b>{{ r.name }}</b><div class="small muted">{{ r.loads }} load{{ '' if r.loads == 1 else 's' }}{% if r.down >= 0.05 %} · {{ '%.1f'|format(r.down) }} days off the road{% endif %}</div></td>
+    <td style="min-width:220px">{{ verdict(r) }}<div class="small muted" style="margin-top:4px">{{ r.why }}</div></td>
+    <td class="num">{{ r.revenue|money }}</td><td class="num">{{ r.margin|money }}</td><td class="num">{{ (r.upkeep + r.lease_paid)|money }}</td><td class="num">{{ signed(r.ahead) if r.verdict != 'early' else '—' }}</td></tr>
+  {% else %}<tr><td colspan="6" class="empty">No trailers in the fleet yet.</td></tr>{% endfor %}</tbody></table></div>
+  <p class="small muted" style="padding:0 18px 14px">Loads have been matched to your own trailers since {{ counted|dt('%b %d, %Y') }}; earlier ones can't be. A trailer that came with a freight market or quick job is the game's, so those loads don't count here. These loads are in the trucks' figures too.</p></div>
+{% endblock %}

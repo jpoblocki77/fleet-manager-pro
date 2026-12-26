@@ -228,9 +228,17 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     app.jinja_env.globals.update(kudos=kudos, dotm=dotm, referral=referral, milestones=milestones)
     from . import roles
     app.register_blueprint(roles.bp)
-    from . import driver_views, drivers, maint_schedule, maint_views   # driver records; work orders, parts, downtime
+    from . import driver_views, drivers, maint_plans, maint_schedule, maint_views   # driver records; work orders, parts, downtime
     drivers.init()
     maint_schedule.init()
+    maint_plans.init()
+    from . import profitplan
+    profitplan.init()
+    app.register_blueprint(profitplan.bp)
+    from . import careers
+    careers.init()
+    app.register_blueprint(careers.bp)
+    app.jinja_env.globals.update(careers=careers)
     app.register_blueprint(driver_views.bp)
     app.register_blueprint(maint_views.bp)
     roles.install(app)

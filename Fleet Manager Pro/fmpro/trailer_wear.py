@@ -47,7 +47,8 @@ def pct(t):
 
 def label(t):
     name = " ".join(x for x in (t.get("brand") or "", t.get("name") or "") if x).strip() or "trailer"
-    return name + (f" ({t['plate']})" if t.get("plate") else "")
+    plate = (t.get("plate") or "").strip()          # the game pads some plates with spaces
+    return name + (f" ({plate})" if plate else "")
 
 
 # ------------------------------------------------------------------------------------------------ which trailer

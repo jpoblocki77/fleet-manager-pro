@@ -6083,7 +6083,7 @@
 "Every truck the company keeps is registered for a period (a year by default) for a fee. The table shows when each one runs out.": [
 "howto.py"
 ],
-"Every type always costs the price above (a repair: this truck's wear &times; the repair rate). Prices can only be changed in Settings &gt; Economy (": [
+"Every type always costs the price above (a repair: its wear &times; the repair rate). Prices can only be changed in Settings &gt; Economy (": [
 "templates/fleet.html"
 ],
 "Every update is signed by the Fleet Manager server and checked before it's installed, so a tampered download is refused.": [
@@ -8814,6 +8814,9 @@
 "Min. level": [
 "templates/event.html",
 "templates/events.html"
+],
+"Min. weight (lb)": [
+"templates/dispatch.html"
 ],
 "Min. weight (t)": [
 "templates/dispatch.html"
@@ -17955,7 +17958,7 @@
 "this season.": [
 "templates/seasons.html"
 ],
-"this truck's wear": [
+"its wear": [
 "templates/fleet.html"
 ],
 "to": [

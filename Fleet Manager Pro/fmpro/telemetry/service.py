@@ -348,22 +348,24 @@ class JobTracker:
         from .. import medcard
         no_card = medcard.blocked(self.user_id) and not self.demo and not cdl.active_test(self.user_id)
         trailer = next((t for t in trailers if t.get("attached")), None)
-        contract = db.one("SELECT * FROM contracts WHERE status IN ('open','assigned') AND "
+        contract = db.one("SELECT *, cargo_mass_ok(?, min_mass_t) heavy_enough FROM contracts WHERE status IN ('open','assigned') AND "
                           "(assigned_user_id IS NULL OR assigned_user_id=?) "
                           "AND (destination_city=? COLLATE NOCASE OR (COALESCE(destination_city_id,'')!='' AND destination_city_id=?)) "
                           "AND (source_city='' OR source_city=? COLLATE NOCASE "
                           "     OR (COALESCE(source_city_id,'')!='' AND source_city_id=?)) "
                           "AND (cargo='' OR cargo=? COLLATE NOCASE OR (cargo_id!='' AND cargo_id=?)) "
-                          "AND game=? AND cargo_mass_ok(?, min_mass_t) "
+                          "AND game=? "
                           "AND (COALESCE(source_company,'')='' OR source_company=? COLLATE NOCASE) "
                           "AND (COALESCE(destination_company,'')='' OR destination_company=? COLLATE NOCASE) "
-                          "ORDER BY (COALESCE(source_company,'')!='') + (COALESCE(destination_company,'')!='') "
+                          "ORDER BY heavy_enough DESC, (COALESCE(source_company,'')!='') + (COALESCE(destination_company,'')!='') "
                           "+ (cargo!='') DESC, id LIMIT 1",
-                          (self.user_id, v["destination_city"], v["destination_city_id"].split(".")[-1].lower(),
+                          (v["cargo_mass"], self.user_id, v["destination_city"], v["destination_city_id"].split(".")[-1].lower(),
                            v["source_city"], v["source_city_id"].split(".")[-1].lower(), v["cargo"],
-                           v["cargo_id"].split(".")[-1].lower(), v["game"], v["cargo_mass"],
+                           v["cargo_id"].split(".")[-1].lower(), v["game"],
                            v["source_company"], v["destination_company"])) \
             if _has_mass_fn() else None
+        light = contract if contract and not contract["heavy_enough"] else None     # right load, under the minimum weight
+        contract = None if light else contract
         self.job_id = db.insert(
             "jobs", user_id=self.user_id, truck_id=self.truck_id, game=v["game"], source="telemetry",
             status="in_progress", source_city=v["source_city"], source_company=v["source_company"],
@@ -386,6 +388,9 @@ class JobTracker:
                   "" if self.seen_idle else " (joined mid-job: flagged joined-late)")
         if contract:
             db.update("contracts", contract["id"], status="assigned", assigned_user_id=self.user_id, job_id=self.job_id)
+        elif light:
+            from .. import contracts
+            contracts.too_light(light, self.job_id, self.user_id, v["cargo_mass"])
         self.last_fuel = v["fuel"]
         self.last_pt = None
         self.jumps, self._pos = 0, None
@@ -506,6 +511,10 @@ class JobTracker:
         upd["avg_speed"] = round(a["moving_km"] / (a["driving_s"] / 3600), 1) if a["driving_s"] > 30 else 0
         if odo is not None:
             upd["odo_end"] = odo
+        from .. import trailer_wear
+        own = trailer_wear.hooked(self.trailer)      # the company's own trailer hauling it, for the Profit Planner
+        if own:
+            upd["trailer_id"] = own
         db.update("jobs", self.job_id, **upd)
 
     def _track(self, v, now):
@@ -760,7 +769,7 @@ _mass_fn_ready = threading.local()
 def _has_mass_fn():
     c = db.conn()
     if not getattr(_mass_fn_ready, "ok", False) or getattr(_mass_fn_ready, "c", None) is not c:
-        c.create_function("cargo_mass_ok", 2, lambda kg, min_t: 1 if (kg or 0) / 1000 >= (min_t or 0) else 0)
+        c.create_function("cargo_mass_ok", 2, lambda kg, min_t: 1 if (kg or 0) + 0.5 >= (min_t or 0) * 1000 else 0)   # 0.5 kg: the game shows rounded pounds
         _mass_fn_ready.ok, _mass_fn_ready.c = True, c
     return True
 
@@ -941,9 +950,10 @@ class LocalSampler(threading.Thread):
                             fn()
                         except Exception:  # noqa: BLE001  # never stop the tracker over it
                             logging.getLogger(__name__).exception(name)
-                    from .. import mergers, newsletter, roadside, shares
+                    from .. import maint_plans, mergers, newsletter, roadside, shares
                     for name, fn in (("safety rating", roadside.process), ("rival offers", mergers.process),
-                                     ("share price", shares.process), ("newsletter", newsletter.process)):
+                                     ("share price", shares.process), ("newsletter", newsletter.process),
+                                     ("maintenance plans", maint_plans.sweep)):
                         try:
                             fn()
                         except Exception:  # noqa: BLE001  # never stop the tracker over it

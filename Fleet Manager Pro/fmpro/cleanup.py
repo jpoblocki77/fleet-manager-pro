@@ -28,7 +28,7 @@ PERSONAL = [("messages", "from_id"), ("messages", "to_id"), ("notifications", "u
             ("medcard_told", "user_id"),
             ("empty_driving", "user_id"), ("reset_codes", "user_id"), ("certifications", "user_id"),
             ("medical_exams", "user_id"), ("training_records", "user_id"), ("driver_scorecards", "user_id"),
-            ("terminal_requests", "user_id")]
+            ("terminal_requests", "user_id"), ("career_moves", "user_id")]
 # company records that must keep a driver: handed to the "Former driver" placeholder
 KEEP_WITH_FORMER = [("jobs", "user_id"), ("job_events", "user_id"), ("job_emissions", "user_id"), ("ledger", "user_id"), ("ledger", "driver_id")]
 

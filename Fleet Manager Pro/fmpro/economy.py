@@ -202,6 +202,11 @@ def settle_job(job_id):
     except Exception:  # noqa: BLE001
         logging.getLogger(__name__).exception("promotion check failed for job #%s", job_id)
     try:
+        from . import careers
+        careers.check(job["user_id"])                    # a driver who now meets the next career step's goals
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).exception("career check failed for job #%s", job_id)
+    try:
         from . import milestones
         milestones.check(job["user_id"])                 # 100th load, 50,000 miles ...
     except Exception:  # noqa: BLE001

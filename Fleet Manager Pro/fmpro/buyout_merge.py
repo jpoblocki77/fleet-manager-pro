@@ -39,6 +39,8 @@ TABLES = {
     "broker_relations": (SKIP, {}),
     "budget_alerts": (SKIP, {}),
     "cargo_claims": (MERGE, {"job_id": J, "user_id": U}),
+    "career_moves": (MERGE, {"user_id": U, "by_id": U}),
+    "career_ranks": (SKIP, {}),                     # the buyer's own ladder counts
     "certifications": (MERGE, {"user_id": U}),
     "city_visits": (MERGE, {"user_id": U}),
     "company_rep": (SKIP, {}),                              # the buyer keeps its own delivery reputation
@@ -53,7 +55,7 @@ TABLES = {
     "divisions": (MERGE, {}),
     "dotm_votes": (SKIP, {}),
     "dotm_winners": (SKIP, {}),
-    "downtime_records": (MERGE, {"truck_id": T, "work_order_id": "work_orders"}),
+    "downtime_records": (MERGE, {"truck_id": T, "trailer_id": TR, "work_order_id": "work_orders"}),
     "drive_comments": (MERGE, {"job_id": J, "moment_id": "drive_moments", "author_id": U}),
     "drive_moments": (MERGE, {"job_id": J, "user_id": U}),
     "driver_credit": (MERGE, {"user_id": U}),
@@ -100,7 +102,7 @@ TABLES = {
     "job_emissions": (MERGE, {"job_id": J, "user_id": U, "truck_id": T}),
     "job_events": (MERGE, {"job_id": J, "user_id": U}),
     "job_points": (MERGE, {"job_id": J}),
-    "jobs": (MERGE, {"user_id": U, "truck_id": T, "contract_id": C, "reviewed_by": U,
+    "jobs": (MERGE, {"user_id": U, "truck_id": T, "trailer_id": TR, "contract_id": C, "reviewed_by": U,
                      "terminal_id": NULL}),
     "kudos": (MERGE, {"from_id": U, "to_id": U, "job_id": J}),
     "lease_plans": (SKIP, {}),
@@ -111,7 +113,8 @@ TABLES = {
     "licences": (MERGE, {"user_id": U}),
     "loans": (SKIP, {}),
     "login_failures": (SKIP, {}),
-    "maint_plans": (MERGE, {"truck_id": T}),
+    "maint_plan_state": (SKIP, {}),                 # the plans count afresh once the buyer turns them on
+    "maint_plans": (MERGE, {"truck_id": T, "trailer_id": TR}),
     "maintenance": (MERGE, {"truck_id": T, "trailer_id": TR, "user_id": U}),
     "map_cargo": (MERGE, {}),
     "map_depots": (MERGE, {}),
@@ -205,7 +208,7 @@ TABLES = {
     "welcome_done": (MERGE, {"user_id": U}),
     "welcome_ticks": (MERGE, {"user_id": U}),
     "work_order_parts": (SKIP, {}),
-    "work_orders": (MERGE, {"truck_id": T, "plan_id": "maint_plans"}),
+    "work_orders": (MERGE, {"truck_id": T, "trailer_id": TR, "plan_id": "maint_plans"}),
 }
 
 # Per-company values on a member that can't be shared with the buyer's members (unique, or tied to the seller's PC)
@@ -403,6 +406,12 @@ def merge(path, price, company, buyer_uid=None, now=None, marker=None):
                             r[k] = 0 if k == "failed_logins" else None
                     if r.get("discord_id") in discord_taken:
                         r["discord_id"] = None
+                if t == "users" and "career_step" in r:
+                    r["career_step"], r["career_told"] = 1, 0        # a step on the seller's ladder means nothing on the buyer's
+                if t == "trucks" and "career_step" in r:
+                    r["career_step"] = 0
+                if t == "maint_plans":
+                    r["active"] = 0                     # "every truck" would now mean the buyer's too: they turn it on
                 cur = c.execute(ins, tuple(r[k] for k in cols))
                 n += cur.rowcount
             counts[t] = n

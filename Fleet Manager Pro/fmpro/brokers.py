@@ -107,7 +107,7 @@ def make_offers(now=None, force=False):
     now = now or time.time()
     if not on():
         return 0
-    from . import market, marketing, rivals, training, upgrades, weather
+    from . import careers, market, marketing, rivals, training, upgrades, weather
     every = min(upgrades.offer_every(EVERY_H), min([marketing.offer_every(g, EVERY_H, now) for g in ("ats", "ets2")]))
     if not force and now - db.setting_f("brokers_last_offer", 0.0) < every * HOUR:
         return 0
@@ -139,7 +139,7 @@ def make_offers(now=None, force=False):
         boost, campaign = marketing.boost(game, lane["a"], now)
         rep = marketing.rep_bonus(now)
         needs = None                         # a load only a driver with the hazmat or heavy-haul course may carry
-        special = [c for c in training.SPECIAL if training.holders(c, now)]
+        special = [c for c in training.SPECIAL if any(careers.special_ok(u) for u in training.holders(c, now))]
         if special and rng.random() < 0.3:
             needs = rng.choice(special)
             premium *= 1.5
@@ -239,12 +239,12 @@ def match(job, now=None):
     from . import economy, invoices
     now = now or time.time()
     game = job.get("game") or "ats"
-    from . import training
+    from . import careers, training
     o = next((r for r in db.q(
         "SELECT * FROM broker_offers WHERE status='accepted' AND game=? AND from_city=? COLLATE NOCASE AND "
         "to_city=? COLLATE NOCASE AND deadline>=? AND (cargo IS NULL OR cargo='' OR cargo=? COLLATE NOCASE) "
         "ORDER BY accepted_at", (game, job["source_city"], job["destination_city"], now, job.get("cargo") or ""))
-        if not r.get("needs") or training.has(job.get("user_id"), r["needs"], now)), None)   # hazmat / heavy: certified only
+        if not r.get("needs") or (training.has(job.get("user_id"), r["needs"], now) and careers.special_ok(job.get("user_id")))), None)   # hazmat / heavy: certified only
     if not o:
         return 0.0
     c = db.conn()

@@ -1,4 +1,4 @@
-"""Maintenance: work orders, downtime and parts, and paying for work on a truck.
+"""Maintenance: work orders, downtime and parts, and paying for work on a truck or a trailer.
 
 record() is the one place maintenance is logged and paid, for Record maintenance on Fleet & Garages and for a finished
 work order alike."""
@@ -49,24 +49,72 @@ def init():
     c.executescript(SCHEMA)
     if "job_type" not in {r[1] for r in c.execute("PRAGMA table_info(work_orders)")}:
         c.execute("ALTER TABLE work_orders ADD COLUMN job_type TEXT NOT NULL DEFAULT 'other'")
+    for table in ("work_orders", "downtime_records"):        # work on a trailer: trailer_id is set and truck_id isn't
+        if "trailer_id" not in {r[1] for r in c.execute(f"PRAGMA table_info({table})")}:
+            c.execute(f"ALTER TABLE {table} ADD COLUMN trailer_id INTEGER REFERENCES trailers(id)")
     c.commit()
 
 
 # ------------------------------------------------------------------------------------------------ paying for it
-def price(truck_id, kind):
-    """What a kind of maintenance costs today, before insurance and warranty. A repair: the truck's wear x the rate."""
+def price(truck_id, kind, trailer_id=None):
+    """What a kind of maintenance costs today, before insurance and warranty. A repair: the truck's wear x the rate.
+    A trailer has its own repair rate and inspection price in Settings; the rest costs the same as a truck's."""
     from . import economy
+    if trailer_id and kind == "inspection":
+        from . import annualinsp
+        return annualinsp.price("trailer")
+    if trailer_id and kind not in MAINT_PRICES:
+        from . import trailer_wear
+        t = db.one("SELECT * FROM trailers WHERE id=?", (trailer_id,))
+        return round(trailer_wear.pct(t) * trailer_wear.rate(), 2) if t and t["wear_user"] is not None else 0.0
     if kind in MAINT_PRICES:
         return round(db.setting_f("maint_price_" + kind, MAINT_PRICES[kind]), 2)
     return economy.repair_price(truck_id)
 
 
-def record(truck_id, kind, notes="", uid=None, cost=None):
+def trailer_problem(trailer_id, kind):
+    """Why this work can't be done on a trailer now (a sentence), or None when it can."""
+    from . import annualinsp, trailer_wear
+    t = annualinsp.row("trailer", trailer_id)
+    if not annualinsp.kept("trailer", t):
+        return "That trailer isn't in the fleet any more."
+    if kind == "repair" and t["wear_user"] is None:
+        return (f"The {trailer_wear.label(t)} trailer's wear isn't known yet. Hook it up in the game with no job, or on a "
+                "Cargo Market job, for about 20 seconds first.")
+    if kind in ("repair", "inspection") and db.val("SELECT 1 FROM repair_queue WHERE trailer_id=? AND status IN ('queued','working')", (trailer_id,)):
+        return f"The {trailer_wear.label(t)} trailer is in the Repair Shop. Try again when it's done."
+    if kind == "inspection":
+        return annualinsp.cant_pay("trailer", t, annualinsp.price("trailer"), "The inspection")
+    return None
+
+
+def _record_trailer(trailer_id, kind, notes, uid, cost):
+    """record() for a trailer. The company's insurance and warranties are for trucks, so they don't pay toward it."""
+    from . import annualinsp, economy, trailer_wear
+    t = db.one("SELECT * FROM trailers WHERE id=?", (trailer_id,))
+    cost = round(float(cost or 0), 2) if kind == "other" else price(None, kind, trailer_id)
+    failed = annualinsp.problems("trailer", t) if kind == "inspection" else []
+    if failed:
+        notes = ((notes + " " if notes else "") + "Failed: " + "; ".join(failed))[:500]
+    driver = cost if kind == "inspection" and annualinsp.payer("trailer", t) else 0.0
+    db.insert("maintenance", trailer_id=trailer_id, kind=annualinsp.FAILED if failed else kind, cost=cost - driver,
+              driver_paid=driver, notes=notes, user_id=uid, created_at=time.time(), game_age=t["game_age"])
+    if kind == "inspection":
+        annualinsp.charge("trailer", t, cost, "inspection", uid)
+    elif cost:
+        economy.post("maintenance", -cost, f"{'Maintenance' if kind == 'other' else kind.title()} — {trailer_wear.label(t)} trailer")
+    return {"cost": cost - driver, "insured": 0.0, "warranty": 0.0, "failed": failed, "driver": driver}
+
+
+def record(truck_id, kind, notes="", uid=None, cost=None, trailer_id=None):
     """Log maintenance on a truck (None: no truck) and pay for it from the company account. A repair is paid by the
     company's insurance and the truck's warranty first; a service resets the truck's countdown. `cost` is only for
     kind "other", which has no set price. Returns {"cost": what the company paid, "insured", "warranty",
     "driver": what the truck's
-    driver paid instead (an inspection, see annualinsp.payer), "failed": why an inspection didn't pass}."""
+    driver paid instead (an inspection, see annualinsp.payer), "failed": why an inspection didn't pass}.
+    With trailer_id the work is on that trailer instead (check trailer_problem first)."""
+    if trailer_id:
+        return _record_trailer(trailer_id, kind, notes, uid, cost)
     from . import economy
     cost = round(float(cost or 0), 2) if kind == "other" else price(truck_id, kind)
     failed = []
@@ -183,7 +231,7 @@ def _end_downtime(wo_id, note, now):
 
 
 def start_work_order(wo_id):
-    """Start an open work order: the truck's downtime counts from now. False when it isn't open (two clicks)."""
+    """Start an open work order: the truck's or trailer's downtime counts from now. False when it isn't open (two clicks)."""
     now = time.time()
     c = db.conn()
     cur = c.execute("UPDATE work_orders SET status='in_progress', started_at=? WHERE id=? AND status='open'", (now, wo_id))
@@ -191,21 +239,25 @@ def start_work_order(wo_id):
     if cur.rowcount != 1:
         return False
     wo = db.one("SELECT * FROM work_orders WHERE id=?", (wo_id,))
-    db.insert("downtime_records", truck_id=wo["truck_id"], reason=wo["kind"], work_order_id=wo_id, started_at=now)
+    db.insert("downtime_records", truck_id=wo["truck_id"], trailer_id=wo["trailer_id"], reason=wo["kind"], work_order_id=wo_id, started_at=now)
     return True
 
 
 def cancel_work_order(wo_id):
     """Cancel a work order that won't be done; downtime it had started ends now."""
+    from . import maint_plans
     now = time.time()
-    db.update("work_orders", wo_id, status="cancelled", completed_at=now)
-    _end_downtime(wo_id, "work order cancelled", now)
+    with maint_plans.lock:
+        db.update("work_orders", wo_id, status="cancelled", completed_at=now)
+        _end_downtime(wo_id, "work order cancelled", now)
+        maint_plans.skip(db.one("SELECT * FROM work_orders WHERE id=?", (wo_id,)), now)      # a plan's: not made again until next time
 
 
-def create_work_order(truck_id, kind, due_odometer=None, due_date=None, plan_id=None, notes="", job_type="other"):
+def create_work_order(truck_id, kind, due_odometer=None, due_date=None, plan_id=None, notes="", job_type="other", trailer_id=None):
     """Insert a work order and return its id. job_type: one of TYPES, it decides what finishing it costs."""
     return db.insert("work_orders",
                      truck_id=truck_id,
+                     trailer_id=trailer_id,
                      job_type=job_type if job_type in TYPES else "other",
                      plan_id=plan_id,
                      kind=kind,
@@ -218,6 +270,12 @@ def create_work_order(truck_id, kind, due_odometer=None, due_date=None, plan_id=
 def complete_work_order(wo_id, actual_cost=0, notes="", uid=None):
     """Finish a work order: end its downtime, log the maintenance and pay for it (see record). actual_cost is only used
     for "other" work. Returns record()'s result, or None when it was already finished (two clicks never pay twice)."""
+    from . import maint_plans
+    with maint_plans.lock:                       # a plan never sees it finished but not logged yet, and makes another
+        return _complete(wo_id, actual_cost, notes, uid)
+
+
+def _complete(wo_id, actual_cost, notes, uid):
     now = time.time()
     c = db.conn()
     cur = c.execute("UPDATE work_orders SET status='done', completed_at=? WHERE id=? AND status IN ('open','in_progress')",
@@ -228,8 +286,8 @@ def complete_work_order(wo_id, actual_cost=0, notes="", uid=None):
     wo = db.one("SELECT * FROM work_orders WHERE id=?", (wo_id,))
     _end_downtime(wo_id, "work order completed", now)
     text = f"Work order #{wo_id}: " + ". ".join(n for n in (wo["kind"], wo["notes"], notes) if n)
-    paid = record(wo["truck_id"], wo["job_type"], text[:500], uid, cost=actual_cost)
-    db.update("work_orders", wo_id, actual_cost=paid["cost"], notes=" | ".join(n for n in (wo["notes"], notes) if n))
+    paid = record(wo["truck_id"], wo["job_type"], text[:500], uid, cost=actual_cost, trailer_id=wo["trailer_id"])
+    db.update("work_orders", wo_id, actual_cost=paid["cost"], done_odometer=db.val("SELECT odometer FROM trucks WHERE id=?", (wo["truck_id"] or 0,), None), notes=" | ".join(n for n in (wo["notes"], notes) if n))
     return paid
 
 

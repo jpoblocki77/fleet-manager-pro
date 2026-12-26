@@ -180,11 +180,7 @@ def inspect(kind, vid, uid, now=None):
         if kind == "truck":
             bad = maint_schedule.record(vid, "inspection", "", uid)["failed"]
         else:
-            bad = problems(kind, t)
-            db.insert("maintenance", trailer_id=vid, kind=FAILED if bad else "inspection", cost=0 if who else fee,
-                      driver_paid=fee if who else 0,
-                      notes=("Failed: " + "; ".join(bad))[:500] if bad else "", user_id=uid, created_at=now, game_age=t["game_age"])
-            charge(kind, t, fee, "inspection", uid)
+            bad = maint_schedule.record(None, "inspection", "", uid, trailer_id=vid)["failed"]
     db.audit(uid, "inspection", f"{kind} #{vid} {'failed' if bad else 'passed'}")
     paid = f" {reports.money_txt(fee)} paid by {economy.user_name(who) if who else 'the company'}." if fee else ""
     if bad:
