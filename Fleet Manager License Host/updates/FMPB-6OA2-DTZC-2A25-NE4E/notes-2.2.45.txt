@@ -1,0 +1,19 @@
+- Yearly inspections: a truck or trailer needs a passed inspection from the last year before its registration can be renewed. It fails if any part is worn 25% or more, or a reported defect isn't fixed
+
+- Trailers are now registered too, just like trucks. It costs $300 to start with, and an expired one is fined at roadside inspections
+
+- A year for registration and inspections is now a year of game time, not real time. Every truck and trailer keeps the days it had left
+
+- Drivers now pay for inspections and registration from their own bank account. The company pays for ones without a driver. To have the company pay for them all, turn off Drivers pay for inspections and registration in Settings
+
+- Side business: buy a food truck, laundromat, car wash or storage units from My Bank. It pays you every Friday, with slow weeks and repairs
+
+- Credit card: your credit score sets the limit and interest. Pay the whole statement on time and it costs nothing. Medical card exams can go on it too
+
+- Night school: study for 4 to 6 weeks and pass an exam for cheaper repairs, more from side businesses, or lower loan interest, for good
+
+- Family and pets: adopt a dog or cat for more XP, get married and have kids for a bigger home time bonus. They add to your weekly household bills
+
+- Truck shows: enter your truck on the first Saturday of every month. Add chrome and have it detailed to win up to $2,000 and a trophy
+
+- Side business, credit card, night school, family and truck shows all start turned off. Turn them on in Settings, Economy
