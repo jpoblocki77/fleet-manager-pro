@@ -98,9 +98,10 @@ GUIDES = {
     ],
     "medical_card": [
         "Your card shows how long your medical exam is good for. Press Book exam to take one: it's paid straight away and you get the result at once.",
-        "Most exams give a full card, good for 26 weeks. A short card lasts 13 weeks, with a follow-up at half price after 4 weeks.",
+        "Most exams give a full card, good for a year of game time (365 game days). A short card lasts 182, with a follow-up at half price after 30.",
         "Silver and Gold medical insurance, picked on the Household page, pay part of the exam.",
-        "A full card can be renewed in its last 30 days without losing any. You're reminded 14 and 3 days before it runs out.",
+        "A full card can be renewed in its last 30 game days without losing any. You're reminded 14 and 3 game days before it runs out.",
+        "Game days pass on your own in-game clock, sleep included. Time with the game closed doesn't count.",
         ("admin", "The team's cards shows who needs one. An exam you add on Driver Records counts too."),
         ("owner", "Turn cards on in Settings, Compliance, and choose who pays and whether drivers without one are held back."),
     ],

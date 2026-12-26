@@ -488,7 +488,8 @@ def init(path):
     from . import scorecard, roadside, mergers, shares, newsletter, registration, emissions  # 2.2.07, 2.2.22
     for m in (scorecard, roadside, mergers, shares, newsletter, registration, emissions):
         m.init()
-    from . import gametime                               # after registration and annualinsp: it takes their dates over
+    from . import drivers, gametime                      # after registration and annualinsp: it takes their dates over
+    drivers.init()                                       # its medical exams get a column
     gametime.init()
     from . import discord_login                          # 2.2.03: Sign in with Discord (users.discord_id)
     discord_login.init()

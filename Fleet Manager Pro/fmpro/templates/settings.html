@@ -253,7 +253,7 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
     <div class="field"><label>Out-of-service fine</label><input name="oos_fine" type="number" min="0" step="100" value="{{ S.oos_fine }}"></div>
   </div>
   <h2 style="margin-top:8px">Medical cards</h2>
-  {{ check('medcard_on', 'Drivers need a medical card', 'They book an exam on the Medical Card page. When you turn this on, everyone gets 14 days to book. Exams already on Driver Records count.') }}
+  {{ check('medcard_on', 'Drivers need a medical card', 'They book an exam on the Medical Card page. A card lasts a year of game time. When you turn this on, everyone gets 14 real days to book. Exams already on Driver Records count.') }}
   {{ check('medcard_block', 'Hold back drivers without a medical card', "They can't claim contracts, and loads they start are held until a manager approves the pay. Off: they're only reminded.") }}
   {{ check('medcard_company', 'The company pays for the exams', "Off: they come out of the driver's own bank account, less what their medical insurance pays.") }}
   <div class="fields"><div class="field"><label>Price of an exam</label><input name="medcard_cost" type="number" min="0" max="10000" step="5" value="{{ S.medcard_cost }}"></div></div>

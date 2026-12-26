@@ -20,12 +20,13 @@ def list_drivers():
     late = {}
     for r in drivers.expiring():
         late.setdefault(r["user_id"], []).append(r)
-    rows = db.q("""SELECT u.id, u.display_name, u.color,
+    rows = db.q(f"""SELECT u.id, u.display_name, u.color,
                    (SELECT COUNT(*) FROM certifications c WHERE c.user_id=u.id) certs,
-                   (SELECT MAX(expiry_date) FROM medical_exams m WHERE m.user_id=u.id) medical,
+                   (SELECT MAX({drivers.LEFT}) FROM medical_exams m WHERE m.user_id=u.id) medical,
                    (SELECT COUNT(*) FROM training_records t WHERE t.user_id=u.id) courses
-                   FROM users u WHERE u.status='active' ORDER BY u.display_name""")
+                   FROM users u WHERE u.status='active' ORDER BY u.display_name""")  # nosec B608  # fixed text
     for u in rows:
+        u["medical"] = drivers.game_days(u["medical"]) if u["medical"] is not None else None
         u["late"] = late.get(u["id"], [])
     return render_template("driver_records.html", tab="records", rows=rows)
 
@@ -39,8 +40,6 @@ def driver_profile(uid):
     certs, medicals = drivers.get_certs(uid), drivers.get_medicals(uid)
     for r in certs:
         r["days"] = drivers._days_until(r["expires_at"])
-    for r in medicals:
-        r["days"] = drivers._days_until(r["expiry_date"])
     return render_template("driver_records.html", tab="one", d=u, certs=certs, medicals=medicals, training=drivers.get_training(uid),
                            score=drivers.compute_scorecard(uid, "month"), kinds=drivers.CERT_KINDS)
 
@@ -110,10 +109,10 @@ def delete_record(uid, kind, rid):
 @login_required(role="admin")
 def add_medical(uid):
     _driver(uid)
-    exam, expiry = _date("exam_date"), _date("expiry_date")
-    if not exam or not expiry or expiry < exam:
-        return _done(uid, "Enter a valid date, with the expiry after the exam.", False)
-    drivers.add_medical(uid, exam, expiry, _text("examiner", 80), _text("result", 80), _text("notes"))
+    exam, days = _date("exam_date"), request.form.get("days", "").strip()
+    if not exam or not (days.isascii() and days.isdigit()) or not 1 <= int(days[:6]) <= 3650:
+        return _done(uid, "Enter the exam's date, and for how many game days it's good (1 to 3650).", False)
+    drivers.add_medical(uid, exam, time.time() + int(days) * 86400, _text("examiner", 80), _text("result", 80), _text("notes"))
     return _done(uid, "Medical exam added.")
 
 
