@@ -1,0 +1,19 @@
+- Contract minimum weight: type it in pounds for ATS or tonnes for ETS2. The box used to take tonnes only, so a weight typed in pounds could stop a contract from ever matching its load
+
+- Missed contract bonuses: marking a contract done by hand now finds the matching delivery and pays its bonus, once. If a load is too light for a contract, the driver is told at pickup
+
+- Trailers in maintenance: pick a trailer in work orders, the maintenance schedule and Record maintenance. Trailers are due by date only, and a trailer needs hooking up in the game once before it can have a repair
+
+- Maintenance plans (Maintenance, Plans): set work that repeats by distance, days or both, for every truck, every trailer or just one. Work orders are made shortly before they're due, and nothing is paid until you press Done
+
+- Maintenance costs ahead: Plans shows what your planned work should cost over the next 30 days, 90 days and 12 months
+
+- Profit Planner (Fleet & Leasing): see what each truck and trailer earned, how the next 12 months look, and whether to keep, repair, sell or replace it. It only advises and never buys, sells or pays for anything
+
+- Trailer profits count from this version on, because older loads didn't record which trailer was used. Freight market and quick job trailers aren't counted
+
+- Career Paths (Team): drivers work through five steps, from Company Driver to Master Driver, with goals for loads, safe distance, on-time delivery, damage, penalty points and courses. Owners and Managers can change the steps, goals and raises
+
+- Nobody moves up a step until the Owner or a Manager approves it, and the raise can be left out. Everyone starts on the first step, but you can place experienced drivers higher by hand
+
+- Career steps can open things up: keep a truck for a step and up, or save brokers' hazmat and oversize loads for higher steps. Neither needs a step until you set one, special loads still need their course, and Career Paths can be turned off
