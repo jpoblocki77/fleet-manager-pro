@@ -1,9 +1,12 @@
 """How much game time each truck and trailer has lived through: registrations and yearly inspections last a year of game
-time, not real time (registration.py, annualinsp.py).
+time, not real time (registration.py, annualinsp.py), and so does a driver's medical card (medcard.py).
 
 Every truck and trailer has game_age, in game minutes. It grows with the in-game clock of the driver it belongs to, in
 its own game: the one the truck is assigned to, or who last pulled the trailer. Ones without a driver follow the Owner's
 clock. Sleeping and ferries count, since the game's clock moves; time with the game closed doesn't.
+
+Every member has a game_age too: their own clock, in whichever game they drive. A medical exam's expires_age is the
+game_age at which it runs out.
 
 Loading an older save adds nothing until the clock passes where it had been. A clock that jumps ahead by more than JUMP,
 or back by more than REWIND, is another profile: it's followed from there without adding anything.
@@ -29,16 +32,18 @@ def init():
     c = db.conn()
     c.executescript(SCHEMA)
     for table, cols in (("trucks", ("game_age", "reg_from", "insp_from")), ("trailers", ("game_age", "reg_from", "insp_from")),
-                        ("maintenance", ("game_age",)), ("truck_permits", ("expires_age",)), ("trailer_permits", ("expires_age",))):
+                        ("maintenance", ("game_age",)), ("truck_permits", ("expires_age",)), ("trailer_permits", ("expires_age",)),
+                        ("users", ("game_age",)), ("medical_exams", ("expires_age",))):
         have = {r[1] for r in c.execute(f"PRAGMA table_info({table})")}  # nosec B608  # fixed names
         for col in cols:
             if col not in have:
-                decl = "REAL" if table in ("maintenance", "truck_permits", "trailer_permits") else "REAL NOT NULL DEFAULT 0"
+                decl = "REAL" if table in ("maintenance", "truck_permits", "trailer_permits", "medical_exams") else "REAL NOT NULL DEFAULT 0"
                 c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")  # nosec B608  # fixed names
     c.commit()
     if not db.setting("game_time_since", ""):
         backfill()
         db.set_setting("game_time_since", str(round(time.time())))
+    backfill_exams()
 
 
 def backfill(now=None):
@@ -53,6 +58,18 @@ def backfill(now=None):
         for table in ("truck_permits", "trailer_permits"):
             c.execute(f"UPDATE {table} SET expires_age=(expires-?)/60.0 WHERE expires_age IS NULL", (now,))  # nosec B608  # fixed names
         c.execute("UPDATE maintenance SET game_age=(created_at-?)/60.0 WHERE game_age IS NULL", (now,))
+
+
+def backfill_exams(now=None):
+    """Medical exams from before 2.2.46, with a real end date: they keep the days they had left, in game days. A full
+    card, sold for half a real year, becomes the full game year it is now."""
+    from . import medcard
+    now = now or time.time()
+    c = db.conn()
+    with c:
+        c.execute("UPDATE medical_exams SET expires_age=COALESCE((SELECT game_age FROM users u WHERE u.id=medical_exams.user_id),0)"
+                  "+ROUND((expiry_date-?)/60.0)+CASE WHEN expiry_date>? AND examiner=? AND result=? THEN ? ELSE 0 END WHERE expires_age IS NULL",
+                  (now, now, medcard.CLINIC, medcard.FULL, (medcard.FULL_DAYS - 182) * DAY))
 
 
 def advance(st, uid, v):
@@ -71,6 +88,7 @@ def advance(st, uid, v):
                   "last_min=excluded.last_min", (uid, game, clock))
         if 0 < d <= JUMP:
             boss = 1 if db.val("SELECT role FROM users WHERE id=?", (uid,), "") == "owner" else 0
+            c.execute("UPDATE users SET game_age=game_age+? WHERE id=?", (d, uid))
             usual = db.setting("default_game", "ats") or "ats"
             for table, who, g in (("trucks", "assigned_user_id", "game"), ("trailers", "wear_user", "wear_game")):
                 c.execute(f"UPDATE {table} SET game_age=game_age+? WHERE status NOT IN ('sold','returned') "  # nosec B608  # fixed names

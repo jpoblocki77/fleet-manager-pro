@@ -1,5 +1,6 @@
 """Driver Management: certifications, medical exams, training records, and scorecards."""
 import datetime
+import math
 import time
 
 from . import db
@@ -84,33 +85,45 @@ def expiring_certs(days=30):
 
 # ------------------------------------------------------------------------------------------------ medical exams
 def add_medical(user_id, exam_date, expiry_date, examiner="", result="", notes=""):
-    """Add a medical exam record."""
-    return db.insert("medical_exams", user_id=user_id, exam_date=exam_date,
+    """Add a medical exam record. The days from now to expiry_date are counted in game time (gametime.py)."""
+    age = db.val("SELECT game_age FROM users WHERE id=?", (user_id,)) or 0
+    return db.insert("medical_exams", user_id=user_id, exam_date=exam_date, expires_age=age + round((expiry_date - _now()) / 60),
                      expiry_date=expiry_date, examiner=examiner or "", result=result or "",
                      notes=notes or "", created_at=_now())
 
 
 def get_medicals(user_id):
-    """All medical exams for a user."""
-    return list(db.q("SELECT * FROM medical_exams WHERE user_id=? ORDER BY exam_date DESC", (user_id,)))
+    """All medical exams for a user, the longest-lasting first, each with the game days it has left."""
+    return [dict(r, days=game_days(r["left_min"])) for r in db.q(f"SELECT m.*, {LEFT} left_min FROM medical_exams m JOIN users u ON u.id=m.user_id "  # nosec B608  # fixed text
+                                                                 "WHERE m.user_id=? ORDER BY left_min DESC, m.id DESC", (user_id,))]
+
+
+# game minutes an exam has left; one that came from an older version (a merge) still has only its date
+LEFT = "COALESCE(m.expires_age-u.game_age, (m.expiry_date-strftime('%s','now'))/60.0)"
+
+
+def game_days(minutes):
+    """Whole game days left: 0 on the last one, negative once it has run out."""
+    return math.floor(minutes / 1440)
 
 
 def expiring_medicals(days=30):
-    """Members whose medical ran out or will within N days: their longest-lasting exam counts."""
-    return list(db.q("""SELECT m.user_id, MAX(m.expiry_date) expiry_date, u.display_name
+    """Members whose medical ran out or will within N game days: their longest-lasting exam counts."""
+    return list(db.q(f"""SELECT m.user_id, MAX({LEFT}) left_min, u.display_name
                         FROM medical_exams m
                         JOIN users u ON m.user_id = u.id
-                        WHERE u.status='active' GROUP BY m.user_id HAVING MAX(m.expiry_date) <= ?
-                        ORDER BY expiry_date""", (_now() + days * 86400,)))
+                        WHERE u.status='active' GROUP BY m.user_id HAVING left_min < ?
+                        ORDER BY left_min""", ((days + 1) * 1440,)))  # nosec B608  # fixed text
 
 
 def expiring(days=30):
-    """Certifications and medicals together, soonest first: [{user_id, display_name, what, until, days}]."""
-    rows = [{"user_id": r["user_id"], "display_name": r["display_name"], "what": what or r["kind"], "until": r[key],
-             "days": _days_until(r[key])}
-            for what, key, found in (("", "expires_at", expiring_certs(days)), ("Medical", "expiry_date", expiring_medicals(days)))
-            for r in found]
-    return sorted(rows, key=lambda r: r["until"])
+    """Certifications and medicals together, soonest first: [{user_id, display_name, what, until, days}]. A medical has
+    no date in until: its days are game days."""
+    rows = [{"user_id": r["user_id"], "display_name": r["display_name"], "what": r["kind"], "until": r["expires_at"],
+             "days": _days_until(r["expires_at"])} for r in expiring_certs(days)]
+    rows += [{"user_id": r["user_id"], "display_name": r["display_name"], "what": "Medical", "until": None,
+              "days": game_days(r["left_min"])} for r in expiring_medicals(days)]
+    return sorted(rows, key=lambda r: r["days"])
 
 
 # ------------------------------------------------------------------------------------------------ training
