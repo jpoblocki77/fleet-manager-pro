@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf, stat %}
+{% block title %}Truck Show{% endblock %}
+{% block head %}<style>
+.sh-row{padding:12px 0;border-top:1px solid var(--line)}.sh-row:first-of-type{border-top:0}
+.sh-trophies{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-top:10px}
+.sh-trophy{border:1px solid var(--line);border-radius:12px;padding:12px 14px;text-align:center}.sh-trophy .cup{font-size:34px;line-height:1.2}
+</style>{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ 'Truck Show' if mine else who.display_name ~ ': truck shows' }}</h1>
+  <p>Show off your truck on the first Saturday of every month. The best three win money and a trophy.</p></div>
+  <div class="actions"><a class="btn" href="/bank{{ '' if mine else '?driver=' ~ who.id }}">{{ icon('money') }} Bank</a></div></div>
+{% if not mine %}<div class="flash info" style="margin-bottom:16px">You're looking at {{ who.display_name }}'s shows. Only they can enter.</div>{% endif %}
+{% if not on %}<div class="flash info" id="sh-off" style="margin-bottom:16px">Truck shows are off in this company.{% if s.now %} The show already entered still goes ahead.{% endif %}{% if can('owner') %} <a href="/settings?tab=economy">Turn them on in Settings, Economy</a>{% endif %}</div>{% endif %}
+
+{% if s.now %}{% set e = s.now %}<div class="card" id="sh-now" style="margin-bottom:16px"><h2>{{ e.city }} truck show, {{ e.show_at|dt('%A, %b %d') }}</h2>
+  <p><b>{{ e.label }}</b> is in.{% if not e.vehicle %} But it isn't {{ 'yours' if mine else 'theirs' }} any more. The entry fee comes back on the day.{% endif %}</p>
+  {% if e.vehicle %}<ul class="feed"><li><span>Condition{% if e.vehicle.condition < P.condition %} <span class="small muted">repairs before the show raise it</span>{% endif %}</span><span style="margin-left:auto">{{ e.vehicle.condition|round|int }} of {{ P.condition }}</span></li>
+    <li><span>Detailing</span><span style="margin-left:auto">{{ P.detail if e.detail is not none else 0 }} of {{ P.detail }}</span></li>
+    <li><span>Chrome and paint</span><span style="margin-left:auto">{{ e.vehicle.chrome * P.chrome }} of {{ P.steps * P.chrome }}</span></li>
+    <li><span>What the judges like on the day</span><span style="margin-left:auto">0 to {{ P.luck }}</span></li>
+    <li><b>Points so far</b><b style="margin-left:auto">{{ e.points|round|int }}</b></li></ul>{% endif %}
+  {% if mine %}<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px">{% if e.detail is none and e.vehicle %}<form method="post" action="/truck-show/detail">{{ csrf() }}<button class="btn primary">Have it detailed: {{ detailing|money(2) }}</button></form>{% endif %}
+    <form method="post" action="/truck-show/withdraw">{{ csrf() }}<button class="btn" data-confirm="Leave the show? You get the entry fee back{{ ', but not the detailing' if e.detail is not none }}.">Withdraw</button></form></div>{% endif %}</div>
+{% elif on %}<div class="card" id="sh-next" style="margin-bottom:16px"><h2>Next: {{ show.city }}, {{ show.at|dt('%A, %b %d') }}</h2>
+  <p>{% for p in prizes %}{{ medals[loop.index0] }} {{ p|money }}{{ '&nbsp;&nbsp; '|safe if not loop.last }}{% endfor %}</p>
+  <p class="small muted">Entry costs {{ fee|money(2) }}. {{ rivals }} other trucks are coming, plus anyone else from the company.</p>
+  {% if mine and cars %}<form method="post" action="/truck-show/enter" class="row" style="gap:8px;flex-wrap:wrap">{{ csrf() }}<select name="vehicle" aria-label="What to enter" style="width:auto;max-width:100%">{% for v in cars %}<option value="{{ v.key }}">{{ v.label }}</option>{% endfor %}</select><button class="btn primary">Enter: {{ fee|money(2) }}</button></form>
+  {% elif mine %}<p>You need a truck assigned to you, or a vehicle you've finished restoring in My Garage.</p>{% endif %}</div>{% endif %}
+
+{% if mine and on and cars %}<div class="card" id="sh-chrome" style="margin-bottom:16px"><h2>Chrome and paint</h2>
+  <p class="small muted">Each step is worth {{ P.chrome }} points at every show. It stays on the vehicle, so you lose it when the vehicle is sold. Bank balance {{ balance|money(2) }}, savings {{ saved|money(2) }}.</p>
+  {% for v in cars %}<div class="sh-row"><div class="between" style="gap:10px;flex-wrap:wrap"><div><b>{{ v.label }}</b>{% for h in v.has %} <span class="badge info">{{ h|lower }}</span>{% endfor %}<div class="small muted">Condition {{ v.condition|round|int }} of {{ P.condition }}</div></div>
+    {% if v.next %}<form method="post" action="/truck-show/chrome">{{ csrf() }}<input type="hidden" name="vehicle" value="{{ v.key }}"><button class="btn sm" data-confirm="Add {{ v.next.name|lower }} to the {{ v.label }} for {{ v.next.cost|money(2) }}?{% if v.kind == 'truck' %} The truck belongs to the company, so it stays if you change trucks.{% endif %}">{{ v.next.name }}: {{ v.next.cost|money }}</button></form>{% else %}<span class="small muted">Has everything</span>{% endif %}</div></div>{% endfor %}</div>{% endif %}
+
+{% if s.trophies %}<div class="card" id="sh-trophies" style="margin-bottom:16px"><h2>Trophies</h2><div class="sh-trophies">
+  {% for p in s.trophies %}<div class="sh-trophy"><div class="cup">{{ p.medal }}</div><b>{{ p.city }}</b><div class="small">{{ p.label }}</div><div class="small muted">{{ p.show_at|dt('%b %Y') }}</div></div>{% endfor %}</div></div>{% endif %}
+{% if s.past %}{% set last = s.past[0] %}<div class="card flush" id="sh-last" style="margin-bottom:16px"><div class="card-head pad"><h2>Last show: {{ last.city }}, {{ last.show_at|dt('%b %d') }}</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Place</th><th>Who</th><th class="num">Points</th></tr></thead><tbody>
+  {% for r in last.table %}<tr{% if r.id == last.id %} style="font-weight:700"{% endif %}><td>{{ medals[loop.index0] if loop.index <= 3 else loop.index }}</td><td>{{ r.who }}{% if r.what %} <span class="small muted">{{ r.what }}</span>{% endif %}</td><td class="num">{{ r.score }}</td></tr>{% endfor %}</tbody></table></div></div>
+<div class="card flush" id="sh-past"><div class="card-head pad"><h2>{{ 'Your shows' if mine else 'Shows' }}</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Show</th><th>Vehicle</th><th>Place</th><th class="num">Prize</th></tr></thead><tbody>
+  {% for p in s.past %}<tr><td>{{ p.city }} <span class="small muted">{{ p.show_at|dt('%b %Y') }}</span></td><td>{{ p.label }}</td><td>{{ p.nth }} of {{ p.entrants }}</td><td class="num">{{ p.prize|money(2) if p.prize else 'None' }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% elif not s.now and not on %}<div class="card"><p class="empty">No shows yet.</p></div>{% endif %}
+{% endblock %}

@@ -64,9 +64,18 @@ def price(truck_id, kind):
 def record(truck_id, kind, notes="", uid=None, cost=None):
     """Log maintenance on a truck (None: no truck) and pay for it from the company account. A repair is paid by the
     company's insurance and the truck's warranty first; a service resets the truck's countdown. `cost` is only for
-    kind "other", which has no set price. Returns {"cost": what the company paid, "insured", "warranty"}."""
+    kind "other", which has no set price. Returns {"cost": what the company paid, "insured", "warranty",
+    "driver": what the truck's
+    driver paid instead (an inspection, see annualinsp.payer), "failed": why an inspection didn't pass}."""
     from . import economy
     cost = round(float(cost or 0), 2) if kind == "other" else price(truck_id, kind)
+    failed = []
+    if kind == "inspection" and truck_id:          # a worn-out truck doesn't pass, and a failed one never counts
+        from . import annualinsp
+        t = db.one("SELECT * FROM trucks WHERE id=?", (truck_id,))
+        failed = annualinsp.problems("truck", t) if annualinsp.kept("truck", t) else []
+        if failed:
+            notes = ((notes + " " if notes else "") + "Failed: " + "; ".join(failed))[:500]
     bill, covered, under = None, 0.0, 0.0
     if kind == "repair":
         from . import insurance, upgrades, warranty
@@ -79,14 +88,19 @@ def record(truck_id, kind, notes="", uid=None, cost=None):
             if under:
                 notes = (notes + " " if notes else "") + f"Warranty paid {db.setting('currency', '$')}{under:,.2f}."
     odo = db.val("SELECT odometer FROM trucks WHERE id=?", (truck_id,), 0) if truck_id else 0
-    db.insert("maintenance", truck_id=truck_id, kind=kind, cost=cost, bill=bill, insured=covered, odometer=odo,
-              notes=notes, user_id=uid, created_at=time.time())
+    driver = 0.0
+    if kind == "inspection" and truck_id and cost and annualinsp.payer("truck", t):
+        annualinsp.charge("truck", t, cost, "inspection", uid)
+        cost, driver = 0.0, cost
+    db.insert("maintenance", truck_id=truck_id, kind="failed inspection" if failed else kind, cost=cost, driver_paid=driver, bill=bill, insured=covered, odometer=odo,
+              notes=notes, user_id=uid, created_at=time.time(),
+              game_age=db.val("SELECT game_age FROM trucks WHERE id=?", (truck_id or 0,), None))
     if truck_id and kind == "service":
         db.ex("UPDATE trucks SET last_service_odo=odometer WHERE id=?", (truck_id,))
     if cost:
         name = "Maintenance" if kind == "other" else kind.title()
         economy.post("maintenance", -cost, f"{name} — truck #{truck_id}" if truck_id else name)
-    return {"cost": cost, "insured": covered, "warranty": under}
+    return {"cost": cost, "insured": covered, "warranty": under, "failed": failed, "driver": driver}
 
 
 def due_soon(days=14):

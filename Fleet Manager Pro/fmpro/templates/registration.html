@@ -3,27 +3,39 @@
 {% block title %}Registration &amp; Permits{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>📄 Registration &amp; permits</h1><p>Every truck has to be registered every {{ days|round(0)|int }} days for {{ fee|money }}. An expired registration is fined {{ fine|money }} at roadside inspections. An overweight permit ({{ pfee|money }}, {{ pdays|round(0)|int }} days) lets a truck carry heavy loads without weigh station or inspection fines.{% if not on %} Registration and permits are off in Settings.{% endif %}</p></div>
+  <div><h1>📄 Registration &amp; permits</h1><p>Every truck and trailer is registered every {{ days|round(0)|int }} days of game time{% if insp_days %}, after passing an inspection{% endif %}. {% if driver_pays %}Its driver pays for both; the company pays for ones without a driver.{% else %}The company pays for both.{% endif %} An overweight permit ({{ pfee|money }}, {{ pdays|round(0)|int }} real days) lets a truck carry heavy loads without weigh station or inspection fines.{% if not on %} Registration and permits are off in Settings.{% endif %}</p></div>
 </div>
-{% set expired = trucks|selectattr('reg')|selectattr('reg.state', 'equalto', 'expired')|list %}
-{% set soon = trucks|selectattr('reg')|selectattr('reg.state', 'equalto', 'soon')|list %}
-<div class="grid g3" style="gap:16px;margin-bottom:16px" id="reg-stats">
+{% set all = items.truck + items.trailer %}
+{% set expired = all|selectattr('reg')|selectattr('reg.state', 'equalto', 'expired')|list %}
+{% set soon = all|selectattr('reg')|selectattr('reg.state', 'equalto', 'soon')|list %}
+{% set insp = all|selectattr('insp_due')|list %}
+<div class="grid g4" style="gap:16px;margin-bottom:16px" id="reg-stats">
   <div class="card stat"><div class="label">Expired</div><div class="value" id="reg-expired">{{ expired|length }}</div></div>
-  <div class="card stat"><div class="label">Due within {{ soon_days }} days</div><div class="value" id="reg-soon">{{ soon|length }}</div></div>
-  <div class="card stat"><div class="label">Spent in the last year</div><div class="value">{{ spent|money }}</div></div>
+  <div class="card stat"><div class="label">Due within {{ soon_days }} game days</div><div class="value" id="reg-soon">{{ soon|length }}</div></div>
+  <div class="card stat"><div class="label">Need an inspection</div><div class="value" id="reg-insp">{{ insp|length }}</div></div>
+  <div class="card stat"><div class="label">Registration and permits, last year</div><div class="value">{{ spent|money }}</div></div>
 </div>
-{% if on and can('admin') and (expired or soon) %}<form method="post" action="/registration/renew-due" style="margin-bottom:16px">{{ csrf() }}<button class="btn primary" data-confirm="Renew all {{ (expired|length) + (soon|length) }} registrations that are expired or due soon, at {{ fee|money }} each?">Renew all due ({{ (((expired|length) + (soon|length)) * fee)|money }})</button></form>{% endif %}
-<div class="card flush" id="reg-trucks"><div class="card-head pad"><h2>Trucks</h2></div>
-  <div class="table-wrap"><table><thead><tr><th>Truck</th><th>Registration</th><th>Overweight permit</th><th></th></tr></thead><tbody>
-  {% for t in trucks %}<tr class="reg-row" data-truck="{{ t.id }}" data-state="{{ t.reg.state if t.reg else 'off' }}">
-    <td>{{ t.brand }} {{ t.model }}{% if t.plate %} <span class="small muted">{{ t.plate }}</span>{% endif %}</td>
-    <td>{% if t.reg %}<span class="badge {{ 'bad' if t.reg.state == 'expired' else 'warn' if t.reg.state == 'soon' else 'ok' }}">{{ 'Expired' if t.reg.state == 'expired' else 'Due soon' if t.reg.state == 'soon' else 'Registered' }}</span> <span class="small muted">{{ 'was due' if t.reg.state == 'expired' else 'until' }} {{ t.reg.due|dt('%b %d, %Y') }}</span>{% else %}<span class="muted">-</span>{% endif %}</td>
-    <td>{% if t.permit %}<span class="badge ok">Valid</span> <span class="small muted">until {{ t.permit|dt('%b %d, %Y') }}</span>{% else %}<span class="muted">None</span>{% endif %}</td>
-    <td class="num">{% if on and can('admin') %}
-      {% if t.reg and t.reg.state != 'ok' %}<form method="post" action="/registration/{{ t.id }}/renew" style="display:inline">{{ csrf() }}<button class="btn sm primary">Renew ({{ fee|money }})</button></form>{% endif %}
-      <form method="post" action="/registration/{{ t.id }}/permit" style="display:inline">{{ csrf() }}<button class="btn sm">{{ 'Extend permit' if t.permit else 'Buy permit' }} ({{ pfee|money }})</button></form>
+{% if can('admin') and due %}<form method="post" action="/registration/renew-due" style="margin-bottom:16px">{{ csrf() }}<button class="btn primary" data-confirm="Inspect and renew everything that's due ({{ due|length }}) for up to {{ cost_due|money }}?{% if driver_pays %} Each driver pays for their own.{% endif %} Any that fail still pay for the inspection.">Inspect and renew all due ({{ cost_due|money }})</button></form>{% endif %}
+{% for what, title, empty_text in [('truck', 'Trucks', 'The company has no trucks yet.'), ('trailer', 'Trailers', 'The company has no trailers of its own. Ones the game lends you for a load aren\'t registered here.')] %}{% set path = '/registration/' if what == 'truck' else '/registration/trailer/' %}
+<div class="card flush" id="reg-{{ what }}{{ 's' if what == 'truck' }}" style="margin-bottom:16px;scroll-margin-top:72px"><div class="card-head pad"><h2>{{ title }}</h2><span class="right small muted">Registration {{ fee[what]|money }}{% if insp_days %} · inspection {{ insp_fee[what]|money }}{% endif %} · fine when expired {{ fine[what]|money }}</span></div>
+  <div class="table-wrap"><table><thead><tr><th>{{ what|capitalize }}</th><th>Yearly inspection</th><th>Registration</th>{% if what == 'truck' %}<th>Overweight permit</th>{% endif %}<th></th></tr></thead><tbody>
+  {% for t in items[what] %}<tr class="reg-row" data-{{ what }}="{{ t.id }}" data-state="{{ t.reg.state if t.reg else 'off' }}">
+    <td>{{ t.label }}{% if t.leased %} <span class="badge leased">leased</span>{% endif %}<div class="small muted">{{ t.payer_name or 'The company' }} pays</div></td>
+    <td>{% if not t.insp %}<span class="muted">-</span>{% elif t.insp.state == 'overdue' %}<span class="badge bad">Overdue</span> <span class="small muted">was due {{ t.insp.when }}</span>{% elif t.insp.state == 'soon' %}<span class="badge warn">Due soon</span> <span class="small muted">due {{ t.insp.when }}</span>{% elif t.passed %}<span class="badge ok">Passed</span> <span class="small muted">good for {{ t.passed }} game day{{ 's' if t.passed != 1 }}</span>{% elif t.insp_due %}<span class="badge warn">Needed to renew</span>{% else %}<span class="small muted">First one due {{ t.insp.when }}</span>{% endif %}</td>
+    <td>{% if t.reg %}<span class="badge {{ 'bad' if t.reg.state == 'expired' else 'warn' if t.reg.state == 'soon' else 'ok' }}">{{ 'Expired' if t.reg.state == 'expired' else 'Due soon' if t.reg.state == 'soon' else 'Registered' }}</span> <span class="small muted">{{ 'ran out' if t.reg.state == 'expired' else 'runs out' }} {{ t.reg.when }}</span>{% else %}<span class="muted">-</span>{% endif %}</td>
+    {% if what == 'truck' %}<td>{% if t.permit %}<span class="badge ok">Valid</span> <span class="small muted">until {{ t.permit|dt('%b %d, %Y') }}</span>{% else %}<span class="muted">None</span>{% endif %}</td>{% endif %}
+    <td class="num">{% if can('admin') or (t.payer and t.payer == u.id) %}
+      {% if t.insp and (t.insp_due or not t.passed) %}<form method="post" action="{{ path }}{{ t.id }}/inspect" style="display:inline">{{ csrf() }}<button class="btn sm{% if t.insp_due %} primary{% endif %}">Inspect ({{ insp_fee[what]|money }})</button></form>{% endif %}
+      {% if t.reg_due %}{% if insp_days and not t.passed %}<button class="btn sm" disabled title="It needs a passed inspection first">Renew ({{ fee[what]|money }})</button><div class="small muted">needs a passed inspection first</div>{% else %}<form method="post" action="{{ path }}{{ t.id }}/renew" style="display:inline">{{ csrf() }}<button class="btn sm primary">Renew ({{ fee[what]|money }})</button></form>{% endif %}{% endif %}
+      {% if on and what == 'truck' and can('admin') %}<form method="post" action="/registration/{{ t.id }}/permit" style="display:inline">{{ csrf() }}<button class="btn sm">{{ 'Extend permit' if t.permit else 'Buy permit' }} ({{ pfee|money }})</button></form>{% endif %}
     {% endif %}</td></tr>
-  {% else %}<tr><td colspan="4" class="muted">The company has no trucks yet.</td></tr>{% endfor %}
+  {% else %}<tr><td colspan="5" class="muted">{{ empty_text }}</td></tr>{% endfor %}
   </tbody></table></div>
 </div>
+{% endfor %}
+<p class="small muted" id="reg-hold" style="margin:0 0 16px">{% if insp_days %}An inspection fails when a part is worn 25% or more, or a driver's report has a defect that isn't repaired. {% endif %}{% if blocking %}Drivers whose truck or trailer has an expired registration get no loads on Dispatch.{% elif on %}Dispatch warns about an expired registration{% if can('owner') %}. <a href="/settings?tab=recruitment">Settings</a> can make it hold the load{% endif %}.{% endif %}</p>
+{% if history %}<div class="card flush" id="reg-history"><div class="card-head pad"><h2>History</h2><span class="right small muted">latest 20</span></div>
+  <div class="table-wrap"><table><thead><tr><th>Date</th><th>What</th><th>Truck or trailer</th><th class="num">Paid</th></tr></thead><tbody>
+  {% for h in history %}<tr><td class="small muted">{{ h['at']|dt('%b %d, %Y') }}</td><td>{% if h.bad %}<span class="badge bad">{{ h.what }}</span> <span class="small muted">{{ h.note }}</span>{% else %}{{ h.what }}{% if h.until %} <span class="small muted">until {{ h.until|dt('%b %d, %Y') }}</span>{% endif %}{% endif %}</td><td>{{ h.name }}</td><td class="num">{{ h.cost|money }}</td></tr>{% endfor %}
+  </tbody></table></div></div>{% endif %}
 {% endblock %}

@@ -88,7 +88,8 @@ def job_xp(job):
         mult += 0.25
     if job.get("contract_id"):
         mult += 0.2
-    return int(base * mult)
+    from . import family
+    return int(base * mult * (1 + family.xp_pct(job.get("user_id")) / 100))      # a dog or a cat along for the ride
 
 
 def _growth_bonuses(job):
@@ -471,12 +472,13 @@ WEAR_COLS = ("wear_engine", "wear_transmission", "wear_cabin", "wear_chassis", "
 def repair_price(truck_id):
     """A repair costs the truck's wear (% summed over its five parts), less what the company's shop has already fixed,
     x the repair rate in Settings."""
-    t = db.one("SELECT quick_job, COALESCE(shop_credit,0) shop_credit, " + ",".join(WEAR_COLS) + " FROM trucks WHERE id=?", (truck_id,)) if truck_id else None  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
+    t = db.one("SELECT quick_job, assigned_user_id, COALESCE(shop_credit,0) shop_credit, " + ",".join(WEAR_COLS) + " FROM trucks WHERE id=?", (truck_id,)) if truck_id else None  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
     if not t or t["quick_job"]:                    # a quick job's truck is the game's: it pays its own repairs
         return 0.0
-    from . import upgrades
+    from . import nightschool, upgrades
     return round(max(0.0, sum(t[c] or 0 for c in WEAR_COLS) * 100 - t["shop_credit"]) * db.setting_f("repair_cost_per_pct", 40)
-                 * upgrades.repair_factor(truck_id), 2)          # the tire program: 10% off
+                 * upgrades.repair_factor(truck_id)                # the tire program: 10% off
+                 * nightschool.repair_factor(t["assigned_user_id"]), 2)   # its driver is a trained mechanic
 
 
 def dvir_repair_price(defects):

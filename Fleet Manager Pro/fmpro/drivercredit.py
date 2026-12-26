@@ -32,6 +32,8 @@ MARKS = {
     "home_paid": (2, "Mortgage payment paid"),
     "home_short": (-10, "Mortgage payment took the account below zero"),
     "home_paid_off": (15, "Mortgage paid in full"),
+    "card_paid": (4, "Credit card paid on time"),
+    "card_missed": (-20, "Credit card payment missed"),
 }
 MIN_APR = 0.9
 
@@ -75,8 +77,9 @@ def info(uid, marks=8):
 
 
 def apr(uid, base):
-    """A loan's interest for this driver: the plan's, plus or minus their credit band's."""
-    return round(max(MIN_APR, base + band(score(uid))["apr"]), 2)
+    """A loan's interest for this driver: the plan's, plus or minus their credit band's, less a money course they passed."""
+    from . import nightschool
+    return round(max(MIN_APR, base + band(score(uid))["apr"] - nightschool.apr_off(uid)), 2)
 
 
 def limit(uid):

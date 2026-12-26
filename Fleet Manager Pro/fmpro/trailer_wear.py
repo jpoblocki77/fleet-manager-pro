@@ -65,6 +65,14 @@ def find(gid, plate):
                   "AND wear_user IS NOT NULL ORDER BY status IN ('sold','returned'), id DESC LIMIT 1", (gid, plate))
 
 
+def hooked(st):
+    """The id of the company's own trailer hooked up now, from the dict track() keeps, or None (none, or the game's)."""
+    if not st or not st.get("key"):
+        return None
+    row = find(st["key"][1], st["key"][2])
+    return row["id"] if row and row["status"] not in ("sold", "returned") else None
+
+
 def _adopt(uid, t, game, now):
     """First time this trailer is seen: link the one added by hand, or add it. Returns its row, or None."""
     gid, plate, body = t.get("id") or "", t.get("license_plate") or "", (t.get("body_type") or "").strip()

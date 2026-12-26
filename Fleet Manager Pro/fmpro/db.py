@@ -284,6 +284,11 @@ DEFAULT_SETTINGS = {
     "household_scale": "1",                              # household costs x this
     "household_home_bonus": "100",                       # paid on payday when the week's last drive ended at home
     "homes_on": "0",                                     # drivers can buy a home of their own (house.py)
+    "credit_card_on": "0",                               # drivers can get a credit card (creditcard.py)
+    "night_school_on": "0",                              # courses with a lasting perk (nightschool.py)
+    "family_on": "0",                                    # pets, marriage and kids (family.py)
+    "truck_show_on": "0",                                # the monthly truck show (truckshow.py)
+    "side_business_on": "0",                             # drivers can buy a side business (sidebiz.py)
     "my_garage_on": "0",                                 # drivers can buy and restore hobby vehicles (mygarage.py)
     "bankruptcy_on": "0",                                # the Owner can file for bankruptcy (bankruptcy.py)
     "bankruptcy_limit": "50000",                         # ... from this far below zero
@@ -302,6 +307,7 @@ DEFAULT_SETTINGS = {
     "terminal_transfer_cost": "1500", "terminal_win_xp": "250",  # terminals.py (branch offices 2.0)
     "tenders_on": "1", "tender_base_rate": "1.8", "tender_penalty": "1500",  # tenders.py
     "shop_on": "1", "mechanic_wage": "900", "shop_parts_price": "20", "shop_bulk1_qty": "50", "shop_bulk1_pct": "10", "shop_bulk2_qty": "100", "shop_bulk2_pct": "15", "shop_bulk3_qty": "250", "shop_bulk3_pct": "20", "mechanic_train_cost": "2500", "mechanic_train_days": "2", "shop_reorder_at": "0", "shop_reorder_qty": "50",  # shop.py
+    "trailer_registration_fee": "300", "trailer_registration_fine": "400", "trailer_inspection_price": "75", "registration_block": "0", "registration_driver_pays": "1",
     "registration_on": "1", "registration_fee": "1500", "registration_days": "365", "registration_fine": "750", "permit_fee": "400", "permit_days": "30",  # registration.py
     "emissions_on": "1", "co2_target": "55", "green_bonus_pct": "2",  # emissions.py
     "weather_on": "1", "hazard_pay_pct": "8", "hazard_xp": "50",  # weather.py
@@ -349,7 +355,7 @@ def init(path):
                              # 2.0.11: a truck the game lends for a quick job (not the company's: no repairs, no sale)
                              ("trucks", "quick_job", "INTEGER DEFAULT 0"),
                              # 2.1.1: a repair's whole bill and the part the company's insurance paid (cost: the rest)
-                             ("maintenance", "bill", "REAL"), ("maintenance", "insured", "REAL DEFAULT 0"),
+                             ("maintenance", "driver_paid", "REAL DEFAULT 0"), ("maintenance", "bill", "REAL"), ("maintenance", "insured", "REAL DEFAULT 0"),
                              ("contracts", "cargo_id", "TEXT DEFAULT ''"),
                              ("contracts", "source_company", "TEXT DEFAULT ''"),
                              ("contracts", "destination_company", "TEXT DEFAULT ''"),
@@ -415,9 +421,14 @@ def init(path):
     household.init()
     from . import house
     house.init()
-    from . import bankruptcy, medcard, mygarage, surprises, vacations
+    from . import bankruptcy, creditcard, family, medcard, mygarage, nightschool, sidebiz, surprises, truckshow, vacations
     bankruptcy.init()
     mygarage.init()
+    sidebiz.init()
+    creditcard.init()
+    nightschool.init()
+    family.init()
+    truckshow.init()                                     # after mygarage: it adds a column to its table
     vacations.init()
     surprises.init()
     medcard.init()
@@ -477,6 +488,8 @@ def init(path):
     from . import scorecard, roadside, mergers, shares, newsletter, registration, emissions  # 2.2.07, 2.2.22
     for m in (scorecard, roadside, mergers, shares, newsletter, registration, emissions):
         m.init()
+    from . import gametime                               # after registration and annualinsp: it takes their dates over
+    gametime.init()
     from . import discord_login                          # 2.2.03: Sign in with Discord (users.discord_id)
     discord_login.init()
     from . import settings_tools                         # 2.2.10: the settings change history

@@ -75,9 +75,9 @@ KEPT = ("maintenance", "repairs", "compliance fine", "inspection fine", "licence
         "bankruptcy fee", "bankruptcy settlement", "bankruptcy sale", "bankruptcy payment")
 # on a driver's own profile (not sharing the company's save), also kept: interest and growth Fleet Manager Pro pays into
 # their savings and retirement accounts, which count as part of the game's bank but the game never paid
-# (and a home of their own: what they paid for it, its rent and its sale; rainy-day surprises, vacations and hobby vehicles)
+# (and a home of their own: what they paid for it, its rent and its sale; rainy-day surprises, vacations, hobby vehicles and side businesses)
 DRIVER_KEPT = ("savings interest", "retirement growth", "retirement match", "house", "house income", "surprise", "vacation",
-               "hobby", "hobby sale")
+               "hobby", "hobby sale", "side business", "side income", "credit card", "card payment", "tuition", "family", "truck show", "show prize", "vehicle inspection", "vehicle registration")
 # 2.1.22: everything else Fleet Manager Pro charges that the game never sees comes out of the save too (it used to be
 # undone at the next save). Counted only from when that began (setting save_spend_from), so older charges aren't billed
 # afterwards. Not leases, loans or truck/trailer/garage purchases (the game charges those itself, or they come in

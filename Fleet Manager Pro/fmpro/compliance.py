@@ -432,8 +432,9 @@ def plan_inspection():
     return _rng.uniform(0.2, 0.8)
 
 
-def inspect(uid, v, job_id=None, truck_id=None, level=None):
-    """Roadside inspection at the current position. Returns the inspection row id."""
+def inspect(uid, v, job_id=None, truck_id=None, level=None, trailer_id=None):
+    """Roadside inspection at the current position. trailer_id: the company trailer hooked up, if it is one of the
+    company's own. Returns the inspection row id."""
     game = v.get("game", "ats")
     level = level or _rng.choices([1, 2, 3], weights=[20, 30, 50])[0]
     findings = []
@@ -484,6 +485,10 @@ def inspect(uid, v, job_id=None, truck_id=None, level=None):
         from . import registration
         if registration.expired(truck_id):
             add("REG", "Truck registration expired", "violation", registration.reg_fine())
+        if annualinsp.overdue(trailer_id, kind="trailer"):
+            add("TRL-ANNUAL", "Trailer's annual inspection overdue", "violation", annualinsp.fine())
+        if registration.expired(trailer_id, what="trailer"):
+            add("TRL-REG", "Trailer registration expired", "violation", registration.reg_fine("trailer"))
     # Level 1: the load
     if level == 1 and v.get("on_job"):
         limit = 25000 if game == "ets2" else 20400   # kg of cargo before a standard rig goes over 40 t / 80,000 lb
@@ -533,8 +538,8 @@ def inspect(uid, v, job_id=None, truck_id=None, level=None):
 
 def holds(uid, game="ats"):
     """Reasons a driver can't be dispatched right now."""
-    from . import medcard
-    out = [t for t in (cdl.hold_text(uid), medcard.hold_text(uid)) if t]
+    from . import medcard, registration
+    out = [t for t in (cdl.hold_text(uid), medcard.hold_text(uid)) if t] + registration.holds(uid, game)
     if db.setting("hos_enabled") == "1":
         c = clocks(uid, None, game)
         if c and c["out_of_hours"]:

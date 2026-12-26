@@ -78,7 +78,7 @@ def souvenirs(uid):
 
 def book(uid, trip, start, use_pto=False):
     """Pay for a trip and book the time off. Returns (ok, message)."""
-    from . import pto, savings
+    from . import creditcard, pto, savings
     if not enabled():
         return False, "Vacations are turned off in this company."
     try:
@@ -97,18 +97,21 @@ def book(uid, trip, start, use_pto=False):
     with bank.lock:
         cost = price(trip)
         have = round(bank.balance(uid) + max(0.0, savings.balance(uid)), 2)
-        if have + 0.001 < cost:
+        on_card = creditcard.can(uid, cost, "vacation")
+        if have + 0.001 < cost and not on_card:
             return False, f"Not enough money: it takes {_cur(cost)} and your bank account and savings are {_cur(cost - have)} short."
         ok, msg = timeoff.add(uid, a.isoformat(), b.isoformat(), f"Vacation: {name}", uid)
         if not ok:
             return False, msg
         toid = db.val("SELECT id FROM time_off WHERE user_id=? AND start_day=? ORDER BY id DESC LIMIT 1", (uid, a.isoformat()))
-        if cost and not savings.cover(uid, cost, "vacation"):
+        if cost and not on_card and not savings.cover(uid, cost, "vacation"):
             timeoff.remove(toid, uid)
             return False, "Your savings couldn't be moved to pay for it. Nothing was booked."
         vid = db.insert("vacations", user_id=uid, trip=trip, price=cost, start_day=a.isoformat(), end_day=b.isoformat(),
                         time_off_id=toid, created_at=time.time())
         if cost:
+            if on_card:
+                creditcard.charge(uid, cost, "vacation", f"Vacation: {name}", f"vacation:{vid}")
             economy.post("vacation", -cost, f"Vacation #{vid}: {name}", account="driver", user_id=uid)
         db.audit(uid, "vacation", f"#{vid} booked: {trip}, {a.isoformat()} to {b.isoformat()}, {cost:.2f}")
         paid = pto.reserve(uid, toid) if use_pto else 0
@@ -125,6 +128,8 @@ def _refund(r):
         db.ex("UPDATE vacations SET status='cancelled', closed_at=? WHERE id=?", (time.time(), r["id"]))
         if r["price"]:
             economy.post("vacation", r["price"], f"Vacation #{r['id']} cancelled: refund", account="driver", user_id=r["user_id"])
+            from . import creditcard
+            creditcard.refund(r["user_id"], f"vacation:{r['id']}", r["price"])     # paid by card: back on the card
         db.audit(r["user_id"], "vacation", f"#{r['id']} cancelled: {r['price']:.2f} back")
     return r["price"]
 
@@ -153,7 +158,7 @@ def cancel(uid, vid):
             pto.release(r["time_off_id"])
         else:
             _refund(r)
-    return True, f"Cancelled. {_cur(r['price'])} is back in your bank account, and the time off is removed."
+    return True, f"Cancelled. {_cur(r['price'])} is back where you paid it from, and the time off is removed."
 
 
 def process(now=None):

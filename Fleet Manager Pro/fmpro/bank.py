@@ -112,7 +112,7 @@ def process(now=None):
     for r in due:
         db.notify(r["user_id"], f"Payday: {cur}{r['due']:,.2f} was deposited into your bank account.", "/bank", "success")
         log.info("payday %s: driver #%s paid %.2f", when, r["user_id"], r["due"])
-    from . import bankruptcy, cashflow, drivercredit, house, household, mygarage, owneroperator, perdiem, personal_loans, savings, surprises, taxes, vacations
+    from . import bankruptcy, cashflow, creditcard, drivercredit, family, house, household, mygarage, nightschool, owneroperator, perdiem, personal_loans, savings, sidebiz, surprises, taxes, truckshow, vacations
     from . import retirement
     retirement.process(now)                         # the retirement contribution comes out before tax
     taxes.process(now)                              # income tax on the pay just paid
@@ -123,9 +123,14 @@ def process(now=None):
     owneroperator.process(now)                      # an owner-operator's truck payment and insurance
     vacations.process(now)                          # trips that ended bring a souvenir
     house.process(now)                              # rent and the mortgage of a home of their own
+    sidebiz.process(now)                            # what their side businesses made this week
     mygarage.process(now)                           # hobby vehicles: work that's done, insurance and storage
+    family.process(now)                             # births, birthdays and kids moving out
     household.process(now)                          # then the week's household bills
     surprises.process(now)                          # now and then something goes wrong at home
+    nightschool.process(now)                        # courses that ended: the exam is open
+    truckshow.process(now)                          # the monthly show is judged
+    creditcard.process(now)                         # card statements, and the ones due now
     savings.process(now)                            # what's left: the automatic savings share, and interest
     drivercredit.process(now)                       # and how the week ended, for the credit score
     from . import investments, perks, upgrades

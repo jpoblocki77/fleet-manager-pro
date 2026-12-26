@@ -133,9 +133,12 @@ def payment(uid):
     return min(row["installment"], row["balance"]) if row and row["balance"] > 0.01 else 0.0
 
 
-def _take(uid, need, why):
-    """Have `need` in the bank account, savings making up what it lacks. Returns what's missing (0 when it's there)."""
-    from . import savings
+def _take(uid, need, why, use="", text="", ref=""):
+    """Have `need` in the bank account, savings making up what it lacks. Returns what's missing (0 when it's there).
+    use: what it counts as on a credit card (creditcard.USES), which pays first when the member put that on it."""
+    from . import creditcard, savings
+    if use and creditcard.charge(uid, need, use, text, ref):
+        return 0.0
     have = round(bank.balance(uid) + max(0.0, savings.balance(uid)), 2)
     if have + 0.001 < need or not savings.cover(uid, need, why):
         return round(max(0.01, need - have), 2)

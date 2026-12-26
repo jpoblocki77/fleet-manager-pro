@@ -50,6 +50,7 @@ class JobTracker:
         self.last_wear = None
         self.shop_wear = {}          # the truck's wear and shop credit (shop.follow)
         self.trailer = {}            # the trailer hooked up now (trailer_wear.track)
+        self.game_age = {}           # the in-game clock last counted (gametime.advance)
         self.pending_refuel = None
         self.fuel_hist = []          # (time, litres) over the last 2 minutes, same truck only
         self.fuel_truck = None
@@ -107,6 +108,12 @@ class JobTracker:
                     trailer_wear.track(self.trailer, self.user_id, v, trailers, now)
                 except Exception:  # noqa: BLE001  # a trailer's wear must never stop the tracker
                     jlog.exception("driver #%s: trailer wear check failed", self.user_id)
+                try:
+                    from .. import gametime
+                    if not self.demo:
+                        gametime.advance(self.game_age, self.user_id, v)
+                except Exception:  # noqa: BLE001  # nor may a registration's clock
+                    jlog.exception("driver #%s: game time count failed", self.user_id)
                 self.hos.feed(v, self.truck_id, self.job_id)
                 try:
                     from .. import fuelalerts
@@ -296,7 +303,8 @@ class JobTracker:
             drop = sum(self.last_wear) - sum(wear)
             self.shop_wear["wrote"] = 0             # remember the new level with the next frame
             drop = shop.absorb(row["id"], drop * 100, self.user_id) / 100   # what the company's own shop already fixed is free
-            bill = round(drop * 100 * db.setting_f("repair_cost_per_pct", 40), 2)
+            from .. import nightschool             # a driver who passed the mechanic course pays less
+            bill = round(drop * 100 * db.setting_f("repair_cost_per_pct", 40) * nightschool.repair_factor(self.user_id), 2)
             cost, covered = insurance.claim(v.get("game") or row.get("game"), bill)   # the policy pays its part
             from .. import warranty
             cost, under = warranty.cover(row["id"], cost)                             # then the truck's warranty
@@ -536,7 +544,8 @@ class JobTracker:
         if (self.inspect_at is not None and v["planned_distance_km"] and abs(v["speed"]) < 0.5
                 and a["driven_km"] >= self.inspect_at * v["planned_distance_km"]):
             self.inspect_at = None
-            compliance.inspect(self.user_id, v, self.job_id, self.truck_id)
+            from .. import trailer_wear
+            compliance.inspect(self.user_id, v, self.job_id, self.truck_id, trailer_id=trailer_wear.hooked(self.trailer))
         # route trail point every ~500 m or 60 s
         x, z = v["x"], v["z"]
         if (self.last_pt is None or math.hypot(x - self.last_pt[0], z - self.last_pt[1]) > 500

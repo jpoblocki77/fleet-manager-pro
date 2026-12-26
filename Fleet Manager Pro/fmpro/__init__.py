@@ -195,6 +195,16 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     app.register_blueprint(vacations.bp)
     from . import mygarage                  # hobby vehicles paid from My Bank
     app.register_blueprint(mygarage.bp)
+    from . import sidebiz                   # side businesses bought from My Bank
+    app.register_blueprint(sidebiz.bp)
+    from . import creditcard                # a driver's own credit card
+    app.register_blueprint(creditcard.bp)
+    from . import nightschool               # courses that give a driver a lasting perk
+    app.register_blueprint(nightschool.bp)
+    from . import family                    # a driver's pets, partner and kids
+    app.register_blueprint(family.bp)
+    from . import truckshow                 # the monthly truck show
+    app.register_blueprint(truckshow.bp)
     from . import bankruptcy                # a way back for a company far below zero
     app.register_blueprint(bankruptcy.bp)
     from . import scorecard, roadside, mergers, shares, newsletter  # 2.2.07

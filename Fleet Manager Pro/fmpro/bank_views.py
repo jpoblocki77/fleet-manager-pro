@@ -52,11 +52,16 @@ def _savings(uid):
 
 
 def _household(uid):
-    from . import house, household, mygarage, vacations
+    from . import creditcard, family, house, household, mygarage, nightschool, sidebiz, truckshow, vacations
     return {"total": household.bills(uid)[1], "on": household.enabled(), "due": household.next_due(uid),
             "house": house.info(uid), "homes_on": house.enabled(),
             "trip": next(iter(vacations.booked(uid)), None), "trips_on": vacations.enabled(),
-            "garage": mygarage.info(uid), "garage_on": mygarage.enabled()}
+            "garage": mygarage.info(uid), "garage_on": mygarage.enabled(),
+            "biz": sidebiz.info(uid), "biz_on": sidebiz.enabled(),
+            "card": creditcard.info(uid), "card_on": creditcard.enabled(),
+            "school": nightschool.info(uid), "school_on": nightschool.enabled(),
+            "family": family.info(uid), "family_on": family.enabled(),
+            "show": truckshow.info(uid), "show_on": truckshow.enabled()}
 
 
 @bp.route("/household", methods=["GET", "POST"])
@@ -82,13 +87,13 @@ def household_page():
         who = db.one("SELECT id, display_name, role FROM users WHERE id=? AND status!='removed'", (int(pick[:9]),)) or abort(404)
         if not may_see(who):
             abort(403)
-    from . import house, surprises
+    from . import family, house, surprises
     uid, s = who["id"], household.scale()
     _, total = household.bills(uid)
     cost = {k: {o[0]: round(o[2] * s, 2) for o in opts} for k, _, opts in household.ITEMS}
     crash = {"medical": {k: round(v * s, 2) for k, v in household.CRASH_MEDICAL.items()},
              "car_insurance": {k: round(v * s, 2) for k, v in household.CRASH_DEDUCTIBLE.items()}}
-    return render_template("household.html", sur=surprises.info(uid), own=house.lives_in(uid), mortgage=house.payment(uid), homes_on=house.enabled(), who=who, mine=uid == me["id"], P=household.picks(uid), C=cost,
+    return render_template("household.html", sur=surprises.info(uid), fam=family.info(uid), own=house.lives_in(uid), mortgage=house.payment(uid), homes_on=house.enabled(), who=who, mine=uid == me["id"], P=household.picks(uid), C=cost,
                            total=total, pay=household.weekly_pay(uid), on=household.enabled(),
                            due=household.next_due(uid), balance=bank.balance(uid), crash=crash,
                            city={g: household.city(uid, g) for g in household.GAMES},

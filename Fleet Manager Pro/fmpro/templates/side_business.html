@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf, stat %}
+{% block title %}Side Business{% endblock %}
+{% block head %}<style>
+.sb-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:10px}
+.sb-offer{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.sb-offer .cost{font-weight:700;font-size:18px;font-variant-numeric:tabular-nums}
+.sb-offer form{margin-top:auto;padding-top:8px}
+.sb-b{padding:14px 0;border-top:1px solid var(--line)}
+.sb-b:first-of-type{border-top:0}
+.sb-weeks{display:flex;align-items:flex-end;gap:4px;height:56px;margin-top:10px}
+.sb-weeks i{flex:0 0 18px;background:var(--ok);border-radius:3px 3px 0 0;min-height:3px}
+.sb-weeks i.loss{background:var(--bad)}
+.sb-weeks i.slow{opacity:.55}
+</style>{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ 'Side Business' if mine else who.display_name ~ ': side business' }}</h1>
+  <p>Buy a business from your bank account. It pays you every Friday.</p></div>
+  <div class="actions"><a class="btn" href="/bank{{ '' if mine else '?driver=' ~ who.id }}">{{ icon('money') }} Bank</a></div></div>
+{% if not mine %}<div class="flash info" style="margin-bottom:16px">You're looking at {{ who.display_name }}'s businesses. Only they can change them.</div>{% endif %}
+{% if not on %}<div class="flash info" id="sb-off" style="margin-bottom:16px">Side businesses are off in this company.{% if b.rows %} The ones already bought carry on.{% endif %}{% if can('owner') %} <a href="/settings?tab=economy">Turn them on in Settings, Economy</a>{% endif %}</div>{% endif %}
+
+{% if b.rows %}<div class="grid g3" style="margin-bottom:16px" id="sb-stats">
+  {{ stat('Usual week', b.week|money, 'after running costs, before repairs') }}
+  {{ stat('Earned so far', b.earned|money(2), (b.rows|length) ~ (' business' if b.rows|length == 1 else ' businesses')) }}
+  {{ stat('Sells for today', b.worth|money(2), 'if you sold up') }}
+</div>
+<div class="card" id="sb-mine" style="margin-bottom:16px"><h2>{{ 'Your businesses' if mine else 'Businesses' }}</h2>
+  {% for v in b.rows %}<div class="sb-b" data-biz="{{ v.id }}"><div class="between" style="gap:10px;flex-wrap:wrap"><div><b>{{ v.icon }} {{ v.name }}</b>{% for u_ in v.upgrades %} <span class="badge info">{{ u_|lower }}</span>{% endfor %}{% if v.fault %} <span class="badge bad">needs a repair</span>{% endif %}
+    <div class="small muted">Usually makes {{ v.week|money }} a week. Next money {{ v.next_due|dt('%A, %b %d') }}. {{ 'You' if mine else 'They' }} put in {{ v.put_in|money(2) }}; it sells for {{ v.value|money(2) }} today.</div></div>
+    {% if mine %}<div class="row" style="gap:8px;flex-wrap:wrap">
+      {% if v.next_upgrade %}<form method="post" action="/side-business/{{ v.id }}/upgrade">{{ csrf() }}<button class="btn sm" data-confirm="Add {{ v.next_upgrade|lower }} for {{ v.upgrade_cost|money(2) }}? It raises sales by about {{ v.boost }}% for good.">{{ v.next_upgrade }}: {{ v.upgrade_cost|money }}</button></form>{% endif %}
+      <form method="post" action="/side-business/{{ v.id }}/sell">{{ csrf() }}<button class="btn sm" data-confirm="Sell the {{ v.name|lower }} for {{ v.value|money(2) }}? This can't be undone.">Sell</button></form></div>{% endif %}</div>
+    {% if v.fault %}<div class="flash error" style="margin:10px 0 0"><div class="between" style="gap:10px;flex-wrap:wrap"><span>{{ v.fault }}. It sells half as much until it's fixed.</span>{% if mine %}<form method="post" action="/side-business/{{ v.id }}/repair">{{ csrf() }}<button class="btn sm primary">Fix it: {{ v.fault_cost|money(2) }}</button></form>{% endif %}</div></div>{% endif %}
+    <div class="bar navy" style="margin:10px 0 4px" role="img" aria-label="{{ v.paid_back }}% of its cost earned back"><i style="width:{{ v.paid_back }}%"></i></div>
+    <div class="small muted">{{ v.paid_back }}% of its cost earned back.</div>
+    {% if v.history %}<div class="sb-weeks" role="img" aria-label="Money made in each of the last {{ v.history|length }} weeks">{% for w in v.history %}<i class="{{ 'loss' if w.net < 0 }}{{ ' slow' if w.slow or w.broken }}" style="height:{{ w.pct }}%" title="{{ w.t|dt('%b %d') }}: {{ w.net|money(2) }}{{ ', slow week' if w.slow }}{{ ', something was broken' if w.broken }}"></i>{% endfor %}</div>
+    {% set w = v.history[-1] %}<div class="small muted" style="margin-top:4px">Last Friday: <span class="{{ 'neg' if w.net < 0 else 'pos' }}">{{ w.net|money(2) }}</span> from {{ w.sales|money(2) }} in sales{{ ', a slow week' if w.slow }}.</div>{% endif %}</div>{% endfor %}</div>{% endif %}
+
+{% if mine and on %}<div class="card" id="sb-offers" style="margin-bottom:16px"><h2>For sale</h2>
+  <p class="small muted">Bank balance {{ balance|money(2) }}, savings {{ saved|money(2) }}. You can run up to {{ most }} at once.</p>
+  <div class="sb-grid">{% for o in offers %}<div class="sb-offer"><b>{{ o.icon }} {{ o.name }}</b><span class="small muted">{{ o.about }}</span><span class="cost">{{ o.price|money }}</span>
+    <span class="small">Usually makes about {{ o.week|money }} a week</span>
+    <form method="post" action="/side-business/buy">{{ csrf() }}<input type="hidden" name="kind" value="{{ o.kind }}"><button class="btn sm"{% if not b.room %} disabled title="You already run {{ most }}"{% endif %} data-confirm="Buy the {{ o.name|lower }} for {{ o.price|money }}?" aria-label="Buy the {{ o.name|lower }}">Buy</button></form></div>{% endfor %}</div>
+  <p class="small muted" style="margin:12px 0 0">One usually earns its price back in about a year. Slow weeks can lose money, and repairs cost extra. You get back {{ resale }}% of the price when you sell.</p></div>{% endif %}
+{% if not b.rows and not (mine and on) %}<div class="card" style="margin-bottom:16px"><p class="empty">No businesses.</p></div>{% endif %}
+
+{% if past %}<div class="card flush" id="sb-past"><div class="card-head pad"><h2>Sold</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Business</th><th>Sold</th><th class="num">Put in</th><th class="num">Earned</th><th class="num">Sold for</th><th class="num">Result</th></tr></thead><tbody>
+  {% for p in past %}{% set r = p.sold_for + p.earned - p.put_in %}<tr><td>{{ p.name }}</td><td class="small">{{ p.sold_at|dt('%b %d, %Y') }}</td><td class="num">{{ p.put_in|money(2) }}</td><td class="num">{{ p.earned|money(2) }}</td><td class="num">{{ p.sold_for|money(2) }}</td><td class="num {{ 'neg' if r < 0 else 'pos' }}">{{ r|money(2) }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+{% endblock %}
