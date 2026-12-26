@@ -1,0 +1,9 @@
+- Medical cards now last a year of game time (365 game days) instead of 26 real weeks. A short card lasts 182 game days, with the half-price follow-up after 30
+
+- Game days pass on the driver's own in-game clock, sleep included. Time with the game closed doesn't count
+
+- Full cards drivers already have become a game year, less the time already used. Short cards, and exams a manager added, keep the days they had left
+
+- You can renew in the last 30 game days without losing any. Reminders come 14 and 3 game days before a card runs out
+
+- When a manager adds an exam on Driver Records, they now enter how many game days it's good for instead of an end date
