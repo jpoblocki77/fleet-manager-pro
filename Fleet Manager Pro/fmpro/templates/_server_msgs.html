@@ -1,0 +1,9 @@
+{% from "_macros.html" import icon %}<dialog id="dlg-server-msg" class="server-msg" aria-labelledby="sm-title"><form method="post" action="/server-message/seen">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div class="dhead"><h2 id="sm-title">{{ 'Message' if SERVER_MSGS|length == 1 else 'Messages' }} from Fleet Manager Pro</h2><button type="button" class="btn ghost sm" data-close aria-label="Close">✕</button></div>
+  <div class="dbody">{% for m in SERVER_MSGS %}<input type="hidden" name="id" value="{{ m.id }}"><section class="sm-one{{ ' sm-important' if m.level == 'important' }}">
+    <h3>{% if m.level == 'important' %}<span class="badge bad">Important</span> {% endif %}{{ m.title }}</h3>
+    {% if m.body %}<p class="sm-body">{{ m.body }}</p>{% endif %}
+    {% if m.link %}<p><a class="btn sm" href="{{ m.link }}" target="_blank" rel="noopener noreferrer">Open link</a></p>{% endif %}
+    <p class="small muted sm-from">{{ m.at|dt('%b %d, %Y') }}</p></section>{% endfor %}</div>
+  <div class="dfoot"><button class="btn primary">OK</button></div></form></dialog>

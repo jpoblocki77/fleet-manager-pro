@@ -371,7 +371,7 @@ def notifications():
     rows = db.q("SELECT * FROM notifications WHERE user_id=? ORDER BY created_at DESC LIMIT 15", (uid,))
     unread = db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND read=0", (uid,), 0)
     msgs = db.val("SELECT COUNT(*) FROM messages WHERE to_id=? AND read=0", (uid,), 0)
-    from . import recruit
+    from . import recruit, servermsg
     # hired / fired / left pop-ups: the page passes the time of the newest one it knows of; with none (first load) it
     # only learns where to start, so old ones never flood a fresh page. A time, not an id: ids start again from 1 when
     # the notifications are cleared (or another company is opened), and every new one would look already seen.
@@ -387,7 +387,7 @@ def notifications():
     upto = now if since is None else max(since, db.val(
         "SELECT MAX(created_at) FROM notifications WHERE user_id=? AND created_at<=?", (uid, now), 0) or 0)
     return jsonify(items=rows, unread=unread, messages=msgs, applications=recruit.waiting(user()),
-                   toasts=toasts, toast_upto=upto)
+                   toasts=toasts, toast_upto=upto, server_msg=servermsg.newest(user()))
 
 
 @bp.route("/export/jobs.csv")

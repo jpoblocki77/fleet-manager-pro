@@ -37,6 +37,16 @@ It writes `updates/notices.json`. The server re-reads it when it changes (no res
 check (start-up or within a day). For the cloud server, upload `updates/notices.json` to the same place there.
 It is only a message: nothing is locked or switched off. Copies older than 1.5.30 don't show it.
 
+## Sending a message to every copy
+
+Double-click **`Send Message.bat`** in the License Host folder that has your `host_key.json`. Write a title and a message,
+choose who gets it (everyone, beta testers or the public version) and for how long, and press **Send**. It goes straight to
+the server from this PC. Copies show it as a popup: open ones within an hour, the others when they start. Each member sees it once. The same window lists what's showing now and takes a message down.
+
+- The first time, the server needs the new `license_server.py`: copy it over and restart License Server.
+- Copies older than 2.2.48 don't show messages.
+- The list is signed with your key. The server and every copy refuse one that isn't, or that is older than what they have.
+
 ## Safety notes
 
 - The manifest and the download are both verified against the key baked into each copy, so a broken or hostile

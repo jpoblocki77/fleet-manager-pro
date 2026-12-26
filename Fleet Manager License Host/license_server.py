@@ -27,6 +27,9 @@ Public API (used by Fleet Manager and Fleet Manager Pro):
   POST /v1/update      {product, build, version}   newest build for this copy -> Ed25519-signed manifest
                        (version, sha256, file) or {update: false}. Packages live in  updates/<BUILD TAG>/ .
   GET  /v1/update/file?build=<tag>&name=<zip>   download a package (its SHA-256 is pinned by the signed manifest)
+  POST /v1/messages    {product}   the seller's messages to every copy: one signed document (or null)
+  POST /v1/messages/publish {doc}   a new list from send_message.py: taken only when it's signed with this server's own
+                       key and newer than the one here (no admin token, so it works from the seller's home PC)
 Public pages (no key):
   GET/POST /apply/<code>   the company's application form (rate-limited, honeypot, length limits)
   GET  /vtcs?q=&game=&open=&lang=&region=&style=&plays=&size=&sort=&p=   VTC Finder: search for a company
@@ -1471,6 +1474,7 @@ class Server:
         self.port = port or cfg["port"]
         self.hits = collections.defaultdict(collections.deque)
         self.hits_lock = threading.Lock()
+        self.messages_lock = threading.Lock()
         self.apply_hits = collections.defaultdict(collections.deque)
         # Encryption (optional): tls_cert.pem + tls_key.pem in this folder turn on HTTPS on the same port.
         self.tls_ctx, self.tls_pin = None, None
@@ -1624,6 +1628,39 @@ class Server:
             elif vtuple(k) == v:
                 return msg
         return below
+
+    MESSAGES_MOST = 10
+
+    def messages(self):
+        """The signed list of messages to every copy (messages.json next to the server), or None."""
+        try:
+            with open(os.path.join(self.folder, "messages.json"), encoding="utf-8") as fh:
+                d = json.load(fh)
+            return d if isinstance(d, dict) else None
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError) as e:
+            self.log.warning("messages.json ignored: %s", e)
+            return None
+
+    def publish_messages(self, doc):
+        """Take a new list from send_message.py. The signature is the only key: it's made with host_key.json."""
+        try:
+            good = ed25519.verify(bytes.fromhex(self.public), canonical(doc), bytes.fromhex(doc["sig"]))
+            rev, n = int(doc["rev"]), len(doc["messages"])
+        except (KeyError, TypeError, ValueError, AttributeError):
+            good, rev, n = False, 0, 0
+        if not good or doc.get("kind") != "messages" or doc.get("product") != PRODUCT:
+            raise LicenceError("bad_signature", "The messages aren't signed with this server's key.", 403)
+        if n > self.MESSAGES_MOST:
+            raise LicenceError("bad_request", "Too many messages.")
+        with self.messages_lock:
+            if rev <= int((self.messages() or {}).get("rev") or 0):
+                raise LicenceError("too_old", "The server already has a newer list. Try again.", 409)
+            path = os.path.join(self.folder, "messages.json")
+            with open(path + ".tmp", "w", encoding="utf-8") as fh:
+                json.dump(doc, fh, indent=2, ensure_ascii=False)
+            os.replace(path + ".tmp", path)
 
     def update_manifest(self, build, client_version, flavor="exe"):
         """Signed offer of the newest build for this copy's flavour (or {'update': False} when it's current)."""
@@ -2053,6 +2090,11 @@ class Server:
             if notice:
                 r["notice"] = notice       # not signed: plain text over the pinned TLS channel, shown escaped
             return r
+        if path == "/v1/messages":
+            return {"ok": True, "doc": self.messages()}
+        if path == "/v1/messages/publish":
+            self.publish_messages(body.get("doc"))
+            return {"ok": True}
         if path.startswith("/v1/admin/"):
             if peer is not None and not admin_peer_ok(peer):
                 # Straight from the internet (no HTTPS): the admin token must never travel that way.
@@ -2193,6 +2235,7 @@ class Server:
                         raise LicenceError("bad_request", "Bad Content-Length")
                     if n > (64_000 if path == "/v1/recruit" else 50_000_000 if path == "/v1/buyout/upload"
                                 else 3_000_000 if path == "/v1/relay/request" else 15_000_000 if path == "/v1/relay/reply"
+                                else 100_000 if path == "/v1/messages/publish"
                                 else 10_000):     # a company profile in any alphabet fits
                         raise LicenceError("bad_request", "Request too large", 413)
                     try:

@@ -428,6 +428,8 @@ def init(path):
     creditcard.init()
     nightschool.init()
     family.init()
+    from . import servermsg
+    servermsg.init()
     truckshow.init()                                     # after mygarage: it adds a column to its table
     vacations.init()
     surprises.init()

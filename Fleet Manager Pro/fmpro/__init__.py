@@ -86,6 +86,8 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
         global_board.start()
         from . import updater
         updater.start()
+        from . import servermsg
+        servermsg.start()                       # messages from the makers, through the server
         from . import fleetplus
         fleetplus.start_weekly_recap()          # Settings > Discord: post the week in review every week
 
@@ -203,6 +205,8 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     app.register_blueprint(nightschool.bp)
     from . import family                    # a driver's pets, partner and kids
     app.register_blueprint(family.bp)
+    from . import servermsg                 # messages from the makers of the program
+    app.register_blueprint(servermsg.bp)
     from . import truckshow                 # the monthly truck show
     app.register_blueprint(truckshow.bp)
     from . import bankruptcy                # a way back for a company far below zero

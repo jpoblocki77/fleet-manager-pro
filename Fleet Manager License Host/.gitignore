@@ -6,6 +6,7 @@ server_config.json
 
 # Buyers' purchases and PCs, and their backups
 deleted_purchases.jsonl
+messages.json
 *.db
 *.db-wal
 *.db-shm

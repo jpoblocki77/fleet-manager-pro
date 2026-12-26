@@ -163,6 +163,25 @@
     el.textContent = text;
     box.appendChild(el);
   }
+  // A message from the makers of the program: a popup, once per member. It waits while another window is open or
+  // somebody is typing; the next look for notifications tries again.
+  let smBusy = false;
+  function showServerMsg(newest) {
+    const a = document.activeElement;
+    if (!newest || smBusy || document.querySelector("dialog[open]") || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.value)) return;
+    smBusy = true;
+    fetch("/server-message/popup", { credentials: "same-origin" }).then((r) => (r.status === 200 ? r.text() : "")).then((h) => {
+      if (!h || document.querySelector("dialog[open]")) { smBusy = false; return; }
+      document.body.insertAdjacentHTML("beforeend", h);
+      const d = $("#dlg-server-msg"), f = d.querySelector("form");
+      f.addEventListener("submit", (e) => { e.preventDefault(); d.close(); });
+      d.addEventListener("close", () => {          // OK, the cross or Esc: all count as read
+        fetch(f.action, { method: "POST", body: new FormData(f), credentials: "same-origin", keepalive: true, headers: { "X-CSRF": FMP.csrf } })
+          .catch(() => {}).finally(() => { d.remove(); smBusy = false; });
+      });
+      d.showModal();
+    }).catch(() => { smBusy = false; });
+  }
   function pollNotifs() {
     if (fired || !$("#bell")) return;
     let since = null;
@@ -175,6 +194,7 @@
       const mp = $("#nav-msg-pill");
       if (mp) { mp.textContent = d.messages; mp.style.display = d.messages ? "" : "none"; }
       showApps(d.applications);
+      showServerMsg(d.server_msg);
       const list = $("#notif-list");
       if (list) list.innerHTML = d.items.length ? d.items.map((n) =>
         `<div class="item notif ${n.read ? "" : "unread"}"><a href="${esc(n.link || "#")}">${esc(n.text)}<div class="small faint">${new Date(n.created_at * 1000).toLocaleString()}</div></a>` +

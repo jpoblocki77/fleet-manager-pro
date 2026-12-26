@@ -14,11 +14,13 @@ copies sold before 1.5.29 (with `FMP-` keys) so they can update and hand their o
 | `License Manager.bat` / `license-manager.sh` / `license_tool.py` | your admin tool: block or unblock a company, VTC Finder listings, the old purchases |
 | `publish_update.py` | puts a built package into `updates\` (Ship Update.bat in the Development folder runs it for you) |
 | `update_notice.py` | marks a version bad, so copies on it show a red **Please update** banner (see UPDATES.md) |
+| `Send Message.bat` / `send_message.py` | sends a message to every copy, from this PC (see UPDATES.md) |
 | `Reset Licences.bat` / `reset_licences.py` | wipes every old purchase (backs up `licenses.db` first, you type RESET) |
 | `host_key.json` | private signing key (secret): signs every update |
 | `server_config.json` | admin token, port, public address |
 | `licenses.db` | companies' online IDs, Apply pages and waiting applications, the leaderboard, VTC Finder profiles, old purchases |
 | `tls_cert.pem` / `tls_key.pem` | the server's certificate and its **secret** key (encryption, valid until 2046) |
+| `messages.json` | on the server: the messages copies are showing now |
 | `updates\` | one folder per update channel (the public one and one per older buyer copy), and `notices.json` |
 | `deploy\` | ready-made files to put the server on Kamatera: Prepare Upload.bat, then `install.sh` (see `deploy\README.md`) |
 
