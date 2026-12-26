@@ -1,0 +1,17 @@
+- Career Paths (Team): drivers work through five steps, from Company Driver to Master Driver, with goals for loads, safe distance, on-time delivery, damage, penalty points and courses
+
+- Career approvals: nobody moves up until the Owner or a Manager approves it, and the raise is optional. Everyone starts on the first step, but you can place experienced drivers higher by hand
+
+- Career unlocks: keep a truck, or brokers' hazmat and oversize loads, for a step and up. You can edit the steps or turn Career Paths off
+
+- Profit Planner (Fleet & Leasing): what each truck and trailer earned, the next 12 months, and whether to keep, repair, sell or replace it. It only advises. Trailer profits count from this version on
+
+- Maintenance plans (Maintenance, Plans): repeat work by distance, days or both, for all your trucks or trailers or just one, and see the costs ahead. Nothing is paid until you press Done
+
+- Trailers in maintenance: pick a trailer in work orders, the schedule and Record maintenance. Hook it up in the game once before its first repair
+
+- Contract minimum weight: type it in pounds for ATS or tonnes for ETS2. It used to take tonnes only, so a weight typed in pounds could stop a contract from matching its load
+
+- Missed contract bonuses: marking a contract done by hand now finds the matching delivery and pays its bonus. Drivers are told at pickup if a load is too light
+
+- Messages from the makers: news or planned server downtime can open as a popup, once per member. Checking for them sends nothing about your company
