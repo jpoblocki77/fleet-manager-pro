@@ -552,7 +552,7 @@ GUIDES = {
         "When every leg is delivered the trip is done and the planner is told.",
     ],
     "rivals": [
-        "Three to five computer-run companies compete with yours in each game. Each has a home region.",
+        "Three to ten computer-run companies compete with yours in each game. Each has a home region.",
         "Where a rival holds a big share, brokers offer fewer premium loads there and pay less for them. Every load you deliver from that region pushes it back.",
         ("owner", "A rival that runs out of money goes broke. Buy it out within a few weeks and its trucks join your fleet."),
         ("admin", "Buy shares in a rival when you think it will grow, and sell them when they're worth more. Each share you buy makes the next one a little dearer."),
