@@ -1,0 +1,9 @@
+- Dispatch deadlines now run on in-game hours instead of real ones. The countdown starts when the load is picked up and follows that driver's in-game clock, sleep included
+
+- The Dispatch Board shows the game hours left, or how late a load is, and whether it was delivered on time. The Likely late and Tight warnings count game hours too, with breaks and sleep
+
+- Contracts already open keep their hours: a 72-hour deadline becomes 72 game hours from the pickup
+
+- The Trip Planner counts a contract's hours from its pickup
+
+- The private calendar link no longer lists load deadlines, because game hours have no real date. Company events are still there
