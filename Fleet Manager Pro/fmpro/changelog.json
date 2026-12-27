@@ -1,4 +1,18 @@
 {
+ "2.2.60": [
+  "New Crew page (Team > Crew): hire computer-run drivers for trucks nobody drives. They find loads, drive them in real time and earn for the company, also while the program is closed. It's off until you turn it on in Settings > Recruitment",
+  "Crew drivers can haul your dispatch contracts and the cargo you bought. They can have breakdowns, delays and tickets, take a worn-out truck to your Repair Shop, go on a course, and quit if they're unhappy",
+  "New Cargo Market (Trading > Cargo Market): buy cargo at prices that change over time, store it, then sell it for more or haul it somewhere that pays better. Best routes shows where to take it, with the miles and the profit to expect",
+  "Rent the storage each kind of cargo needs: dry, cold, bulk for grain, or tanks for fuel and food liquids. Cities from your map mods are included. Fresh cargo spoils after a number of real days",
+  "Buy and sell shares in rival companies on the Rivals page. With 60% of a rival's shares, the Owner can take it over for a lawyer's fee. This replaces the hostile bid on the Mergers page",
+  "Up to 10 rival companies per game (it was 5). Raising the number in Settings > Recruitment now adds new ones",
+  "New Money page: what the company has and what you have, what came in and went out, a chart of the last six months, and the next bills. Move money to and from savings and set a savings goal there. Drivers see only their own money",
+  "The Money Calendar is now the Bills page. It lists the company's bills and your own by date, overdue ones first. Pay your credit card and income tax, or pay off a loan or mortgage, right from there",
+  "You get a reminder up to three days ahead when your bank account can't cover a bill. The Dashboard shows your bank account, savings, next payday and next bill",
+  "The In-game calendar on the Dashboard shows when your loads are due, with late ones in red",
+  "The long menu groups are split into shorter ones, and the Economy and Recruitment settings are sorted into groups with headers",
+  "Fixed: weekly office upgrade fees were counted twice in the cash forecast"
+ ],
  "2.2.55": [
   "Dispatch deadlines: they now run on in-game hours instead of real ones. The countdown starts when the load is picked up and follows that driver's in-game clock, sleep included",
   "Dispatch Board: it shows the game hours left, or how late a load is, and whether it was delivered on time. The Likely late and Tight warnings count game hours too, with breaks and sleep",
