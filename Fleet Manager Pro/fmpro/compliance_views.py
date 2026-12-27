@@ -54,11 +54,33 @@ def game_clock(uid, game=None):
 GAME_EPOCH = _dt.date(2024, 1, 1)   # a Monday, like in-game day 0: the save's first day is Jan. 1
 
 
+def load_deadlines(uid, game, now_min):
+    """This driver's load deadlines in this game, soonest first: the game's own for the load under way, and its dispatch
+    contract's. {min (in-game), what, by, url, late}; min is None for a contract whose load isn't picked up yet, with
+    hours (they start at the pickup)."""
+    from . import contracts
+    now = contracts._clock(uid, game, {}) or now_min
+    out = []
+    j = db.one("SELECT id, cargo, destination_city, game_time_deadline FROM jobs WHERE user_id=? AND status='in_progress' AND COALESCE(game,'ats')=? "
+               "ORDER BY id DESC LIMIT 1", (uid, game))
+    if j and j["game_time_deadline"]:
+        out.append({"min": int(j["game_time_deadline"]), "what": f"{j['cargo'] or 'Load'} to {j['destination_city']}", "by": "the game", "url": f"/jobs/{j['id']}"})
+    for c in db.q("SELECT c.id, c.cargo, c.destination_city, c.deadline_h, j.game_time_start s FROM contracts c LEFT JOIN jobs j ON j.id=c.job_id "
+                  "AND j.status='in_progress' WHERE c.status='assigned' AND c.assigned_user_id=? AND COALESCE(c.game,'ats')=? AND c.deadline_h>0 "
+                  "ORDER BY c.id", (uid, game)):
+        out.append({"min": int(c["s"] + c["deadline_h"] * 60) if c["s"] else None, "hours": c["deadline_h"],
+                    "what": f"{c['cargo'] or 'Load'} to {c['destination_city']}", "by": f"contract #{c['id']}", "url": "/dispatch"})
+    for d in out:
+        d["late"] = d["min"] is not None and d["min"] < now
+    return sorted(out, key=lambda d: (d["min"] is None, d["min"] or 0))
+
+
 def game_calendar(uid, game=None):
     """The in-game calendar. The game has days of the week but no dates, so the save's first day (in-game day 0, a
     Monday) is counted as Jan. 1 and every in-game day after it gets a date ("Sept. 25"), weekday kept. Three weeks
     (last, this, next), Monday first, nothing before the first day. None when no in-game time is known yet.
-    {game, live, weekday, weekday_name, date, month, day, time, weeks: [[{d, date, day, today, past, first}]]}"""
+    {game, live, weekday, weekday_name, date, month, day, time, weeks: [[{d, date, day, today, past, first, due}]],
+    due: load_deadlines() with their date}"""
     from .calview import short_date
     gc = game_clock(uid, game)
     if not gc:
@@ -67,20 +89,27 @@ def game_calendar(uid, game=None):
     day0 = m // 1440
     wd = day0 % 7
     first = day0 - wd - 7
+    due = load_deadlines(uid, game, m)
+    for x in due:
+        if x["min"] is not None:
+            t = x["min"]
+            x["when"] = f"{DOW[t // 1440 % 7][:3]}, {short_date(GAME_EPOCH + _dt.timedelta(days=t // 1440))}"
+            x["time"] = f"{(t % 1440) // 60:02d}:{t % 60:02d}"
     weeks = []
     for w in range(3):
         row = []
         for n in range(first + 7 * w, first + 7 * w + 7):
             dt = GAME_EPOCH + _dt.timedelta(days=n) if n >= 0 else None
             row.append({"day": n + 1 if dt else None, "d": dt.day if dt else None, "date": short_date(dt) if dt else "",
-                        "today": n == day0, "past": n < day0, "first": bool(dt and dt.day == 1)})
+                        "today": n == day0, "past": n < day0, "first": bool(dt and dt.day == 1),
+                        "due": [x for x in due if x["min"] is not None and x["min"] // 1440 == n]})
         if any(c["day"] for c in row):
             weeks.append(row)
     today = GAME_EPOCH + _dt.timedelta(days=day0)
     v = _live_values(uid)
     return {"game": game, "live": bool(v and v["game"] == game and v.get("game_time_abs")), "weekday": wd,
             "weekday_name": DOW[wd], "date": short_date(today), "month": today.strftime("%B"), "day": day0 + 1,
-            "time": f"{(m % 1440) // 60:02d}:{m % 60:02d}", "weeks": weeks}
+            "time": f"{(m % 1440) // 60:02d}:{m % 60:02d}", "weeks": weeks, "due": due}
 
 
 def _now_min(uid, game=None):

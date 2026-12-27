@@ -202,6 +202,34 @@ def main():
     check(_gc and not _gc["live"] and _gc["day"] == 41000 // 1440 + 1 and _gc["weekday"] == (41000 // 1440) % 7,
           "not driving: the calendar shows the game day the last job ended on")
     db.ex("DELETE FROM jobs WHERE id=?", (_jid_gc,))
+    try:                                                   # load deadlines on it: now is day 20, Saturday 10:29
+        _cvw._live_values = lambda _u: {"game": "ats", "game_time_abs": 27989}
+        _cal_ = lambda: (lambda h_: h_[h_.index('id="cal-card"'):h_.index('id="sched-card"')])(c.get("/?game=ats").get_data(as_text=True))
+        check(_cvw.game_calendar(_cal_uid, "ats")["due"] == [] and "cal-loads" not in _cal_() and "cal-dot-due" not in _cal_(), "no loads: nothing due")
+        _cj = db.insert("jobs", user_id=_cal_uid, game="ats", status="in_progress", source_city="Reno", destination_city="Elko <x>", cargo="Logs",
+                        game_time_start=27000, game_time_deadline=21 * 1440 + 90, started_at=3.0)
+        _cc = db.insert("contracts", title="Cal", game="ats", destination_city="Elko <x>", cargo="Logs", status="assigned", assigned_user_id=_cal_uid, job_id=_cj, deadline_h=48, created_at=3.0)
+        _cw = db.insert("contracts", title="Cal2", game="ats", destination_city="Ely", cargo="Milk", status="assigned", assigned_user_id=_cal_uid, deadline_h=30, created_at=3.0)
+        for _n in ("open", "cancelled"):
+            db.insert("contracts", title="CalX", game="ats", destination_city="Nope", cargo="Milk", status=_n, deadline_h=30, created_at=3.0)
+        db.insert("contracts", title="CalX", game="ets2", destination_city="Nope", cargo="Milk", status="assigned", assigned_user_id=_cal_uid, deadline_h=30, created_at=3.0)
+        _gc = _cvw.game_calendar(_cal_uid, "ats")
+        check([(x["min"], x["late"]) for x in _gc["due"]] == [(27000 + 2880, False), (21 * 1440 + 90, False), (None, False)], f"the contract's, the game's, and one not picked up ({_gc['due']})")
+        check([d["day"] for w in _gc["weeks"] for d in w if d["due"]] == [21, 22], "on their days")
+        _h = _cal_()
+        check(_h.count("cal-dot-due") == 2 and "Sun, Jan. 21" in _h and "due 18:00" in _h and "Mon, Jan. 22" in _h and "due 01:30" in _h and f"(contract #{_cc})" in _h and "(the game)" in _h
+              and "30 game hours from pickup" in _h and "Elko &lt;x&gt;" in _h and "Nope" not in _h, "shown on the dashboard, only your own")
+        _cvw._live_values = lambda _u: {"game": "ats", "game_time_abs": 21 * 1440 + 91}
+        db.ex("INSERT OR REPLACE INTO game_clocks(user_id, game, last_min) VALUES (?,'ats',?)", (_cal_uid, 21 * 1440 + 91))
+        check([x["late"] for x in _cvw.game_calendar(_cal_uid, "ats")["due"]] == [True, True, False] and ", late" in _cal_(), "past it: late")
+        db.update("jobs", _cj, status="delivered")
+        db.ex("UPDATE contracts SET status='completed' WHERE id=?", (_cc,))
+        check([x["min"] for x in _cvw.game_calendar(_cal_uid, "ats")["due"]] == [None], "delivered: off the calendar")
+    finally:
+        _cvw._live_values = _lv_
+        db.ex("DELETE FROM contracts WHERE title IN ('Cal','Cal2','CalX')")
+        db.ex("DELETE FROM jobs WHERE cargo='Logs' AND started_at=3.0")
+        db.ex("DELETE FROM game_clocks WHERE user_id=?", (_cal_uid,))
     # the Schedule calendar: real dates, who's off and the days brokers have to pay by
     import datetime as _dtc, time as _tmc
     from fmpro import calview as _cv, timeoff as _tof

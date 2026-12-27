@@ -14,6 +14,7 @@ GUIDES = {
         "This is your company at a glance: the last 14 days of deliveries, who is driving right now, recent jobs and the top drivers.",
         "Click a driver, a job or a truck anywhere on the page to open its full details.",
         "Announcements, upcoming events and open contracts appear here too, so check this page when you start a session.",
+        "The In-game calendar marks the days your loads are due with a dot and lists them below: the game's own deadline and your dispatch contract's. A contract gets its day once its load is picked up.",
         "Use the game picker at the top of the window to show ATS, ETS2 or both.",
         ("admin", "Service reminders appear here when a truck is due or nearly due; Log service records it in one click."),
         "Celebrations this week: work anniversaries coming up and milestones (100th load, 50,000 miles...) reached in the last seven days.",

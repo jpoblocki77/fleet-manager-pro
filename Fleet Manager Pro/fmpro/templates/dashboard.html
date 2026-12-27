@@ -222,10 +222,13 @@
       <div class="card-head"><h2>{{ icon('cal') }} In-game calendar · {{ gcal.month if gcal else '' }}</h2>{% if gcal %}<span class="right small muted">{{ gcal.game|upper }}{% if not gcal.live %} · last seen{% endif %}</span>{% endif %}</div>
       {% if gcal %}
       <p class="small" style="margin:0 0 8px">In the game it's <b class="cal-today-name">{{ gcal.weekday_name }}, {{ gcal.date }} · {{ gcal.time }}</b> (day {{ gcal.day }}).</p>
-      <table class="mini-cal" aria-label="In-game calendar">
+      <table class="mini-cal{{ ' sched-cal' if gcal.due }}" aria-label="In-game calendar">
         <thead><tr>{% for w in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] %}<th class="{{ 'cal-dow-today' if loop.index0 == gcal.weekday }}"{% if loop.index0 == gcal.weekday %} aria-current="date"{% endif %}>{{ w }}</th>{% endfor %}</tr></thead>
-        <tbody>{% for wk in gcal.weeks %}<tr>{% for d in wk %}<td class="{{ 'cal-col-today' if loop.index0 == gcal.weekday }}{{ ' cal-other' if d.past and not d.today }}{{ ' cal-today' if d.today }}"{% if d.today %} aria-current="date"{% endif %}{% if d.day %} title="{{ d.date }} · day {{ d.day }}"{% endif %}>{% if d.first %}<span class="cal-mon">{{ d.date }}</span>{% else %}{{ d.d or '' }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+        <tbody>{% for wk in gcal.weeks %}<tr>{% for d in wk %}<td class="{{ 'cal-col-today' if loop.index0 == gcal.weekday }}{{ ' cal-other' if d.past and not d.today }}{{ ' cal-today' if d.today }}"{% if d.today %} aria-current="date"{% endif %}{% if d.day %} title="{{ d.date }} · day {{ d.day }}{% for x in d.due %}&#10;{{ x.what }} due {{ x.time }} ({{ x.by }}){% endfor %}"{% endif %}>{% if d.first %}<span class="cal-mon">{{ d.date }}</span>{% else %}{{ d.d or '' }}{% endif %}{% if d.due %}<span class="cal-dots"><i class="cal-dot cal-dot-due"></i></span>{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
       </table>
+      {% if gcal.due %}<ul class="feed" id="cal-loads" style="margin-top:6px">{% for x in gcal.due[:6] %}
+        <li><span class="ic cal-ev-date">{{ x.when if x.min is not none else 'Not yet' }}</span><span class="small"><a href="{{ x.url }}" class="{{ 'neg' if x.late else 'cal-ev-due' }}">{{ x.what }}</a> {% if x.min is not none %}due {{ x.time }}{{ ', late' if x.late }}{% else %}{{ '%g'|format(x.hours) }} game hours from pickup{% endif %} <span class="muted">({{ x.by }})</span></span></li>
+      {% endfor %}</ul>{% endif %}
       <p class="hint" style="margin:8px 0 0">The game has days of the week but no dates, so your save's first day counts as Mon., Jan. 1.{% if not gcal.live %} This is where the game clock was at your last load; it moves on when you drive.{% endif %}</p>
       {% else %}<p class="muted small">No in-game time yet. Drive with the telemetry plugin and the game's day shows up here.</p>{% endif %}
     </div>
