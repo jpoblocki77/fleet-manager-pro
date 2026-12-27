@@ -370,6 +370,10 @@ def send(truck_id, uid, now=None):
         return False, "That's a quick-job truck: the game repairs it."
     if db.val("SELECT 1 FROM repair_queue WHERE truck_id=? AND status IN ('queued','working')", (truck_id,)):
         return False, "That truck is already in the shop."
+    from . import crewtrips
+    away = crewtrips.out(truck_id)
+    if away:
+        return False, away
     pct = wear_left(t)
     if pct < 1:
         if wear_pct(t) >= 1:
@@ -467,8 +471,8 @@ def _finish(r, now):
     t = db.one("SELECT * FROM trucks WHERE id=?", (r["truck_id"],)) or {}
     db.update("repair_queue", r["id"], status="done", done_at=now)
     db.ex("UPDATE trucks SET status='active', wear_engine=0, wear_transmission=0, wear_cabin=0, wear_chassis=0, "
-          "wear_wheels=0, shop_credit=COALESCE(shop_credit,0)+? WHERE id=? AND status='maintenance'",
-          (max(0.0, round(r["wear_pct"] - r["credited"], 2)), r["truck_id"]))
+          "wear_wheels=0, crew_wear=0, shop_credit=COALESCE(shop_credit,0)+? WHERE id=? AND status='maintenance'",
+          (max(0.0, round(r["wear_pct"] - r["credited"] - (t.get("crew_wear") or 0), 2)), r["truck_id"]))      # the game never charges for wear a crew driver made
     db.insert("maintenance", truck_id=r["truck_id"], kind="repair", cost=0, odometer=t.get("odometer"),
               notes=f"In-house shop: {r['wear_pct']:.1f}% wear, {r['kits']} parts kits "
                     f"({db.setting('currency', '$')}{r['cost']:,.2f}, paid when bought)",

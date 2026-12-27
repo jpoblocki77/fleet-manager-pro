@@ -213,6 +213,8 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     app.register_blueprint(truckshow.bp)
     from . import rivalshares               # shares in the rival companies, and hostile takeovers
     app.register_blueprint(rivalshares.bp)
+    from . import crew                      # computer-run drivers for the trucks nobody drives
+    app.register_blueprint(crew.bp)
     from . import cargomarket               # cargo bought and sold by the company, and its storage
     from . import cargoroutes  # noqa: F401  # its best routes, on the same blueprint
     app.register_blueprint(cargomarket.bp)

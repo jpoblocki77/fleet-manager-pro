@@ -129,6 +129,9 @@ TABLES = {
     "market_index": (SKIP, {}),
     "market_pay": (SKIP, {}),
     "marketing_campaigns": (SKIP, {}),
+    "crew": (SKIP, {}),                             # they stay behind, like the mechanics
+    "crew_pool": (SKIP, {}),
+    "crew_trips": (SKIP, {}),
     "mechanic_pool": (SKIP, {}),
     "mechanics": (SKIP, {}),
     "medical_exams": (MERGE, {"user_id": U}),

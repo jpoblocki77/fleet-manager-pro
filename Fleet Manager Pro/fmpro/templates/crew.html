@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Crew{% endblock %}
+{% macro skill(n) %}<span aria-hidden="true">{{ '★' * n }}{{ '☆' * (5 - n) }}</span> <span class="small muted">{{ SKILLS[n] }}</span>{% endmacro %}
+{% block content %}
+<div class="page-head"><div><h1>Crew</h1><p>Computer-run drivers for the trucks nobody drives. They work for the company and are paid every week. They aren't members, and they're separate from the drivers you hired in the game.</p></div></div>
+{% if not on %}<div class="card" style="margin-bottom:16px" id="crew-off"><p style="margin:0">The crew is off. {% if can('admin') %}Turn it on in <a href="/settings?tab=recruitment">Settings, Recruitment</a>.{% else %}The Owner or a Manager can turn it on in Settings.{% endif %}{% if rows %} Nobody is paid while it's off.{% endif %}</p></div>{% endif %}
+{% if on or rows %}
+<div class="grid g4" style="gap:16px;margin-bottom:16px">
+  <div class="card stat"><div class="label">Drivers</div><div class="value">{{ total }} / {{ room }}</div></div>
+  <div class="card stat"><div class="label">Waiting for a truck</div><div class="value">{{ idle }}</div></div>
+  <div class="card stat"><div class="label">Wages a week</div><div class="value">{{ wages|money }}</div></div>
+  <div class="card stat"><div class="label">Loads, last 7 days</div><div class="value">{{ made|money }}</div><div class="small muted">After fuel, before wages</div></div>
+</div>
+<div class="card flush" id="crew-list" style="margin-bottom:16px"><div class="card-head pad"><h2>Your crew</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Name</th><th>Skill</th><th>Best at</th><th class="num">Wage a week</th><th>Truck</th><th>On the road</th>{% if can('admin') %}<th></th>{% endif %}</tr></thead><tbody>
+  {% for d in rows %}<tr class="crew-row" data-id="{{ d.id }}">
+    <td><b>{{ d.name }}</b><div class="small muted">Since {{ d.hired_at|dt('%b %d, %Y') }}</div></td>
+    <td style="white-space:nowrap">{{ skill(d.skill) }}</td><td>{{ STRENGTHS.get(d.strength, 'All-round') }}</td>
+    <td class="num">{{ d.wage|money }}{% if on %}<div class="small muted">Next {{ d.payday|dt('%b %d') }}</div>{% endif %}</td>
+    <td>{% if d.truck_id %}<a href="/fleet/truck/{{ d.truck_id }}">{{ d.label }}</a><div class="small muted">{{ d.home or 'No home terminal' }}{% if d.truck_status == 'maintenance' %}, in the shop{% endif %}</div>
+      {% elif can('admin') and on and trucks %}<form method="post" action="/crew/truck" class="row crew-give" style="gap:6px;flex-wrap:wrap">{{ csrf() }}<input type="hidden" name="driver" value="{{ d.id }}">
+        <select name="truck" aria-label="Truck for {{ d.name }}" style="width:auto;max-width:260px">{% for t in trucks %}<option value="{{ t.id }}" data-game="{{ t.game }}"{% if not t.home_id %} data-nohome="1"{% endif %}>{{ t.label }}, {{ t.home or 'no terminal yet' }}</option>{% endfor %}</select>
+        {% if homes %}<select name="home" aria-label="Home terminal" style="width:auto;max-width:200px">{% for h in homes %}<option value="{{ h.id }}" data-game="{{ h.game }}">{{ h.name }}</option>{% endfor %}</select>{% endif %}
+        <button class="btn sm primary">Give truck</button></form>
+      {% else %}<span class="muted">No truck</span>{% endif %}</td>
+    <td class="crew-trip" style="min-width:190px">{% if d.trip %}{% set t = d.trip %}{% set part = [[(now - t.started_at) / (t.arrive_at - t.started_at), 0]|max, 1]|min %}
+      <b>{{ t.cargo }}</b> to {{ t.dst }}<div class="small muted">{{ t.km|dist(0, t.game) }}, pays {{ t.pay|money }}</div>
+      {% if on %}<div class="bar" style="margin:5px 0 3px"><i style="width:{{ (part * 100)|round|int }}%"></i></div><div class="small muted">{% if t.arrive_at <= now %}Arriving now{% else %}Arrives {{ t.arrive_at|dt('%a %b %d, %H:%M') }}{% endif %}</div>{% else %}<div class="small muted">Standing still while the crew is off</div>{% endif %}
+      {% elif d.truck_id and on %}<span class="{{ 'neg' if d.wait == 'worn' else 'muted' }}">{{ {'worn': 'Waiting: the truck is worn out. Have it repaired.', 'shop': 'Waiting for the truck to come out of the shop', 'home': 'Waiting: the truck has no home terminal', 'truck': 'Waiting: the truck is off the road', 'none': 'Found no load from this terminal', 'soon': 'Looking for a load'}.get(d.wait) or 'Resting' ~ (' in ' ~ d.at_name if d.at_key else '') ~ '. Next load ' ~ (d.free_at|dt('%a %H:%M')) }}</span>
+      {% else %}<span class="muted">—</span>{% endif %}
+      {% if d.week %}<div class="small muted">Last 7 days: {{ d.week|money }}</div>{% endif %}</td>
+    {% if can('admin') %}<td style="white-space:nowrap;text-align:right">{% if d.truck_id %}<form method="post" action="/crew/take" style="display:inline">{{ csrf() }}<input type="hidden" name="driver" value="{{ d.id }}"><button class="btn sm"{% if d.trip %} data-confirm="{{ d.name }} is on the road. Their load of {{ d.trip.cargo|lower }} is given back and doesn't pay. Take the truck back anyway?"{% endif %}>Take truck back</button></form>{% endif %}
+      <form method="post" action="/crew/leave" style="display:inline">{{ csrf() }}<input type="hidden" name="driver" value="{{ d.id }}"><button class="btn sm danger" data-confirm="Let {{ d.name }} go? The days since their last payday are paid now.{% if d.trip %} Their load is given back and doesn't pay.{% endif %}">Let go</button></form></td>{% endif %}</tr>
+  {% else %}<tr><td colspan="7" class="empty">Nobody yet.{% if can('admin') and on %} Hire someone from the list below.{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+  {% if can('admin') and on and idle and not trucks %}<p class="small muted" style="padding:0 18px 14px;margin:8px 0 0">There's no free truck. A crew driver can have an active company truck that isn't assigned to a member or used by a driver hired in the game.</p>
+  {% elif can('admin') and on and idle and not homes %}<p class="small muted" style="padding:0 18px 14px;margin:8px 0 0">Crew drivers work from a terminal. <a href="/terminals">Open one</a> first.</p>{% endif %}
+</div>
+{% endif %}
+{% if trips %}<div class="card flush" id="crew-trips" style="margin-bottom:16px"><div class="card-head pad"><h2>Latest loads</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Arrived</th><th>Driver</th><th>Load</th><th class="num">Distance</th><th class="num">Paid</th><th class="num">Fuel</th></tr></thead><tbody>
+  {% for t in trips %}<tr><td style="white-space:nowrap">{{ t.done_at|dt('%b %d, %H:%M') }}</td><td>{{ t.name }}</td><td>{{ t.cargo }}<div class="small muted">{{ t.src }} → {{ t.dst }}{% if t.status == 'dropped' %}, given back{% endif %}</div></td>
+    <td class="num">{{ t.km|dist(0, t.game) }}</td><td class="num">{{ t.pay|money }}</td><td class="num">{{ t.fuel|money }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+{% if can('admin') and on %}<div class="card flush" id="crew-pool"><div class="card-head pad"><h2>Applicants this week</h2><span class="right small muted">A new list every week</span></div>
+  <div class="table-wrap"><table><thead><tr><th>Name</th><th>Skill</th><th>Best at</th><th class="num">Wage a week</th><th></th></tr></thead><tbody>
+  {% for c in pool %}<tr class="pool-row"><td><b>{{ c.name }}</b></td><td style="white-space:nowrap">{{ skill(c.skill) }}</td><td>{{ STRENGTHS.get(c.strength, 'All-round') }}</td><td class="num">{{ c.wage|money }}</td>
+    <td style="text-align:right"><form method="post" action="/crew/hire">{{ csrf() }}<input type="hidden" name="cand" value="{{ c.id }}"><button class="btn sm primary"{% if total >= room %} disabled title="The crew is full"{% endif %}>Hire</button></form></td></tr>
+  {% else %}<tr><td colspan="5" class="empty">Everyone on this week's list has been hired.</td></tr>{% endfor %}</tbody></table></div>
+  <p class="small muted" style="padding:0 18px 14px;margin:8px 0 0">There's room for {{ room }} drivers. Every terminal after the first makes room for {{ PER_TERMINAL }} more, up to {{ MOST }}.</p></div>
+<script>document.querySelectorAll(".crew-give").forEach(function(f){var t=f.elements.truck,h=f.elements.home;if(!h)return;function s(){var o=t.selectedOptions[0],need=!!(o&&o.dataset.nohome),first=null;h.hidden=!need;h.disabled=!need;
+[].forEach.call(h.options,function(x){var ok=!o||!o.dataset.game||x.dataset.game===o.dataset.game;x.hidden=x.disabled=!ok;if(ok&&!first)first=x;});if(need&&first&&(!h.selectedOptions[0]||h.selectedOptions[0].disabled))first.selected=true;}
+t.addEventListener("change",s);s();});</script>{% endif %}
+{% endblock %}

@@ -289,10 +289,12 @@ class JobTracker:
         self._truck_key, self._truck_row = key, row
         self.truck_id = row["id"]
         wear = [v["wear_engine"], v["wear_transmission"], v["wear_cabin"], v["wear_chassis"], v["wear_wheels"]]
+        from .. import crewtrips
         if not hasattr(self, "_tw") or now - self._tw > 5:  # throttle DB writes
             self._tw = now
             db.update("trucks", row["id"], odometer=v["odometer"], wear_engine=wear[0], wear_transmission=wear[1],
                       wear_cabin=wear[2], wear_chassis=wear[3], wear_wheels=wear[4], last_seen=now)
+            crewtrips.seen(row["id"])
         if key != getattr(self, "_wear_key", None):
             # another truck (a quick job's, or the driver switched): its wear is not a repair of the last one
             self._wear_key, self.last_wear = key, None
@@ -968,13 +970,13 @@ class LocalSampler(threading.Thread):
                             fn()
                         except Exception:  # noqa: BLE001  # never stop the tracker over it
                             logging.getLogger(__name__).exception(name)
-                    from .. import budget, cargomarket, market, medcard, registration, rivals, seasons, shop, tenders, terminals, weather
+                    from .. import budget, cargomarket, crew, market, medcard, registration, rivals, seasons, shop, tenders, terminals, weather
                     for name, fn in (("budget alerts", budget.process), ("season close", seasons.process),
                                      ("rivals", rivals.process), ("terminals", terminals.process),
                                      ("tenders", tenders.process), ("repair shop", shop.process), ("registration", registration.remind),
                                      ("medical cards", medcard.process),
                                      ("weather", weather.process), ("market", market.process),
-                                     ("cargo market", cargomarket.process)):
+                                     ("cargo market", cargomarket.process), ("crew", crew.process)):
                         try:
                             fn()
                         except Exception:  # noqa: BLE001  # never stop the tracker over it

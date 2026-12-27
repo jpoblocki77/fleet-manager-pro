@@ -60,7 +60,7 @@ KEPT = ("maintenance", "repairs", "compliance fine", "inspection fine", "licence
         "factoring fee", "broker premium", "retirement match", "retirement penalty", "retirement forfeit",
         "training", "marketing", "sponsorship", "office upgrade", "office costs", "truck upgrade", "fuel contract",
         "fuel savings", "investment", "investment return", "reserve", "reserve cover",
-        "cargo stock", "cargo trading", "storage rent", "rival shares", "share trading", "lawyer fees",
+        "cargo stock", "cargo trading", "storage rent", "rival shares", "share trading", "lawyer fees", "crew wages", "crew freight", "crew fuel",
         "contract bonus", "customer bonus", "customer penalty",
         "dividend", "fuel card", "truck market sale", "trailer market sale", "warranty",
         "cargo claim", "paid time off", "expense claim", "fuel bonus", "shop repair credit", "medical exam",
@@ -91,7 +91,7 @@ DRIVER_ACCOUNTS = "('driver','savings','retirement')"
 # Received slot in full, and the fees come out through the Fees paid slot on their own. Earnings of these kinds from
 # the BACKPAY_DAYS before the company's save was linked never reached the game's bank: they're put in once too.
 EARNED = ("broker premium", "contract bonus", "customer bonus", "hazard pay", "terminal bonus", "market premium",
-          "fuel savings", "fuel card", "fuel bonus", "safety rating", "safe trip bonus", "investment return", "cargo trading", "share trading",
+          "fuel savings", "fuel card", "fuel bonus", "safety rating", "safe trip bonus", "investment return", "cargo trading", "share trading", "crew freight",
           "dividend", "cargo claim", "warranty", "shop repair credit", "reputation bonus", "green bonus")
 BACKPAY_DAYS = 30
 AUTO_MIN = 100      # the Fees Received slot is written by itself from this much (a smaller one could be mistaken)

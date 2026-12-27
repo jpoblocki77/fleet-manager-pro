@@ -119,6 +119,7 @@
       ]),
       ('Team', [
         ('/drivers', ep in ('pages.drivers', 'pages.driver_profile', 'pages.drivers_connect'), 'users', 'Drivers', true, ''),
+        ('/crew', ep.startswith('crew.'), 'truck', 'Crew', S.crew_on == '1', ''),
         ('/careers', ep.startswith('careers.'), 'medal', 'Career Paths', S.careers_on != '0' or admin, ''),
         ('/drivers/records' if admin else '/drivers/%d/records'|format(u.id if u else 0), ep.startswith('drivers.'), 'medal', 'Driver Records' if admin else 'My Records', true, ''),
         ('/recruitment', ep == 'pages.recruitment', 'apply', 'Recruitment', perm('recruitment'),

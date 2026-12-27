@@ -143,6 +143,9 @@ def record(truck_id, kind, notes="", uid=None, cost=None, trailer_id=None):
     db.insert("maintenance", truck_id=truck_id, kind="failed inspection" if failed else kind, cost=cost, driver_paid=driver, bill=bill, insured=covered, odometer=odo,
               notes=notes, user_id=uid, created_at=time.time(),
               game_age=db.val("SELECT game_age FROM trucks WHERE id=?", (truck_id or 0,), None))
+    if truck_id and kind == "repair":
+        from . import crewtrips
+        crewtrips.repaired(truck_id)
     if truck_id and kind == "service":
         db.ex("UPDATE trucks SET last_service_odo=odometer WHERE id=?", (truck_id,))
     if cost:

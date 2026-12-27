@@ -573,6 +573,14 @@ GUIDES = {
         "Won lanes pay at least your bid rate. At the end the company owes a penalty for each load short and for an on-time rate under the target.",
         ("dispatcher", "Type your rate per mile (or km) and press Bid. You can change or withdraw it until bidding closes."),
     ],
+    "crew": [
+        "The crew are computer-run drivers for the company's spare trucks. They don't log in and don't count in the Logbook or on the leaderboard.",
+        ("admin", "Hire from this week's applicants. More skill costs a higher weekly wage, and most are best at one kind of work."),
+        ("admin", "Give each driver a truck nobody else drives. They work from that truck's home terminal; pick one if the truck has none yet."),
+        "They find a load at their terminal, drive it in real time and bring another one back, about a load a day. It goes on while the program is closed; you see it when you open it again.",
+        "A load pays the company when it arrives. Fuel comes off, and the miles and wear go on the truck. With a part 25% worn they wait until the truck is repaired.",
+        ("admin", "Wages are paid every seven days from the day they were hired. Letting someone go pays the days since their last payday."),
+    ],
     "shop": [
         "The company's own repair shop fixes trucks and trailers for less than the dealer, using parts from stock.",
         "A truck in the shop is off the road until it's done. Each mechanic fixes a set amount of wear an hour.",
