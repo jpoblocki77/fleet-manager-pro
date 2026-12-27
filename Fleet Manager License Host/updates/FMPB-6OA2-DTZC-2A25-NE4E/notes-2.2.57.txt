@@ -1,0 +1,13 @@
+- New Cargo Market (Company Growth > Cargo Market): buy cargo by the metric ton at prices that change over time, with a discount on everything over 10 tons. Store it, then sell it for more or haul it yourself
+
+- Rent the storage each kind of cargo needs: dry, cold, silos for grain and other bulk goods, and tanks for fuel, crude oil and food liquids such as milk. Cities from your map mods are included
+
+- Best routes shows where to take cargo, with the miles and the profit to expect. You can post the load and give it to a driver from there
+
+- Fresh cargo spoils after a number of real days. The spoil dates of the cargo you bought are on the dashboard's Schedule calendar
+
+- Buy and sell shares in rival companies on the Rivals page. The price follows how the rival is doing, and its shares are worth nothing if it closes
+
+- Hostile takeover: with 60% of a rival's shares, the Owner can take it over for a lawyer's fee. This replaces the hostile bid on the Mergers page, and shares you own now come off the price of a friendly bid
+
+- Cargo in storage counts in your company's worth, and goes along when another player buys the company. Shares in rivals don't go along, so sell them first
