@@ -56,54 +56,66 @@
         ('/company-finder', ep == 'pages.company_finder', 'map', 'Company &amp; City Finder', true, ''),
         ('/weather', ep.startswith('weather.'), 'route', 'Weather &amp; Roads', S.weather_on != '0', ''),
       ]),
-      ('Fleet & Leasing', [
+      ('Fleet', [
         ('/fleet', ep in ('pages.fleet', 'pages.truck_detail'), 'truck', 'Fleet &amp; Garages', true, ''),
         ('/trucks', ep == 'pages.trucks_page', 'truck', 'Trucks', true, ''),
-        ('/leasing', ep in ('lease.page', 'lease.detail'), 'truck', 'Truck Leasing', true, ''),
-        ('/truck-market', ep.startswith('truckmarket.'), 'truck', 'Truck Market', true, ''),
-        ('/trailer-leasing', ep in ('tlease.page', 'tlease.detail'), 'truck', 'Trailer Leasing', true, ''),
-        ('/trailer-market', ep.startswith('trailermarket.'), 'truck', 'Trailer Market', true, ''),
         ('/maintenance/schedule', ep.startswith('maint.'), 'cog', 'Maintenance', true, ''),
         ('/profit-planner', ep.startswith('profitplan.'), 'chart', 'Profit Planner', can('dispatcher'), ''),
         ('/registration', ep.startswith('registration.'), 'shield', 'Registration &amp; Permits', S.registration_on != '0', ''),
       ]),
-      ('Finance & Expenses', [
+      ('Buy & Lease', [
+        ('/truck-market', ep.startswith('truckmarket.'), 'truck', 'Truck Market', true, ''),
+        ('/trailer-market', ep.startswith('trailermarket.'), 'truck', 'Trailer Market', true, ''),
+        ('/leasing', ep in ('lease.page', 'lease.detail'), 'truck', 'Truck Leasing', true, ''),
+        ('/trailer-leasing', ep in ('tlease.page', 'tlease.detail'), 'truck', 'Trailer Leasing', true, ''),
+      ]),
+      ('Company Money', [
         ('/finance', ep == 'pages.finance', 'money', 'Finance', true, ''),
-        ('/bankruptcy', ep.startswith('bankruptcy.'), 'shield', 'Bankruptcy', can('owner') and S.bankruptcy_on == '1', ''),
         ('/income', ep.startswith('income.'), 'money', 'Income', true, ''),
-        ('/money-calendar', ep.startswith('moneycal.'), 'cal', 'Money Calendar', perm('finance'), ''),
-        ('/what-if', ep.startswith('whatif.'), 'chart', 'What-if Planner', perm('finance'), ''),
         ('/expenses', ep.startswith('ops.expense'), 'download', 'Expenses', true, ''),
         ('/expense-claims', ep.startswith('expclaims.'), 'money', 'Expense Claims', true, ''),
         ('/invoices', ep.startswith('invoices.'), 'download', 'Invoices', admin, ''),
+        ('/dividends', ep.startswith('dividends.'), 'money', 'Owner Dividends', can('owner'), ''),
+        ('/profit-share', ep.startswith('profitshare.'), 'money', 'Profit Share', admin and S.profit_share_on == '1', ''),
+        ('/savegame', ep.startswith('saves.'), 'data', 'Save game', admin, ''),
+      ]),
+      ('Bills & Planning', [
+        ('/money-calendar', ep.startswith('moneycal.'), 'cal', 'Money Calendar', perm('finance'), ''),
+        ('/what-if', ep.startswith('whatif.'), 'chart', 'What-if Planner', perm('finance'), ''),
+        ('/insurance', ep.startswith('insurance.'), 'shield', 'Insurance', true, ''),
+        ('/bankruptcy', ep.startswith('bankruptcy.'), 'shield', 'Bankruptcy', can('owner') and S.bankruptcy_on == '1', ''),
+      ]),
+      ('My Money', [
         ('/bank', ep == 'bank.page', 'money', 'My Bank', true, ''),
+        ('/credit-card', ep.startswith('creditcard.'), 'money', 'Credit Card', S.credit_card_on == '1', ''),
+        ('/income-tax', ep.startswith('yearlytax.'), 'money', 'Income Tax', S.income_tax_yearly == '1' or (S.income_tax_pct or '0') not in ('0', '0.0'), ''),
         ('/retirement', ep.startswith('retirement.'), 'money', 'Retirement', true, ''),
         ('/household', ep == 'bank.household_page', 'home', 'Household', true, ''),
+      ]),
+      ('My Life', [
         ('/house', ep.startswith('house.'), 'home', 'House', S.homes_on == '1', ''),
-        ('/income-tax', ep.startswith('yearlytax.'), 'money', 'Income Tax', S.income_tax_yearly == '1' or (S.income_tax_pct or '0') not in ('0', '0.0'), ''),
-        ('/credit-card', ep.startswith('creditcard.'), 'money', 'Credit Card', S.credit_card_on == '1', ''),
         ('/family', ep.startswith('family.'), 'home', 'Family', S.family_on == '1', ''),
         ('/night-school', ep.startswith('nightschool.'), 'medal', 'Night School', S.night_school_on == '1', ''),
         ('/truck-show', ep.startswith('truckshow.'), 'trophy', 'Truck Show', S.truck_show_on == '1', ''),
         ('/side-business', ep.startswith('sidebiz.'), 'money', 'Side Business', S.side_business_on == '1', ''),
         ('/my-garage', ep.startswith('mygarage.'), 'truck', 'My Garage', S.my_garage_on == '1', ''),
         ('/vacations', ep.startswith('vacations.'), 'map', 'Vacations', S.vacations_on == '1', ''),
-        ('/savegame', ep.startswith('saves.'), 'data', 'Save game', admin, ''),
-        ('/insurance', ep.startswith('insurance.'), 'shield', 'Insurance', true, ''),
-        ('/dividends', ep.startswith('dividends.'), 'money', 'Owner Dividends', can('owner'), ''),
-        ('/profit-share', ep.startswith('profitshare.'), 'money', 'Profit Share', admin and S.profit_share_on == '1', ''),
       ]),
       ('Company Growth', [
         ('/training', ep.startswith('training.'), 'medal', 'Training', S.growth_on != '0', ''),
         ('/marketing', ep.startswith('marketing.'), 'megaphone', 'Marketing', S.growth_on != '0', ''),
         ('/upgrades', ep.startswith('upgrades.'), 'cog', 'Upgrades', S.growth_on != '0', ''),
-        ('/fuel-contracts', ep.startswith('fuelcontracts.'), 'fuel', 'Fuel Contracts', S.growth_on != '0', ''),
         ('/perks', ep.startswith('perks.'), 'trophy', 'Driver Perks', S.growth_on != '0', ''),
-        ('/investments', ep.startswith('investments.'), 'chart', 'Investments', S.growth_on != '0', ''),
-        ('/cargo-market', ep.startswith('cargomarket.'), 'chart', 'Cargo Market', S.cargo_market_on != '0', ''),
-        ('/rivals', ep.startswith('rivals.'), 'trophy', 'Rivals', S.rivals_on != '0', ''),
         ('/terminals', ep.startswith('terminals.'), 'home', 'Terminals', S.terminals_on != '0', ''),
         ('/shop', ep.startswith('shop.'), 'cog', 'Repair Shop', S.shop_on != '0', ''),
+      ]),
+      ('Trading', [
+        ('/cargo-market', ep.startswith('cargomarket.'), 'chart', 'Cargo Market', S.cargo_market_on != '0', ''),
+        ('/fuel-contracts', ep.startswith('fuelcontracts.'), 'fuel', 'Fuel Contracts', S.growth_on != '0', ''),
+        ('/investments', ep.startswith('investments.'), 'chart', 'Investments', S.growth_on != '0', ''),
+      ]),
+      ('Rivals & Shares', [
+        ('/rivals', ep.startswith('rivals.'), 'trophy', 'Rivals', S.rivals_on != '0', ''),
         ('/mergers', ep.startswith('mergers.'), 'trophy', 'Mergers', admin and S.rivals_on != '0' and S.mergers_on != '0', ''),
         ('/shares', ep.startswith('shares.'), 'chart', 'Shares', S.shares_on != '0', ''),
       ]),
@@ -124,13 +136,15 @@
         ('/drivers/records' if admin else '/drivers/%d/records'|format(u.id if u else 0), ep.startswith('drivers.'), 'medal', 'Driver Records' if admin else 'My Records', true, ''),
         ('/recruitment', ep == 'pages.recruitment', 'apply', 'Recruitment', perm('recruitment'),
           '<span class="pill" id="nav-app-pill"' ~ ('' if NEW_APPS else ' style="display:none"') ~ '>' ~ (NEW_APPS.n if NEW_APPS else 0) ~ '</span>'),
+        ('/welcome', ep == 'welcome.status', 'user', 'Welcome Checklist', perm('welcome_status'), ''),
+        ('/relay/join', ep.startswith('relay.join'), 'users', 'Join a company', true, ''),
+        ('/profile#leave', false, 'out', 'Leave the company', u and u.role != 'owner', ''),
+      ]),
+      ('Messages & News', [
         ('/messages', ep == 'pages.messages', 'chat', 'Messages', true, '<span class="pill" id="nav-msg-pill" style="display:none">0</span>'),
         ('/announcements', ep == 'pages.announcements', 'megaphone', 'Announcements', true, ''),
         ('/newsletter', ep.startswith('newsletter.'), 'megaphone', 'Newsletter', S.newsletter_on != '0', ''),
         ('/handbook', ep.startswith('handbook.'), 'shield', 'Company Handbook', true, ''),
-        ('/welcome', ep == 'welcome.status', 'user', 'Welcome Checklist', perm('welcome_status'), ''),
-        ('/relay/join', ep.startswith('relay.join'), 'users', 'Join a company', true, ''),
-        ('/profile#leave', false, 'out', 'Leave the company', u and u.role != 'owner', ''),
       ]),
       ('Community', [
         ('/vtc-profile', ep == 'vtc.page', 'shield', 'VTC Profile', perm('vtc_profile'), ''),
@@ -156,7 +170,7 @@
       {% for title, items in NAV %}{% set ns = namespace(n=0, on=false) %}
       {% for it in items if it[4] %}{% set ns.n = ns.n + 1 %}{% if it[1] %}{% set ns.on = true %}{% endif %}{% endfor %}
       {% if ns.n %}
-      {% if title %}<details class="nav-grp" data-grp="{{ title.split(' ')[0]|lower }}"{% if ns.on %} open data-here="1"{% endif %}><summary class="nav-sec">{{ title }}</summary>{% endif %}
+      {% if title %}<details class="nav-grp" data-grp="{{ {'Company Money': 'finance', 'My Money': 'mymoney', 'My Life': 'mylife'}.get(title) or title.split(' ')[0]|lower }}"{% if ns.on %} open data-here="1"{% endif %}><summary class="nav-sec">{{ title }}</summary>{% endif %}
       {% for href, on, ic, label, show, extra in items if show %}<a href="{{ href }}" class="{{ 'active' if on }}"{% if href.startswith('http') %} target="_blank" rel="noopener"{% endif %}>{{ icon(ic) }}{{ label|safe }}{{ extra|safe }}</a>
       {% endfor %}
       {% if title %}</details>{% endif %}

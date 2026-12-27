@@ -4396,25 +4396,32 @@ def main():
     page = c.get("/").get_data(as_text=True)
     check(VERSION in page and 'class="nav-ok"' not in page, "the menu shows the version and no tick marks")
     groups_ = re.findall(r'<details class="nav-grp" data-grp="([a-z]+)"', page)
-    check(groups_ == ["driving", "loads", "routes", "fleet", "finance", "company", "reports", "team", "community", "setup"],
-          "the menu has ten groups: Driving, Loads, Routes & Maps, Fleet & Leasing, Finance & Expenses, Company Growth, Reports, Team, Community, Setup")
+    life_ = db.setting("family_on", "0")
+    db.set_setting("family_on", "1")
+    more_ = re.search(r'data-grp="mylife"[^>]*>(.*?)</details>', c.get("/").get_data(as_text=True), re.S)
+    db.set_setting("family_on", life_)
+    check("mylife" not in groups_ and more_ and 'href="/family"' in more_.group(1), "My Life is in the menu once something in it is turned on")
+    check(groups_ == ["driving", "loads", "routes", "fleet", "buy", "finance", "bills", "mymoney", "company", "trading", "rivals", "reports", "team", "messages", "community", "setup"],
+          "the menu has sixteen groups: Driving, Loads, Routes & Maps, Fleet, Buy & Lease, Company Money, Bills & Planning, My Money, Company Growth, Trading, Rivals & Shares, Reports, Team, Messages & News, Community, Setup")
     team_ = re.search(r'data-grp="team"[^>]*>(.*?)</details>', page, re.S).group(1)
+    news_ = re.search(r'data-grp="messages"[^>]*>(.*?)</details>', page, re.S).group(1)
     comm_ = re.search(r'data-grp="community"[^>]*>(.*?)</details>', page, re.S).group(1)
-    check(all(h in team_ for h in ('href="/drivers"', 'href="/messages"', 'href="/announcements"'))
+    check(all(h in team_ for h in ('href="/drivers"', 'href="/recruitment"', 'href="/relay/join"'))
+          and all(h in news_ for h in ('href="/messages"', 'href="/announcements"', 'href="/handbook"')) and 'href="/messages"' not in team_
           and all(h in comm_ for h in ('href="/find-vtc"', 'href="/events"', 'href="/leaderboard"', 'href="/achievements"'))
           and 'href="/events"' not in team_ and 'href="/drivers"' not in comm_,
-          "Team has your own people (drivers, messages, announcements); Community the wider VTC world")
-    check("Fleet &amp; Leasing</summary>" in page and "Finance &amp; Expenses</summary>" in page,
-          "the groups are named Fleet & Leasing and Finance & Expenses")
+          "Team has your own people, Messages & News what's said to them, Community the wider VTC world")
+    check("Fleet</summary>" in page and "Buy &amp; Lease</summary>" in page and "Fleet &amp; Leasing" not in page and "Company Money</summary>" in page and "Bills &amp; Planning</summary>" in page and "Finance &amp; Expenses" not in page,
+          "the groups are named Fleet, Buy & Lease, Company Money and Bills & Planning")
     top_ = page[page.index('<nav class="nav">'):page.index('<details class="nav-grp"')]
     check(all(h in top_ for h in ('href="/"', 'href="/compliance"', 'href="/live"')) and top_.count("<a ") == 3,
           "Dashboard, ELD & Compliance and Live Cockpit stay at the top of the menu")
-    check(page.count('<details class="nav-grp"') == 10 and page.count(" open data-here=\"1\"") == 0,
+    check(page.count('<details class="nav-grp"') == len(groups_) and page.count(" open data-here=\"1\"") == 0,
           "on the Dashboard every group starts folded (the browser remembers the ones you open)")
     fin_ = c.get("/finance").get_data(as_text=True)
     m_ = re.search(r'<details class="nav-grp" data-grp="finance" open data-here="1">(.*?)</details>', fin_, re.S)
     check(m_ and 'href="/finance" class="active"' in m_.group(1) and fin_.count("data-here") == 1,
-          "on Finance only the Finance & Expenses group is open, with Finance highlighted")
+          "on Finance only the Company Money group is open, with Finance highlighted")
     for href_ in ("/jobs", "/dispatch", "/distance", "/planner", "/map", "/fuel", "/sessions", "/compliance", "/cdl", "/fleet",
                   "/leasing", "/trailer-leasing", "/expenses", "/bank", "/savegame", "/reports", "/insights",
                   "/performance", "/telemetry", "/drivers", "/recruitment", "/vtc-profile", "/find-vtc", "/events",
