@@ -364,6 +364,8 @@ def init(path):
                              ("contracts", "destination_city_id", "TEXT DEFAULT ''"),
                              ("hos_logs", "game", "TEXT"), ("hos_violations", "game", "TEXT"), ("dvirs", "game", "TEXT"),
                              ("contracts", "game_slot", "TEXT DEFAULT ''"), ("contracts", "sent_at", "REAL"),
+                             # 2.2.54: a deadline in game hours from the pickup (contracts.py); deadline was a real time
+                             ("contracts", "deadline_h", "REAL"),
                              # 0.02: pay deductions (cargo damage / late), expenses, garages from the game's list
                              ("jobs", "driver_fines", "REAL DEFAULT 0"),       # the part of fines the driver paid
                              ("jobs", "deduction", "REAL DEFAULT 0"), ("jobs", "deduction_reason", "TEXT DEFAULT ''"),
@@ -422,8 +424,9 @@ def init(path):
     household.init()
     from . import house
     house.init()
-    from . import bankruptcy, creditcard, family, medcard, mygarage, nightschool, sidebiz, surprises, truckshow, vacations
+    from . import bankruptcy, contracts, creditcard, family, medcard, mygarage, nightschool, sidebiz, surprises, truckshow, vacations
     bankruptcy.init()
+    contracts.init()
     mygarage.init()
     sidebiz.init()
     creditcard.init()

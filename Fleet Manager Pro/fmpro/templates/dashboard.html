@@ -272,7 +272,7 @@
   <div class="card">
     <div class="card-head"><h2>Open contracts</h2><a class="right small" href="/dispatch">Dispatch →</a></div>
     <ul class="feed">{% for c in contracts %}
-      <li><span class="ic">📋</span><div><b>{{ c.title }}</b><div class="small muted">{{ c.source_city or 'Any' }} → {{ c.destination_city }} · bonus {{ c.bonus|money }}{% if c.deadline %} · due {{ c.deadline|ago }}{% endif %}</div></div></li>
+      <li><span class="ic">📋</span><div><b>{{ c.title }}</b><div class="small muted">{{ c.source_city or 'Any' }} → {{ c.destination_city }} · bonus {{ c.bonus|money }}{% if c.picked and c.left_h < 0 %} · <span class="neg">{{ '%g'|format(-c.left_h) }} game h late</span>{% elif c.left_h is not none %} · {{ '%g'|format(c.left_h) }} game h {{ 'left' if c.picked else 'to deliver' }}{% endif %}</div></div></li>
     {% else %}<li class="muted">No contracts waiting.</li>{% endfor %}</ul>
   </div>
   {% if contract_due %}<div class="card" id="contract-due">

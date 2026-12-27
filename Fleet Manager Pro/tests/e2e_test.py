@@ -757,27 +757,67 @@ def main():
     check(db.val("SELECT contract_id FROM jobs WHERE destination_city='Winnemucca'") is None, "an ATS job never matches an ETS2 contract")
 
     print("Dispatch: likely late")
-    from fmpro import latecheck
+    from fmpro import contracts as ctr_, latecheck
     now_ = __import__("time").time()
-    db.insert("jobs", user_id=uid, game="ats", status="delivered", planned_km=900, driven_km=900, driving_s=900 * 40,
-              started_at=now_ - 7200, finished_at=now_ - 3600)
-    lj = db.insert("jobs", user_id=uid, game="ats", status="in_progress", planned_km=800, driven_km=100, started_at=now_)
+    g0_ = 500000
+    lj = db.insert("jobs", user_id=uid, game="ats", status="in_progress", planned_km=800, driven_km=100, game_time_start=g0_, started_at=now_)
+    was_ = db.val("SELECT last_min FROM game_clocks WHERE user_id=? AND game='ats'", (uid,), None)
+    clock_ = lambda m: db.ex("INSERT INTO game_clocks(user_id, game, last_min) VALUES (?,'ats',?) ON CONFLICT(user_id, game) DO UPDATE SET last_min=excluded.last_min", (uid, m))  # noqa: E731
+    clock_(g0_ + 60)
+    from fmpro.telemetry.service import HUB as hub_
+    live_ = hub_.live.pop(uid, None)
     lc = db.insert("contracts", title="Rush run", game="ats", source_city="Elko", destination_city="Ely", status="assigned",
-                   assigned_user_id=uid, job_id=lj, deadline=now_ + 600, created_at=now_)
+                   assigned_user_id=uid, job_id=lj, deadline_h=3, created_at=now_)
     lc2 = db.insert("contracts", title="Easy run", game="ats", source_city="Elko", destination_city="Ely", status="open",
-                    job_id=lj, deadline=now_ + 400 * 3600, created_at=now_)
-    rs = [dict(r) for r in db.q("SELECT * FROM contracts WHERE id IN (?, ?) ORDER BY id", (lc, lc2))]
-    latecheck.mark(rs, now_)
+                    job_id=lj, deadline_h=400, created_at=now_)
+    lc3 = db.insert("contracts", title="Waiting run", game="ats", source_city="Elko", destination_city="Ely", status="open", deadline_h=30, created_at=now_ - 9e6)
+
+    def due_():
+        r_ = db.q("SELECT * FROM contracts WHERE id IN (?,?,?) ORDER BY id", (lc, lc2, lc3))
+        ctr_.mark_due(r_)
+        latecheck.mark(r_)
+        return r_
+    rs = due_()
+    check([(r["picked"], r["left_h"]) for r in rs] == [(True, 2.0), (True, 399.0), (False, 30.0)], "a deadline runs in game hours from the pickup, and not before it")
     check(rs[0]["late_risk"] and rs[0]["late_risk"]["state"] == "late" and rs[0]["late_risk"]["km"] == 700
           and rs[0]["late_risk"]["basis"] == "left", "a load with too little time left is marked likely late (km still to go)")
     check(rs[1]["late_risk"] and rs[1]["late_risk"]["state"] == "ok", "a load with plenty of time is on time")
-    done_ = [dict(status="delivered", deadline=now_ + 60, job_id=lj, game="ats"),
-             dict(status="open", deadline=now_ - 60, job_id=lj, game="ats"), dict(status="open", deadline=None, game="ats")]
-    latecheck.mark(done_, now_)
-    check(all(r["late_risk"] is None for r in done_), "no forecast for finished, overdue or deadline-free contracts")
+    check([r["title"] for r in ctr_.soonest(rs + [dict(title="none", left_h=None)])] == ["Rush run", "Waiting run", "Easy run", "none"], "the least time left first")
+    page = c.get("/dispatch").get_data(as_text=True)
+    check("2 game h left" in page and "30 game h" in page and "from pickup" in page, "the Dispatch Board shows game hours")
+    clock_(g0_ + 5 * 60 + 30)
+    rs = due_()
+    check(rs[0]["left_h"] == -2.5 and rs[0]["late_risk"] is None and "2.5 game h late" in c.get("/dispatch").get_data(as_text=True)
+          and "2.5 game h late" in c.get("/").get_data(as_text=True), "past it: late, on the board and the dashboard")
+    clock_(g0_ - 600)
+    check(due_()[0]["left_h"] == 3, "an older save: never more than all of it")
+    db.update("jobs", lj, status="abandoned")
+    check(due_()[0]["picked"] is False and due_()[0]["left_h"] == 3, "a load given up: the hours wait for the next pickup")
+    db.update("jobs", lj, status="delivered", game_time_end=g0_ + 200, finished_at=now_)
+    db.ex("UPDATE contracts SET status='completed' WHERE id IN (?,?)", (lc, lc2))
+    check([r["due"] for r in due_()] == ["late", "on time", ""] and "delivered late" in c.get("/dispatch").get_data(as_text=True), "delivered late, and on time")
+    from fmpro import ops as ops_
+    check(ops_._timing({"game_time_start": 100, "game_time_end": 400}, None, 4) == ("late", 60) and ops_._timing({"game_time_start": 100, "game_time_end": 400}, None, 6)[0] == "on_time"
+          and ops_._timing({"game_time_start": 100, "game_time_end": 400, "game_time_deadline": 500}, None, 4)[0] == "on_time", "Performance uses it when the game gave no deadline")
+    db.ex("UPDATE contracts SET status='assigned', deadline_h=NULL, deadline=created_at+72*3600 WHERE id=?", (lc,))
+    db.ex("UPDATE contracts SET deadline_h=NULL, deadline=created_at+48*3600 WHERE id=?", (lc2,))
+    ctr_.init()
+    check(tuple(db.one("SELECT deadline, deadline_h FROM contracts WHERE id=?", (lc,)).values()) == (None, 72) and db.val("SELECT deadline_h FROM contracts WHERE id=?", (lc2,)) == 48
+          and due_()[1]["due"] == "", "contracts from before 2.2.54 keep their hours, as game hours")
+    done_ = [dict(status="completed", job_id=lj, game="ats", deadline_h=5), dict(status="open", deadline_h=None, game="ats")]
+    ctr_.mark_due(done_)
+    latecheck.mark(done_)
+    check(all(r["late_risk"] is None for r in done_), "no forecast for finished or deadline-free contracts")
+    db.update("jobs", lj, status="in_progress", game_time_end=None, finished_at=None)
+    clock_(g0_ + 71 * 60)
     page = c.get("/dispatch").get_data(as_text=True)
     check("Likely late" in page and "Rush run" in page, "the Dispatch Board shows the likely-late badge")
-    db.ex("DELETE FROM contracts WHERE id IN (?, ?)", (lc, lc2))
+    db.ex("DELETE FROM contracts WHERE id IN (?, ?, ?)", (lc, lc2, lc3))
+    db.ex("DELETE FROM game_clocks WHERE user_id=? AND game='ats'", (uid,))
+    if was_ is not None:
+        clock_(was_)
+    if live_:
+        hub_.live[uid] = live_
     db.ex("DELETE FROM jobs WHERE id=? OR (driving_s=? AND planned_km=900)", (lj, 900 * 40))
 
     print("Company dropdown")
@@ -1305,7 +1345,8 @@ def main():
     check(rid is not None, "add driver")
     post("/dispatch/new", {"title": "Steel run", "destination_city": "Phoenix", "bonus": "1500", "deadline_hours": "24"})
     cid = db.val("SELECT id FROM contracts")
-    check(cid is not None, "post contract")
+    sr_ = db.one("SELECT deadline, deadline_h FROM contracts WHERE title='Steel run'")
+    check(cid is not None and sr_ and sr_["deadline_h"] == 24 and sr_["deadline"] is None, f"post contract, its deadline in game hours ({sr_})")
     post(f"/dispatch/{cid}/claim")
     check(db.val("SELECT status FROM contracts WHERE id=?", (cid,)) == "assigned", "claim contract")
     post("/fleet/garage/save", {"city": "Phoenix", "size": "medium"})
@@ -5631,10 +5672,10 @@ def main():
                      status="cancelled", created_at=_time.time())
     _owner_id = db.val("SELECT id FROM users WHERE cal_token=?", (_ctok,))
     _mine_c = db.insert("contracts", title="Mine", game="ats", destination_city="Elko", cargo="Logs", status="assigned",
-                        assigned_user_id=_owner_id, deadline=_time.time() + 7200, created_at=_time.time())
+                        assigned_user_id=_owner_id, deadline_h=2, created_at=_time.time())
     db.insert("contracts", title="Theirs", game="ats", destination_city="Ely", cargo="Hidden cargo", status="assigned",
               assigned_user_id=db.val("SELECT id FROM users WHERE username='streak_drv'"),
-              deadline=_time.time() + 7200, created_at=_time.time())
+              deadline_h=2, created_at=_time.time())
     _r = _anon.get(f"/calendar/{_ctok}.ics")
     _ics = _r.data.decode("utf-8")
     check(_r.status_code == 200 and _r.mimetype == "text/calendar", "the calendar feed opens without signing in")
@@ -5644,7 +5685,7 @@ def main():
     _unf = _ics.replace("\r\n ", "")
     check("SUMMARY:Convoy\\, to\\; Reno\\\\ with" in _unf, "commas, semicolons and backslashes are escaped")
     check(f"UID:event-{_ev1}@" in _ics and f"UID:event-{_ev2}@" not in _ics, "a cancelled event isn't in the feed")
-    check(f"UID:load-{_mine_c}@" in _ics and "Hidden cargo" not in _unf, "only your own load deadlines are in the feed")
+    check(_mine_c and "UID:load-" not in _ics and "Hidden cargo" not in _unf, "loads aren't in the feed: game hours have no date")
     check("$" not in _unf and "revenue" not in _unf.lower(), "no money in the calendar feed")
     c.post("/calendar/new-link", data={})
     check(db.val("SELECT cal_token FROM users WHERE id=?", (_owner_id,)) == _ctok, "making a new calendar link needs CSRF")
@@ -6385,16 +6426,19 @@ def main():
         check(_pl["revenue"] == 7000 and len(_pl["legs"]) == 2 and _pl["legs"][0]["deadhead"] == 0
               and abs(_pl["profit"] - (7000 - _pl["km"] * 0.45)) < 0.5, "the whole trip's pay, costs and profit")
         check(_pl["legs"][0]["late"] is True and _pl["late"] is True and _pl["legs"][1]["spare_h"] is None, "a deadline that can't be made is flagged")
+        _lg = [{"source_city": "Elko", "destination_city": "Reno", "cargo": "", "revenue": 4000, "deadline_h": 30, "contract_id": k_} for k_ in (None, 1)]
+        _sp = [_trp.plan("ats", "Reno", [x_], rates={"cargo": {}, "avg": None, "fuel": 0.1, "wear": 0.05, "pay": 0.3})["legs"][0]["spare_h"] for x_ in _lg]
+        check(_sp[1] > _sp[0], f"a contract's hours start at its pickup, typed ones at the start of the trip ({_sp})")
         _tf = {"title": "F9 <trip>", "game": "ats", "start": "Reno", "driver": str(_d9), "src_1": "Reno", "dst_1": "Elko", "rev_1": "4000",
                "src_2": "Elko", "dst_2": "Reno", "rev_2": "3000", "dl_2": "48"}
         check(_d9c.p("/trips", dict(_tf, action="save")).status_code == 403, "drivers can't plan trips")
         _pv = post("/trips", dict(_tf, action="preview")).get_data(as_text=True)
         check('id="trip-preview"' in _pv and not db.val("SELECT 1 FROM trips WHERE title='F9 <trip>'"), "a preview isn't saved")
         import time as _pft
-        _pfc = db.ex("INSERT INTO contracts (title, game, source_city, destination_city, cargo, deadline, status, created_at) "
-                     "VALUES ('Prefill <run>', 'ats', 'Reno', 'Elko \"East\"', 'Gravel', ?, 'open', ?)", (_pft.time() + 10 * 3600, _pft.time()))
+        _pfc = db.ex("INSERT INTO contracts (title, game, source_city, destination_city, cargo, deadline_h, status, created_at) "
+                     "VALUES ('Prefill <run>', 'ats', 'Reno', 'Elko \"East\"', 'Gravel', ?, 'open', ?)", (10, _pft.time()))
         _pfp = c.get("/trips?game=ats").get_data(as_text=True)
-        check(f'value="{_pfc}" data-src="Reno" data-dst="Elko &#34;East&#34;" data-cargo="Gravel" data-dl="10.0"' in _pfp
+        check(f'value="{_pfc}" data-src="Reno" data-dst="Elko &#34;East&#34;" data-cargo="Gravel" data-dl="10"' in _pfp
               and "Prefill &lt;run&gt;" in _pfp and "picking a dispatcher's contract fills its leg" in _pfp,
               "a dispatcher's contract carries its pickup, delivery, cargo and deadline for the leg to be filled from (escaped)")
         db.ex("DELETE FROM contracts WHERE id=?", (_pfc,))

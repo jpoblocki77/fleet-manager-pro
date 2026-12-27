@@ -1,4 +1,5 @@
-"""Calendar feed (.ics): each member's own link to company events and the deadlines of the loads assigned to them.
+"""Calendar feed (.ics): each member's own link to company events. Load deadlines aren't in it:
+they're game hours (contracts.py), which have no date.
 The link carries its own token (users.cal_token), never the telemetry agent_token, and a new link turns the old one off."""
 import secrets
 import time
@@ -72,16 +73,6 @@ def build(uid, base):
         if where:
             lines.append("LOCATION:" + esc(where))
         lines.append("END:VEVENT")
-    loads = db.q("SELECT * FROM contracts WHERE assigned_user_id=? AND status='assigned' AND deadline IS NOT NULL" + gq +  # nosec B608
-                 " ORDER BY deadline", (uid,) + ga)
-    for c in loads:
-        route = " → ".join(x for x in (c["source_city"], c["destination_city"]) if x)
-        lines += ["BEGIN:VEVENT", f"UID:load-{c['id']}@{host}", "DTSTAMP:" + stamp(now),
-                  "DTSTART:" + stamp(c["deadline"] - 3600), "DTEND:" + stamp(c["deadline"]),
-                  "SUMMARY:" + esc(f"Load due: {c['cargo'] or c['title']} → {c['destination_city']}"),
-                  "DESCRIPTION:" + esc(f"Dispatch #{c['id']}: {route}\n{base}/dispatch"), f"URL:{base}/dispatch",
-                  "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + esc("Load due in 2 hours"), "TRIGGER:-PT1H", "END:VALARM",
-                  "END:VEVENT"]
     lines.append("END:VCALENDAR")
     return "\r\n".join(fold(x) for x in lines) + "\r\n"
 

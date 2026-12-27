@@ -84,6 +84,7 @@ GUIDES = {
     "dispatch": [
         "Contracts are jobs the company wants driven.",
         ("dispatcher", "Press New contract to post one (route, cargo, pay and deadline). Pick both cities and the distance and driving time show."),
+        "A contract's deadline is in game hours. It starts when its load is picked up and runs on that driver's in-game clock, sleep included. The game keeps its own deadline for what it pays.",
         "Each open contract shows its distance. Press it for the driving time, fuel cost and a map of the route.",
         "Drivers press Claim to take an open contract (Release gives it back).",
         "Pick up the matching load in the game and the contract links up and completes by itself on delivery; Done finishes it by hand.",
@@ -396,7 +397,7 @@ GUIDES = {
         "A mentor's profile lists their trainees with loads, average damage and how close each is to promotion.",
         "Time off: book the days you're away on your profile (up to 60 days at a time); a Manager can book or remove them for anyone.",
         "While you're on time off, Dispatch won't let you claim loads or be assigned one, and the dashboard lists who's off this week.",
-        "Events page, Add to my calendar: a private link that puts company events and your load deadlines in Google, Outlook or Apple Calendar.",
+        "Events page, Add to my calendar: a private link that puts company events in Google, Outlook or Apple Calendar.",
         "New link turns the old calendar link off, if you shared it by mistake.",
         "Fleet Map, Explored: how many of the game's cities the company (or one driver) has been to, and a list of the ones nobody has visited yet. Click one to find it on the map.",
         "The first driver to reach a new city gets a \"First visit\" notice, and Discord gets a post if event posts are on.",

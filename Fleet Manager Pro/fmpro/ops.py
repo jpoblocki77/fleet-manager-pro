@@ -170,12 +170,15 @@ def expense_delete(eid):
 
 
 # ------------------------------------------------------------------ driver performance
-def _timing(j, contract_deadline=None):
+def _timing(j, contract_deadline=None, contract_hours=None):
     """('on_time' | 'late' | 'none', minutes late in game time or None)."""
     if j.get("game_time_deadline") and j.get("game_time_end"):
         late = j["game_time_end"] - j["game_time_deadline"]
         return ("late", late) if late > 0 else ("on_time", late)
-    if contract_deadline and j.get("finished_at"):
+    if contract_hours and not contract_deadline and j.get("game_time_start") and j.get("game_time_end"):
+        late = round(j["game_time_end"] - j["game_time_start"] - contract_hours * 60)
+        return ("late", late) if late > 0 else ("on_time", late)
+    if contract_deadline and j.get("finished_at"):            # a contract from before 2.2.54: a real time
         return ("late", None) if j["finished_at"] > contract_deadline else ("on_time", None)
     return "none", None
 
@@ -186,7 +189,7 @@ def performance():
     period = request.args.get("period", "all")
     period = period if period in dict(PERIODS) else "all"
     gc, ga = game_sql("j.game")
-    jobs = db.q("""SELECT j.*, c.deadline contract_deadline FROM jobs j LEFT JOIN contracts c ON c.id=j.contract_id
+    jobs = db.q("""SELECT j.*, c.deadline contract_deadline, c.deadline_h contract_hours FROM jobs j LEFT JOIN contracts c ON c.id=j.contract_id
                    WHERE j.status='delivered' AND COALESCE(j.flags,'') NOT LIKE '%demo%' AND j.finished_at >= ?""" + gc  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
                 + " ORDER BY j.finished_at DESC", (_since(period),) + ga)
     drivers = {d["id"]: dict(d, loads=0, km=0.0, on_time=0, late=0, none=0, score=0, revenue=0.0, fines=0.0,
@@ -196,7 +199,7 @@ def performance():
         d = drivers.get(j["user_id"])
         if not d:
             continue
-        j["timing"], j["late_min"] = _timing(j, j["contract_deadline"])
+        j["timing"], j["late_min"] = _timing(j, j["contract_deadline"], j["contract_hours"])
         d["loads"] += 1
         d["km"] += j["driven_km"] or j["planned_km"] or 0
         d[j["timing"]] += 1

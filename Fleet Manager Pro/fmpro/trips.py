@@ -103,7 +103,7 @@ def _wx(game, src, dst):
 
 def plan(game, start_city, legs, driver_id=None, rates=None):
     """Work out a trip. legs: [{source_city, destination_city, cargo, revenue (0 = estimate), deadline_h (hours from
-    the start, or None)}]. Returns {legs: [...], totals...}."""
+    the start, or from the pickup for a contract's leg, or None)}]. Returns {legs: [...], totals...}."""
     from . import compliance, nextload
     xy = _xy(game)
     rules = compliance.RULESETS[compliance.ruleset_for(game)]
@@ -131,6 +131,7 @@ def plan(game, start_city, legs, driver_id=None, rates=None):
         b0, r0 = state["breaks"], state["rests"]
         hos_drive(dead / SPEED_KMH * 60, state, rules)
         state["clock"] += HANDLING_H * 30                          # loading
+        since = state["clock"] / 60 if lg.get("contract_id") else 0.0      # a contract's hours start at its pickup
         hos_drive(loaded / SPEED_KMH * 60, state, rules)
         state["clock"] += HANDLING_H * 30                          # unloading
         rev = float(lg.get("revenue") or 0)
@@ -146,8 +147,8 @@ def plan(game, start_city, legs, driver_id=None, rates=None):
         out.append({**lg, "seq": i + 1, "deadhead": round(dead, 1), "loaded": round(loaded, 1),
                     "revenue": rev, "estimated": estimated, "eta_h": round(eta_h, 1),
                     "breaks": state["breaks"] - b0, "rests": state["rests"] - r0,
-                    "late": dl is not None and eta_h > float(dl), "weather": _wx(game, src, dst),
-                    "spare_h": round(float(dl) - eta_h, 1) if dl is not None else None})
+                    "late": dl is not None and eta_h - since > float(dl), "weather": _wx(game, src, dst),
+                    "spare_h": round(float(dl) - eta_h + since, 1) if dl is not None else None})
         tot["deadhead"] += dead
         tot["loaded"] += loaded
         tot["revenue"] += rev
@@ -241,7 +242,7 @@ def _legs_from_form(f):
         if cid.isdigit():
             c = db.one("SELECT * FROM contracts WHERE id=? AND status IN ('open','assigned')", (int(cid),))
             if c:
-                dl = round((c["deadline"] - time.time()) / 3600, 1) if c["deadline"] else None
+                dl = c["deadline_h"] or None
                 lg = {"source_city": c["source_city"] or "", "destination_city": c["destination_city"],
                       "cargo": c["cargo"] or "", "revenue": 0.0, "deadline_h": dl, "contract_id": c["id"]}
         if lg is None:
@@ -306,11 +307,10 @@ def page():
                      {"WHERE t.driver_id=?" if mine_only else ""}
                      ORDER BY CASE t.status WHEN 'active' THEN 0 WHEN 'planned' THEN 1 ELSE 2 END, t.created_at DESC
                      LIMIT 50""", (u["id"],) if mine_only else ())  # nosec B608  # fixed SQL fragment
-    contracts = db.q("SELECT id, title, source_city, destination_city, cargo, game, deadline FROM contracts "
-                     "WHERE status IN ('open','assigned') AND game=? ORDER BY deadline IS NULL, deadline LIMIT 100", (game,))
-    now = time.time()
+    contracts = db.q("SELECT id, title, source_city, destination_city, cargo, game, deadline_h FROM contracts "
+                     "WHERE status IN ('open','assigned') AND game=? ORDER BY deadline_h IS NULL, deadline_h LIMIT 100", (game,))
     for c in contracts:       # what picking it fills into the leg (the server takes the same values from the contract)
-        c["deadline_h"] = max(0.5, round((c["deadline"] - now) / 3600 * 2) / 2) if c["deadline"] else ""
+        c["deadline_h"] = "%g" % c["deadline_h"] if c["deadline_h"] else ""
     return render_template("trips.html", trips=trips, preview=preview, form=form, game=game, max_legs=MAX_LEGS,
                            can_plan=not mine_only, drivers=users_list(), contracts=contracts, on=on())
 

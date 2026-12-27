@@ -1,11 +1,53 @@
 """Closing a dispatch contract by hand, and the warning when a load is too light for one.
 
 A contract normally closes itself: the tracker links the load at pickup and economy.settle_job() pays the bonus at the
-delivery. When that link was missed (a minimum weight set too high, the app off at pickup), Complete on the Dispatch
+delivery. A deadline is deadline_h, in game hours from the pickup of its load (left()). When that link was missed (a minimum weight set too high, the app off at pickup), Complete on the Dispatch
 page used to close the contract without paying. It now finds the delivery and pays the bonus, once."""
 import time
 
 from . import db, economy, units
+
+
+def init():
+    """Before 2.2.54 a deadline was a real time: the hours it was posted with become game hours."""
+    c = db.conn()
+    with c:
+        c.execute("UPDATE contracts SET deadline_h=MAX(1, ROUND((deadline-created_at)/3600.0)) WHERE deadline_h IS NULL AND deadline IS NOT NULL")
+        c.execute("UPDATE contracts SET deadline=NULL WHERE deadline IS NOT NULL AND status IN ('open','assigned')")
+
+
+def _clock(uid, game, cache):
+    """The driver's in-game time in minutes: live, else as last seen. None when never seen."""
+    if (uid, game) not in cache:
+        from .telemetry.service import HUB
+        v = ((HUB.get(uid) or {}).get("frame") or {}).get("values") or {}
+        live = v.get("game_time_abs") if v.get("game") == game else 0
+        cache[(uid, game)] = live or db.val("SELECT last_min FROM game_clocks WHERE user_id=? AND game=?", (uid, game), None)
+    return cache[(uid, game)]
+
+
+def mark_due(rows):
+    """Set on each contract with a deadline: picked (its load is under way), left_h (game hours left; below 0: late; before
+    the pickup, all of them) and, once delivered, due: "late" or "on time". Without one they're False, None and ""."""
+    cache = {}
+    for c in rows:
+        c["picked"], c["left_h"], c["due"] = False, None, ""
+        if not c.get("deadline_h"):
+            continue
+        j = db.one("SELECT user_id, status, game_time_start, game_time_end FROM jobs WHERE id=?", (c["job_id"],)) if c.get("job_id") else None
+        end = j["game_time_start"] + c["deadline_h"] * 60 if j and j["game_time_start"] else None
+        if c["status"] in ("open", "assigned"):
+            c["left_h"] = float(c["deadline_h"])
+            now = _clock(j["user_id"], c.get("game") or "ats", cache) if end and j["status"] == "in_progress" else None
+            if now is not None:
+                c["picked"], c["left_h"] = True, round((end - max(now, j["game_time_start"])) / 60, 1)
+        elif end and j["status"] == "delivered" and j["game_time_end"] and not c.get("deadline"):      # deadline: from before 2.2.54
+            c["due"] = "late" if j["game_time_end"] > end else "on time"
+
+
+def soonest(rows):
+    """The least time left first; those without a deadline last."""
+    return sorted(rows, key=lambda c: (c["left_h"] is None, c["left_h"] or 0))
 
 
 def paid(contract_id):

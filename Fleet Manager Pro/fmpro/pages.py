@@ -209,8 +209,11 @@ def dashboard():
     upcoming = db.q("SELECT * FROM events WHERE start_at>=? AND status='scheduled'" + gc + " ORDER BY start_at LIMIT 3",  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
                     (time.time() - 3600,) + ga)
     contracts = db.q("""SELECT * FROM contracts WHERE status IN ('open','assigned') AND
-                        (assigned_user_id IS NULL OR assigned_user_id=?)""" + gc + """ ORDER BY deadline IS NULL, deadline LIMIT 4""",  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
+                        (assigned_user_id IS NULL OR assigned_user_id=?)""" + gc + """ ORDER BY created_at DESC LIMIT 200""",  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
                      (u["id"],) + ga)
+    from . import contracts as _contracts
+    _contracts.mark_due(contracts)
+    contracts = _contracts.soonest(contracts)[:4]
     counts = {
         "drivers": db.val("SELECT COUNT(*) FROM users WHERE status='active'", (), 0),
         "trucks": db.val("SELECT COUNT(*) FROM trucks WHERE status NOT IN ('sold','returned')" + tc, ta, 0),  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
@@ -838,7 +841,7 @@ def dispatch():
                    LEFT JOIN users u ON u.id=c.assigned_user_id
                    WHERE 1=1{game_sql("c.game")[0]}
                    ORDER BY CASE c.status WHEN 'assigned' THEN 0 WHEN 'open' THEN 1 ELSE 2 END,
-                   c.deadline IS NULL, c.deadline, c.created_at DESC LIMIT 200""", game_sql()[1])  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
+                   c.created_at DESC LIMIT 200""", game_sql()[1])  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
     profiles = {}
     if _is_local():                                   # saves live on this PC: only offered to its own browser
         from . import savegame
@@ -855,7 +858,10 @@ def dispatch():
         c["rep_to"] = customers.rep_of(table, c["game"], c["destination_company"])
         c["deal"] = customers.bonus_for(deals.get(c["game"], []), c["source_company"], c["destination_company"], c["cargo"]) \
             if (c["source_company"] or c["destination_company"]) else None
-    from . import latecheck
+    from . import contracts, latecheck
+    contracts.mark_due(rows)
+    rows = [c for s in ("assigned", "open") for c in contracts.soonest([r for r in rows if r["status"] == s])] + [
+        r for r in rows if r["status"] not in ("assigned", "open")]
     latecheck.mark(rows)
     from . import distance
     distance.mark(rows)
@@ -1111,7 +1117,7 @@ def dispatch_new():
                     destination_city_id=dest_id, cargo=cargo_name, cargo_id=cargo_id,
                     min_mass_t=min_mass_t, bonus=num("bonus", 0, 1e7),
                     priority=request.form.get("priority") if request.form.get("priority") in ("low", "normal", "high", "urgent") else "normal",
-                    deadline=time.time() + hours * 3600 if hours else None, assigned_user_id=assignee,
+                    deadline_h=hours or None, assigned_user_id=assignee,
                     status="assigned" if assignee else "open", notes=txt("notes", 1000),
                     created_by=user()["id"], created_at=time.time())
     for note in expired_:
@@ -1152,7 +1158,7 @@ def dispatch_action(cid, action):
             from . import contracts
             flash(*contracts.complete(c, u["id"]))       # pays the bonus if a delivery earned it
         else:
-            db.update("contracts", cid, status="cancelled" if action == "cancel" else "open", completed_at=None)
+            db.update("contracts", cid, status="cancelled" if action == "cancel" else "open", completed_at=None, deadline=None)
     else:
         abort(403)
     return redirect(url_for("pages.dispatch"))
