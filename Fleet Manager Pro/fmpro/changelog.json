@@ -1,4 +1,11 @@
 {
+ "2.2.55": [
+  "Dispatch deadlines: they now run on in-game hours instead of real ones. The countdown starts when the load is picked up and follows that driver's in-game clock, sleep included",
+  "Dispatch Board: it shows the game hours left, or how late a load is, and whether it was delivered on time. The Likely late and Tight warnings count game hours too, with breaks and sleep",
+  "Open contracts: they keep their hours. A 72-hour deadline becomes 72 game hours from the pickup",
+  "Trip Planner: a contract's hours count from its pickup",
+  "Calendar link: load deadlines are no longer listed, because game hours have no real date. Company events are still there"
+ ],
  "2.2.53": [
   "Yearly income tax: drivers can get one bill a year for 18% of their gross wages instead of tax from every payday. Turn it on in Settings, Economy. It's off to start",
   "Tax years: 365 days on the driver's in-game clock, or one real year if that ends first. There are 30 days to pay from the bank account, savings or a credit card. Paying late costs 5% more and lowers the credit score",
