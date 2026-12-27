@@ -1,0 +1,11 @@
+- New Crew page (Team > Crew): hire computer-run drivers for trucks nobody drives. There's a new list of applicants every week, each with their own skill, weekly wage and strength. It's off until you turn it on in Settings > Recruitment
+
+- Crew drivers find loads from their truck's home terminal and drive them in real time, about a load a day. They keep going while the program is closed, and it catches up when you open it again
+
+- A crew load pays the company when it arrives, less the fuel. The miles and wear go on the truck, and a worn-out truck waits until you repair it. Crew loads pay 30% of what your own loads pay per mile; you can change that in Settings > Recruitment
+
+- You can have 3 crew drivers, and 2 more for each extra terminal, up to 15. Their loads don't count in the Logbook or on the leaderboard
+
+- The long Driving menu is now three shorter ones: Driving, Loads, and Routes & Maps
+
+- Rival shares: the share you own is now rounded down, so 60% only shows when you really have enough for a takeover. The page also says how many more shares you need
