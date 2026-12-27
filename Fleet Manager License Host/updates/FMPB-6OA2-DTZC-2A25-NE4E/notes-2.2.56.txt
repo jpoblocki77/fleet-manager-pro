@@ -1,0 +1,7 @@
+- The In-game calendar on the dashboard now shows when your loads are due. A yellow dot marks the day, and pointing at it shows the load and the time
+
+- Your loads are listed under the calendar, soonest first, with late ones in red. You see the game's own deadline and your dispatch contract's, each labeled
+
+- A contract you haven't picked up yet is listed with its game hours. It gets a day once you pick up the load
+
+- Each driver sees only their own loads
