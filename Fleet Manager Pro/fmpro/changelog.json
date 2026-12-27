@@ -1,4 +1,13 @@
 {
+ "2.2.53": [
+  "Yearly income tax: drivers can get one bill a year for 18% of their gross wages instead of tax from every payday. Turn it on in Settings, Economy. It's off to start",
+  "Tax years: 365 days on the driver's in-game clock, or one real year if that ends first. There are 30 days to pay from the bank account, savings or a credit card. Paying late costs 5% more and lowers the credit score",
+  "Tax calculator: the new Income Tax page estimates the year's tax and how much to put aside each payday. Money put into retirement isn't taxed until it's taken out",
+  "Multi Drop Plugin (by jon-ruda): each stop shows on the load's page as you unload, and its pay counts toward the load. Before, only the last stop's pay was recorded. Please tell us if a stop or its pay is missing",
+  "Night school: six more classes, each with a perk you keep for good",
+  "Night school exams: they now open after 30 days on your in-game clock, or after a real month if that comes first. Courses already under way get the shorter wait too",
+  "My Garage: each restoration stage takes 2 real days instead of 5, and one already under way is shortened too. The bar moves as the work goes on. You still start and pay for each stage yourself"
+ ],
  "2.2.50": [
   "Career Paths (Team): drivers work through five steps, from Company Driver to Master Driver, with goals for loads, safe distance, on-time delivery, damage, penalty points and courses",
   "Career approvals: nobody moves up until the Owner or a Manager approves it, and the raise is optional. Everyone starts on the first step, but you can place experienced drivers higher by hand",
