@@ -1,0 +1,29 @@
+- Crew drivers can haul your loads: give them a dispatch contract, or cargo you bought on the Cargo Market. They take your loads before any they find themselves
+
+- Things can go wrong for the crew: breakdowns, delays, damaged cargo and tickets. Better and more careful drivers have less of it. You can turn this off in Settings
+
+- Crew drivers take a worn-out truck to your Repair Shop by themselves, if the shop has a mechanic
+
+- Send crew drivers on a course to raise their skill. The Crew page shows how each one feels and why. Unhappy drivers may quit after a week's notice, and rivals may offer your good drivers more money
+
+- Crew drivers now get a day off after every six loads. You can choose 5, 6 or 7 days in Settings
+
+- New Money page: what the company has and what you have, what came in and went out, a chart of the last six months, and the next bills. Move money to and from savings and set a savings goal there. Drivers see only their own money
+
+- The Money Calendar is now the Bills page (Bills & Planning > Bills; drivers find it under My Money). It lists the company's bills and your own by date, overdue ones first, and what was paid in the last 30 days. The day-by-day calendar is further down the page
+
+- Pay your credit card and income tax, or pay off a loan or mortgage, right from the Bills page, one at a time or all at once
+
+- You get a reminder up to three days ahead when your bank account can't cover a bill
+
+- The Dashboard shows your bank account, savings, next payday and next bill
+
+- The Economy and Recruitment settings are sorted into groups with headers, with links at the top to jump to each one
+
+- Up to 10 rival companies per game (it was 5). Raising the number in Settings now adds new ones
+
+- Crew and mechanics' wages are now on the Bills page and in the cash forecast
+
+- Shorter menus: the long groups for company money, your own money, company growth, the fleet and the team are split into smaller ones
+
+- Fixed: a crew driver could sometimes be given a lo
