@@ -528,6 +528,22 @@ def _pay(now):
         economy.post("mechanic wages", -total, f"Repair shop wages, week {wk}")
 
 
+def wages_due(a, b):
+    """[(when, amount)] of the mechanics' wages in [a, b): each Monday, and now when this week's aren't paid yet."""
+    import datetime as dt
+    from . import rivals
+    total = round(sum(m["wage"] or 0 for m in mechanics()), 2) if on() else 0
+    if not total:
+        return []
+    out = [] if db.setting("shop_wages_week", "") == rivals.week_key(a) else [(a, total)]
+    day = dt.date.fromtimestamp(a)
+    day += dt.timedelta(days=7 - day.weekday())
+    while (t := dt.datetime.combine(day, dt.time()).timestamp()) < b:
+        out.append((t, total))
+        day += dt.timedelta(days=7)
+    return out
+
+
 CREDIT_CAT = "shop repair credit"
 
 

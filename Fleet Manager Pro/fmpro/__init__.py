@@ -156,8 +156,9 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     app.register_blueprint(invoices.bp)
     from . import income
     app.register_blueprint(income.bp)
-    from . import moneycal
+    from . import moneycal, moneypage
     app.register_blueprint(moneycal.bp)
+    app.register_blueprint(moneypage.bp)
     from . import whatif
     app.register_blueprint(whatif.bp)
     app.register_blueprint(retirement.bp)

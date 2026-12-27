@@ -299,6 +299,25 @@ def payoff_amount(loan, now=None):
     return round(max(0.0, min(left, loan["balance"])), 2)
 
 
+def pay_off_loan(uid, lid):
+    """Pay a company loan off today. Returns ("success" | "error" | "info", message)."""
+    from . import bank
+    with bank.lock:                     # paid off once, even when the button is pressed twice
+        loan = db.one("SELECT * FROM loans WHERE id=? AND status='active'", (lid,))
+        cur = db.setting("currency", "$")
+        if not loan:
+            return "info", "That loan is already paid off."
+        amount, have = payoff_amount(loan), balance()
+        if have < amount:
+            return "error", (f"Not enough money to pay off loan #{lid}: it takes {cur}{amount:,.2f} and the company account "
+                             f"has {cur}{have:,.2f} ({cur}{amount - have:,.2f} short).")
+        saved = round(loan["balance"] - amount, 2)
+        post("loan repayment", -amount, f"Loan #{lid} paid off early")
+        db.update("loans", lid, balance=0, status="paid")
+        db.audit(uid, "loan", f"#{lid} paid off early: {amount:.2f}, {saved:.2f} interest saved")
+    return "success", f"Loan #{lid} paid off: {cur}{amount:,.2f}." + (f" Paying early saved {cur}{saved:,.2f} of interest." if saved >= 0.01 else "")
+
+
 def with_payoff(loans, now=None):
     """Loan rows with `payoff` (today's pay-off amount) and `saves` (interest not charged) added to the active ones."""
     for loan in loans:

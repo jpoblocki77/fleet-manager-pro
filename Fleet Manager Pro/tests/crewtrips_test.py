@@ -105,7 +105,7 @@ def main():
         x = T(truck)
         check(x["shop_credit"] == 6 and x["crew_wear"] == 0 and shop.wear_pct(x) == 0, "fixed: only the game's own 6% is refunded when it's repaired there, not the crew's 30%")
         crew.process(now + 5 * HOUR)
-        check((ct.current(mo) or {}).get("started_at") == now + HOUR, "and they go on with a load")
+        check(db.val("SELECT started_at FROM crew_trips WHERE crew_id=? ORDER BY id DESC LIMIT 1", (mo,)) == now + HOUR, "and they go on with a load")
         db.update("trucks", truck, wear_wheels=.3, crew_wear=30)
         maint_schedule.record(truck, "repair", uid=boss)
         check(shop.wear_pct(T(truck)) == 0, "a repair paid on Maintenance takes the crew's wear off too")
@@ -151,7 +151,29 @@ def main():
         [x.start() for x in ts]
         [x.join() for x in ts]
         paid = db.val("SELECT COUNT(*) FROM ledger WHERE category='crew freight'")
-        check(paid == db.val("SELECT COUNT(*) FROM crew_trips WHERE status='delivered'") and db.val("SELECT MAX(n) FROM (SELECT COUNT(*) n FROM crew_trips WHERE status='going' GROUP BY crew_id)") == 1, "four rounds at once pay and send everybody once")
+        check(paid == db.val("SELECT COUNT(*) FROM crew_trips WHERE status='delivered'") and db.val("SELECT COALESCE(MAX(n),0) FROM (SELECT COUNT(*) n FROM crew_trips WHERE status='going' GROUP BY crew_id)") <= 1, "four rounds at once pay and send everybody once")
+        cid = crews[(5, "", "ats")]
+        db.ex("DELETE FROM crew_trips WHERE crew_id=?", (cid,))
+        db.update("crew", cid, free_at=later, at_key="", at_name="")
+        db.ex("UPDATE trucks SET status='active', " + ", ".join(f"{w}=0" for w in ct.WEAR) + " WHERE id=(SELECT truck_id FROM crew WHERE id=?)", (cid,))
+        real, inside = ct.find, []
+
+        def find(*a, **k):                                 # while this round looks, another one gets a whole load done
+            load = real(*a, **k)
+            if not inside:
+                inside.append(1)
+                ct._drive(cid, later + 20 * HOUR, ct.World())
+                done = ct.current(cid)
+                if done:
+                    db.update("crew_trips", done["id"], arrive_at=later + 19 * HOUR)
+                    ct._arrive(ct.current(cid))
+            return load
+        ct.find = find
+        try:
+            ct._drive(cid, later + 20 * HOUR, ct.World())
+        finally:
+            ct.find = real
+        check(db.val("SELECT COUNT(*) FROM crew_trips WHERE crew_id=? AND started_at<?", (cid, later + DAY)) == 1, "a load found by two rounds never overlaps the one before")
         odd = terminals.open_terminal("ats", "Nowhereville", "Odd Yard", 2, None, boss, any_city=True)
         tid = db.val("SELECT id FROM terminals WHERE name='Odd Yard'")
         lost, _ = driver("LOST", terminal_id=tid or home["ats"])

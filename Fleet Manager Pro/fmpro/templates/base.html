@@ -70,6 +70,7 @@
         ('/trailer-leasing', ep in ('tlease.page', 'tlease.detail'), 'truck', 'Trailer Leasing', true, ''),
       ]),
       ('Company Money', [
+        ('/money', ep.startswith('moneypage.'), 'money', 'Money', perm('finance'), ''),
         ('/finance', ep == 'pages.finance', 'money', 'Finance', true, ''),
         ('/income', ep.startswith('income.'), 'money', 'Income', true, ''),
         ('/expenses', ep.startswith('ops.expense'), 'download', 'Expenses', true, ''),
@@ -80,12 +81,14 @@
         ('/savegame', ep.startswith('saves.'), 'data', 'Save game', admin, ''),
       ]),
       ('Bills & Planning', [
-        ('/money-calendar', ep.startswith('moneycal.'), 'cal', 'Money Calendar', perm('finance'), ''),
+        ('/bills', ep.startswith('moneycal.'), 'cal', 'Bills', perm('finance'), ''),
         ('/what-if', ep.startswith('whatif.'), 'chart', 'What-if Planner', perm('finance'), ''),
         ('/insurance', ep.startswith('insurance.'), 'shield', 'Insurance', true, ''),
         ('/bankruptcy', ep.startswith('bankruptcy.'), 'shield', 'Bankruptcy', can('owner') and S.bankruptcy_on == '1', ''),
       ]),
       ('My Money', [
+        ('/money', ep.startswith('moneypage.'), 'money', 'Money', not perm('finance'), ''),
+        ('/bills', ep.startswith('moneycal.'), 'cal', 'Bills', not perm('finance'), ''),
         ('/bank', ep == 'bank.page', 'money', 'My Bank', true, ''),
         ('/credit-card', ep.startswith('creditcard.'), 'money', 'Credit Card', S.credit_card_on == '1', ''),
         ('/income-tax', ep.startswith('yearlytax.'), 'money', 'Income Tax', S.income_tax_yearly == '1' or (S.income_tax_pct or '0') not in ('0', '0.0'), ''),

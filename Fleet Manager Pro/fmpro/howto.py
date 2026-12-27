@@ -257,10 +257,17 @@ GUIDES = {
         "Earned income is what the company makes by working; the other kinds of money in are shown apart so they don't flatter the numbers.",
         "Click a type or category to see only those entries, or filter by driver or search for a customer or cargo.",
     ],
-    "money_calendar": [
-        "Every payment the company has coming, on the day it falls due: loans, leases, garage upkeep, terminal rent, insurance, office upgrades, invoices and company tax.",
-        "Expected balance adds an average day of trading; With no new loads is the dated payments alone, the worst case.",
-        "A red badge marks a day the account would go below zero: move money, slow spending or pay a loan off before then.",
+    "money": [
+        "Your own money: what you have, what you owe, what came in and went out, and your next bills.",
+        ("admin", "The company's money is at the top, with a warning when its account is heading below zero in the next 30 days."),
+        "Press a bill to open the page it belongs to. Bills marked 'pay it yourself' aren't taken automatically.",
+    ],
+    "bills": [
+        "Your bills in the order they're due, the overdue ones first. Most are paid automatically on their date; the others have a Pay button.",
+        "Pay it off, on a loan or a mortgage, pays all of it today, which saves the interest still to come.",
+        ("admin", "The company's bills are next to yours: loans, leases, garage upkeep, terminal rent, wages, insurance, office upgrades and company tax."),
+        ("admin", "Day by day, further down, shows what the company account would hold after each payment. Expected balance adds an average day of trading; With no new loads is the dated payments alone, the worst case."),
+        ("admin", "A red badge marks a day the account would go below zero: move money, slow spending or pay a loan off before then."),
     ],
     "what_if": [
         "Tick what you're thinking of doing: buy a truck, hire a driver, take a loan, open a garage. You can tick several at once.",

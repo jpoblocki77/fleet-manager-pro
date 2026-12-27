@@ -6,7 +6,7 @@ Each week starts from the balance the week before ended with and adds:
   * with payment terms on (invoices.py): the invoices falling due that week instead of the invoiced part of that
     income, until the terms have passed and the loads delivered from today on are being paid;
   * costs that are scheduled: loan instalments, truck and trailer lease payments, garage upkeep, terminal rent, truck insurance,
-    each on the day it falls due;
+    crew and mechanics' wages and the office's weekly fees, each on the day it falls due;
   * other costs: the average weekly spending over the last four weeks that isn't one of those (driver pay, fuel,
     repairs, tolls, fines...).
 Starting capital, loans taken, save game adjustments and one-off lease down payments or buyouts aren't counted as
@@ -26,7 +26,8 @@ SKIP = ("capital", "loan", "receivable", "save game", "corporate tax", "fuel tax
         "trailer sale", "garage purchase", "garage sale", "terminal fee", "terminal garage", "cargo stock", "rival shares", "investment", "reserve", "reserve cover",
         "bankruptcy fee", "bankruptcy settlement", "bankruptcy sale")
 # booked on their own schedule below, so left out of the averages
-SCHEDULED = ("loan repayment", "lease payment", "trailer lease payment", "garage upkeep", "terminal rent", "insurance", "bankruptcy payment")
+SCHEDULED = ("loan repayment", "lease payment", "trailer lease payment", "garage upkeep", "terminal rent", "insurance", "bankruptcy payment",
+             "crew wages", "mechanic wages", "office costs")
 WARN_EVERY = DAY                     # the Owner is told at most once a day
 
 
@@ -103,6 +104,12 @@ def _scheduled(a, b, late=False):
     for due, _t, rent in terminals.rent_due(a, b):
         if counts(due):
             add("Terminal rent", rent)
+    from . import crew, shop
+    for due, _d, wage in crew.wages_due(a, b):
+        if counts(due):
+            add("Crew wages", wage)
+    for _due, wage in shop.wages_due(a, b) if late else [w for w in shop.wages_due(a, b) if w[0] > a]:
+        add("Mechanics' wages", wage)
     from . import insurance
     fridays = len(_paydays(a, b))
     if fridays:

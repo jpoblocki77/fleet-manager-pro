@@ -29,7 +29,7 @@ PERMS = [
     ("markets", "Truck and trailer markets", "Put company trucks and trailers up for sale, and take them off.",
      ("/truck-market/list", "/truck-market/<int:tid>/unlist", "/trailer-market/list",
       "/trailer-market/<int:tid>/unlist")),
-    ("finance", "Company money", "See the credit score, tax and cash forecast on Finance, the Money Calendar and the "
+    ("finance", "Company money", "See the credit score, tax and cash forecast on Finance, the company's Bills and the "
      "What-if Planner; add ledger entries; download the ledger.",
      ("/finance/entry", "/finance/fuel-tax", "/api/export/ledger.csv", "/money-calendar", "/what-if")),
     ("growth", "Growth spending", "Spend company money on training, marketing, sponsorships, upgrades and fuel "

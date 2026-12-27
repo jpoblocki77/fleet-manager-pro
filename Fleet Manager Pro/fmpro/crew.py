@@ -205,6 +205,17 @@ def _pay(d, now, last=False):
     return amount
 
 
+def wages_due(a, b):
+    """[(when, driver, amount)] of the weekly wages in [a, b), with any already late."""
+    out = []
+    for d in drivers() if on() else []:
+        t = d["paid_to"] + WEEK
+        while t < b:
+            out.append((t, d, d["wage"]))
+            t += WEEK
+    return out
+
+
 def process(now=None):
     """From the background loop."""
     now = now or time.time()

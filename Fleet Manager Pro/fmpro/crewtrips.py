@@ -219,7 +219,7 @@ def _drive(cid, now, w):
         load = None if why else find(d, truck, truck["game"] or "ats", w, now)
         with bank.lock:                                    # someone may have taken the truck back while it was looking
             still = db.one("SELECT truck_id, free_at FROM crew WHERE id=? AND left_at IS NULL", (cid,))
-            if not still or still["truck_id"] != d["truck_id"] or current(cid):
+            if not still or still["truck_id"] != d["truck_id"] or still["free_at"] != d["free_at"] or current(cid):
                 return
             if not load:
                 db.update("crew", cid, free_at=now, wait=why or "none")      # no loads for the time it stood still

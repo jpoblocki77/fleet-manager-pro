@@ -1554,24 +1554,8 @@ def finance_loan():
 @bp.route("/finance/loan/<int:lid>/payoff", methods=["POST"])
 @login_required(role="owner")
 def loan_payoff(lid):
-    from . import bank
-    with bank.lock:                     # paid off once, even when the button is pressed twice
-        loan = db.one("SELECT * FROM loans WHERE id=? AND status='active'", (lid,))
-        cur = db.setting("currency", "$")
-        if not loan:
-            flash("That loan is already paid off.", "loan-info")       # loan-*: shown on the Loans card, by the button
-        else:
-            amount, have = economy.payoff_amount(loan), economy.balance()
-            if have < amount:
-                flash(f"Not enough money to pay off loan #{lid}: it takes {cur}{amount:,.2f} and the company account "
-                      f"has {cur}{have:,.2f} ({cur}{amount - have:,.2f} short).", "loan-error")
-            else:
-                saved = round(loan["balance"] - amount, 2)
-                economy.post("loan repayment", -amount, f"Loan #{lid} paid off early")
-                db.update("loans", lid, balance=0, status="paid")
-                db.audit(user()["id"], "loan", f"#{lid} paid off early: {amount:.2f}, {saved:.2f} interest saved")
-                flash(f"Loan #{lid} paid off: {cur}{amount:,.2f}." + (f" Paying early saved {cur}{saved:,.2f} of interest."
-                                                                     if saved >= 0.01 else ""), "loan-success")
+    how, text = economy.pay_off_loan(user()["id"], lid)
+    flash(text, "loan-" + how)                                       # loan-*: shown on the Loans card, by the button
     return redirect(url_for("pages.finance") + "#loans")
 
 

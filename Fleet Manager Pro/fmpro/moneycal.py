@@ -1,7 +1,8 @@
-"""Money calendar: every payment the company has coming, day by day, and the days the account would go below zero.
+"""Bills: everything the company and you have to pay, by date, with a Pay button where it can be paid by hand. Below it
+the money calendar: the company's payments day by day, and the days the account would go below zero.
 
 The dated payments are the ones the company already knows about: loan instalments, truck and trailer lease payments,
-garage upkeep, terminal rent on the 1st, the Friday truck insurance and office upgrade costs, invoices customers will pay, and company tax that
+garage upkeep, terminal rent on the 1st, crew and mechanics' wages, the Friday truck insurance and office upgrade costs, invoices customers will pay, and company tax that
 is owed. Friday is also pay day, but driver pay was set aside from each load as it was delivered, so it's shown
 without moving the company balance.
 
@@ -12,10 +13,10 @@ line is what to expect. "With no new loads" leaves the trading out: only the dat
 import datetime as dt
 import time
 
-from flask import Blueprint, render_template, request
+from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
-from . import db
-from .auth import login_required
+from . import bank, db, perms
+from .auth import can, login_required, user
 
 bp = Blueprint("moneycal", __name__)
 DAY = 86400
@@ -30,16 +31,17 @@ def _midnight(t):
 
 def events(a, b):
     """The dated payments in [a, b), oldest first: [{"t", "name", "amount" (money in positive, out negative, None
-    for a pay day that doesn't touch the balance), "kind", "note", "link", "late"}]. Payments already overdue
+    for a pay day that doesn't touch the balance), "kind", "note", "link", "late", "hand" (it isn't taken by itself: "now" or "later"), "loan"
+    (the id of a loan whose next instalment this is)}]. Payments already overdue
     before a are put on a, marked late: they come out at the next run."""
-    from . import bank, cashflow, insurance, invoices, taxes, terminals, upgrades
+    from . import cashflow, crew, insurance, invoices, shop, taxes, terminals, upgrades
     out = []
 
-    def add(t, name, amount, kind, note="", link=""):
+    def add(t, name, amount, kind, note="", link="", hand=False, loan=None):
         if amount is not None and abs(amount) < 0.005:
             return
         out.append({"t": max(t, a), "name": name, "amount": None if amount is None else round(amount, 2), "kind": kind,
-                    "note": note, "link": link, "late": t < a})
+                    "note": note, "link": link, "late": t < a, "hand": hand, "loan": loan})
 
     for loan in db.q("SELECT id, lender, installment, balance, next_due, weeks, payments_made FROM loans "
                      "WHERE status='active' ORDER BY next_due"):
@@ -47,7 +49,8 @@ def events(a, b):
         while due < b and bal > 0.01:
             pay = min(loan["installment"], bal)
             n += 1
-            add(due, f"Loan instalment · {loan['lender']}", -pay, "loan", f"payment {n} of {loan['weeks']}", "/finance")
+            add(due, f"Loan instalment · {loan['lender']}", -pay, "loan", f"payment {n} of {loan['weeks']}", "/finance#loans",
+                loan=loan["id"] if n == loan["payments_made"] + 1 else None)
             bal, due = round(bal - pay, 2), due + WEEK
     for table, label, join, what in (
             ("leases", "Truck lease", "LEFT JOIN trucks v ON v.id=l.truck_id", "TRIM(COALESCE(v.brand,'') || ' ' || COALESCE(v.model,''))"),
@@ -78,6 +81,10 @@ def events(a, b):
     for due, t, rent in terminals.rent_due(a, b):
         add(due, f"Terminal rent · {t['name']}", -rent, "terminal", f"{t['slots']} parking slots" + (" and a garage" if t["garage"] else ""),
             f"/terminals/{t['id']}")
+    for due, d, wage in crew.wages_due(a, b):
+        add(due, f"Crew wages · {d['name']}", -wage, "wages", "a week", "/crew")
+    for due, wage in shop.wages_due(a, b):
+        add(due, "Mechanics' wages", -wage, "wages", "a week", "/shop")
     first = True
     for friday in cashflow._paydays(a, b):
         for g, game in (("ats", "ATS"), ("ets2", "ETS2")):
@@ -100,12 +107,12 @@ def events(a, b):
             continue
         r = taxes.year_return(y)
         if r["ended"] and not r["filed"]:
-            add(a, f"Company tax {y}", -r["tax"], "tax", "owed: file the return on the Finance page", "/finance#taxes")
+            add(a, f"Company tax {y}", -r["tax"], "tax", "owed: file the return on the Finance page", "/finance#taxes", hand="now")
     jan1 = dt.datetime(year + 1, 1, 1).timestamp()
     if a <= jan1 < b:
         r = taxes.year_return(year)
         add(jan1, f"Company tax {year} (estimate)", -r["tax"], "tax",
-            f"{r['rate']:g}% of the profit so far; paid when the return is filed", "/finance#taxes")
+            f"{r['rate']:g}% of the profit so far; paid when the return is filed", "/finance#taxes", hand="later")
     out.sort(key=lambda e: (e["t"], e["amount"] is None, e["amount"] or 0))
     return out
 
@@ -152,12 +159,59 @@ def calendar(days=30, now=None):
             "money_in": round(sum(e["amount"] for e in evs if (e["amount"] or 0) > 0), 2)}
 
 
-@bp.route("/money-calendar")
+def bills(cal):
+    """The company's payments out of calendar(), the overdue ones first, with the amounts positive."""
+    out = [dict(e, amount=-e["amount"]) for d in cal["days"] for e in d["events"] if (e["amount"] or 0) < 0]
+    return sorted(out, key=lambda e: (not e["late"], e["t"]))
+
+
+@bp.route("/money-calendar", endpoint="old_page")
 @login_required(role="admin")
+def old_page():
+    return page()
+
+
+@bp.route("/bills/pay", methods=["POST"])
+@login_required
+def pay():
+    """The Pay buttons. What's paid is worked out again here, so a bill that changed meanwhile is never paid twice."""
+    from . import creditcard, economy, house, moneypage, personal_loans, yearlytax
+    uid, what, n = user()["id"], request.form.get("what", ""), request.form.get("id", "")
+    n = int(n[:12]) if n.isdecimal() else 0
+    if what == "company":
+        if not can("owner"):
+            abort(403)
+        kind, text = economy.pay_off_loan(uid, n)
+        flash(text, kind)
+    elif what in ("card", "tax", "loan", "house"):
+        bank.process()
+        with bank.lock:
+            if what == "card":
+                now = time.time()
+                bill = next((e["pay"] for e in moneypage.my_bills(uid, now, now + 90 * DAY) if e["pay"] and e["pay"][0] == "card"), None)
+                ok, text = creditcard.pay(uid, bill[3]) if bill else (False, "That bill is already paid.")
+            else:
+                ok, text = yearlytax.pay(uid, n) if what == "tax" else personal_loans.payoff(uid, n) if what == "loan" else house.payoff(uid)
+        flash(text, "success" if ok else "error")
+    else:
+        abort(400)
+    days = request.form.get("days", "")
+    return redirect(url_for("moneycal.page", days=days if days in {str(d) for d, _l in RANGES} else None))
+
+
+@bp.route("/bills")
+@login_required
 def page():
+    from . import economy, moneypage
+    bank.process()
     days = request.args.get("days", "30")
     days = int(days) if days.isdecimal() and int(days) in dict(RANGES) else 30
+    now = time.time()
+    mine = moneypage.my_bills(user()["id"], now, _midnight(now) + days * DAY)
+    if not perms.has("finance"):
+        return render_template("bills.html", mine=mine, cal=None, days=days, ranges=RANGES, payoff={})
     cal = calendar(days)
+    payoff = {r["id"]: r["payoff"] for r in economy.with_payoff(db.q("SELECT * FROM loans WHERE status='active'"))}
     shown = [d for i, d in enumerate(cal["days"])
              if d["events"] or i == 0 or d is cal["short"] or d is cal["bare_short"]]
-    return render_template("money_calendar.html", cal=cal, shown=shown, days=days, ranges=RANGES)
+    return render_template("bills.html", mine=mine, ours=bills(cal), payoff=payoff, cal=cal, shown=shown, days=days, ranges=RANGES)

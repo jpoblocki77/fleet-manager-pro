@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_macros.html" import stat %}
+{% block title %}Money{% endblock %}
+{% macro months(rows, note) %}<div class="card flush"><div class="card-head pad"><h2>In and out</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Month</th><th class="num">In</th><th class="num">Out</th><th class="num">Left over</th></tr></thead><tbody>
+  {% for label, m in rows %}<tr><td>{{ label }}</td><td class="num">{{ m['in']|money }}</td><td class="num">{{ m.out|money }}</td><td class="num {{ 'neg' if m.left < 0 else 'pos' if m.left > 0 }}">{{ m.left|money }}</td></tr>{% endfor %}</tbody></table></div>
+  <p class="small muted" style="padding:0 18px 14px;margin:8px 0 0">{{ note }}</p></div>{% endmacro %}
+{% macro bills(x, own) %}<div class="card flush"><div class="card-head pad"><h2>Next bills</h2>{% if x.bills %}<span class="right small muted">{{ x.total|money }} in {{ DAYS }} days</span>{% endif %}</div>
+  {% if x.bills %}<div class="table-wrap"><table><tbody>
+  {% for e in x.bills %}<tr class="bill{{ ' late' if e.late }}"><td style="white-space:nowrap">{% if e.late %}<span class="neg">Overdue</span>{% else %}{{ e.t|dt('%a %b %d') }}{% endif %}</td>
+    <td><a href="{{ e.link }}">{{ e.name }}</a><div class="small muted">{{ e.note }}{% if own %}{{ ', ' if e.note }}{{ 'paid automatically' if e.auto else 'not paid automatically' }}{% endif %}</div></td><td class="num">{{ e.amount|money }}</td></tr>{% endfor %}</tbody></table></div>
+  <p class="small muted" style="padding:0 18px 14px;margin:8px 0 0">{% if x.more %}{{ x.more }} more after these. {% endif %}<a href="/bills">{{ 'See and pay your bills' if own else 'See all the bills' }}</a></p>
+  {% else %}<p class="empty">Nothing to pay in the next {{ DAYS }} days.</p>{% endif %}</div>{% endmacro %}
+{% block content %}
+<div class="page-head"><div><h1>Money</h1><p>{% if co %}What the company has and what you have, what came in and went out, and the next bills.{% else %}What you have, what came in and went out, and your next bills.{% endif %}</p></div></div>
+{% if co %}<section id="money-company" style="margin-bottom:26px"><h2 style="margin:0 0 12px">The company</h2>
+{% if co.balance < 0 %}<div class="flash error" id="money-short" style="margin-bottom:16px">The company account is below zero. <a href="/bills#calendar">See what's coming</a></div>
+{% elif co.short %}<div class="flash warn" id="money-short" style="margin-bottom:16px">The company account is heading below zero on {{ co.short.t|dt('%a %b %d') }}. <a href="/bills#calendar">See what's coming</a></div>{% endif %}
+<div class="grid g3" style="gap:16px;margin-bottom:16px">
+  {{ stat('Company account', co.balance|money) }}
+  {{ stat('Set aside', co.aside|money, 'Investments and the reserve') }}
+  {{ stat('Owed on loans', co.owed|money) }}
+</div>
+<div class="grid g2" style="gap:16px">{{ months(co.months, "Loans taken out, investments and cargo bought to sell aren't counted.") }}{{ bills(co, false) }}</div>
+<p class="small" style="margin:12px 0 0"><a href="/finance">Finance</a> · <a href="/income">Income</a> · <a href="/expenses">Expenses</a> · <a href="/bills">Bills</a></p></section>{% endif %}
+<section id="money-mine">{% if co %}<h2 style="margin:0 0 12px">Your own</h2>{% endif %}
+{% if me.balance < 0 %}<div class="flash warn" style="margin-bottom:16px">Your bank account is below zero. Your next pay covers it.</div>{% endif %}
+<div class="grid g4" style="gap:16px;margin-bottom:16px">
+  {{ stat('Bank account', me.balance|money) }}
+  {{ stat('Savings', me.savings|money, 'and ' ~ me.retirement|money ~ ' for retirement' if me.retirement else '') }}
+  {{ stat('Next payday', me.pending|money, me.payday|dt('%a %b %d')) }}
+  {{ stat('You owe', me.owed|money, 'and ' ~ me.mortgage|money ~ ' on the house' if me.mortgage else 'Loans and credit card') }}
+</div>
+<div class="grid g2" style="gap:16px">{{ months(me.months, "Money you move between your own accounts isn't counted. What you buy with your card counts when you buy it.") }}{{ bills(me, true) }}</div>
+<p class="small" style="margin:12px 0 0"><a href="/bank">My Bank</a> · <a href="/bills">Bills</a> · <a href="/household">Household</a> · <a href="/retirement">Retirement</a></p></section>
+{% endblock %}
