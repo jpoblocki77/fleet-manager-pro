@@ -155,7 +155,7 @@ GUIDES = {
     ],
     "my_garage": [
         "Buy a vehicle from this week's ads. The list changes every Friday, and a vehicle someone buys is gone.",
-        "Restore it in four stages: engine, body, paint and interior. You pay for a stage when you start it, and it takes 5 real days. Work on one vehicle at a time.",
+        "Restore it in four stages: engine, body, paint and interior. You pay for a stage when you start it, and it takes 2 real days. The next one waits until you start it. Work on one vehicle at a time.",
         "Now and then a stage has a hidden problem and costs half as much again. You see that before you pay.",
         "Sell it whenever nobody is working on it. You only learn what it's really worth once it's finished: up to 25% more or less than usual.",
         "A home you live in has room: 1 for a mobile home or condo, 3 for a family house, 6 for a ranch. Otherwise you rent one storage spot.",

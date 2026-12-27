@@ -27,8 +27,8 @@
     {% if mine and not v.working %}<div class="row" style="gap:8px;flex-wrap:wrap">
       {% if not v.done %}<form method="post" action="/my-garage/{{ v.id }}/work">{{ csrf() }}<button class="btn sm primary"{% if g.busy %} disabled title="One vehicle at a time"{% endif %}>{{ v.now }}: {{ v.cost|money(2) }}</button></form>{% endif %}
       <form method="post" action="/my-garage/{{ v.id }}/sell">{{ csrf() }}<button class="btn sm" data-confirm="Sell the {{ v.name }} for {{ v.value|money(2) }}?">Sell</button></form></div>{% endif %}</div>
-    <div class="bar navy" style="margin:8px 0 4px" role="img" aria-label="{{ v.stage }} of {{ stages|length }} stages done"><i style="width:{{ (v.stage / stages|length * 100)|round }}%"></i></div>
-    <div class="small muted">{{ v.stage }} of {{ stages|length }} stages done.{% if not v.done and not v.working and v.problem %} <span class="neg">The {{ v.now|lower }} has a hidden problem, so it costs half as much again.</span>{% endif %}</div></div>{% endfor %}</div>{% endif %}
+    <div class="bar navy" style="margin:8px 0 4px" role="img" aria-label="{{ v.stage }} of {{ stages|length }} stages done"><i style="width:{{ v.bar }}%"></i></div>
+    <div class="small muted">{{ v.stage }} of {{ stages|length }} stages done.{% if v.working %} The {{ v.now|lower }} is done on {{ v.work_until|dt('%A, %b %d at %H:%M') }}.{% if mine and v.stage + 1 < stages|length %} Then you start and pay for the next stage.{% endif %}{% endif %}{% if not v.done and not v.working and v.problem %} <span class="neg">The {{ v.now|lower }} has a hidden problem, so it costs half as much again.</span>{% endif %}</div></div>{% endfor %}</div>{% endif %}
 
 {% if mine and on %}<div class="card" id="mg-ads" style="margin-bottom:16px"><h2>For sale this week</h2>
   <p class="small muted">Bank balance {{ balance|money(2) }}, savings {{ saved|money(2) }}. New ads on {{ until|dt('%A, %b %d') }}.</p>

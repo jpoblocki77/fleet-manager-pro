@@ -3,7 +3,7 @@ trucks, garages or repair shop. Off until the Owner turns it on (Settings, Econo
 
 * The ads change every Friday and are the same for everyone; a vehicle that's bought is gone. Prices follow "Household
   costs x" and are written on the vehicle when it's bought, so changing that setting later never makes a profit.
-* Restoring takes four stages of STAGE_DAYS, each paid when it starts, one vehicle at a time. About one stage in five
+* Restoring takes four stages of STAGE_DAYS real days, each paid when it starts, one vehicle at a time. About one stage in five
   turns out to have a problem and costs PROBLEM times as much; that shows once the stage is next, before it's paid.
 * A finished vehicle is worth its usual price give or take SPREAD. How it turned out is only known when it's finished.
   The numbers are set so restoring pays a little on average, far less than driving, and often loses.
@@ -36,7 +36,7 @@ KINDS = {
 }
 ADS = ("bike", "bike", "pickup", "pickup", "muscle", "rig")     # this week's ads
 STAGES = ("Engine", "Body", "Paint", "Interior")
-STAGE_DAYS = 5
+STAGE_DAYS = 2
 PROBLEM_CHANCE, PROBLEM = 0.2, 1.5
 SPREAD = 0.25                           # a finished vehicle is worth this much more or less than usual
 AD_SPREAD = 0.05                        # and an ad asks this much more or less
@@ -59,6 +59,10 @@ CREATE TABLE IF NOT EXISTS hobby_bills (user_id INTEGER PRIMARY KEY REFERENCES u
 def init():
     db.conn().executescript(SCHEMA)
     db.conn().commit()
+    if db.setting("my_garage_days", "5") != str(STAGE_DAYS):          # a stage took 5 days before 2.2.52: one under way is shortened too
+        db.ex("UPDATE hobby_vehicles SET work_until=work_until-? WHERE work_until IS NOT NULL",
+              ((int(db.setting("my_garage_days", "5")) - STAGE_DAYS) * DAY,))
+        db.set_setting("my_garage_days", str(STAGE_DAYS))
 
 
 def enabled():
@@ -139,6 +143,8 @@ def _dress(r):
     n = r["stage"]
     v = dict(r, type=KINDS[r["kind"]][0] if r["kind"] in KINDS else r["kind"], done=n >= len(STAGES), value=value(r),
              put_in=round(r["price"] + r["spent"], 2), working=bool(r["work_until"]), now=STAGES[n] if n < len(STAGES) else "")
+    part = min(1.0, max(0.0, 1 - (r["work_until"] - time.time()) / (STAGE_DAYS * DAY))) if v["working"] else 0
+    v["bar"] = round((n + part) / len(STAGES) * 100)
     if not v["done"]:
         v["cost"], v["problem"] = stage_cost(r, n), problem(r, n)
     return v
@@ -201,7 +207,7 @@ def work(uid, vid):
         economy.post("hobby", -cost, f"My Garage #{vid}: {r['name']}, {what}", account="driver", user_id=uid)
         db.update("hobby_vehicles", vid, spent=round(r["spent"] + cost, 2), work_until=now + STAGE_DAYS * DAY)
         db.audit(uid, "my garage", f"#{vid} {what}: {cost:.2f}")
-    return True, f"Work on the {what} has started: {_cur(cost)}. It's done in {STAGE_DAYS} days."
+    return True, f"Work on the {what} has started: {_cur(cost)}. It's done in {STAGE_DAYS} real days."
 
 
 def sell(uid, vid):
