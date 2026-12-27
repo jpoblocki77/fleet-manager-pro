@@ -107,7 +107,7 @@
       <button class="btn sm">Comment</button></form>{% endif %}
     <h3 style="margin-top:16px">Timeline</h3>
     <ul class="feed">{% for e in events %}
-      <li><span class="ic">{{ {'started':'🚚','delivered':'✅','cancelled':'❌','fine':'🚨','toll':'🛣️','ferry':'⛴️','train':'🚆','refuel':'⛽','adblue':'💧','lost':'⚠️','abandoned':'⛔','inspection':'🚔','weigh':'⚖️','theft':'🦹','breakdown':'🔧'}.get(e.kind, '•') }}</span>
+      <li><span class="ic">{{ {'started':'🚚','delivered':'✅','cancelled':'❌','fine':'🚨','toll':'🛣️','ferry':'⛴️','train':'🚆','refuel':'⛽','adblue':'💧','lost':'⚠️','abandoned':'⛔','inspection':'🚔','weigh':'⚖️','theft':'🦹','breakdown':'🔧','drop':'📦'}.get(e.kind, '•') }}</span>
         <div><b style="text-transform:capitalize">{{ e.kind }}</b> <span class="muted">{{ e.detail }}</span><div class="small faint">{{ e.created_at|dt('%b %d %H:%M:%S') }}</div></div>
         {% if e.amount and money %}<span class="right" style="margin-left:auto">{{ e.amount|money }}</span>{% endif %}</li>
     {% else %}<li class="muted">No events recorded.</li>{% endfor %}</ul>
@@ -184,7 +184,7 @@ const c = document.getElementById("trail");
 if (c && pts.length > 1) {
   const m = FMP.WorldMap(c);
   const dest = {{ (j.destination_city or "")|tojson }};
-  const ICON = { fine: "🚨", toll: "🛣️", ferry: "⛴️", train: "🚆", refuel: "⛽", adblue: "💧", inspection: "🚔",
+  const ICON = { drop: "📦", fine: "🚨", toll: "🛣️", ferry: "⛴️", train: "🚆", refuel: "⛽", adblue: "💧", inspection: "🚔",
                  harsh_brake: "🛑", speeding: "⚡", collision: "💥", idle: "⏸️", weigh: "⚖️", theft: "🦹", breakdown: "🔧" };
   const imp = document.body.dataset.units === "imperial";
   const t0 = pts[0].t, t1 = pts[pts.length - 1].t, span = Math.max(1, t1 - t0);

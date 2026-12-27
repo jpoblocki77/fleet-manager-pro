@@ -34,6 +34,7 @@ MARKS = {
     "home_paid_off": (15, "Mortgage paid in full"),
     "card_paid": (4, "Credit card paid on time"),
     "card_missed": (-20, "Credit card payment missed"),
+    "tax_missed": (-20, "Income tax not paid in time"),
 }
 MIN_APR = 0.9
 

@@ -29,7 +29,7 @@
     {% if mine %}<form method="post" action="/night-school/drop">{{ csrf() }}<button class="btn sm" data-confirm="Drop out? You don't get any money back.">Drop out</button></form>{% endif %}</div>
   <p class="small">When you pass: {{ c.perk }}.</p>
   <div class="bar navy" role="img" aria-label="{{ c.pct }}% of the course done"><i style="width:{{ c.pct }}%"></i></div>
-  {% if not c.ready %}<p class="small muted" style="margin:6px 0 0">The exam opens {{ c.ends_at|dt('%A, %b %d') }}.</p>
+  {% if not c.ready %}<p class="small muted" style="margin:6px 0 0">The exam opens {{ c.opens }}.</p>
   {% elif c.retake %}<p style="margin:10px 0">{{ 'You' if mine else 'They' }} didn't pass last time.</p>{% if mine %}<form method="post" action="/night-school/retake">{{ csrf() }}<button class="btn primary">Pay {{ again|money(2) }} to try again</button></form>{% endif %}
   {% else %}<p style="margin:10px 0">The course is over and the exam is open. It takes {{ need }} of {{ asked }} questions.</p>{% if mine %}<a class="btn primary" href="/night-school/exam">Take the exam</a>{% endif %}{% endif %}
   {% if mine %}<h3 style="margin:18px 0 4px">Study notes</h3><ul class="ns-notes">{% for n in c.notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}</div>{% endif %}
@@ -38,8 +38,8 @@
   {% for p in s.passed %}<li><span><b>{{ p.icon }} {{ p.name }}</b><br><span class="small muted">{{ p.perk }}</span></span><span class="small muted" style="margin-left:auto">{{ p.closed_at|dt('%b %d, %Y') }}</span></li>{% endfor %}</ul></div>{% endif %}
 
 {% if mine and on and s.offers and not s.now %}<div class="card" id="ns-offers"><h2>Courses</h2>
-  <p class="small muted">Bank balance {{ balance|money(2) }}, savings {{ saved|money(2) }}. One course at a time.</p>
-  <div class="ns-grid">{% for o in s.offers %}<div class="ns-offer"><b>{{ o.icon }} {{ o.name }}</b><span class="cost">{{ o.price|money }}</span><span class="small muted">{{ o.weeks }} weeks</span><span class="small">{{ o.perk }}</span>
+  <p class="small muted">Bank balance {{ balance|money(2) }}, savings {{ saved|money(2) }}. One course at a time. Each takes {{ days }} game days, and never more than {{ days }} real days.</p>
+  <div class="ns-grid">{% for o in s.offers %}<div class="ns-offer"><b>{{ o.icon }} {{ o.name }}</b><span class="cost">{{ o.price|money }}</span><span class="small">{{ o.perk }}</span>{% if o.off %}<span class="small muted">This company has {{ o.off }} turned off, so it won't help you yet.</span>{% endif %}
     <form method="post" action="/night-school/enroll">{{ csrf() }}<input type="hidden" name="course" value="{{ o.key }}"><button class="btn sm" data-confirm="Start {{ o.name }} for {{ o.price|money(2) }}?">Enroll</button></form></div>{% endfor %}</div></div>
 {% elif not s.now and not s.passed %}<div class="card"><p class="empty">No courses.</p></div>{% endif %}
 {% endif %}

@@ -203,6 +203,8 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     app.register_blueprint(creditcard.bp)
     from . import nightschool               # courses that give a driver a lasting perk
     app.register_blueprint(nightschool.bp)
+    from . import yearlytax                 # one income tax bill a year, and the calculator
+    app.register_blueprint(yearlytax.bp)
     from . import family                    # a driver's pets, partner and kids
     app.register_blueprint(family.bp)
     from . import servermsg                 # messages from the makers of the program

@@ -53,9 +53,9 @@ def _cur(v):
     return f"{db.setting('currency', '$')}{v:,.2f}"
 
 
-def price(trip):
-    from . import household
-    return round(BY_KEY[trip][3] * household.scale(), 2)
+def price(trip, uid=None):
+    from . import household, nightschool
+    return round(BY_KEY[trip][3] * household.scale() * nightschool.less(uid, "travel", nightschool.TRIP_OFF), 2)
 
 
 def _dress(r):
@@ -95,7 +95,7 @@ def book(uid, trip, start, use_pto=False):
     _, name, days, _, _ = BY_KEY[trip]
     b = a + _dt.timedelta(days=days - 1)
     with bank.lock:
-        cost = price(trip)
+        cost = price(trip, uid)
         have = round(bank.balance(uid) + max(0.0, savings.balance(uid)), 2)
         on_card = creditcard.can(uid, cost, "vacation")
         if have + 0.001 < cost and not on_card:
@@ -187,7 +187,7 @@ def page():
             abort(403)
     uid, today = who["id"], _dt.date.today()
     return render_template(
-        "vacations.html", who=who, mine=uid == me["id"], on=enabled(), trips=[(t[0], t[1], t[2], price(t[0])) for t in TRIPS],
+        "vacations.html", who=who, mine=uid == me["id"], on=enabled(), trips=[(t[0], t[1], t[2], price(t[0], uid)) for t in TRIPS],
         booked=booked(uid), shelf=souvenirs(uid), balance=bank.balance(uid), saved=savings.balance(uid), pto_days=pto.balance(uid),
         first=(today + _dt.timedelta(days=1)).isoformat(), last=(today + _dt.timedelta(days=AHEAD)).isoformat())
 

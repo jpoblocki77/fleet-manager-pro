@@ -59,7 +59,8 @@ def clean_agent_frame(frame):
     vals["game"] = GAMES.get(vals["game_id"], "unknown")
     vals.update(reader.derive(vals, trailers))
     subs = [s[:64] for s in frame.get("substances", []) if isinstance(s, str)][:25]
-    return {"values": vals, "trailers": trailers, "substances": subs}
+    from . import multidrop
+    return {"values": vals, "trailers": trailers, "substances": subs, "multidrop": multidrop.clean(frame.get("multidrop"))}
 
 
 def _csv_cell(v):

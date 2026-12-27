@@ -1,7 +1,8 @@
 """Taxes.
 
   * Income tax: a share of each payday (income_tax_pct, Settings > Economy, 0 = none) is withheld from the driver's
-    bank account right after the pay goes in. Pay slips and the driver's yearly tax summary show it.
+    bank account right after the pay goes in. Pay slips and the driver's yearly tax summary show it. With
+    income_tax_yearly on nothing is withheld: each driver gets a bill once a year instead (yearlytax.py).
   * Company tax: once a year has ended the Owner files the company's return on the Finance page. The tax is
     company_tax_pct of the year's profit (income less costs, leaving out starting capital, loans and loan repayments).
     A loss pays nothing.
@@ -37,8 +38,18 @@ def init():
     db.conn().commit()
 
 
-def income_rate():
+def income_rate(yearly=None):
+    """The company's income tax rate: the yearly bill's when that's on, else what each payday loses."""
+    from . import yearlytax
+    if yearly if yearly is not None else yearlytax.enabled():
+        return yearlytax.RATE
     return max(0.0, min(60.0, db.setting_f("income_tax_pct", 0.0)))
+
+
+def rate_for(uid, at=None, yearly=None):
+    """The rate for one member: a little less once they've passed the tax course at night school."""
+    from . import nightschool
+    return round(income_rate(yearly) * nightschool.less(uid, "taxes", nightschool.TAX_OFF, at), 2)
 
 
 def company_rate():
@@ -47,12 +58,17 @@ def company_rate():
 
 def process(now=None):
     """Withhold income tax from the paydays not seen yet. Every payday is looked at once, taxed or not."""
-    from . import cdl, retirement
-    rate = income_rate()
+    from . import cdl, retirement, yearlytax
+    yearly = yearlytax.enabled()
     with bank.lock:
         for r in db.q("SELECT l.id, l.user_id, l.amount, l.created_at FROM ledger l LEFT JOIN tax_paid t ON t.ledger_id=l.id "
                       "WHERE l.account='driver' AND l.category='payday' AND l.amount>0 AND l.user_id IS NOT NULL "
                       "AND t.ledger_id IS NULL ORDER BY l.id"):
+            if yearly:                                      # nothing withheld: it counts toward the year's bill
+                db.insert("tax_paid", ledger_id=r["id"], user_id=r["user_id"], gross=r["amount"], tax=0.0, created_at=r["created_at"],
+                          bill_id=None if r["user_id"] in cdl.SIMULATED else yearlytax.year_of(r["user_id"], now))
+                continue
+            rate = rate_for(r["user_id"], r["created_at"])
             taxable = r["amount"] - retirement.own_for(r["id"])        # a retirement contribution goes in before tax
             tax = round(taxable * rate / 100, 2) if r["user_id"] not in cdl.SIMULATED else 0.0
             db.insert("tax_paid", ledger_id=r["id"], user_id=r["user_id"], gross=r["amount"], tax=tax, created_at=r["created_at"])
@@ -87,6 +103,7 @@ def summary(uid, year):
     from . import perdiem
     return {"year": year, "rows": rows, "gross": gross, "tax": tax, "net": round(gross - ret - tax, 2), "loads": loads,
             "retirement": ret,
+            "bills": db.q("SELECT ended_at, paid_at, tax+late paid FROM income_tax_years WHERE user_id=? AND status='paid' AND tax>0 AND paid_at>=? AND paid_at<? ORDER BY paid_at", (uid, a, b)),
             "per_diem": perdiem.year_total(uid, year),
             "rate": round(tax / gross * 100, 1) if gross else 0.0, "current": year == dt.date.today().year}
 

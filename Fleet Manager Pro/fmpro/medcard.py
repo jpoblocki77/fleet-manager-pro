@@ -90,7 +90,7 @@ def hold_text(uid):
 
 def info(uid):
     """Everything the page needs: the card, whether an exam can be booked now, and what it costs."""
-    from . import household
+    from . import household, nightschool
     c, left = card(uid), days_left(uid)
     ends = c["days"] if c else None
     valid, short = ends is not None and ends >= 0, bool(c and c["result"] == SHORT)
@@ -98,7 +98,7 @@ def info(uid):
     if valid:
         opens = ends - (SHORT_DAYS - RECHECK_DAYS if short else RENEW)
         opens = opens if opens > 0 else None
-    price = max(0.0, db.setting_f("medcard_cost", 120)) * (0.5 if short else 1)
+    price = max(0.0, db.setting_f("medcard_cost", 120)) * (0.5 if short else 1) * nightschool.less(uid, "health", nightschool.HEALTH_OFF)
     plan = household.picks(uid)["medical"]
     covered = 0 if company_pays() else COVERED.get(plan, 0)
     return {"card": c, "valid": valid, "short": short, "ends": ends, "left": left, "deadline": grace_end(uid), "opens": opens,

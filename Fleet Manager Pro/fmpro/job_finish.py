@@ -169,6 +169,10 @@ def deliver(jid, by, manager, revenue, km, from_save, auto=False, reopen=False):
             return None
         if km is None:
             km = j["driven_km"] or j["planned_km"] or 0
+        from . import multidrop
+        too_much = bool(j["income"]) and revenue > j["income"] * 2 + 1000
+        if from_save:                       # the save's delivery is the last stop; the ones before were paid on the way
+            revenue += multidrop.paid(jid)
         db.update("jobs", jid, status="delivered", revenue=round(revenue, 2), driven_km=round(km, 2),
                   finished_at=now, reviewed_by=by if manager else None)
         who = economy.user_name(by)
@@ -187,7 +191,6 @@ def deliver(jid, by, manager, revenue, km, from_save, auto=False, reopen=False):
                   "AND (job_id=? OR (job_id IS NULL AND status='open'))", (now, jid, j["contract_id"], jid))
         elif j["contract_id"]:
             db.update("contracts", j["contract_id"], status="completed", completed_at=now, job_id=jid)
-        too_much = bool(j["income"]) and revenue > j["income"] * 2 + 1000
         hold = not manager and (not from_save or too_much or db.setting("require_manual_approval") == "1")
         if hold:
             db.update("jobs", jid, status="pending_review",

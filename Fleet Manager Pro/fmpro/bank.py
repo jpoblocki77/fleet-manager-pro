@@ -116,6 +116,8 @@ def process(now=None):
     from . import retirement
     retirement.process(now)                         # the retirement contribution comes out before tax
     taxes.process(now)                              # income tax on the pay just paid
+    from . import yearlytax
+    yearlytax.process(now)                          # tax years that ended, and yearly bills nobody paid
     perdiem.process(now)                            # the week's per diem (not taxed)
     from . import insurance
     insurance.process_premiums(now)                 # the company's weekly truck insurance

@@ -175,6 +175,7 @@ TABLES = {
     "share_quarters": (SKIP, {}),
     "sponsorships": (SKIP, {}),
     "tax_paid": (SKIP, {}),
+    "income_tax_years": (SKIP, {}),
     "tax_returns": (SKIP, {}),
     "tender_bids": (SKIP, {}),
     "tender_loads": (SKIP, {}),

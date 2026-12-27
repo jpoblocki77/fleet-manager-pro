@@ -3,7 +3,7 @@
 * Their driver credit score (drivercredit.py) sets the limit and the interest: TERMS, looked up each time, so a better
   score helps at once. Limits follow "Household costs x", like the prices of what goes on the card.
 * They choose what goes on it (USES). It's used when there's room for the whole amount; otherwise the bank account pays
-  as before.
+  as before. The yearly income tax isn't a tick: its page has a button that puts all of it, or what fits, on the card.
 * A statement comes every STATEMENT_WEEKS Fridays, due GRACE_WEEKS Fridays later. Paid in full by then, it costs
   nothing. What's left of it is charged four weeks' interest. Paying at least the minimum raises the credit score;
   less is a missed payment: a late fee, a lower score, and nothing new goes on the card until the missed part is paid.
@@ -111,11 +111,22 @@ def charge(uid, amount, use, text, ref=""):
     follows to take. Call with bank.lock held. Returns True when it did."""
     if not can(uid, amount, use):
         return False
+    put(uid, amount, use, text, ref)
+    return True
+
+
+def room(uid):
+    """What can still go on the card now: 0 without one, or while a missed payment holds it."""
+    c = card(uid) if enabled() else None
+    return round(max(0.0, terms(uid)[0] - c["balance"]), 2) if c and c["past_due"] < 0.01 else 0.0
+
+
+def put(uid, amount, use, text, ref=""):
+    """The charge itself, once it's known to fit. Call with bank.lock held."""
     amount = round(amount, 2)
     db.ex("UPDATE credit_cards SET balance=ROUND(balance+?,2) WHERE user_id=?", (amount, uid))
     _line(uid, use, text, amount, ref)
     economy.post("credit card", amount, f"On your credit card: {text}", account="driver", user_id=uid)
-    return True
 
 
 def refund(uid, ref, amount):

@@ -110,12 +110,14 @@ def owns_home(uid):
 
 def bills(uid):
     """[{item, name, option, cost}] this week, scaled, and the total."""
-    from . import family, house
+    from . import family, house, nightschool
     s, p, out, own = scale(), picks(uid), [], house.lives_in(uid)
     for k, name, opts in ITEMS:
         o = next(o for o in opts if o[0] == p[k])
         if k == "home" and own:
             o = ("own", house.name(own), 0)                 # their own home: the mortgage takes the bill's place
+        if k == "food" and nightschool.has(uid, "cooking"):
+            o = (o[0], f"{o[1]}, {nightschool.FOOD_OFF}% off from the cooking course", o[2] * nightschool.less(uid, "cooking", nightschool.FOOD_OFF))
         out.append({"item": k, "name": name, "option": o[1], "cost": round(o[2] * s, 2)})
     out += family.bill_lines(uid, s)                        # the pets, partner and kids
     return out, round(sum(b["cost"] for b in out), 2)

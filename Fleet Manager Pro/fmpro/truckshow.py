@@ -69,6 +69,12 @@ def _price(v):
     return round(v * max(0.05, household.scale()), 2)
 
 
+def _shine(uid, v):
+    """The price of detailing or chrome for this member: less once they've passed the course."""
+    from . import nightschool
+    return round(_price(v) * nightschool.less(uid, "detailing", nightschool.SHINE_OFF), 2)
+
+
 # ------------------------------------------------------------------------------------------------ the show and its entrants
 def next_show(now=None):
     """{"at", "city"} of the next show: the first Saturday of the month, noon."""
@@ -100,7 +106,7 @@ def vehicles(uid):
     out += [dict(kind="hobby", id=h["id"], label=h["name"], chrome=h["chrome"], condition=float(CONDITION)) for h in mygarage.finished(uid)]
     for v in out:
         v["key"] = f"{v['kind']}-{v['id']}"
-        v["next"] = {"name": CHROME[v["chrome"]][0], "cost": _price(CHROME[v["chrome"]][1])} if v["chrome"] < len(CHROME) else None
+        v["next"] = {"name": CHROME[v["chrome"]][0], "cost": _shine(uid, CHROME[v["chrome"]][1])} if v["chrome"] < len(CHROME) else None
         v["has"] = [n for n, _ in CHROME[:v["chrome"]]]
     return out
 
@@ -173,7 +179,7 @@ def detail(uid):
             return False, "Enter a show first."
         if e["detail"] is not None:
             return False, "It's already booked for detailing."
-        cost = _price(DETAILING)
+        cost = _shine(uid, DETAILING)
         why = _pay(uid, cost, f"Detailing for the {e['city']} show: {e['label']}")
         if why:
             return False, why
@@ -267,7 +273,7 @@ def page():
             abort(403)
     uid = who["id"]
     return render_template("truck_show.html", who=who, mine=uid == me["id"], on=enabled(), s=info(uid), show=next_show(), cars=vehicles(uid),
-                           fee=_price(ENTRY), detailing=_price(DETAILING), prizes=[_price(p) for p in PRIZES], P={"condition": CONDITION, "detail": DETAIL,
+                           fee=_price(ENTRY), detailing=_shine(uid, DETAILING), prizes=[_price(p) for p in PRIZES], P={"condition": CONDITION, "detail": DETAIL,
                            "chrome": CHROME_EACH, "luck": LUCK, "steps": len(CHROME)}, medals=MEDALS, rivals=RIVALS, balance=bank.balance(uid), saved=savings.balance(uid))
 
 

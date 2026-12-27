@@ -7,7 +7,7 @@ import threading
 import time
 import urllib.request
 
-from .. import bank, cdl, compliance, db, economy, fuel_prices, insurance, tracelog
+from .. import bank, cdl, compliance, db, economy, fuel_prices, insurance, multidrop, tracelog
 from . import fluids, reader
 
 jlog = logging.getLogger("fmpro.jobs")
@@ -72,6 +72,8 @@ class JobTracker:
         self.inspect_at = None       # fraction of the route where a planned roadside inspection happens
         self.pretrip_due = None      # (job id, game-minute the load started, game): pre-trip report still to come
         self._pretrip_t = 0
+        self.trip = None             # the Multi Drop Plugin's trip with this frame (multidrop.py)
+        self._trip_seen = None
 
     # ------------------------------------------------------------ entry point
     def feed(self, frame):
@@ -89,6 +91,7 @@ class JobTracker:
                 self.seen_idle = True
             self.demo = bool(frame.get("demo"))
             now = time.time()
+            self.trip = frame.get("multidrop")
             # Switched to the other game: that game's open job waits (it isn't abandoned); switching back resumes it.
             if self.job_id and v["game"] in ("ats", "ets2") and v["game"] != self._job_game():
                 self.flush()
@@ -164,6 +167,7 @@ class JobTracker:
             if not first:
                 self._events(v)
             self._confirm_refuel(v, now)
+            self._drops(v, now)
             self._finish(v, now)
             self.prev = v
             self.last_t = None if v["paused"] else now
@@ -329,6 +333,10 @@ class JobTracker:
                          "AND COALESCE(game,'ats')=? ORDER BY id DESC LIMIT 1",
                          (self.user_id, v["cargo_id"], v["destination_city"], v["source_city"],
                           v["job_starting_time"], v["job_starting_time"], v["game"]))
+            if not row and self.trip and v["job_starting_time"]:     # a multidrop trip's cargo may have changed at a stop
+                row = db.one("SELECT * FROM jobs WHERE user_id=? AND status='in_progress' AND source_city=? AND game_time_start=? "
+                             "AND COALESCE(game,'ats')=? ORDER BY id DESC LIMIT 1", (self.user_id, v["source_city"], v["job_starting_time"], v["game"]))
+                row = row if row and multidrop.belongs(row, self.trip) else None
             if row:
                 self.job_id = row["id"]
                 jlog.info("driver #%s: picked up open job #%s again (%s %s -> %s)", self.user_id, row["id"], v["cargo"],
@@ -622,12 +630,27 @@ class JobTracker:
                              round(p["base"] / cap * 100) if cap else None, round(v["fuel"] / cap * 100) if cap else None,
                              v["game_time_abs"])
 
+    def _drops(self, v, now):
+        """The Multi Drop Plugin's stops done on this job."""
+        if not self.job_id or not self.trip:
+            return
+        seen = (self.job_id, self.trip["done"], tuple(s["pay"] for s in self.trip["stops"]),
+                round((now - self.trip["age"]) / 60))         # when it was logged: the same trip taken again is another
+        if seen == self._trip_seen:
+            return
+        try:
+            multidrop.follow(db.one("SELECT id, user_id, started_at FROM jobs WHERE id=?", (self.job_id,)), self.trip, v["x"], v["z"], now)
+            self._trip_seen = seen
+        except Exception:  # noqa: BLE001  # a stop must never stop the tracker
+            jlog.exception("driver #%s: multidrop stop not recorded", self.user_id)
+
     def _finish(self, v, now):
         dsig = delivered_sig(v)
         if v["job_delivered"] and dsig != self.sig.get("delivered"):
             if self.job_id:
                 self.flush(v["odometer"])
-                db.update("jobs", self.job_id, status="delivered", revenue=v["job_delivered_revenue"],
+                stops = multidrop.paid(self.job_id)          # the game's result only has what the last stop paid
+                db.update("jobs", self.job_id, status="delivered", revenue=round(v["job_delivered_revenue"] + stops, 2),
                           game_xp=v["job_delivered_earned_xp"], cargo_damage=v["job_delivered_cargo_damage"],
                           driven_km=round(v["job_delivered_distance_km"], 2) or None,
                           autopark=int(v["job_delivered_autopark_used"]),
@@ -636,8 +659,10 @@ class JobTracker:
                                              v["wear_chassis"], v["wear_wheels"]),
                           game_time_end=v["job_finished_time"] or v["game_time_abs"], finished_at=now)
                 self._fix_km()
+                if stops and not self.remote:                # the offer may only have been the last stop's
+                    db.ex("UPDATE jobs SET income=MAX(income, revenue) WHERE id=? AND income>0 AND revenue>income*2+1000", (self.job_id,))
                 db.insert("job_events", job_id=self.job_id, user_id=self.user_id, kind="delivered",
-                          amount=v["job_delivered_revenue"], detail="Delivered", x=v["x"], z=v["z"], created_at=now)
+                          amount=v["job_delivered_revenue"], detail="Last stop delivered" if stops else "Delivered", x=v["x"], z=v["z"], created_at=now)
                 self._close_contract()
                 dest = db.val("SELECT destination_city FROM jobs WHERE id=?", (self.job_id,))
                 problems = self._flag_check(self.job_id)
@@ -686,6 +711,9 @@ class JobTracker:
                 db.insert("job_events", job_id=self.job_id, user_id=self.user_id, kind="cancelled", amount=pen,
                           detail="Job cancelled", created_at=now)
                 economy.post("cancellation", -pen, f"Cancelled job #{self.job_id}", job_id=self.job_id)
+                stops = multidrop.paid(self.job_id)
+                if stops:                                    # the game paid those before it was cancelled
+                    economy.post("freight", stops, f"Stops delivered before job #{self.job_id} was cancelled", job_id=self.job_id)
                 jlog.info("driver #%s: job #%s CANCELLED in the game, penalty %.2f", self.user_id, self.job_id, pen)
                 db.ex("UPDATE contracts SET status='open', job_id=NULL WHERE job_id=?", (self.job_id,))
                 self._hand_back(now)
@@ -999,6 +1027,8 @@ class LocalSampler(threading.Thread):
                                              f"plugin rev {v['plugin_revision']}")
                 self.raw = buf
                 self.frames += 1
+                if mode != "demo":
+                    multidrop.attach(frame)
                 self.hub.ingest(uid, frame, "local")
                 self.error_since = None
             except Exception as e:  # never let the sampler die
@@ -1206,8 +1236,9 @@ def run_agent(server, token, pin="", join=True):
                 flags = tuple(frame["values"][k] for k in flag_keys)
                 if flags != last_flags or time.time() - last_sent >= 0.5:
                     last_flags, last_sent = flags, time.time()
+                    multidrop.attach(frame)
                     body = json.dumps({"frame": {"values": frame["values"], "trailers": frame["trailers"],
-                                                 "substances": frame["substances"]}}).encode()
+                                                 "substances": frame["substances"], "multidrop": frame.get("multidrop")}}).encode()
                     with cond:
                         latest["seq"] += 1
                         latest["body"] = body

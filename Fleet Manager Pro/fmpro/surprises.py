@@ -90,16 +90,26 @@ def hit(uid, kind=None, now=None):
     pick = household.picks(uid)[ins]
     plan = f"{household.option_name(ins, pick)} {household.BY_KEY[ins][0].lower()}"
     with bank.lock:
-        paid = round(max(0.0, min(cost * SHARE[ins][pick] / 100, limit() - year_paid(uid, now))), 2)
+        share, room = cost * SHARE[ins][pick] / 100, max(0.0, limit() - year_paid(uid, now))
+        paid = round(min(share * _skill(uid, ins), room), 2)
+        saved = round(min(share, room) - paid, 2)
         sid = db.insert("surprises", user_id=uid, kind=key, cost=cost, paid=paid, created_at=now)
         economy.post("surprise", -paid, f"{text}: your part of {cur}{cost:,.2f} ({plan})", account="driver", user_id=uid)
         left = bank.balance(uid)
-    covered = round(cost - paid, 2)
+    covered = round(cost - paid - saved, 2)
     msg = f"{text}: {cur}{cost:,.2f}. " + (f"Your {plan} paid {cur}{covered:,.2f}" if covered else f"Your {plan} doesn't cover it")
+    msg += f"; what you learned at night school saved you {cur}{saved:,.2f}" if saved else ""
     msg += f"; {cur}{paid:,.2f} came out of your bank account." if paid else "."
     db.notify(uid, msg + (" That took it below zero." if paid and left < 0 else ""), "/household#hh-surprises", "warning")
     log.info("member #%s: surprise %s, %.2f of %.2f", uid, key, paid, cost)
     return db.one("SELECT * FROM surprises WHERE id=?", (sid,))
+
+
+def _skill(uid, ins):
+    """What the member's part is multiplied by, for what they learned at night school."""
+    from . import nightschool
+    course = {"home_insurance": ("handyman", nightschool.HOME_OFF), "medical": ("health", nightschool.HEALTH_OFF)}.get(ins)
+    return nightschool.less(uid, *course) if course else 1.0
 
 
 def info(uid):
@@ -107,7 +117,7 @@ def info(uid):
     from . import household
     p, names = household.picks(uid), {e[0]: e[2] for e in EVENTS}
     return {"on": enabled(), "limit": limit(), "year": year_paid(uid),
-            "shares": [{"name": household.BY_KEY[k][0], "plan": household.option_name(k, p[k]), "pct": SHARE[k][p[k]]} for k in SHARE],
+            "shares": [{"name": household.BY_KEY[k][0], "plan": household.option_name(k, p[k]), "pct": round(SHARE[k][p[k]] * _skill(uid, k))} for k in SHARE],
             "rows": [dict(r, text=names.get(r["kind"], r["kind"])) for r in
                      db.q("SELECT * FROM surprises WHERE user_id=? ORDER BY id DESC LIMIT 12", (uid,))]}
 

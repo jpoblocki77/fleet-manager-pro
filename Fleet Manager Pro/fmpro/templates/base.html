@@ -76,6 +76,7 @@
         ('/retirement', ep.startswith('retirement.'), 'money', 'Retirement', true, ''),
         ('/household', ep == 'bank.household_page', 'home', 'Household', true, ''),
         ('/house', ep.startswith('house.'), 'home', 'House', S.homes_on == '1', ''),
+        ('/income-tax', ep.startswith('yearlytax.'), 'money', 'Income Tax', S.income_tax_yearly == '1' or (S.income_tax_pct or '0') not in ('0', '0.0'), ''),
         ('/credit-card', ep.startswith('creditcard.'), 'money', 'Credit Card', S.credit_card_on == '1', ''),
         ('/family', ep.startswith('family.'), 'home', 'Family', S.family_on == '1', ''),
         ('/night-school', ep.startswith('nightschool.'), 'medal', 'Night School', S.night_school_on == '1', ''),

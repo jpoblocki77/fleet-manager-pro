@@ -325,6 +325,7 @@ DEFAULT_SETTINGS = {
     "profit_share_on": "0", "profit_share_pct": "10", "profit_share_split": "loads",  # profitshare.py (Manager approves)
     "oo_share": "72",                                    # % of a load's pay an owner-operator keeps
     "oo_insurance": "120",                               # an owner-operator's truck insurance a week
+    "income_tax_yearly": "0",                            # or one bill a year instead (yearlytax.py)
     "income_tax_pct": "0",                               # income tax taken from each payday (taxes.py)
     "company_tax_pct": "21", "truck_insurance_weekly": "150",
     "per_diem": "0", "savings_apr": "2", "savings_credit_min": "1000",   # perdiem.py, savings.py
@@ -437,6 +438,8 @@ def init(path):
     drivercredit.init()
     owneroperator.init()
     taxes.init()
+    from . import yearlytax
+    yearlytax.init()
     fuel_prices.init()
     from . import brokers, ifta, invoices, perdiem, pwa, retirement, savings
     invoices.init()

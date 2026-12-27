@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf %}
+{% block title %}Income Tax{% endblock %}
+{% block head %}<style>
+.it-big{font-size:26px;font-weight:750;font-variant-numeric:tabular-nums}
+.it-calc{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}
+.it-calc .feed li>:last-child{margin-left:auto;font-variant-numeric:tabular-nums}
+</style>{% endblock %}
+{% block content %}
+{% set link = '' if mine else '?driver=' ~ who.id %}
+<div class="page-head"><div><h1>{{ 'Income Tax' if mine else who.display_name ~ ': income tax' }}</h1>
+  <p>{% if t.on %}{{ '%g'|format(t.rate) }}% of a year's gross wages, paid once a year.{% else %}Estimate the tax on a year's wages.{% endif %}</p></div>
+  <div class="actions"><a class="btn" href="/bank/tax-summary{{ link }}" target="_blank" rel="noopener">Tax summary</a><a class="btn" href="/bank{{ link }}">{{ icon('money') }} Bank</a></div></div>
+{% if not t.on %}<div class="flash info" id="it-off" style="margin-bottom:16px">{% if payday_pct > 0 %}This company takes {{ '%g'|format(payday_pct) }}% income tax from each payday, so there's no yearly bill.{% else %}This company has no income tax.{% endif %}{% if can('owner') %} <a href="/settings?tab=economy">Turn on the yearly bill in Settings, Economy</a>{% endif %}</div>{% endif %}
+
+{% for b in t.due %}<div class="card it-due" style="margin-bottom:16px"><h2>Tax bill</h2>
+  <div class="it-big">{{ b.tax|money(2) }}</div>
+  <p>{{ '%g'|format(b.rate) }}% of {{ b.gross|money(2) }} gross wages{% if b.retirement %}, less {{ b.retirement|money(2) }} put into retirement{% endif %}. Due <b>{{ b.due_at|dt('%A, %b %d') }}</b>.</p>
+  <p class="small muted">After that, a {{ late }}% late fee is added, it's all taken from {{ 'your' if mine else 'their' }} bank account and {{ 'your' if mine else 'their' }} credit score drops.</p>
+  {% if mine %}<form method="post" action="/income-tax/{{ b.id }}/pay">{{ csrf() }}<button class="btn primary" data-confirm="Pay {{ b.tax|money(2) }} income tax?">Pay {{ b.tax|money(2) }}{{ ' from the bank' if card_room }}</button>{% if card_room %}
+    {% set part = [b.tax, card_room]|min %}<button class="btn" name="how" value="card" data-confirm="{% if part < b.tax %}Put {{ part|money(2) }} on your credit card and pay {{ (b.tax - part)|money(2) }} from your bank account?{% else %}Put {{ b.tax|money(2) }} income tax on your credit card?{% endif %}">{% if part < b.tax %}Put {{ part|money(2) }} on the credit card, the rest from the bank{% else %}Pay with credit card{% endif %}</button>{% endif %}</form>
+  <p class="small muted" style="margin-bottom:0">Bank balance {{ balance|money(2) }}, savings {{ saved|money(2) }}{% if card_room %}, {{ card_room|money(2) }} left on the credit card{% endif %}.</p>{% endif %}</div>{% endfor %}
+
+{% if t.now %}<div class="card" id="it-now" style="margin-bottom:16px"><h2>This tax year</h2>
+  <div class="it-big">{{ t.now.sofar|money(2) }} <span class="small muted" style="font-weight:400">tax so far</span></div>
+  <p class="small">{{ t.now.gross|money(2) }} gross wages since {{ t.now.started_at|dt('%b %d, %Y') }}{% if t.now.own %}, less {{ t.now.own|money(2) }} put into retirement{% endif %}.</p>
+  <div class="bar navy" role="img" aria-label="{{ t.now.pct }}% of the tax year gone"><i style="width:{{ t.now.pct }}%"></i></div>
+  <p class="small muted" style="margin:6px 0 0">The year ends in {{ '{:,}'.format(t.now.left) }} game day{{ '' if t.now.left == 1 else 's' }}, or on {{ t.now.latest|dt('%b %d, %Y') }} at the latest. {{ 'You' if mine else 'They' }} then have {{ pay_days }} days to pay.</p></div>{% endif %}
+
+<div class="card" id="it-calc" style="margin-bottom:16px"><h2>Tax calculator</h2>
+  <form method="get" action="/income-tax" class="it-calc" id="it-form">{% if not mine %}<input type="hidden" name="driver" value="{{ who.id }}">{% endif %}
+    <div>
+      <div class="field"><label for="ic-earned">Gross wages so far this tax year ({{ S.currency or '$' }})</label><input id="ic-earned" name="earned" type="number" min="0" step="0.01" value="{{ calc.earned }}"></div>
+      <div class="field"><label for="ic-weekly">Gross pay in a usual week ({{ S.currency or '$' }})</label><input id="ic-weekly" name="weekly" type="number" min="0" step="0.01" value="{{ calc.weekly }}"><div class="hint">Starts with the average of the last eight paydays.</div></div>
+      <div class="field"><label for="ic-weeks">Paydays left this tax year</label><input id="ic-weeks" name="weeks" type="number" min="0" max="520" step="1" value="{{ calc.weeks }}"></div>
+      <div class="field"><label for="ic-own">Put into retirement (% of pay)</label><input id="ic-own" name="own_pct" type="number" min="0" max="100" step="0.5" value="{{ '%g'|format(calc.own_pct) }}"></div>
+      <noscript><button class="btn">Work it out</button></noscript>
+    </div>
+    <div aria-live="polite" id="it-answer" data-rate="{{ calc.rate }}" data-currency="{{ S.currency or '$' }}">
+      <div class="small muted">Estimated tax for the year, at {{ '%g'|format(calc.rate) }}%</div><div class="it-big" data-k="tax">{{ calc.tax|money(2) }}</div>
+      <ul class="feed" style="margin-top:8px"><li><span>Gross wages</span><span data-k="gross">{{ calc.gross|money(2) }}</span></li>
+        <li><span>Retirement, not taxed yet</span><span data-k="own">{{ calc.own|money(2) }}</span></li>
+        <li><span>Left after retirement and tax</span><span data-k="left">{{ calc.left|money(2) }}</span></li>
+        <li><b>Put aside each payday</b><b data-k="aside">{{ calc.aside|money(2) }}</b></li></ul>
+      <p class="small muted">An estimate. The bill uses what {{ 'you were' if mine else 'they were' }} really paid.</p></div></form></div>
+<script src="{{ url_for('static', filename='js/yearly_tax.js') }}?v={{ VERSION }}"></script>
+
+{% if t.past %}<div class="card" id="it-past"><h2>Paid</h2><ul class="feed">{% for p in t.past %}<li><span>Tax year ended {{ p.ended_at|dt('%b %d, %Y') }}<br><span class="small muted">{{ '%g'|format(p.rate) }}% of {{ p.gross|money(2) }}{% if p.retirement %} less {{ p.retirement|money(2) }} retirement{% endif %}{% if p.late %}, plus a {{ p.late|money(2) }} late fee{% endif %}</span></span><span style="margin-left:auto">{{ (p.tax + p.late)|money(2) }}</span></li>{% endfor %}</ul></div>{% endif %}
+{% endblock %}

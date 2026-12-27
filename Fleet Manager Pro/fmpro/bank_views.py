@@ -52,7 +52,7 @@ def _savings(uid):
 
 
 def _household(uid):
-    from . import creditcard, family, house, household, mygarage, nightschool, sidebiz, truckshow, vacations
+    from . import creditcard, family, house, household, mygarage, nightschool, sidebiz, truckshow, vacations, yearlytax
     return {"total": household.bills(uid)[1], "on": household.enabled(), "due": household.next_due(uid),
             "house": house.info(uid), "homes_on": house.enabled(),
             "trip": next(iter(vacations.booked(uid)), None), "trips_on": vacations.enabled(),
@@ -61,7 +61,8 @@ def _household(uid):
             "card": creditcard.info(uid), "card_on": creditcard.enabled(),
             "school": nightschool.info(uid), "school_on": nightschool.enabled(),
             "family": family.info(uid), "family_on": family.enabled(),
-            "show": truckshow.info(uid), "show_on": truckshow.enabled()}
+            "show": truckshow.info(uid), "show_on": truckshow.enabled(),
+            "tax": yearlytax.info(uid)}
 
 
 @bp.route("/household", methods=["GET", "POST"])
@@ -183,4 +184,4 @@ def tax_summary():
     year = int(y) if y.isdecimal() and int(y) in years else years[0]
     return render_template("tax_summary.html", r=taxes.summary(who["id"], year), who=who, years=years,
                            number=bank.number(who["id"]), company=db.setting("company_name", "") or "Fleet Manager Pro",
-                           rate_now=taxes.income_rate(), made=time.time())
+                           rate_now=taxes.rate_for(who["id"]), made=time.time())

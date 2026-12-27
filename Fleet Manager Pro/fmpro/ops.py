@@ -299,7 +299,7 @@ CLEAR_TABLES = [("job_points", "route points"), ("job_events", "job events"), ("
                 ("inspections", "roadside inspections"), ("licence_points", "licence points"), ("licence_tests", "drivers tests"), ("personal_loans", "personal loans"),
                 ("household_choices", "household choices"), ("household_bills", "household bill dates"),
                 ("household_where", "where drivers ended a drive"), ("driver_credit_marks", "credit score history"),
-                ("driver_credit", "credit scores"), ("tax_paid", "income tax lines"), ("tax_returns", "tax returns"),
+                ("driver_credit", "credit scores"), ("tax_paid", "income tax lines"), ("income_tax_years", "yearly income tax bills"), ("tax_returns", "tax returns"),
                 ("homes", "drivers' homes"), ("vacations", "vacations"), ("hobby_vehicles", "hobby vehicles"), ("hobby_bills", "hobby vehicle bill dates"), ("side_businesses", "side businesses"), ("credit_card_lines", "credit card activity"), ("credit_cards", "credit cards"), ("night_courses", "night school courses"), ("family_members", "families and pets"), ("show_entries", "truck show entries"), ("surprises", "rainy-day surprises"), ("surprise_draws", "surprise dates"), ("medcard_told", "medical card reminders"),
                 ("oo_trucks", "owner-operator trucks"), ("customer_rep", "customer reputations"),
                 ("customer_rep_jobs", "loads counted for reputation"), ("company_rep", "delivery reputation"), ("company_rep_jobs", "loads counted for delivery reputation"), ("tax_paid", "income tax records"),

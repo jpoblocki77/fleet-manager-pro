@@ -21,6 +21,7 @@ GUIDES = {
     "live": [
         "Start American Truck Simulator or Euro Truck Simulator 2 and this page fills in by itself (it updates 4 times a second).",
         "Current job, truck, fuel, damage, lights, warnings, navigation and your Hours of Service clocks are all shown live.",
+        "With the Multi Drop Plugin, each stop is recorded on the load's page as you unload, and its pay is added when the last stop is delivered.",
         "If it says \"Waiting for the game\", make sure the game is running and the telemetry plugin is installed (Settings, Telemetry tab).",
     ],
     "fluids": [
@@ -107,17 +108,25 @@ GUIDES = {
     ],
     "credit_card": [
         "Get a card with one press. Your credit score sets its limit and interest, and both get better as the score goes up.",
-        "Tick what goes on it: vacations, My Garage, household bills, inspections and registration, medical card exams, night school, family and pets, and truck shows. If something doesn't fit, your bank account pays.",
+        "Tick what goes on it: vacations, My Garage, household bills, inspections and registration, medical card exams, night school, family and pets, and truck shows. If something doesn't fit, your bank account pays. You can pay your yearly income tax with it on the Income Tax page.",
         "A statement comes every 4 weeks, and you have 2 weeks to pay it. Pay it in full and there's no interest.",
         "Pay at least the minimum. Paying on time raises your credit score. Missing a payment lowers it, adds a late fee and puts the card on hold until you've caught up.",
         "Autopay pays the whole statement for you. If there isn't enough money, it pays the minimum.",
         ("owner", "Turn cards on in Settings, Economy. Limits follow Household costs there."),
     ],
+    "income_tax": [
+        "With the yearly bill on, nothing is taken from your paydays. The tax adds up here, and you pay it once a year.",
+        "Your tax year lasts 365 days on your in-game clock, sleep included, or a real year if that ends first.",
+        "When it's over you get a bill and have 30 days to pay it from your bank account and savings, or with your credit card. If it's more than your card has room for, the bank account pays the rest. Pay late and it costs 5% more and lowers your credit score.",
+        "The calculator estimates the year's tax from your usual week, and how much to put aside each payday. Change any number to try something else.",
+        "Money you put into retirement isn't taxed until you take it out.",
+        ("owner", "Turn the yearly bill on in Settings, Economy. The rate is always 18%."),
+    ],
     "night_school": [
         "Pick a course and pay for it from your bank account, or your credit card if night school is ticked there. You take one at a time.",
-        "Read the study notes while the course runs. The weeks are real weeks and pass whether you play or not.",
+        "Read the study notes while the course runs. It takes 30 days on your in-game clock, sleep included. If you don't play much, it's over after 30 real days at the latest.",
         "When it's over, take the exam: 5 questions, and 4 have to be right. If you don't pass, you can pay to try again with new questions.",
-        "Pass and the perk is yours for good. The diesel perk takes money off repairs of whichever truck is assigned to you.",
+        "Pass and the perk is yours for good. There are 9 courses, and you can pass them all. The diesel perk takes money off repairs of whichever truck is assigned to you.",
         ("owner", "Turn night school on in Settings, Economy. Prices follow Household costs there."),
     ],
     "family": [
