@@ -279,7 +279,7 @@ def page():
     rg, _ = game_sql("r.game")
     for r in db.q("SELECT * FROM rivals WHERE status='active'" + gw + " ORDER BY game, share DESC", ga):  # nosec B608  # game_sql() is a fixed fragment
         seen = dd_done(r["id"])
-        rows.append(dict(r, value=valuation(r), ask=asking(r), own=rivalshares.part(r["id"]), pay=rivalshares.rest(r, asking(r)), dd=seen, dd_fee=dd_fee(r),
+        rows.append(dict(r, value=valuation(r), ask=asking(r), own=rivalshares.part(r["id"]), pct=rivalshares.pct(rivalshares.holding(r["id"])[0]), pay=rivalshares.rest(r, asking(r)), dd=seen, dd_fee=dd_fee(r),
                          problems=problems(r) if seen else None, hidden=hidden_cost(r) if seen else None,
                          integration=integration_cost(r), cooling=cooling(r["id"]),
                          trucks=min(ACQ_TRUCKS_MAX, max(1, r["fleet"]))))

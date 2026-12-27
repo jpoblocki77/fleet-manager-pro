@@ -57,6 +57,15 @@ def part(rid):
     return holding(rid)[0] / SHARES
 
 
+def pct(n):
+    """n shares as a percent of the company, rounded down: 5,999 of them are 59.9%, never the 60% a takeover needs."""
+    return f"{n * 1000 // SHARES / 10:.1f}%"
+
+
+def many(n):
+    return f"{n:,} share{'' if n == 1 else 's'}"
+
+
 def rest(r, price):
     """What a deal for the whole company costs when part of it is owned already."""
     return round(price * (1 - part(r["id"])), 2)
@@ -105,16 +114,16 @@ def buy(uid, rid, n):
             return False, bankruptcy.blocked("buy shares")
         have, paid = holding(rid)
         if have + n > SHARES:
-            return False, f"Only {SHARES - have:,} shares of {r['name']} are left to buy." if have < SHARES else f"The company owns all of {r['name']}'s shares already."
+            return False, f"Only {many(SHARES - have)} of {r['name']} {'is' if SHARES - have == 1 else 'are'} left to buy." if have < SHARES else f"The company owns all of {r['name']}'s shares already."
         cost = round(span(base(r), have, n), 2)
         if economy.balance() < cost:
-            return False, f"{n:,} shares of {r['name']} cost {reports.money_txt(cost)}; the company doesn't have it."
+            return False, f"{many(n)} of {r['name']} cost{'s' if n == 1 else ''} {reports.money_txt(cost)}; the company doesn't have it."
         db.ex("INSERT INTO rival_shares(rival_id, shares, paid, updated_at) VALUES (?,?,?,?) ON CONFLICT(rival_id) DO UPDATE SET "
               "shares=excluded.shares, paid=excluded.paid, updated_at=excluded.updated_at", (rid, have + n, round(paid + cost, 2), time.time()))
-        economy.post("rival shares", -cost, f"Bought {n:,} shares of {r['name']}")
+        economy.post("rival shares", -cost, f"Bought {many(n)} of {r['name']}")
         db.audit(uid, "rival shares bought", f"{n} of {r['name']} for {cost:.2f}")
     own = (have + n) / SHARES
-    return True, (f"Bought {n:,} shares of {r['name']} for {reports.money_txt(cost)}. The company owns {own:.1%} of it now."
+    return True, (f"Bought {many(n)} of {r['name']} for {reports.money_txt(cost)}. The company owns {pct(have + n)} of it now."
                   + (f" That's enough for a hostile takeover: the lawyers cost {reports.money_txt(lawyer_fee(r))}." if have / SHARES < NEED <= own else ""))
 
 
@@ -127,10 +136,10 @@ def sell(uid, rid, n):
         if not r or r["status"] != "active":
             return False, "Its shares aren't traded any more."
         if not n or n > have:
-            return False, f"The company owns {have:,} shares of {r['name']}. Enter that or fewer." if have else f"The company owns no shares of {r['name']}."
+            return False, f"The company owns {many(have)} of {r['name']}. Enter that or fewer." if have else f"The company owns no shares of {r['name']}."
         got, gain = _sell(r, n)
         db.audit(uid, "rival shares sold", f"{n} of {r['name']} for {got:.2f}")
-    return True, f"Sold {n:,} shares of {r['name']} for {reports.money_txt(got)}: {reports.money_txt(abs(gain))} {'made' if gain >= 0 else 'lost'}."
+    return True, f"Sold {many(n)} of {r['name']} for {reports.money_txt(got)}: {reports.money_txt(abs(gain))} {'made' if gain >= 0 else 'lost'}."
 
 
 def _sell(r, n):
@@ -139,8 +148,8 @@ def _sell(r, n):
     have, paid = holding(r["id"])
     got, cost = worth(r, n), round(paid * n / have, 2) if n < have else paid
     _keep(r["id"], have - n, paid - cost)
-    economy.post("rival shares", cost, f"Sold {n:,} shares of {r['name']}")
-    economy.post("share trading", got - cost, f"Sold {n:,} shares of {r['name']}")
+    economy.post("rival shares", cost, f"Sold {many(n)} of {r['name']}")
+    economy.post("share trading", got - cost, f"Sold {many(n)} of {r['name']}")
     return got, round(got - cost, 2)
 
 
@@ -183,9 +192,10 @@ def takeover(uid, rid, now=None):
         r = db.one("SELECT * FROM rivals WHERE id=?", (rid,))
         if not r or r["status"] not in ("active", "broke"):
             return False, "That company can't be taken over any more."
-        own = part(rid)
-        if own < NEED:
-            return False, f"A hostile takeover needs {NEED:.0%} of {r['name']}'s shares. The company owns {own:.1%}."
+        have, need = holding(rid)[0], round(SHARES * NEED)
+        if have < need:
+            return False, (f"A hostile takeover needs {NEED:.0%} of {r['name']}'s shares. The company owns {pct(have)}, "
+                           f"so it needs {need - have:,} more share{'' if need - have == 1 else 's'}.")
         if bankruptcy.blocked("buy another company"):
             return False, bankruptcy.blocked("buy another company")
         fee = lawyer_fee(r)
@@ -199,7 +209,7 @@ def takeover(uid, rid, now=None):
         used_up(r, "rival acquisition", f"Hostile takeover of {r['name']}: the shares bought for it")
         db.insert("rival_bids", rival_id=rid, kind="hostile", amount=fee, result="accepted", user_id=uid, created_at=now)
         n = mergers.trucks_join(r, now, f"From the hostile takeover of {r['name']}")
-        db.audit(uid, "hostile takeover", f"{r['name']} with {own:.1%} of its shares, lawyers {fee:.2f}, {n} trucks")
+        db.audit(uid, "hostile takeover", f"{r['name']} with {pct(have)} of its shares, lawyers {fee:.2f}, {n} trucks")
     economy.webhook("achievement", f"⚖️ {db.setting('company_name') or 'The company'} took over {r['name']} ({r['home']}) "
                                    f"against its will, {n} trucks included.")
     return True, (f"{r['name']} is yours. The lawyers cost {reports.money_txt(fee)}. {n} truck{'' if n == 1 else 's'} joined the "
@@ -217,7 +227,7 @@ def view(r):
     if last:                                             # its price a week ago, from what it had then
         t = time.time() - rivals.WEEK
         was = base({**r, "fleet": last["fleet"], "share": last["share"], "cash": last["cash"]}, t)
-    return {"have": have, "own": have / SHARES, "paid": paid, "worth": now_worth, "gain": round(now_worth - paid, 2), "base": p, "price": p * (1 + RUNUP * have / SHARES),
+    return {"have": have, "own": have / SHARES, "pct": pct(have), "need": round(SHARES * NEED) - have, "paid": paid, "worth": now_worth, "gain": round(now_worth - paid, 2), "base": p, "price": p * (1 + RUNUP * have / SHARES),
             "change": round((p / was - 1) * 100, 1) if was else None, "left": SHARES - have, "ready": have / SHARES >= NEED, "fee": lawyer_fee(r)}
 
 

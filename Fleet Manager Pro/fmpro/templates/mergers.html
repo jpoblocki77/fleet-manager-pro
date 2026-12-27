@@ -24,8 +24,8 @@
         {% else %}<span class="muted small">Not looked into</span>{% endif %}</td>
     <td>{% if can('owner') %}
       {% if r.cooling %}<span class="small muted">Turned you down; talks again in {{ (r.cooling / DAY)|round(0, 'ceil')|int }} days</span><br>{% else %}
-      <form method="post" action="/mergers/{{ r.id }}/bid" style="display:inline">{{ csrf() }}<input type="number" name="amount" min="1" step="100" value="{{ r.ask|int }}" style="width:110px" aria-label="Bid amount"> <button class="btn sm primary" data-confirm="Bid for {{ r.name }}?{% if r.own %} You own {{ (r.own * 100)|round(1) }}% of it, so at the asking price you pay {{ r.pay|money }}.{% endif %} On top of the price: {{ r.integration|money }} to bring {{ r.trucks }} trucks into the fleet{% if not r.dd %}, plus any hidden costs (you haven't looked into it){% elif r.hidden %}, plus {{ r.hidden|money }} in hidden costs{% endif %}.">Bid</button></form>{% endif %}
-      <div class="small muted" style="margin-top:4px">You own {{ (r.own * 100)|round(1) }}% · <a href="/rivals#rival-shares">{{ 'Take it over' if r.own >= need else 'Buy shares' }}</a></div>
+      <form method="post" action="/mergers/{{ r.id }}/bid" style="display:inline">{{ csrf() }}<input type="number" name="amount" min="1" step="100" value="{{ r.ask|int }}" style="width:110px" aria-label="Bid amount"> <button class="btn sm primary" data-confirm="Bid for {{ r.name }}?{% if r.own %} You own {{ r.pct }} of it, so at the asking price you pay {{ r.pay|money }}.{% endif %} On top of the price: {{ r.integration|money }} to bring {{ r.trucks }} trucks into the fleet{% if not r.dd %}, plus any hidden costs (you haven't looked into it){% elif r.hidden %}, plus {{ r.hidden|money }} in hidden costs{% endif %}.">Bid</button></form>{% endif %}
+      <div class="small muted" style="margin-top:4px">You own {{ r.pct }} · <a href="/rivals#rival-shares">{{ 'Take it over' if r.own >= need else 'Buy shares' }}</a></div>
     {% endif %}</td></tr>
   {% else %}<tr><td colspan="8" class="empty">No rival is trading right now.</td></tr>{% endfor %}</tbody></table></div>
 </div>

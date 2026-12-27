@@ -95,8 +95,9 @@ def main():
         print("The takeover")
         n0, m0, held = trucks(), cash(), rivals.squeeze("ats", "Reno")
         ok, text = rs.takeover(boss, rid)
-        check(not ok and "60%" in text and status(rid) == "active" and cash() == m0, f"not with one share too few ({text})")
-        check("enough for a hostile takeover" in rs.buy(boss, rid, 1)[1] and rs.part(rid) == rs.NEED, "one more: 60%")
+        check(not ok and "59.9%" in text and "needs 1 more share." in text and "60.0%" not in page() + c.get("/mergers").get_data(as_text=True) and "1 more share needed" in page() and status(rid) == "active" and cash() == m0, f"not with one share too few ({text})")
+        one = rs.buy(boss, rid, 1)[1]
+        check("Bought 1 share of" in one and "60.0%" in one and "enough for a hostile takeover" in one and rs.part(rid) == rs.NEED, "one more: 60%")
         check(f"/rivals/{rid}/takeover" in page() and f"/rivals/{rid}/takeover" not in page(a), "the Owner gets the button, a manager doesn't")
         apost(f"/rivals/{rid}/takeover", {})
         check(status(rid) == "active", "nor can they do it")

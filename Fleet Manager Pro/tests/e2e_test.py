@@ -4396,8 +4396,8 @@ def main():
     page = c.get("/").get_data(as_text=True)
     check(VERSION in page and 'class="nav-ok"' not in page, "the menu shows the version and no tick marks")
     groups_ = re.findall(r'<details class="nav-grp" data-grp="([a-z]+)"', page)
-    check(groups_ == ["driving", "fleet", "finance", "company", "reports", "team", "community", "setup"],
-          "the menu has eight groups: Driving, Fleet & Leasing, Finance & Expenses, Company Growth, Reports, Team, Community, Setup")
+    check(groups_ == ["driving", "loads", "routes", "fleet", "finance", "company", "reports", "team", "community", "setup"],
+          "the menu has ten groups: Driving, Loads, Routes & Maps, Fleet & Leasing, Finance & Expenses, Company Growth, Reports, Team, Community, Setup")
     team_ = re.search(r'data-grp="team"[^>]*>(.*?)</details>', page, re.S).group(1)
     comm_ = re.search(r'data-grp="community"[^>]*>(.*?)</details>', page, re.S).group(1)
     check(all(h in team_ for h in ('href="/drivers"', 'href="/messages"', 'href="/announcements"'))
@@ -4409,7 +4409,7 @@ def main():
     top_ = page[page.index('<nav class="nav">'):page.index('<details class="nav-grp"')]
     check(all(h in top_ for h in ('href="/"', 'href="/compliance"', 'href="/live"')) and top_.count("<a ") == 3,
           "Dashboard, ELD & Compliance and Live Cockpit stay at the top of the menu")
-    check(page.count('<details class="nav-grp"') == 8 and page.count(" open data-here=\"1\"") == 0,
+    check(page.count('<details class="nav-grp"') == 10 and page.count(" open data-here=\"1\"") == 0,
           "on the Dashboard every group starts folded (the browser remembers the ones you open)")
     fin_ = c.get("/finance").get_data(as_text=True)
     m_ = re.search(r'<details class="nav-grp" data-grp="finance" open data-here="1">(.*?)</details>', fin_, re.S)
@@ -13523,7 +13523,7 @@ def main():
           and (tj3_.get("short") or {}).get("from") == "Dodge City" and tj3_["short"]["to"] == "Amarillo"
           and tj3_.get("short_label") in ("500 mi", "800 km"),
           f"the Dashboard card adds the best short load when the top 3 are long ({tj3_.get('short')})")
-    check('href="/next-load"' in nlp_, "Best Next Load is in the Driving menu")
+    check('href="/next-load"' in nlp_, "Best Next Load is in the Loads menu")
     check(_nl._route({"a": (1.4, 2.6), "b town": (3, 4)}, [None, "a", "b town"]) == "route=1,3;3,4&names=A|B Town"
           and _nl._route({"a": (1, 2)}, ["a", "nowhere"]) == "", "a job's map link lists the placed cities, or nothing")
     check("/map?game=ats&amp;route=" in nlp_ and "names=Amarillo|Dodge City|Amarillo" in nlp_,
