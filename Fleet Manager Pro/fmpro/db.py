@@ -338,6 +338,7 @@ DEFAULT_SETTINGS = {
     "inspection_due_days": "365", "inspection_overdue_fine": "500",                        # annualinsp.py
     "fuel_bonus": "0", "fuel_bonus_min_km": "50",                                          # fuelbonus.py
     "brokers_on": "1",                                                   # brokers.py
+    "cargo_market_on": "1",                              # the Cargo Market and its storage (cargomarket.py)
     "growth_on": "1", "perk_safety_bonus": "0", "perk_signon_bonus": "0",  # training/marketing/upgrades/perks.py
     "reserve_target": "25000",                                           # investments.py
     "pwa_on": "1", "push_on": "1", "push_contact": "",                   # pwa.py: phone app, notifications on phones
@@ -459,6 +460,9 @@ def init(path):
     fuelcontracts.init()
     perks.init()
     investments.init()
+    from . import cargomarket, rivalshares
+    cargomarket.init()
+    rivalshares.init()
     from . import roles
     roles.init()
     from . import streaks

@@ -1,7 +1,7 @@
 """Player buyouts (2.2.14): value a company, seal its database for one buyer, and merge it into the buyer's company.
 
-- valuation(): what the company is worth: its own trucks and trailers at book value, its garages, its cash, less what
-  it still owes on loans. The seller can't haggle; the buyer pays exactly this.
+- valuation(): what the company is worth: its own trucks and trailers at book value, its garages, the cargo it
+  has in storage, its cash, less what it still owes on loans. The seller can't haggle; the buyer pays exactly this.
 - seal() / unseal(): the seller's database is encrypted to the buyer's one-time X25519 public key (X25519 + HKDF-SHA256
   + AES-256-GCM), so the Fleet Manager server only ever holds bytes it can't read.
 - merge(): every table is in TABLES, marked MERGE (rows get new ids; the columns in its map are rewritten through the
@@ -39,6 +39,12 @@ TABLES = {
     "broker_relations": (SKIP, {}),
     "budget_alerts": (SKIP, {}),
     "cargo_claims": (MERGE, {"job_id": J, "user_id": U}),
+    "cargo_lots": (SKIP, {}),                       # moved by cargomarket.take_over: its days are the seller's own clock
+    "cargo_market": (SKIP, {}),
+    "cargo_loads": (SKIP, {}),
+    "cargo_orders": (SKIP, {}),
+    "cargo_storage": (SKIP, {}),                    # with the lots: cargomarket.take_over
+    "cargo_trades": (SKIP, {}),
     "career_moves": (MERGE, {"user_id": U, "by_id": U}),
     "career_ranks": (SKIP, {}),                     # the buyer's own ladder counts
     "certifications": (MERGE, {"user_id": U}),
@@ -117,6 +123,7 @@ TABLES = {
     "maint_plans": (MERGE, {"truck_id": T, "trailer_id": TR}),
     "maintenance": (MERGE, {"truck_id": T, "trailer_id": TR, "user_id": U}),
     "map_cargo": (MERGE, {}),
+    "map_cities": (SKIP, {}),                       # what the buyer's own save has
     "map_depots": (MERGE, {}),
     "map_places": (SKIP, {}),
     "market_index": (SKIP, {}),
@@ -157,6 +164,7 @@ TABLES = {
     "rival_dd": (SKIP, {}),
     "rival_history": (SKIP, {}),
     "rival_offers": (SKIP, {}),
+    "rival_shares": (SKIP, {}),
     "rivals": (SKIP, {}),
     "road_points": (SKIP, {}),
     "roadside_events": (MERGE, {"user_id": U, "job_id": J, "truck_id": T}),
@@ -218,8 +226,8 @@ USER_CLEAR = ("agent_token", "ref_code", "cal_token", "locked_until", "failed_lo
 
 # ------------------------------------------------------------------ valuation
 def valuation(now=None):
-    """{"trucks", "trailers", "garages", "cash", "loans", "price", "members", "truck_count", "games"} for this company."""
-    from . import economy
+    """{"trucks", "trailers", "garages", "cargo", "cash", "loans", "price", "members", "truck_count", "games"} for this company."""
+    from . import cargomarket, economy
     from .fleetplus import truck_value
     now = now or time.time()
     trucks = 0.0
@@ -236,11 +244,12 @@ def valuation(now=None):
                   "AND COALESCE(status, '') NOT IN ('sold', 'returned')"):
         trailers += float(r["market_price"] or 0) or float(r["purchase_price"] or 0) * 0.5
     garages = float(db.val("SELECT SUM(purchase_price) FROM garages", (), 0) or 0) * 0.6
+    cargo = cargomarket.stock_value()                  # what's in storage, at today's price less the market's fee
     cash = economy.balance()
     loans = float(db.val("SELECT SUM(balance) FROM loans WHERE status='active'", (), 0) or 0)
-    price = max(10_000.0, round(trucks + trailers + garages + cash - loans, -2))
+    price = max(10_000.0, round(trucks + trailers + garages + cargo + cash - loans, -2))
     return {"trucks": round(trucks, 2), "trailers": round(trailers, 2), "garages": round(garages, 2),
-            "cash": round(cash, 2), "loans": round(loans, 2), "price": price,
+            "cargo": cargo, "cash": round(cash, 2), "loans": round(loans, 2), "price": price,
             "members": db.val("SELECT COUNT(*) FROM users WHERE status='active'", (), 0),
             "truck_count": count, "games": sorted(games)}
 
@@ -416,6 +425,9 @@ def merge(path, price, company, buyer_uid=None, now=None, marker=None):
                 cur = c.execute(ins, tuple(r[k] for k in cols))
                 n += cur.rowcount
             counts[t] = n
+        if {"cargo_lots", "cargo_market"} <= src_tables:                 # a package from before the Cargo Market has none
+            from . import cargomarket
+            counts["cargo"] = cargomarket.take_over(c, src, now, off.get("contracts", 0))
         for old, new, uid in renamed:
             c.execute("INSERT INTO notifications(user_id, kind, text, link, read, created_at) VALUES (?,?,?,?,0,?)",
                       (uid, "info", f"Your company joined {db.setting('company_name', '') or 'a new company'}. "
@@ -433,6 +445,7 @@ def merge(path, price, company, buyer_uid=None, now=None, marker=None):
     finally:
         src.close()
     return {"members": counts.get("users", 0), "trucks": counts.get("trucks", 0), "jobs": counts.get("jobs", 0),
+            "cargo": counts.get("cargo", 0),
             "renamed": [(o, n) for o, n, _ in renamed], "owner_id": owner_id}
 
 

@@ -3,7 +3,7 @@
 {% block title %}Mergers{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>🤝 Mergers &amp; acquisitions</h1><p>Buy a rival that is still trading. Due diligence shows its hidden problems before you bid; a friendly bid at or above the asking price is accepted, and a hostile bid ({{ (premium * 100)|int }}% of its value) always works. Its trucks join your fleet and its share of the market ends.{% if not on %} Rivals or mergers are off in Settings.{% endif %}</p></div>
+  <div><h1>🤝 Mergers &amp; acquisitions</h1><p>Buy a rival that is still trading. Due diligence shows its hidden problems before you bid; a friendly bid at or above the asking price is accepted. Shares you own in it come off the price. With {{ (need * 100)|int }}% of its shares you can take it over against its will on the <a href="/rivals#rival-shares">Rivals</a> page. Its trucks join your fleet and its share of the market ends.{% if not on %} Rivals or mergers are off in Settings.{% endif %}</p></div>
 </div>
 <div class="card" style="margin-bottom:16px"><h2>🏢 Buy a player's company</h2><p>Another Fleet Manager Pro company that is open to buyout offers can be bought whole: its members, trucks, trailers, garages and history join yours. <a class="btn" href="/buyout">Buy a player's company</a></p></div>
 {% for o in offers if o.status == 'pending' %}
@@ -24,8 +24,8 @@
         {% else %}<span class="muted small">Not looked into</span>{% endif %}</td>
     <td>{% if can('owner') %}
       {% if r.cooling %}<span class="small muted">Turned you down; talks again in {{ (r.cooling / DAY)|round(0, 'ceil')|int }} days</span><br>{% else %}
-      <form method="post" action="/mergers/{{ r.id }}/bid" style="display:inline">{{ csrf() }}<input type="hidden" name="kind" value="friendly"><input type="number" name="amount" min="1" step="100" value="{{ r.ask|int }}" style="width:110px" aria-label="Bid amount"> <button class="btn sm primary" data-confirm="Bid for {{ r.name }}? On top of the price: {{ r.integration|money }} to bring {{ r.trucks }} trucks into the fleet{% if not r.dd %}, plus any hidden costs (you haven't looked into it){% elif r.hidden %}, plus {{ r.hidden|money }} in hidden costs{% endif %}.">Bid</button></form>{% endif %}
-      <form method="post" action="/mergers/{{ r.id }}/bid" style="display:inline">{{ csrf() }}<input type="hidden" name="kind" value="hostile"><button class="btn sm danger" data-confirm="Hostile takeover of {{ r.name }} for {{ r.hostile|money }}, plus {{ r.integration|money }} integration{% if not r.dd %} and any hidden costs{% elif r.hidden %} and {{ r.hidden|money }} hidden costs{% endif %}?">Hostile · {{ r.hostile|money }}</button></form>
+      <form method="post" action="/mergers/{{ r.id }}/bid" style="display:inline">{{ csrf() }}<input type="number" name="amount" min="1" step="100" value="{{ r.ask|int }}" style="width:110px" aria-label="Bid amount"> <button class="btn sm primary" data-confirm="Bid for {{ r.name }}?{% if r.own %} You own {{ (r.own * 100)|round(1) }}% of it, so at the asking price you pay {{ r.pay|money }}.{% endif %} On top of the price: {{ r.integration|money }} to bring {{ r.trucks }} trucks into the fleet{% if not r.dd %}, plus any hidden costs (you haven't looked into it){% elif r.hidden %}, plus {{ r.hidden|money }} in hidden costs{% endif %}.">Bid</button></form>{% endif %}
+      <div class="small muted" style="margin-top:4px">You own {{ (r.own * 100)|round(1) }}% · <a href="/rivals#rival-shares">{{ 'Take it over' if r.own >= need else 'Buy shares' }}</a></div>
     {% endif %}</td></tr>
   {% else %}<tr><td colspan="8" class="empty">No rival is trading right now.</td></tr>{% endfor %}</tbody></table></div>
 </div>

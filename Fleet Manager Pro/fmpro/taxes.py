@@ -16,7 +16,7 @@ import time
 from . import bank, db, economy
 
 log = logging.getLogger("fmpro.bank")
-NOT_PROFIT = ("capital", "loan", "loan repayment", "corporate tax", "receivable", "investment", "reserve", "reserve cover",
+NOT_PROFIT = ("capital", "loan", "loan repayment", "corporate tax", "receivable", "investment", "cargo stock", "rival shares", "reserve", "reserve cover",
               "bankruptcy settlement", "bankruptcy sale", "bankruptcy payment")
 
 SCHEMA = """

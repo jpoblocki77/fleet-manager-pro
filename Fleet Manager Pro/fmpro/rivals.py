@@ -159,12 +159,14 @@ def week(now=None, rng=None):
     rng = rng or random.Random(f"fmp-rivals-week-{int(now // WEEK)}")  # nosec B311  # game randomness, not security
     key = week_key(now)
     moved = 0
-    from . import reports
+    from . import reports, rivalshares
     for r in db.q("SELECT * FROM rivals WHERE status IN ('active','broke') ORDER BY id"):
         if r["status"] == "broke":
             if now - (r["broke_at"] or now) >= GRACE_WEEKS * WEEK:
                 db.update("rivals", r["id"], status="closed", ended_at=now)
-                _tell_owner(f"{r['name']} has closed down. Its trucks were sold at auction.", "info")
+                lost = rivalshares.closed(r)
+                _tell_owner(f"{r['name']} has closed down. Its trucks were sold at auction."
+                            + (f" Your shares in it are worth nothing: {reports.money_txt(lost)} lost." if lost else ""), "warn" if lost else "info")
             continue
         share = min(SHARE_MAX, r["share"] + rng.uniform(*DRIFT))
         cash = r["cash"] + r["fleet"] * (WEEK_REV * share - WEEK_COST)
@@ -178,7 +180,7 @@ def week(now=None, rng=None):
         if cash < 0:
             upd.update(status="broke", broke_at=now)
             _tell_owner(f"💥 {r['name']} ({r['home']}, {r['game'].upper()}) has gone broke. You can buy it out, "
-                        f"{fleet} trucks included, for {reports.money_txt(buyout_price({**r, **upd}))} in the next "
+                        f"{fleet} trucks included, for {reports.money_txt(rivalshares.rest(r, buyout_price({**r, **upd})))} in the next "
                         f"{GRACE_WEEKS} weeks.", "warn")
             from . import economy
             economy.webhook("achievement", f"💥 Rival {r['name']} has gone broke in {r['home']}.")
@@ -219,8 +221,8 @@ def buyout_price(r):
 
 def buy(rid, uid, now=None):
     """The Owner buys a broke rival: the company pays, up to BUY_TRUCKS_MAX of its trucks join the fleet, and its
-    region is the company's. Returns (ok, message)."""
-    from . import economy, reports
+    region is the company's. The part it owns shares of isn't paid again. Returns (ok, message)."""
+    from . import economy, reports, rivalshares
     now = now or time.time()
     r = db.one("SELECT * FROM rivals WHERE id=?", (rid,))
     if not r or r["status"] != "broke":
@@ -228,7 +230,7 @@ def buy(rid, uid, now=None):
     from . import bankruptcy
     if bankruptcy.blocked("buy another company"):
         return False, bankruptcy.blocked("buy another company")
-    price = buyout_price(r)
+    price = rivalshares.rest(r, buyout_price(r))
     if economy.balance() < price:
         return False, f"The company needs {reports.money_txt(price)} to buy {r['name']}."
     cur = db.conn().execute("UPDATE rivals SET status='bought', ended_at=? WHERE id=? AND status='broke'", (now, rid))
@@ -236,6 +238,7 @@ def buy(rid, uid, now=None):
     if cur.rowcount != 1:
         return False, "That rival was already bought."
     economy.post("rival buyout", -price, f"Bought out {r['name']} ({r['home']})")
+    rivalshares.used_up(r, "rival buyout", f"Bought out {r['name']}: the shares owned before")
     n = min(BUY_TRUCKS_MAX, max(1, r["fleet"]))
     for i in range(n):
         db.insert("trucks", brand=r["name"], model=f"Ex-fleet #{i + 1}", game=r["game"], status="active",
@@ -254,6 +257,7 @@ def history(rid, weeks=12):
 @bp.route("/rivals")
 @login_required
 def page():
+    from . import rivalshares
     games = {}
     scope = game_scope()     # ATS only / ETS2 only in the top bar shows just that game's rivals
     for g in ((scope,) if scope else ("ats", "ets2")):
@@ -261,13 +265,14 @@ def page():
                     (g,))
         for r in rows:
             r["history"] = history(r["id"])
-            r["price"] = buyout_price(r) if r["status"] == "broke" else None
+            r["price"] = rivalshares.rest(r, buyout_price(r)) if r["status"] == "broke" else None
+            r["stock"] = rivalshares.view(r) if r["status"] in ("active", "broke") else None
             r["dominates"] = r["status"] == "active" and r["share"] >= DOMINATES
         if rows:
             games[g] = rows
     from . import economy
     return render_template("rivals.html", games=games, on=on(), dominates=DOMINATES, grace=GRACE_WEEKS,
-                           balance=economy.balance())
+                           balance=economy.balance(), SHARES=rivalshares.SHARES, NEED=rivalshares.NEED, RUNUP=rivalshares.RUNUP, FEE=rivalshares.FEE)
 
 
 @bp.route("/rivals/<int:rid>/buy", methods=["POST"])

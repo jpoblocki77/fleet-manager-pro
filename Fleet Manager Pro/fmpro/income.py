@@ -23,6 +23,8 @@ KINDS = {
     "sales": ("Sales", ("truck sale", "trailer sale", "garage sale", "bankruptcy sale")),
     "borrowed": ("Capital & loans", ("capital", "loan", "receivable", "bankruptcy settlement")),
     "transfers": ("Back from savings", ("investment", "reserve", "reserve cover")),
+    "stock": ("Cargo stock sold", ("cargo stock",)),
+    "shares": ("Rival shares sold", ("rival shares",)),
     "adjust": ("Save game matches", ("save game",)),
 }
 KIND_LABELS = [("earned", "Earned income")] + [(k, v[0]) for k, v in KINDS.items()]

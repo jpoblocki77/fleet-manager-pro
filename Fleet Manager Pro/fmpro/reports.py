@@ -25,7 +25,7 @@ DAY = 86400
 KM_PER_MI = units.KM_PER_MI
 NOT_PROFIT = ("capital", "loan", "receivable", "share issue")                # money in that isn't earned
 # ... and a bankruptcy's settlement and sale, which aren't trading
-TRANSFERS = ("investment", "reserve", "reserve cover", "bankruptcy settlement", "bankruptcy sale")          # company money moved to its own accounts and back
+TRANSFERS = ("investment", "cargo stock", "rival shares", "reserve", "reserve cover", "bankruptcy settlement", "bankruptcy sale")          # company money moved to its own accounts and back
 KM = "COALESCE(NULLIF(driven_km, 0), planned_km, 0)"
 TRUCK_COSTS = ("repairs", "maintenance", "tyres")  # what your own trucks cost that a quick job's truck doesn't
 TARGETS = (("target_loads", "Loads delivered", "at least"), ("target_dist", "Distance driven", "at least"),

@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from e2e_test import start_licence_server  # noqa: E402
 from fmpro import create_app, db, economy, online_id  # noqa: E402
-from fmpro import buyout, buyout_merge as bm  # noqa: E402
+from fmpro import buyout, buyout_merge as bm, cargomarket, shares  # noqa: E402
 
 FAILS = []
 
@@ -109,6 +109,26 @@ def main():
         spost("/settings", {"buyout_open": "1"})
         db.set_setting("buyout_open", "1")
         check(buyout.sync() is None, "the sync sends the listing")
+        # cargo in storage: 100 t of flour (2 units) bought 5 days ago and 30 t of meat 41 days ago, and it's market day 25 there
+        cargomarket.process()
+        less = bm.valuation()
+        book0 = shares.book_value()
+        db.ex("UPDATE cargo_market SET minute=25*1440+30, rent_day=25 WHERE id=1")
+        pl = db.insert("cargo_storage", game="ats", city_id="denver", city="Denver", region="Colorado", company="Venture", dry=3, cold=0)
+        pc = db.insert("cargo_storage", game="ats", city_id="reno", city="Reno", region="Nevada", company="", dry=0, cold=1, fuel=1, fuel_company="Vortex")
+        db.insert("cargo_storage", game="ats", city_id="omaha", city="Omaha", region="Nebraska", company="Enterpriser", dry=2, cold=0)
+        db.insert("cargo_lots", place=pl, good="flour", tons=100, price=300, since=now - 5 * 86400, created_at=now)
+        db.insert("cargo_lots", place=pc, good="crude", tons=10, price=500, since=now - 5 * 86400, created_at=now)
+        db.insert("cargo_lots", place=pc, good="meat", tons=30, price=3000, since=now - 41 * 86400, created_at=now)
+        db.insert("cargo_orders", good="tires", tons=15, price=2000, since=now, game="ats", city_id="reno", city="Reno", place=pl, created_at=now)
+        db.insert("cargo_orders", good="steel", tons=5, price=1500, since=now, game="ats", city_id="denver", city="Denver", place=pl, created_at=now, sale=1, to_id="reno", to_city="Reno")
+        k = db.insert("contracts", title="Our tires", destination_city="Denver", status="open", created_at=now)
+        db.ex("INSERT INTO cargo_loads(contract_id, order_id) SELECT ?, MAX(id) FROM cargo_orders", (k,))
+        cargo, theirs = cargomarket.stock_value(), {r["good"]: cargomarket.worth(r, cargomarket.state()) for r in db.q("SELECT * FROM cargo_lots")}
+        check(cargo > 50_000 and bm.valuation()["cargo"] == cargo and less["cargo"] == 0, f"cargo in storage has its own line in the valuation ({cargo:,.0f})")
+        check(abs(bm.valuation()["price"] - less["price"] - cargo) <= 100, "and counts in the price")
+        check(abs(shares.book_value() - book0 - cargo) < 0.02, "and in the book value the share price comes from")
+        check(buyout.sync() is None, "the listing goes out again with it")
         price = bm.valuation()["price"]
         row = srv.store.db.execute("SELECT price FROM buyout_listing WHERE cid=?", (seller_cid,)).fetchone()
         check(row and abs(row["price"] - price) < 1, f"the server lists it at its value ({price:,.0f})")
@@ -123,6 +143,7 @@ def main():
         r = bpost("/buyout/lookup", {"target": seller_cid.lower()})
         page = r.get_data(as_text=True)
         check(r.status_code == 200 and "Blue Ridge Haulers" in page and "Offer" in page, "the lookup shows the company and price")
+        check("cargo in storage" in page, "and what its cargo is worth")
         r = bpost("/buyout/offer", {"target": seller_cid, "price": str(price)})
         mine = buyout.mine()
         check(r.status_code == 302 and len(mine) == 1 and mine[0]["status"] == "open", "the offer is made")
@@ -162,9 +183,23 @@ def main():
         bapp = open_company(fa)
         users0 = db.val("SELECT COUNT(*) FROM users")
         trucks0 = db.val("SELECT COUNT(*) FROM trucks")
+        db.ex("UPDATE cargo_market SET minute=3*1440, rent_day=3 WHERE id=1")
+        db.insert("cargo_storage", game="ets2", city_id="lyon", city="Lyon", region="France", company="Posped", dry=1, cold=0)
+        pl = db.insert("cargo_storage", game="ats", city_id="denver", city="Denver", region="Colorado", company="Venture", dry=1, cold=0)
+        db.insert("cargo_lots", place=pl, good="lumber", tons=50, price=600, since=now, created_at=now)
         buyout.sync()
         check(abs(economy.balance() - (bal0 - price)) < 0.01, f"the price is paid once ({bal0:,.0f} -> {economy.balance():,.0f})")
         check(db.val("SELECT COUNT(*) FROM users") == users0 + 2, "its members join")
+        got = {r["good"]: r for r in db.q("SELECT * FROM cargo_lots")}
+        check({k: v["tons"] for k, v in got.items()} == {"lumber": 50, "flour": 100, "meat": 30, "tires": 15, "crude": 10, "steel": 5} and got["lumber"]["price"] == 600, "its cargo joins the buyer's own in storage")
+        check(got["tires"]["place"] == got["flour"]["place"] and not db.one("SELECT 1 FROM cargo_orders") and db.val("SELECT status FROM contracts WHERE title='Our tires'") == "cancelled", "cargo it still had to haul is in storage, its load called off")
+        check(all(abs(got[k]["price"] - theirs[k]) < 0.01 for k in theirs), "at what the buyer paid for it")
+        check(cargomarket.age(got["flour"]) == 5 and cargomarket.age(got["meat"]) == 41, "as old as it was")
+        st = {p["city"]: p for p in cargomarket.places()}
+        check({k: (p["dry"], p["cold"]) for k, p in st.items()} == {"Denver": (3, 0), "Lyon": (1, 0), "Reno": (0, 1)}, "in the cities it was in, with just enough storage rented for all of it")
+        check(got["flour"]["place"] == got["lumber"]["place"] == st["Denver"]["id"] and got["meat"]["place"] == st["Reno"]["id"], "each lot in its own city")
+        check((st["Reno"]["fuel"], st["Reno"]["fuel_company"], st["Denver"]["fuel"]) == (1, "Vortex", 0) and got["crude"]["place"] == st["Reno"]["id"], "its tanks too, with the company that rents them out")
+        check(any(f"{160000 / 0.45359237:,.0f} lb" in n["text"] for n in db.q("SELECT text FROM notifications")), "and the buyer is told")
         check(db.val("SELECT COUNT(*) FROM trucks") == trucks0 + 3, "its trucks join")
         boss2 = db.one("SELECT * FROM users WHERE username='boss-2'")
         check(boss2 and boss2["role"] == "driver", "its Owner arrives as a driver, renamed past the clash")

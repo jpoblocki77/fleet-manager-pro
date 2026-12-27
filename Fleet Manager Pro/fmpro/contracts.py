@@ -45,6 +45,42 @@ def mark_due(rows):
             c["due"] = "late" if j["game_time_end"] > end else "on time"
 
 
+def refusal(uid, game):
+    """Why a driver can't be given a load in this game now, as text, else None: the same as when they'd claim it."""
+    from . import compliance, timeoff
+    off = timeoff.refusal(uid)
+    if off:
+        return off + " Pick someone else, or leave the load open."
+    stop = compliance.holds(uid, game)
+    if stop:
+        name = db.val("SELECT display_name FROM users WHERE id=?", (uid,), "This member")
+        return f"{name} can't be given a load: {'; '.join(stop)}. Pick someone else, or leave the load open."
+    return None
+
+
+def assign(cid, uid, by):
+    """Give an open contract to a driver, move it to another one, or open it to everyone (uid None). Returns (ok, message)."""
+    c = db.one("SELECT c.*, j.status job FROM contracts c LEFT JOIN jobs j ON j.id=c.job_id WHERE c.id=?", (cid,))
+    if not c or c["status"] not in ("open", "assigned"):
+        return False, "That load isn't waiting any more."
+    if c["job"] == "in_progress":
+        return False, f"Load #{cid} is on the road already."
+    had = c["assigned_user_id"] if c["status"] == "assigned" else None
+    if uid == had:
+        return True, f"Nothing changed on load #{cid}."
+    no = refusal(uid, c["game"]) if uid else None
+    if no:
+        return False, no
+    db.update("contracts", cid, assigned_user_id=uid, status="assigned" if uid else "open")
+    if had and had != by:
+        db.notify(had, f"Contract #{cid} to {c['destination_city']} isn't yours any more.", "/dispatch", "info")
+    if not uid:
+        return True, f"Load #{cid} is open to everyone."
+    if uid != by:
+        db.notify(uid, f"New dispatch: {c['destination_city']} (contract #{cid}). Check Dispatch.", "/dispatch", "info")
+    return True, f"Load #{cid} to {c['destination_city']} is {db.val('SELECT display_name FROM users WHERE id=?', (uid,))}'s now."
+
+
 def soonest(rows):
     """The least time left first; those without a deadline last."""
     return sorted(rows, key=lambda c: (c["left_h"] is None, c["left_h"] or 0))

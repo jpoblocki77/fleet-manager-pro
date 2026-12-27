@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import csrf %}
 {% block title %}Rivals{% endblock %}
+{% block head %}<style>.rs-form{display:flex;gap:6px;align-items:center;justify-content:flex-end}.rs-form input[type=number]{width:92px;padding:6px 8px}.rs-own{min-width:130px}.rs-own .bar{position:relative;margin:4px 0 2px}.rs-own .bar b{position:absolute;top:0;bottom:0;left:{{ (NEED * 100)|int }}%;width:2px;background:var(--text)}</style>{% endblock %}
 {% block content %}
 <div class="page-head">
   <div><h1>🏁 Rival companies</h1><p>Computer-run haulers competing for broker work. Where a rival holds {{ (dominates * 100)|int }}% or more of its home region, brokers there offer fewer premium loads and pay less. Every load you deliver from that region takes some of its share back.{% if not on %} Rivals are off in Settings.{% endif %}</p></div>
@@ -17,5 +18,21 @@
   {% endfor %}</tbody></table></div>
 </div>
 {% else %}<div class="card empty">No rivals yet. They show up within a few minutes of turning rivals on.</div>{% endfor %}
+{% if games %}<div class="card flush" id="rival-shares" style="margin-bottom:16px"><div class="card-head pad"><h2>Shares in rivals</h2><span class="right small muted">Company account {{ balance|money }}</span></div>
+  <p class="small muted" style="padding:0 18px;margin:0 0 12px">Every rival has {{ '{:,}'.format(SHARES) }} shares, so {{ '{:,}'.format((SHARES / 100)|int) }} shares are 1% of it. The price follows what the company is worth. Own {{ (NEED * 100)|int }}% and the Owner can take it over against its will: only the lawyers have to be paid then, and its trucks join the fleet.</p>
+  <div class="table-wrap"><table><thead><tr><th>Company</th><th class="num">Next share</th><th>You own</th><th class="num">Worth now</th><th>Takeover</th>{% if can('admin') %}<th></th>{% endif %}</tr></thead><tbody>
+  {% for g, rows in games.items() %}{% for r in rows if r.stock %}{% set k = r.stock %}<tr class="rs" data-id="{{ r.id }}">
+    <td><b>{{ r.name }}</b><div class="small muted">{{ g|upper }}, {{ r.home }}</div></td>
+    <td class="num">{% if r.status == 'active' %}{{ k.price|money(2) }}{% if k.change is not none %}<div class="small {{ 'pos' if k.change > 0 else 'neg' if k.change < 0 else 'muted' }}">{{ '%+.1f'|format(k.change) }}% in a week</div>{% endif %}{% else %}<span class="small muted">Not traded</span>{% endif %}</td>
+    <td class="rs-own"><b>{{ (k.own * 100)|round(1) }}%</b> <span class="small muted">{{ '{:,}'.format(k.have) }} shares</span><div class="bar {{ 'ok' if k.ready }}"><i style="width:{{ (k.own * 100)|round(1) }}%"></i><b title="{{ (NEED * 100)|int }}%: enough for a takeover"></b></div></td>
+    <td class="num">{% if k.have and r.status == 'active' %}{{ k.worth|money }}<div class="small {{ 'pos' if k.gain >= 0 else 'neg' }}">{{ '+' if k.gain >= 0 }}{{ k.gain|money }}</div>{% elif k.have %}<span class="small muted">cost {{ k.paid|money }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+    <td class="small">{% if not k.ready %}<span class="muted">Lawyers would cost {{ k.fee|money }}</span>{% elif can('owner') %}<form method="post" action="/rivals/{{ r.id }}/takeover">{{ csrf() }}<button class="btn sm danger" data-confirm="Take over {{ r.name }} against its will? The lawyers cost {{ k.fee|money }}. Your shares are used up, and its trucks join your fleet.">Hostile takeover · {{ k.fee|money }}</button></form>{% else %}The Owner can take it over{% endif %}</td>
+    {% if can('admin') %}<td>{% if r.status == 'active' and (on or k.have) %}<form method="post" action="/rivals/{{ r.id }}/shares" class="rs-form" data-p="{{ k.base }}" data-have="{{ k.have }}">{{ csrf() }}<input type="number" name="shares" min="1" max="{{ [k.left, k.have]|max }}" step="1" value="{{ [500, [k.left, k.have]|max]|min }}" aria-label="Shares of {{ r.name }}">{% if on and k.left %}<button class="btn sm primary" name="what" value="buy">Buy</button>{% endif %}{% if k.have %}<button class="btn sm" name="what" value="sell">Sell</button>{% endif %}</form><div class="small muted rs-say" style="text-align:right;margin-top:4px" aria-live="polite"></div>{% endif %}</td>{% endif %}</tr>{% endfor %}{% endfor %}</tbody></table></div>
+  <p class="small muted" style="padding:0 18px 14px;margin:8px 0 0">Every share you buy makes the next one a little dearer, and selling brings the price back down. Selling costs {{ (FEE * 100)|int }}%. A broke rival's shares can't be traded, and they're worth nothing if it closes.{% if not can('admin') %} Managers and the Owner buy and sell.{% endif %}</p></div>
+<script>(function(){var N={{ SHARES }},U={{ RUNUP }},F={{ FEE }},cur=document.body.dataset.currency||"$";
+document.querySelectorAll(".rs-form").forEach(function(f){var i=f.querySelector("input[name=shares]"),say=f.parentNode.querySelector(".rs-say"),p=+f.dataset.p,h=+f.dataset.have;
+function span(a,n){return p*(n+U*((a+n)*(a+n)-a*a)/(2*N));}function m(v){return cur+Math.round(v).toLocaleString("en-US");}
+function s(){var n=Math.floor(+i.value)||0,t=[];if(n>0&&n<=N-h&&f.querySelector("[value=buy]"))t.push((n/N*100).toFixed(1).replace(".0","")+"% for "+m(span(h,n)));if(n>0&&n<=h)t.push("sells for "+m(span(h-n,n)*(1-F)));say.textContent=t.join(", ");}
+i.addEventListener("input",s);s();});})();</script>{% endif %}
 <p class="small muted">Each week a rival earns from its share and pays for its trucks. One that runs out of money goes broke and can be bought out for {{ grace }} weeks; after that it closes. Company balance: {{ balance|money }}.</p>
 {% endblock %}

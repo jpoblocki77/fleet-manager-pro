@@ -3,7 +3,7 @@
 {% block title %}Shares{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>📈 Shares</h1><p>The company has {{ "{:,}".format(SHARES) }} shares. An IPO sells {{ (FLOAT * 100)|int }}% of them to outside investors; after that the price moves every week with the company's book value, its growth and its safety rating.{% if not on %} Shares are off in Settings.{% endif %}</p></div>
+  <div><h1>📈 Shares</h1><p>The company has {{ "{:,}".format(SHARES) }} shares. An IPO sells {{ (FLOAT * 100)|int }}% of them to outside investors; after that the price moves every week with the company's book value (cash, trucks, the cargo in storage and shares in rivals), its growth and its safety rating.{% if not on %} Shares are off in Settings.{% endif %}</p></div>
 </div>
 {% if public %}
 <div class="grid g4" style="margin-bottom:16px">

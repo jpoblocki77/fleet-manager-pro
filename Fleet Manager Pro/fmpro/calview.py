@@ -1,6 +1,7 @@
 """The dashboard's Schedule calendar: this month (real dates, company-local) with who is off (time_off) and the days
 load brokers have to pay their invoices by (invoices kind='broker', still open). Brokers' invoices are money, so only
-the Owner and Managers see them, like the Invoices page."""
+the Owner and Managers see them, like the Invoices page. Cargo the company bought that doesn't keep has the day it starts
+to lose its worth and the day it's thrown away (cargomarket.spoiling)."""
 import calendar
 import datetime as _dt
 import time
@@ -17,12 +18,16 @@ def short_date(d):
     return f"{MON[d.month - 1]} {d.day}"
 
 
+AHEAD = 45                               # days past the month cargo's dates are listed for: bought at its end, they'd be missed
+
+
 def _local_day(ts):
     return time.strftime("%Y-%m-%d", time.localtime(ts))
 
 
 def schedule(day=None, money=False):
-    """{title, today, weekday, weeks: [[{d, iso, today, other, off: [names], due: [{payer, amount, id}], season}]], events}.
+    """{title, today, weekday, weeks: [[{d, iso, today, other, off: [names], due: [{payer, amount, id}], season,
+    spoil: [text]}]], events}.
     season is the label of the VTC season that ends that day ("Season 2026 Q4"), on a quarter's last day."""
     t = _dt.date.fromisoformat(day or timeoff.today())
     days = calendar.Calendar(0).monthdatescalendar(t.year, t.month)
@@ -42,6 +47,13 @@ def schedule(day=None, money=False):
         for r in db.q("SELECT id, payer, amount, due_at FROM invoices WHERE kind='broker' AND status='open' "
                       "AND due_at>=? AND due_at<? ORDER BY due_at", (lo, hi)):
             due.setdefault(_local_day(r["due_at"]), []).append({"id": r["id"], "payer": r["payer"], "amount": r["amount"]})
+    spoil = {}
+    from . import cargomarket
+    lo = time.mktime(days[0][0].timetuple())
+    for x in cargomarket.spoiling(lo, time.mktime((days[-1][-1] + _dt.timedelta(days=AHEAD)).timetuple())):
+        text = f"{x['icon']} {x['name']} in {x['city']} {'is thrown away' if x['gone'] else 'starts to lose its worth'}"
+        if text not in spoil.setdefault(_local_day(x["at"]), []):
+            spoil[_local_day(x["at"])].append(text)
     season = {}
     from . import seasons
     if seasons.on():
@@ -52,9 +64,14 @@ def schedule(day=None, money=False):
                     season[x.isoformat()] = f"Season {x.year} Q{(x.month - 1) // 3 + 1}"
     weeks = [[{"d": x.day, "date": short_date(x), "iso": x.isoformat(), "today": x == t, "other": x.month != t.month,
                "off": off.get(x.isoformat(), []), "due": due.get(x.isoformat(), []),
-               "season": season.get(x.isoformat())} for x in w] for w in days]
-    events = [c for w in weeks for c in w if not c["other"] and c["iso"] >= t.isoformat() and (c["off"] or c["due"] or c["season"])]
+               "season": season.get(x.isoformat()), "spoil": spoil.get(x.isoformat(), [])} for x in w] for w in days]
+    events = [c for w in weeks for c in w if not c["other"] and c["iso"] >= t.isoformat() and (c["off"] or c["due"] or c["season"] or c["spoil"])]
+    for iso in sorted(spoil):                                # the ones after this month
+        x = _dt.date.fromisoformat(iso)
+        if x > t and (x.year, x.month) != (t.year, t.month):
+            events.append({"date": short_date(x), "iso": iso, "off": [], "due": [], "season": None, "spoil": spoil[iso]})
     return {"title": t.strftime("%B %Y"), "today": t.strftime("%A, ") + short_date(t), "weekday": t.weekday(),
             "weeks": weeks, "events": events, "money": money,
+            "spoils": bool(spoil),
             "seasons_on": bool(season) or seasons.on(),
             "season": any(not c["other"] for w in weeks for c in w if c["season"])}

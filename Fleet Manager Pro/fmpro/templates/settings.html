@@ -151,6 +151,7 @@
   <div class="field"><label>Years in the plan before taking money out costs no penalty</label><input name="retire_free_years" type="number" min="0" max="50" step="0.5" value="{{ S.retire_free_years }}"><div class="hint">After this long since a driver's first money went in, the 5% early withdrawal penalty no longer applies (income tax still does). 0 = never penalty-free. Default 2.</div></div></div>
   {{ check('brokers_on', 'Load brokers offer extra pay on lanes the company drives (Brokers page)') }}
   {{ check('growth_on', 'Company growth spending: training, marketing, upgrades, fuel contracts, driver perks, investments') }}
+  {{ check('cargo_market_on', 'Cargo Market and storage', 'The company buys cargo, keeps it in dry, cold or bulk storage or in tanks and sells it later. Prices change every game day. When you turn this off, what is in storage can still be sold.') }}
   <div class="fields"><div class="field"><label>Emergency reserve target ({{ S.currency or '$' }})</label><input name="reserve_target" type="number" min="0" step="1000" value="{{ S.reserve_target }}"><div class="hint">While the reserve (Investments page) holds at least this, the truck insurance is 10% cheaper. 0 = no discount.</div></div></div>
   {{ check('require_manual_approval', 'Manual jobs from drivers need manager approval') }}
   <button class="btn primary">Save</button></form>
@@ -474,7 +475,7 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
   <div class="field"><label>Season winner's cash bonus ({{ S.currency or '$' }})</label><input name="season_bonus" type="number" min="0" step="100" value="{{ S.season_bonus }}"><div class="hint">Paid on payday from the company, only after the Owner approves it on the Seasons page. 0 = none.</div></div></div></div>
   <div id="growth-extra" style="margin:6px 0 14px"><b>Trips, rivals and budget</b>
   {{ check('trips_on', 'Multi-stop trip planner', "Dispatchers chain 2 to 5 loads into one trip and assign it; each leg is ticked off as it's delivered.") }}
-  {{ check('rivals_on', 'Rival companies', "Computer-run haulers take part of the broker work in their home regions. Delivering from their regions pushes them back; a broke rival can be bought out.") }}
+  {{ check('rivals_on', 'Rival companies', "Computer-run haulers take part of the broker work in their home regions. Delivering from their regions pushes them back; a broke rival can be bought out. The company can buy shares in them, and take one over with 60% of its shares.") }}
   <div class="fields"><div class="field"><label>Rivals per game</label><input name="rivals_count" type="number" min="3" max="5" value="{{ S.rivals_count }}"><div class="hint">Used the first time rivals are made.</div></div></div>
   {{ check('budget_alerts_on', 'Tell Managers when spending reaches 80% and 100% of a budget', "Budgets are set on the Budget page under Reports.") }}</div>
   <div id="growth-big" style="margin:6px 0 14px"><b>Terminals, tenders, repair shop, weather and market</b>
@@ -537,7 +538,7 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
   <div class="field"><label>Unsatisfactory: less pay (%)</label><input name="safety_pay_bad_pct" type="number" min="0" max="25" step="0.5" value="{{ S.safety_pay_bad_pct }}"></div></div></div>
   <div id="corporate-rules" style="margin:6px 0 14px"><b>Mergers, shares and the newsletter</b>
   {{ check('buyout_open', 'Open to buyout offers', "List this company so another Fleet Manager Pro company can offer to buy it, at the value worked out on Mergers > Buy a player's company. You still accept or decline each offer.") }}
-  {{ check('mergers_on', 'Mergers and acquisitions', "Buy rival companies with friendly or hostile bids; when the company is out of money, rivals may offer to buy trucks. Needs rival companies on.") }}
+  {{ check('mergers_on', 'Mergers and acquisitions', "Buy rival companies with friendly bids; when the company is out of money, rivals may offer to buy trucks. Needs rival companies on.") }}
   {{ check('shares_on', 'Shares and stock options', "Once big enough the company can go public; a weekly share price, driver stock options and dividends per share.") }}
   {{ check('newsletter_on', 'Weekly company newsletter', "Written every Monday about the week before; a Manager adds a note and publishes it.") }}
   {{ check('newsletter_discord', 'Post the newsletter to Discord', "A short version without any money goes to the company's Discord webhook when an issue is published.") }}

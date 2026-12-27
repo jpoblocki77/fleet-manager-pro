@@ -24,7 +24,7 @@ import base64
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
-from . import db, economy, licensing, online_id
+from . import db, economy, licensing, online_id, units
 from .auth import login_required, user
 
 bp = Blueprint("buyout", __name__)
@@ -238,6 +238,7 @@ def import_offer(o):
                                  f"{got['trucks']} trucks, {got['jobs']} jobs")
         _tell(_managers(), f"You bought {o.get('seller_name') or 'the company'} for {_money(price)}: "
                            f"{got['members']} members, {got['trucks']} trucks and {got['jobs']} jobs joined. "
+                           + (f"Its cargo, {units.mass(got['cargo'] * 1000)}, is in your storage on the Cargo Market page. " if got.get("cargo") else "") +
                            "Its managers are drivers now; promote them on the Drivers page.", "success")
         try:
             _call("done", offer_id=oid, ok=True)

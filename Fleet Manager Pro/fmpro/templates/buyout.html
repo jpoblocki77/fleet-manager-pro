@@ -3,7 +3,7 @@
 {% block title %}Buy a player's company{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>🏢 Buy a player's company</h1><p>Buy another Fleet Manager Pro company whole: its members, trucks, trailers, garages and history join yours, and its managers arrive as drivers. The price is the company's value (trucks, trailers and garages at book value, plus cash, less loans); its Owner accepts or declines. The company itself is sent sealed, so only your copy can open it.</p></div>
+  <div><h1>🏢 Buy a player's company</h1><p>Buy another Fleet Manager Pro company whole: its members, trucks, trailers, garages and history join yours, and its managers arrive as drivers. The price is the company's value (trucks, trailers and garages at book value, plus the cargo in storage and cash, less loans); its Owner accepts or declines. The company itself is sent sealed, so only your copy can open it.</p></div>
   <div><a class="btn" href="/mergers">Mergers</a></div>
 </div>
 
@@ -34,7 +34,7 @@
   <div class="card" style="margin-top:12px">
     <h3>{{ found.company or 'A company' }}: {{ found.price|money }}</h3>
     {% set d = found.detail or {} %}
-    <p class="small">{{ d.truck_count or 0 }} trucks ({{ (d.trucks or 0)|money }}) · trailers {{ (d.trailers or 0)|money }} · garages {{ (d.garages or 0)|money }} · {{ d.members or 0 }} members · cash {{ (d.cash or 0)|money }} · loans {{ (d.loans or 0)|money }}{% if d.games %} · {{ d.games|join(', ') }}{% endif %}{% if d.currency %} · their currency {{ d.currency }}{% endif %}</p>
+    <p class="small">{{ d.truck_count or 0 }} trucks ({{ (d.trucks or 0)|money }}) · trailers {{ (d.trailers or 0)|money }} · garages {{ (d.garages or 0)|money }}{% if d.cargo %} · cargo in storage {{ d.cargo|money }}{% endif %} · {{ d.members or 0 }} members · cash {{ (d.cash or 0)|money }} · loans {{ (d.loans or 0)|money }}{% if d.games %} · {{ d.games|join(', ') }}{% endif %}{% if d.currency %} · their currency {{ d.currency }}{% endif %}</p>
     <p class="small">Your company account has {{ balance|money }}.{% if balance < found.price %} That isn't enough yet: it has to cover the price when the company arrives, or the purchase fails and nothing is charged.{% endif %}</p>
     <form method="post" action="/buyout/offer">{{ csrf() }}<input type="hidden" name="target" value="{{ target }}"><input type="hidden" name="price" value="{{ found.price }}">
       <button class="btn primary" data-confirm="Offer {{ found.price|money }} for {{ found.company }}? If their Owner accepts, the money is paid when the company arrives.">Offer {{ found.price|money }}</button></form>

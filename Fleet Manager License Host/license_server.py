@@ -702,7 +702,7 @@ class Store:
                     raise LicenceError("bad_request", "The buyout price is out of range.")
                 detail = listing.get("detail") if isinstance(listing.get("detail"), dict) else {}
                 clean = {}
-                for k in ("trucks", "trailers", "garages", "cash", "loans", "members", "truck_count"):
+                for k in ("trucks", "trailers", "garages", "cargo", "cash", "loans", "members", "truck_count"):
                     try:
                         clean[k] = round(float(detail.get(k) or 0), 2)
                     except (TypeError, ValueError):

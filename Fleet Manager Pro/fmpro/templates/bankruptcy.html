@@ -27,12 +27,14 @@
     <tr><td>Company account</td><td class="num">{{ money.balance|money }}</td></tr>
     {% if money.reserve %}<tr><td>Emergency reserve</td><td class="num">{{ money.reserve|money }}</td></tr>{% endif %}
     {% if money.invested %}<tr><td>Investments</td><td class="num">{{ money.invested|money }}</td></tr>{% endif %}
+    {% if money.rivals %}<tr><td>Shares in rivals</td><td class="num">{{ money.rivals|money }}</td></tr>{% endif %}
+    {% if money.cargo %}<tr><td>Cargo in storage</td><td class="num">{{ money.cargo|money }}</td></tr>{% endif %}
     {% if money.invoices %}<tr><td>Unpaid invoices</td><td class="num">{{ money.invoices|money }}</td></tr>{% endif %}
     <tr><td><b>All together</b></td><td class="num"><b class="{{ 'neg' if money.position < 0 }}">{{ money.position|money }}</b></td></tr>
     <tr><td class="muted">You can file at</td><td class="num muted">{{ (-limit)|money }}</td></tr>
   </tbody></table>
   {% if why.closeout %}<p id="bk-why" style="margin:8px 0 0">{{ why.closeout }}</p>{% endif %}
-  {% if money.reserve or money.invested %}<p class="small muted" style="margin:8px 0 0">Filing puts the reserve and investments into the company account first.</p>{% endif %}</div>
+  {% if money.reserve or money.invested or money.cargo or money.rivals %}<p class="small muted" style="margin:8px 0 0">Filing puts the reserve and investments into the company account first.{% if money.rivals %} The shares in rivals are sold.{% endif %}{% if money.cargo %} The cargo in storage is sold.{% endif %}</p>{% endif %}</div>
 
 {% macro debt(t) %}
     {% if t.below %}<tr><td>Below zero</td><td class="num">{{ t.below|money }}</td></tr>{% endif %}

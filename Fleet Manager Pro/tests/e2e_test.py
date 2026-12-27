@@ -14427,7 +14427,6 @@ def main():
         _r7 = db.one("SELECT * FROM rivals WHERE game='ats' AND status='active' ORDER BY id LIMIT 1")
         check(_r7 is not None, "there is a rival to look at")
         check(_mg7.valuation(_r7) >= 10000 and _mg7.asking(_r7) > _mg7.valuation(_r7)
-              and _mg7.hostile_price(_r7) == round(_mg7.valuation(_r7) * _mg7.HOSTILE_PREMIUM, -2)
               and _mg7.problems(_r7) == _mg7.problems(_r7), "a rival has a value, an asking price above it, and fixed hidden problems")
         check(_d7c.get("/mergers").status_code == 403 and c.get("/mergers").status_code == 200, "the Mergers page is for managers")
         check(_d7c.p(f"/mergers/{_r7['id']}/bid", {"amount": "1"}).status_code == 403, "a driver can't bid")
@@ -14443,14 +14442,17 @@ def main():
               "and the rival won't talk for a week")
         _tr7n = db.val("SELECT COUNT(*) FROM trucks", (), 0)
         _b7 = _e7.balance()
-        _ok7 = _mg7.bid(_r7["id"], owner_id, None, hostile=True)
+        from fmpro import rivalshares as _rs7h
+        check(not _rs7h.takeover(owner_id, _r7["id"])[0], "no hostile takeover without its shares")
+        _ok7 = _rs7h.buy(owner_id, _r7["id"], 6000)
+        _b7 = _e7.balance()
+        _ok7 = _rs7h.takeover(owner_id, _r7["id"])
         _n7t = min(_mg7.ACQ_TRUCKS_MAX, max(1, _r7["fleet"]))
         check(_ok7[0] and db.val("SELECT status FROM rivals WHERE id=?", (_r7["id"],)) == "bought"
               and db.val("SELECT COUNT(*) FROM trucks", (), 0) == _tr7n + _n7t
-              and round(_b7 - _e7.balance(), 2) == round(_mg7.hostile_price(_r7) + _mg7.hidden_cost(_r7)
-                                                         + _mg7.integration_cost(_r7), 2),
-              "a hostile takeover pays the premium, the hidden costs and the integration, and brings the trucks over")
-        check(not _mg7.bid(_r7["id"], owner_id, None, hostile=True)[0], "a bought rival can't be bought again")
+              and round(_b7 - _e7.balance(), 2) == _rs7h.lawyer_fee(_r7),
+              "with 60% of its shares, a hostile takeover costs the lawyers' fee and brings the trucks over")
+        check(not _rs7h.takeover(owner_id, _r7["id"])[0] and not _mg7.bid(_r7["id"], owner_id, 1e9)[0], "a bought rival can't be bought again")
         check(any(k_ == "achievement" and "took over" in t_ for k_, t_ in _hooks7), "the takeover is announced")
         _e7.post("capital", -(_e7.balance() + 1000), "test: in the red")
         db.ex("DELETE FROM rival_offers WHERE created_at>=?", (_now7 - 5,))

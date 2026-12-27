@@ -27,6 +27,9 @@ CREATE TABLE IF NOT EXISTS map_cargo (
     game TEXT NOT NULL, cargo_id TEXT NOT NULL, name TEXT DEFAULT '', found_at REAL,
     PRIMARY KEY (game, cargo_id)
 );
+CREATE TABLE IF NOT EXISTS map_cities (
+    game TEXT NOT NULL, city_id TEXT NOT NULL, PRIMARY KEY (game, city_id)
+);
 """
 _DEPOT_RX = re.compile(r"^company : company\.volatile\.([a-z0-9_]{1,40})\.([a-z0-9_]{1,40}) \{", re.M)
 _SAVE_CARGO_RX = re.compile(r"^\s*cargo: cargo\.([a-z0-9_]{1,40})\s*$", re.M)
@@ -260,6 +263,9 @@ def scan(game, save_path, base, names=None):
         rows_.append((game, co, city, co_names.get(co) or mod_co.get(co) or nice(co), cname, region, now))
     c.executemany("INSERT INTO map_depots (game, company_id, city_id, company, city, region, found_at) VALUES (?,?,?,?,?,?,?)",
                   rows_)
+    # every city with a company in this save: what the driver's own map has, DLC they don't own left out
+    c.execute("DELETE FROM map_cities WHERE game=?", (game,))
+    c.executemany("INSERT INTO map_cities (game, city_id) VALUES (?,?)", [(game, x) for x in sorted({city for _co, city in found})[:MAX_ROWS]])
     c.commit()
     db.set_setting(f"map_mods_scanned_{game}", str(int(now)))
     mod_cities = {x[1] for x in extra if x[1] not in city_names}

@@ -229,6 +229,8 @@ def plan_offer(save, game, contract, lists, cities_xy, market="freight", game_di
 
     real = save.real_offers()
     with_cargo = {n: o for n, o in real.items() if o["cargo"].split(".", 1)[-1] in cargo_ids}
+    if contract.get("cargo_id"):         # two cargoes can share a name (Milk: in bottles, and in a tanker), so the exact one goes first
+        with_cargo = {n: o for n, o in with_cargo.items() if o["cargo"].split(".", 1)[-1] == contract["cargo_id"]} or with_cargo
     if not with_cargo:
         # never write a cargo the save doesn't show: the game may not have it (a mod that's off, or whose files it couldn't
         # load), and then it drops the job and resets the whole job market of that save

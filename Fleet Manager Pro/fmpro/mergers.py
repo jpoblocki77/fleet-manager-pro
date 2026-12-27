@@ -6,7 +6,8 @@
   The problems are fixed for each rival, so looking does not change them; skipping the look does not make them go
   away either: they are booked when the deal closes.
 - A friendly bid at or above the asking price is accepted. One below it is turned down, and that rival won't talk
-  again for a week. A hostile bid always works but costs HOSTILE_PREMIUM times the valuation.
+  again for a week. The part of the rival the company owns shares of doesn't have to be paid again. A hostile takeover
+  goes through its shares (rivalshares.py).
 - On a deal: the price, the hidden costs and an integration cost (per truck) go on the ledger, up to ACQ_TRUCKS_MAX
   of its trucks join the fleet, and its market share ends with it (status 'bought').
 - The other way round: while the company account is in the red, a rival may offer to buy up to 3 trucks at 70% of
@@ -38,7 +39,6 @@ CREATE TABLE IF NOT EXISTS rival_offers (
 DAY = 86400
 WEEKS_OF_SHARE = 8         # a rival is worth this many weeks of what its share earns, on top of trucks and cash
 TRUCK_BOOK = 0.55          # a rival truck's book value, as a share of a new one
-HOSTILE_PREMIUM = 1.35
 INTEGRATION_PER_TRUCK = 2000.0
 ACQ_TRUCKS_MAX = 10
 DD_PCT, DD_MIN = 0.015, 2500.0
@@ -75,10 +75,6 @@ def valuation(r):
 
 def asking(r):
     return round(valuation(r) * _rng(r, "ask").uniform(1.05, 1.25), -2)
-
-
-def hostile_price(r):
-    return round(valuation(r) * HOSTILE_PREMIUM, -2)
 
 
 def problems(r):
@@ -138,9 +134,19 @@ def due_diligence(rid, uid, now=None):
                   f"{reports.money_txt(hidden_cost(r))} in all.")
 
 
-def bid(rid, uid, amount, hostile=False, now=None):
-    """A friendly bid (amount) or a hostile one (at hostile_price). Returns (ok, message)."""
-    from . import economy, reports, rivals
+def trucks_join(r, now, note):
+    """A bought rival's trucks, ACQ_TRUCKS_MAX of them at most, join the fleet. Returns how many."""
+    from . import rivals
+    n = min(ACQ_TRUCKS_MAX, max(1, r["fleet"]))
+    for i in range(n):
+        db.insert("trucks", brand=r["name"], model=f"Ex-fleet #{i + 1}", game=r["game"], status="active",
+                  purchase_price=round(rivals.TRUCK_PRICE * TRUCK_BOOK, 2), notes=note, created_at=now)
+    return n
+
+
+def bid(rid, uid, amount, now=None):
+    """A friendly bid for the whole company. Returns (ok, message)."""
+    from . import economy, reports, rivalshares
     now = now or time.time()
     r = db.one("SELECT * FROM rivals WHERE id=?", (rid,))
     if not r or r["status"] != "active":
@@ -148,23 +154,20 @@ def bid(rid, uid, amount, hostile=False, now=None):
     from . import bankruptcy
     if bankruptcy.blocked("buy another company"):
         return False, bankruptcy.blocked("buy another company")
-    if hostile:
-        price = hostile_price(r)
-    else:
-        try:
-            price = round(float(amount), 2)
-        except (TypeError, ValueError):
-            return False, "Enter the amount you want to bid."
-        if price <= 0 or price > 1e10:
-            return False, "Enter the amount you want to bid."
-        wait = cooling(rid, now)
-        if wait:
-            return False, f"{r['name']} turned you down recently; it will talk again in {int(wait // DAY) + 1} days."
-    extra = hidden_cost(r) + integration_cost(r)
-    if economy.balance() < price + extra:
-        return False, (f"The company needs {reports.money_txt(price + extra)} for this deal (the price, the "
+    try:
+        price = round(float(amount), 2)
+    except (TypeError, ValueError):
+        return False, "Enter the amount you want to bid."
+    if not 0 < price <= 1e10:
+        return False, "Enter the amount you want to bid."
+    wait = cooling(rid, now)
+    if wait:
+        return False, f"{r['name']} turned you down recently; it will talk again in {int(wait // DAY) + 1} days."
+    extra, pay = hidden_cost(r) + integration_cost(r), rivalshares.rest(r, price)
+    if economy.balance() < pay + extra:
+        return False, (f"The company needs {reports.money_txt(pay + extra)} for this deal (the price, the "
                        f"integration cost and any hidden costs).")
-    if not hostile and price < asking(r):
+    if price < asking(r):
         db.insert("rival_bids", rival_id=rid, kind="friendly", amount=price, result="rejected", user_id=uid,
                   created_at=now)
         return False, f"{r['name']} turned down {reports.money_txt(price)}. It won't talk again for a week."
@@ -172,22 +175,19 @@ def bid(rid, uid, amount, hostile=False, now=None):
     db.conn().commit()
     if cur.rowcount != 1:
         return False, "That rival was already bought."
-    db.insert("rival_bids", rival_id=rid, kind="hostile" if hostile else "friendly", amount=price, result="accepted",
+    db.insert("rival_bids", rival_id=rid, kind="friendly", amount=price, result="accepted",
               user_id=uid, created_at=now)
-    economy.post("rival acquisition", -price, f"{'Hostile takeover' if hostile else 'Acquisition'} of {r['name']}")
+    economy.post("rival acquisition", -pay, f"Acquisition of {r['name']}")
+    rivalshares.used_up(r, "rival acquisition", f"Acquisition of {r['name']}: the shares owned before")
     for code, text, cost in problems(r):
         economy.post("acquisition hidden costs", -cost, f"{r['name']}: {text}")
-    n = min(ACQ_TRUCKS_MAX, max(1, r["fleet"]))
+    n = trucks_join(r, now, f"From the acquisition of {r['name']}")
     economy.post("acquisition integration", -integration_cost(r), f"Bringing {n} trucks from {r['name']} into the fleet")
-    for i in range(n):
-        db.insert("trucks", brand=r["name"], model=f"Ex-fleet #{i + 1}", game=r["game"], status="active",
-                  purchase_price=round(rivals.TRUCK_PRICE * TRUCK_BOOK, 2),
-                  notes=f"From the acquisition of {r['name']}", created_at=now)
-    db.audit(uid, "rival acquisition", f"{r['name']} for {price:.2f} ({'hostile' if hostile else 'friendly'}), {n} trucks")
+    db.audit(uid, "rival acquisition", f"{r['name']} for {pay:.2f} (friendly), {n} trucks")
     economy.webhook("achievement", f"🤝 {db.setting('company_name') or 'The company'} "
-                                   f"{'took over' if hostile else 'acquired'} {r['name']} ({r['home']}), "
+                                   f"acquired {r['name']} ({r['home']}), "
                                    f"{n} trucks included.")
-    return True, (f"{r['name']} is yours for {reports.money_txt(price)}. {n} truck{'' if n == 1 else 's'} joined the "
+    return True, (f"{r['name']} is yours for {reports.money_txt(pay)}. {n} truck{'' if n == 1 else 's'} joined the "
                   f"fleet and its share of {r['home']} is gone.")
 
 
@@ -273,13 +273,13 @@ def process(now=None):
 @bp.route("/mergers")
 @login_required(role="admin")
 def page():
-    from . import economy
+    from . import economy, rivalshares
     rows = []
     gw, ga = game_sql()      # ATS only / ETS2 only in the top bar shows just that game's rivals
     rg, _ = game_sql("r.game")
     for r in db.q("SELECT * FROM rivals WHERE status='active'" + gw + " ORDER BY game, share DESC", ga):  # nosec B608  # game_sql() is a fixed fragment
         seen = dd_done(r["id"])
-        rows.append(dict(r, value=valuation(r), ask=asking(r), hostile=hostile_price(r), dd=seen, dd_fee=dd_fee(r),
+        rows.append(dict(r, value=valuation(r), ask=asking(r), own=rivalshares.part(r["id"]), pay=rivalshares.rest(r, asking(r)), dd=seen, dd_fee=dd_fee(r),
                          problems=problems(r) if seen else None, hidden=hidden_cost(r) if seen else None,
                          integration=integration_cost(r), cooling=cooling(r["id"]),
                          trucks=min(ACQ_TRUCKS_MAX, max(1, r["fleet"]))))
@@ -291,7 +291,7 @@ def page():
     deals = db.q("""SELECT b.*, r.name FROM rival_bids b LEFT JOIN rivals r ON r.id=b.rival_id WHERE 1=1"""  # nosec B608
                  + rg + " ORDER BY b.created_at DESC LIMIT 20", ga)
     return render_template("mergers.html", rows=rows, offers=offers, deals=deals, balance=economy.balance(),
-                           on=on(), premium=HOSTILE_PREMIUM, now=time.time(), DAY=DAY)
+                           on=on(), need=rivalshares.NEED, now=time.time(), DAY=DAY)
 
 
 def _rival_or_404(rid):
@@ -312,8 +312,7 @@ def diligence_view(rid):
 @login_required(role="owner")
 def bid_view(rid):
     _rival_or_404(rid)
-    hostile = request.form.get("kind") == "hostile"
-    ok, msg = bid(rid, user()["id"], request.form.get("amount"), hostile=hostile)
+    ok, msg = bid(rid, user()["id"], request.form.get("amount"))
     flash(msg, "success" if ok else "error")
     return redirect(url_for("mergers.page"))
 
