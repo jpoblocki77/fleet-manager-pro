@@ -123,6 +123,9 @@ def loan_payoff(lid):
 
 
 def _sav(ok, text):
+    if request.form.get("back") == "money":
+        flash(text, "success" if ok else "error")
+        return redirect(url_for("moneypage.page"))
     flash(text, "sav-success" if ok else "sav-error")         # sav-*: shown on the Savings card
     return redirect(url_for("bank.page") + "#savings")
 
@@ -144,6 +147,8 @@ def savings_move():
         return _sav(*savings.deposit(uid, _amount()))
     if what == "withdraw":
         return _sav(*savings.withdraw(uid, _amount()))
+    if what == "goal":
+        return _sav(*savings.set_goal(uid, _amount(), request.form.get("name", "")))
     if what == "auto":
         pct = savings.set_auto(uid, max(0.0, _amount("pct")))
         return _sav(True, f"{pct:g}% of each payday now goes to savings." if pct else "Automatic savings is off.")

@@ -209,9 +209,9 @@ def dashboard():
     upcoming = db.q("SELECT * FROM events WHERE start_at>=? AND status='scheduled'" + gc + " ORDER BY start_at LIMIT 3",  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
                     (time.time() - 3600,) + ga)
     contracts = db.q("""SELECT * FROM contracts WHERE status IN ('open','assigned') AND
-                        (assigned_user_id IS NULL OR assigned_user_id=?)""" + gc + """ ORDER BY created_at DESC LIMIT 200""",  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
+                        (assigned_user_id IS NULL OR assigned_user_id=?) AND crew_id IS NULL""" + gc + """ ORDER BY created_at DESC LIMIT 200""",  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
                      (u["id"],) + ga)
-    from . import contracts as _contracts
+    from . import contracts as _contracts, moneypage
     _contracts.mark_due(contracts)
     contracts = _contracts.soonest(contracts)[:4]
     counts = {
@@ -226,7 +226,7 @@ def dashboard():
                            balance=economy.balance(), my_balance=economy.balance("driver", u["id"]), my_pending=economy.balance("wages", u["id"]),
                            prog=economy.progress(u["xp"]), autostart_prompt=_autostart_prompt(), fee_reminders=_fee_reminders(),
                            service=[t for t in fleetplus.service_outlook() if t["status"] != "ok"][:5] if can("admin") else [],
-                           nl_card=_is_local(), recovery_prompt=_recovery_prompt(u),
+                           money=moneypage.card(u["id"], perms.has("finance")), nl_card=_is_local(), recovery_prompt=_recovery_prompt(u),
                            lan_failure=_lan_failure(), stuck=_stuck(u), lost_found=_lost_found(),
                            time_off_week=timeoff.week(), contract_due=_contract_due(), **_month_goals())
 
@@ -837,8 +837,9 @@ def job_review(jid):
 @bp.route("/dispatch")
 @login_required
 def dispatch():
-    rows = db.q(f"""SELECT c.*, u.display_name assignee, u.color FROM contracts c
-                   LEFT JOIN users u ON u.id=c.assigned_user_id
+    rows = db.q(f"""SELECT c.*, u.display_name assignee, u.color, k.name crew, x.arrive_at crew_arrives FROM contracts c
+                   LEFT JOIN users u ON u.id=c.assigned_user_id LEFT JOIN crew k ON k.id=c.crew_id
+                   LEFT JOIN crew_trips x ON x.contract_id=c.id AND x.status='going'
                    WHERE 1=1{game_sql("c.game")[0]}
                    ORDER BY CASE c.status WHEN 'assigned' THEN 0 WHEN 'open' THEN 1 ELSE 2 END,
                    c.created_at DESC LIMIT 200""", game_sql()[1])  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
@@ -863,9 +864,9 @@ def dispatch():
     rows = [c for s in ("assigned", "open") for c in contracts.soonest([r for r in rows if r["status"] == s])] + [
         r for r in rows if r["status"] not in ("assigned", "open")]
     latecheck.mark(rows)
-    from . import distance
+    from . import crewloads, distance
     distance.mark(rows)
-    return render_template("dispatch.html", rows=rows, drivers=users_list(), cargo=cargo_options(), off_ids=timeoff.off_ids(),
+    return render_template("dispatch.html", rows=rows, drivers=users_list(), cargo=cargo_options(), off_ids=timeoff.off_ids(), crew=crewloads.choices(),
                            form_game=game_scope() or db.setting("default_game", "ats"), profiles=profiles)
 
 
@@ -963,6 +964,9 @@ def dispatch_to_game(cid):
     if not _is_local():
         flash("Sending a contract to the game only works from a browser on the PC where the game is installed.", "error")
         return redirect(url_for("pages.dispatch"))
+    if c["crew_id"] and c["status"] == "assigned":
+        flash("A crew driver has that load. Take it back first to drive it yourself.", "error")
+        return redirect(url_for("pages.dispatch"))
     if c["status"] not in ("open", "assigned"):
         flash("Only open or assigned contracts can be sent to the game.", "error")
         return redirect(url_for("pages.dispatch"))
@@ -1050,7 +1054,9 @@ def dispatch_new():
         flash("Destination city is required.", "error")
         return redirect(url_for("pages.dispatch"))
     hours = num("deadline_hours", 0, 24 * 90)
-    assignee = opt_id("assigned_user_id", "users")
+    from . import contracts, crewloads
+    crew_id = crewloads.picked(request.form.get("assigned_user_id"))
+    assignee = None if crew_id else opt_id("assigned_user_id", "users")
     if assignee and timeoff.refusal(assignee):
         flash(timeoff.refusal(assignee) + " Leave the load open or pick someone else.", "error")
         return redirect(url_for("pages.dispatch"))
@@ -1126,6 +1132,10 @@ def dispatch_new():
         db.notify(assignee, f"New dispatch: {dest} — check Dispatch.", "/dispatch", "info")
     economy.webhook("event", f"📋 New contract #{cid}: **{cargo_name or 'any cargo'}** → **{dest}** "
                              f"(bonus {db.setting('currency', '$')}{num('bonus', 0, 1e7):,.0f})")
+    if crew_id:
+        ok, text = contracts.assign(cid, f"crew:{crew_id}", user()["id"])
+        flash(f"Contract #{cid} posted. {text}" + ("" if ok else " It's open to everyone."), "success" if ok else "error")
+        return redirect(url_for("pages.dispatch"))
     flash("Contract posted. Click Send to game on its row to put it into your game, in the freight market or as a "
           "Cargo Market job." if _is_local() else "Contract posted.", "success")
     return redirect(url_for("pages.dispatch"))
@@ -1153,12 +1163,23 @@ def dispatch_action(cid, action):
             flash(note + ".", "warn")
     elif action == "release" and c["assigned_user_id"] == u["id"] and c["status"] == "assigned":
         db.update("contracts", cid, assigned_user_id=None, status="open")
+    elif action == "crew" and can("dispatcher"):
+        from . import contracts, crewloads
+        pick = request.form.get("crew", "")
+        if pick and not crewloads.picked(pick):
+            abort(400)
+        ok, text = contracts.assign(cid, pick or None, u["id"])
+        flash(text, "success" if ok else "error")
     elif action in ("cancel", "reopen", "complete") and can("dispatcher"):
+        from . import crewloads
+        if crewloads.under_way(cid):
+            flash(crewloads.release(cid)[1], "error")
+            return redirect(url_for("pages.dispatch"))
         if action == "complete":
             from . import contracts
             flash(*contracts.complete(c, u["id"]))       # pays the bonus if a delivery earned it
         else:
-            db.update("contracts", cid, status="cancelled" if action == "cancel" else "open", completed_at=None, deadline=None)
+            db.update("contracts", cid, status="cancelled" if action == "cancel" else "open", completed_at=None, deadline=None, crew_id=None)
     else:
         abort(403)
     return redirect(url_for("pages.dispatch"))
@@ -2608,7 +2629,7 @@ SETTING_FIELDS = {
     "maint_price_inspection": ("num", (0, 1e6)), "maint_price_upgrade": ("num", (0, 1e6)), "maint_price_wash": ("num", (0, 1e6)),
     "dvir_repair_per_defect": ("num", (0, 1e6)),
     "auto_create_trucks": ("bool", None), "auto_charge_repairs": ("bool", None),
-    "trailer_registration_fee": ("num", (0, 1e6)), "trailer_registration_fine": ("num", (0, 1e6)), "trailer_inspection_price": ("num", (0, 1e6)), "crew_on": ("bool", None), "crew_wage": ("num", (0, 1e6)), "crew_pay": ("num", (10, 100)), "registration_block": ("bool", None), "registration_driver_pays": ("bool", None), "credit_card_on": ("bool", None), "night_school_on": ("bool", None), "family_on": ("bool", None), "truck_show_on": ("bool", None), "side_business_on": ("bool", None), "bankruptcy_on": ("bool", None), "bankruptcy_limit": ("num", (0, 1e8)), "personal_loans": ("bool", None), "bank_opening": ("num", (0, 1e6)), "drivers_pay_fines": ("bool", None), "household_bills": ("bool", None), "household_scale": ("num", (0, 10)), "household_home_bonus": ("num", (0, 10000)), "homes_on": ("bool", None), "vacations_on": ("bool", None), "my_garage_on": ("bool", None), "surprises_on": ("bool", None), "surprises_limit": ("num", (0, 1e6)), "owner_operators": ("bool", None), "oo_share": ("num", (40, 95)), "oo_apply": ("bool", None), "dotm_on": ("bool", None), "dotm_days": ("num", (1, 15)), "dotm_xp": ("num", (0, 100000)), "budget_alerts_on": ("bool", None), "seasons_on": ("bool", None), "season_xp": ("num", (0, 100000)), "season_bonus": ("num", (0, 1e7)), "trips_on": ("bool", None), "rivals_on": ("bool", None), "rivals_count": ("num", (3, 5)), "terminals_on": ("bool", None), "terminal_rent_per_slot": ("num", (0, 100000)), "terminal_open_fee": ("num", (0, 1e7)), "terminal_bonus_pct": ("num", (0, 50)), "terminal_garage_fee": ("num", (0, 1e7)), "terminal_garage_upkeep": ("num", (0, 1e6)), "terminal_garage_pct": ("num", (0, 90)), "terminal_garage_parts_pct": ("num", (0, 50)), "terminal_transfer_cost": ("num", (0, 1e6)), "terminal_win_xp": ("num", (0, 100000)), "tenders_on": ("bool", None), "tender_base_rate": ("num", (0.1, 20)), "tender_penalty": ("num", (0, 1e6)), "shop_on": ("bool", None), "mechanic_wage": ("num", (0, 100000)), "mechanic_train_cost": ("num", (0, 1e6)), "mechanic_train_days": ("num", (0.5, 30)), "shop_parts_price": ("num", (0, 10000)), "shop_bulk1_qty": ("num", (0, 5000)), "shop_bulk1_pct": ("num", (0, 75)), "shop_bulk2_qty": ("num", (0, 5000)), "shop_bulk2_pct": ("num", (0, 75)), "shop_bulk3_qty": ("num", (0, 5000)), "shop_bulk3_pct": ("num", (0, 75)), "shop_reorder_at": ("num", (0, 5000)), "shop_reorder_qty": ("num", (1, 5000)), "registration_on": ("bool", None), "registration_fee": ("num", (0, 1e6)), "registration_days": ("num", (30, 3650)), "registration_fine": ("num", (0, 1e6)), "permit_fee": ("num", (0, 1e6)), "permit_days": ("num", (1, 365)), "emissions_on": ("bool", None), "co2_target": ("num", (5, 500)), "green_bonus_pct": ("num", (0, 20)), "weather_on": ("bool", None), "hazard_pay_pct": ("num", (0, 50)), "hazard_xp": ("num", (0, 10000)), "market_on": ("bool", None), "delivery_rep_on": ("bool", None), "scorecard_on": ("bool", None), "safe_trip_bonus": ("num", (0, 1e6)), "safe_trip_min": ("num", (50, 100)), "roadside_on": ("bool", None), "weigh_chance_pct": ("num", (0, 100)), "breakdown_wear_pct": ("num", (0, 100)), "breakdown_chance_pct": ("num", (0, 100)), "theft_stop_min": ("num", (1, 600)), "theft_chance_pct": ("num", (0, 100)), "theft_loss_pct": ("num", (0, 100)), "tow_cost": ("num", (0, 1e6)), "safety_pay_on": ("bool", None), "safety_pay_good_pct": ("num", (0, 25)), "safety_pay_cond_pct": ("num", (0, 25)), "safety_pay_bad_pct": ("num", (0, 25)), "mergers_on": ("bool", None), "buyout_open": ("bool", None), "shares_on": ("bool", None), "newsletter_on": ("bool", None), "newsletter_discord": ("bool", None), "newsletter_hold_h": ("num", (0, 336)), "handbook_block": ("bool", None), "handbook_remind_days": ("num", (0, 60)), "accident_safety": ("bool", None), "accident_charge_pct": ("num", (0, 100)), "welcome_xp": ("num", (0, 100000)), "accident_damage_pct": ("num", (0, 100)), "referral_on": ("bool", None), "referral_loads": ("num", (1, 1000)), "referral_xp": ("num", (0, 100000)), "referral_cash": ("num", (0, 1e7)), "profit_share_on": ("bool", None), "profit_share_pct": ("num", (0, 50)), "profit_share_split": ("choice", ("loads", "revenue", "equal")), "oo_contract_weeks": ("num", (0, 520)), "promote_on": ("bool", None), "mentor_xp": ("num", (0, 10000)), "promote_loads": ("num", (1, 1000)), "promote_damage_free": ("bool", None), "promote_max_points": ("num", (0, 12)), "oo_insurance": ("num", (0, 10000)), "income_tax_pct": ("num", (0, 60)), "income_tax_yearly": ("bool", None), "company_tax_pct": ("num", (0, 60)), "truck_insurance_weekly": ("num", (0, 10000)), "per_diem": ("num", (0, 10000)), "invoice_terms": ("choice", ("0", "7", "15", "30", "60")), "invoice_factor_pct": ("num", (0, 20)), "retire_match_pct": ("num", (0, 200)), "retire_match_cap": ("num", (0, 15)), "retire_return": ("num", (0, 15)), "retire_vest_weeks": ("num", (0, 260)), "retire_free_years": ("num", (0, 50)), "fuel_card_limit": ("num", (0, 1e7)), "warranty_pct": ("num", (0, 50)), "warranty_months": ("num", (1, 120)), "overtime_hours": ("num", (0, 168)), "overtime_pct": ("num", (0, 200)), "cargo_claim_pct": ("num", (0, 100)), "cargo_claim_x": ("num", (0, 10)), "cargo_claim_driver_pct": ("num", (0, 100)), "pto_hours": ("num", (0, 1000)), "pto_day_pay": ("num", (0, 100000)), "inspection_due_days": ("num", (0, 3650)), "inspection_overdue_fine": ("num", (0, 100000)), "fuel_bonus": ("num", (0, 100000)), "fuel_bonus_min_km": ("num", (1, 10000)), "brokers_on": ("bool", None), "growth_on": ("bool", None), "cargo_market_on": ("bool", None), "reserve_target": ("num", (0, 1e8)), "pwa_on": ("bool", None), "push_on": ("bool", None), "push_contact": ("str", 120), "savings_apr": ("num", (0, 20)), "savings_credit_min": ("num", (0, 1e7)), "require_manual_approval": ("bool", None), "agent_jobs_need_approval": ("bool", None), "telemetry_mode": ("choice", ("auto", "demo", "off")),
+    "trailer_registration_fee": ("num", (0, 1e6)), "trailer_registration_fine": ("num", (0, 1e6)), "trailer_inspection_price": ("num", (0, 1e6)), "crew_on": ("bool", None), "crew_wage": ("num", (0, 1e6)), "crew_pay": ("num", (10, 100)), "crew_trouble": ("bool", None), "crew_shop": ("bool", None), "crew_workdays": ("num", (5, 7)), "registration_block": ("bool", None), "registration_driver_pays": ("bool", None), "credit_card_on": ("bool", None), "night_school_on": ("bool", None), "family_on": ("bool", None), "truck_show_on": ("bool", None), "side_business_on": ("bool", None), "bankruptcy_on": ("bool", None), "bankruptcy_limit": ("num", (0, 1e8)), "personal_loans": ("bool", None), "bank_opening": ("num", (0, 1e6)), "drivers_pay_fines": ("bool", None), "household_bills": ("bool", None), "household_scale": ("num", (0, 10)), "household_home_bonus": ("num", (0, 10000)), "homes_on": ("bool", None), "vacations_on": ("bool", None), "my_garage_on": ("bool", None), "surprises_on": ("bool", None), "surprises_limit": ("num", (0, 1e6)), "owner_operators": ("bool", None), "oo_share": ("num", (40, 95)), "oo_apply": ("bool", None), "dotm_on": ("bool", None), "dotm_days": ("num", (1, 15)), "dotm_xp": ("num", (0, 100000)), "budget_alerts_on": ("bool", None), "seasons_on": ("bool", None), "season_xp": ("num", (0, 100000)), "season_bonus": ("num", (0, 1e7)), "trips_on": ("bool", None), "rivals_on": ("bool", None), "rivals_count": ("num", (3, 10)), "terminals_on": ("bool", None), "terminal_rent_per_slot": ("num", (0, 100000)), "terminal_open_fee": ("num", (0, 1e7)), "terminal_bonus_pct": ("num", (0, 50)), "terminal_garage_fee": ("num", (0, 1e7)), "terminal_garage_upkeep": ("num", (0, 1e6)), "terminal_garage_pct": ("num", (0, 90)), "terminal_garage_parts_pct": ("num", (0, 50)), "terminal_transfer_cost": ("num", (0, 1e6)), "terminal_win_xp": ("num", (0, 100000)), "tenders_on": ("bool", None), "tender_base_rate": ("num", (0.1, 20)), "tender_penalty": ("num", (0, 1e6)), "shop_on": ("bool", None), "mechanic_wage": ("num", (0, 100000)), "mechanic_train_cost": ("num", (0, 1e6)), "mechanic_train_days": ("num", (0.5, 30)), "shop_parts_price": ("num", (0, 10000)), "shop_bulk1_qty": ("num", (0, 5000)), "shop_bulk1_pct": ("num", (0, 75)), "shop_bulk2_qty": ("num", (0, 5000)), "shop_bulk2_pct": ("num", (0, 75)), "shop_bulk3_qty": ("num", (0, 5000)), "shop_bulk3_pct": ("num", (0, 75)), "shop_reorder_at": ("num", (0, 5000)), "shop_reorder_qty": ("num", (1, 5000)), "registration_on": ("bool", None), "registration_fee": ("num", (0, 1e6)), "registration_days": ("num", (30, 3650)), "registration_fine": ("num", (0, 1e6)), "permit_fee": ("num", (0, 1e6)), "permit_days": ("num", (1, 365)), "emissions_on": ("bool", None), "co2_target": ("num", (5, 500)), "green_bonus_pct": ("num", (0, 20)), "weather_on": ("bool", None), "hazard_pay_pct": ("num", (0, 50)), "hazard_xp": ("num", (0, 10000)), "market_on": ("bool", None), "delivery_rep_on": ("bool", None), "scorecard_on": ("bool", None), "safe_trip_bonus": ("num", (0, 1e6)), "safe_trip_min": ("num", (50, 100)), "roadside_on": ("bool", None), "weigh_chance_pct": ("num", (0, 100)), "breakdown_wear_pct": ("num", (0, 100)), "breakdown_chance_pct": ("num", (0, 100)), "theft_stop_min": ("num", (1, 600)), "theft_chance_pct": ("num", (0, 100)), "theft_loss_pct": ("num", (0, 100)), "tow_cost": ("num", (0, 1e6)), "safety_pay_on": ("bool", None), "safety_pay_good_pct": ("num", (0, 25)), "safety_pay_cond_pct": ("num", (0, 25)), "safety_pay_bad_pct": ("num", (0, 25)), "mergers_on": ("bool", None), "buyout_open": ("bool", None), "shares_on": ("bool", None), "newsletter_on": ("bool", None), "newsletter_discord": ("bool", None), "newsletter_hold_h": ("num", (0, 336)), "handbook_block": ("bool", None), "handbook_remind_days": ("num", (0, 60)), "accident_safety": ("bool", None), "accident_charge_pct": ("num", (0, 100)), "welcome_xp": ("num", (0, 100000)), "accident_damage_pct": ("num", (0, 100)), "referral_on": ("bool", None), "referral_loads": ("num", (1, 1000)), "referral_xp": ("num", (0, 100000)), "referral_cash": ("num", (0, 1e7)), "profit_share_on": ("bool", None), "profit_share_pct": ("num", (0, 50)), "profit_share_split": ("choice", ("loads", "revenue", "equal")), "oo_contract_weeks": ("num", (0, 520)), "promote_on": ("bool", None), "mentor_xp": ("num", (0, 10000)), "promote_loads": ("num", (1, 1000)), "promote_damage_free": ("bool", None), "promote_max_points": ("num", (0, 12)), "oo_insurance": ("num", (0, 10000)), "income_tax_pct": ("num", (0, 60)), "income_tax_yearly": ("bool", None), "company_tax_pct": ("num", (0, 60)), "truck_insurance_weekly": ("num", (0, 10000)), "per_diem": ("num", (0, 10000)), "invoice_terms": ("choice", ("0", "7", "15", "30", "60")), "invoice_factor_pct": ("num", (0, 20)), "retire_match_pct": ("num", (0, 200)), "retire_match_cap": ("num", (0, 15)), "retire_return": ("num", (0, 15)), "retire_vest_weeks": ("num", (0, 260)), "retire_free_years": ("num", (0, 50)), "fuel_card_limit": ("num", (0, 1e7)), "warranty_pct": ("num", (0, 50)), "warranty_months": ("num", (1, 120)), "overtime_hours": ("num", (0, 168)), "overtime_pct": ("num", (0, 200)), "cargo_claim_pct": ("num", (0, 100)), "cargo_claim_x": ("num", (0, 10)), "cargo_claim_driver_pct": ("num", (0, 100)), "pto_hours": ("num", (0, 1000)), "pto_day_pay": ("num", (0, 100000)), "inspection_due_days": ("num", (0, 3650)), "inspection_overdue_fine": ("num", (0, 100000)), "fuel_bonus": ("num", (0, 100000)), "fuel_bonus_min_km": ("num", (1, 10000)), "brokers_on": ("bool", None), "growth_on": ("bool", None), "cargo_market_on": ("bool", None), "reserve_target": ("num", (0, 1e8)), "pwa_on": ("bool", None), "push_on": ("bool", None), "push_contact": ("str", 120), "savings_apr": ("num", (0, 20)), "savings_credit_min": ("num", (0, 1e7)), "require_manual_approval": ("bool", None), "agent_jobs_need_approval": ("bool", None), "telemetry_mode": ("choice", ("auto", "demo", "off")),
     "discord_webhook": ("url", 300), "webhook_on_delivery": ("bool", None), "webhook_on_event": ("bool", None), "webhook_on_achievement": ("bool", None),
     "webhook_applications": ("url", 300), "webhook_on_application": ("bool", None),
     "weekly_recap": ("bool", None), "weekly_recap_day": ("choice", ("0", "1", "2", "3", "4", "5", "6")),

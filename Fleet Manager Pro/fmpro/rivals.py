@@ -1,4 +1,4 @@
-"""Rival companies: three to five computer-run haulers per game, each with a name, a fleet, cash and a home region
+"""Rival companies: three to ten computer-run haulers per game (Settings), each with a name, a fleet, cash and a home region
 (a state or country). A rival takes part of the broker work in its home region: while it holds a big share there,
 brokers offer fewer premium loads on lanes starting there, and pay less for them. Every load the company delivers
 from a rival's region takes some of that share back. Once a week each rival earns from its share and pays for its
@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS rival_history (
     rival_id INTEGER NOT NULL, week TEXT NOT NULL, share REAL NOT NULL, ours REAL NOT NULL DEFAULT 0,
     fleet INTEGER NOT NULL DEFAULT 0, cash REAL NOT NULL DEFAULT 0, PRIMARY KEY (rival_id, week));
 """
+FEWEST, MOST = 3, 10        # rivals per game
 DAY = 86400
 WEEK = 7 * DAY
 PUSH = 0.01                # share a rival loses for each load the company delivers from its home region
@@ -77,15 +78,42 @@ def region_of(game, city):
 
 # ------------------------------------------------------------------------------------------------ setting up
 def seed(game, now=None, rng=None):
-    """Make this game's rivals the first time (rivals_count of them, 3 to 5). Returns how many were made."""
+    """Make this game's rivals the first time (rivals_count of them). Returns how many were made."""
     if db.val("SELECT COUNT(*) FROM rivals WHERE game=?", (game,), 0):
         return 0
-    now = now or time.time()
     rng = rng or random.Random(f"fmp-rivals-{game}-{db.setting('company_name', '')}")  # nosec B311  # game randomness, not security
-    n = int(min(5, max(3, db.setting_f("rivals_count", 4))))
+    return _make(game, wanted(), now or time.time(), rng)
+
+
+def wanted():
+    return int(min(MOST, max(FEWEST, db.setting_f("rivals_count", 4))))
+
+
+def top_up(now=None):
+    """The number in Settings went up: new rivals join until there are that many in each game. One that was bought or
+    closed isn't replaced by itself, and a lower number takes nobody away. Returns how many joined."""
+    n, had = wanted(), db.setting("rivals_counted", "")
+    if had == str(n):
+        return 0
+    db.set_setting("rivals_counted", str(n))
+    if n <= int(had or 5):                                  # never counted: 5 was the most there could be before
+        return 0
+    now, made = now or time.time(), 0
+    for game in ("ats", "ets2"):
+        there = db.val("SELECT COUNT(*) FROM rivals WHERE game=? AND status IN ('active','broke')", (game,), 0)
+        made += _make(game, n - there, now, random.Random())      # nosec B311  # game randomness, not security
+    if made:
+        _tell_owner(f"{made} new rival compan{'y has' if made == 1 else 'ies have'} started up.", "info")
+    return made
+
+
+def _make(game, n, now, rng):
+    """n new rivals, in regions no rival has yet as long as there are any."""
     regs = _regions(game)
     rng.shuffle(regs)
-    used = set()
+    taken = {r["home"] for r in db.q("SELECT home FROM rivals WHERE game=? AND status IN ('active','broke')", (game,))}
+    regs.sort(key=lambda r: r in taken)
+    used = {r["name"] for r in db.q("SELECT name FROM rivals WHERE game=?", (game,))}
     for i in range(n):
         while True:
             name = f"{rng.choice(FIRST)} {rng.choice(LAST)}"
@@ -96,7 +124,7 @@ def seed(game, now=None, rng=None):
         db.insert("rivals", game=game, name=name, home=regs[i % len(regs)], fleet=fleet,
                   cash=round(fleet * rng.uniform(4000, 15000), -2), share=round(rng.uniform(0.15, 0.4), 3),
                   status="active", created_at=now)
-    return n
+    return max(0, n)
 
 
 def active(game=None):
@@ -203,6 +231,7 @@ def process(now=None):
     now = now or time.time()
     for g in ("ats", "ets2"):
         seed(g, now)
+    top_up(now)
     last = db.setting_f("rivals_last_week", 0.0)
     if not last:
         db.set_setting("rivals_last_week", str(now))

@@ -141,6 +141,8 @@ def process(now=None):
     investments.process(now)                        # deposits that matured, and the reserve's cover
     bankruptcy.process(now)                         # a bankruptcy plan's weekly payment
     cashflow.check(now)                             # and whether the company's account is heading below zero
+    from . import moneypage
+    moneypage.remind(now)                           # and a member's own, for their next bill
     return paid
 
 

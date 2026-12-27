@@ -515,8 +515,10 @@ def trailer_tons(key, game):
 
 def _order_loads(oid):
     """An order's loads still to be delivered, with their contract, and moving: what the game says is on the trailer now, in tons."""
-    return db.q("SELECT l.contract_id, c.status, c.assigned_user_id, u.display_name who, CASE WHEN j.status='in_progress' THEN COALESCE(j.cargo_mass, 0) / 1000.0 END moving "
+    return db.q("SELECT l.contract_id, c.status, c.assigned_user_id, c.crew_id, COALESCE(u.display_name, k.name) who, "
+                "CASE WHEN j.status='in_progress' THEN COALESCE(j.cargo_mass, 0) / 1000.0 WHEN t.id IS NOT NULL THEN t.tons END moving "
                 "FROM cargo_loads l JOIN contracts c ON c.id=l.contract_id LEFT JOIN jobs j ON j.id=c.job_id LEFT JOIN users u ON u.id=c.assigned_user_id "
+                "LEFT JOIN crew k ON k.id=c.crew_id AND c.status='assigned' LEFT JOIN crew_trips t ON t.contract_id=c.id AND t.status='going' "
                 "WHERE l.order_id=? AND l.state='open' ORDER BY l.contract_id", (oid,))
 
 
@@ -626,12 +628,15 @@ def _sold(o, n, job, s, bad, lost):
 
 def _follow(s):
     """See what became of every load's contract, then make each order's loads fit what's still waiting."""
+    from . import crewloads
     for x in db.q("SELECT l.*, c.status, c.job_id FROM cargo_loads l JOIN cargo_orders o ON o.id=l.order_id LEFT JOIN contracts c ON c.id=l.contract_id ORDER BY l.contract_id"):
         if x["state"] == "closed" and x["status"] in ("open", "assigned"):
             _mark(x["contract_id"], "open")           # reopened in Dispatch
         if x["state"] == "done" or x["status"] in ("open", "assigned"):
             continue
         job = db.one("SELECT * FROM jobs WHERE id=? AND status IN ('delivered','pending_review')", (x["job_id"],)) if x["status"] == "completed" and x["job_id"] else None
+        if x["status"] == "completed" and not x["job_id"]:
+            job = crewloads.job(x["contract_id"])        # a crew driver brought it
         if x["state"] == "closed" and not job:
             continue                                     # called off for good. With a job: cancelled in Dispatch, delivered all the same
         _mark(x["contract_id"], "done" if job else "closed")
@@ -897,7 +902,7 @@ def city_board(s, key, all_):
 @bp.route("/cargo-market")
 @login_required
 def page():
-    from . import calview, cargoroutes
+    from . import calview, cargoroutes, crewloads
     s = process()
     stock = lots(s)
     all_, here = cities(), places()
@@ -926,7 +931,7 @@ def page():
     made = round(db.val("SELECT SUM(gain) FROM cargo_trades", (), 0.0) or 0.0, 2)
     return render_template("cargo_market.html", on=enabled(), s=s, goods=goods(s), stock=stock, places=here, cities=[dict(x, kinds=" ".join(k for k in RENT if x["stores"][k])) for x in all_.values()], board=city_board(s, good, all_), city=city, RENT=RENT, KIND_NAMES=KIND_NAMES, renters={k: sum(1 for x in all_.values() if x["stores"][k]) for k in RENT}, trades=trades, news=news(s), made=made,
                            value=round(sum(x["worth"] for x in stock), 2), cash=growth.company_cash(), next_h=math.ceil((gametime.DAY - s["minute"] % gametime.DAY) / 60),
-                           orders=orders(s), drivers=cargoroutes.drivers() if can("dispatcher") else [], W=_unit(), wt=_wt, shown=_shown, LOAD=LOAD, day_of=lambda ts: calview.short_date(datetime.date.fromtimestamp(ts)),
+                           orders=orders(s), drivers=cargoroutes.drivers() if can("dispatcher") else [], crew=crewloads.choices() if can("dispatcher") else [], W=_unit(), wt=_wt, shown=_shown, LOAD=LOAD, day_of=lambda ts: calview.short_date(datetime.date.fromtimestamp(ts)),
                            ROOM=ROOM, BULK=BULK, off=round(BULK_OFF * 100), MOST=MOST_UNITS, fee=round(FEE * 100), spoil=round(SPOIL * 100))
 
 

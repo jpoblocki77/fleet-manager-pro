@@ -72,89 +72,146 @@
 
 {% elif tab == 'economy' %}
 <form method="post" class="card" style="max-width:820px">{{ csrf() }}<input type="hidden" name="section" value="economy"><input type="hidden" name="units" value="{{ current_units() }}">
+  <nav class="eco-jump" aria-label="Economy settings"><a href="#eco-fuel">Fuel</a><a href="#eco-pay">Driver pay</a><a href="#eco-oo">Owner-operators</a><a href="#eco-customers">Customers and cargo</a><a href="#eco-repairs">Repairs and maintenance</a><a href="#eco-cover">Inspections, insurance and warranties</a><a href="#eco-taxes">Taxes and fines</a><a href="#eco-bank">Drivers' bank accounts</a><a href="#eco-retirement">Retirement</a><a href="#eco-home">Home life</a><a href="#eco-company">Company money</a><a href="#eco-loads">Loads, XP and speeding</a></nav>
+  <section class="eco-group" id="eco-fuel"><h2>Fuel</h2><p class="small muted">What fuel costs, and who pays for it.</p>
   <div class="fields">
     <div class="field"><label>{{ uf.fuel_price.label }}</label><input name="fuel_price" type="number" step="any" min="0" value="{{ uf.fuel_price.value }}"><div class="hint">Used where the game has no price of its own, or when its prices are turned off below.</div></div>
-    <div class="field"><label>Fuel card limit a week</label><input name="fuel_card_limit" type="number" step="1" min="0" value="{{ S.fuel_card_limit }}"><div class="hint">Every company driver's fuel card covers this much fuel and AdBlue a pay week. Diesel covered by a fuel contract doesn't count. Fill-ups past it are paid from the driver's own bank account. 0 = no limit.</div></div>
+  </div>
+  {{ check('fuel_price_game', "Use the game's own diesel prices", 'Each fill-up is charged at the price in the state or country the truck is in.') }}
+  <div class="fields">
     <div class="field"><label>{{ uf.adblue_price.label }}</label><input name="adblue_price" type="number" step="any" min="0" value="{{ uf.adblue_price.value }}"><div class="hint">Charged for every AdBlue / DEF fill-up. The games have no AdBlue price, so this is yours to set. 0 makes it free.</div></div>
+    <div class="field"><label>Fuel card limit a week</label><input name="fuel_card_limit" type="number" step="1" min="0" value="{{ S.fuel_card_limit }}"><div class="hint">Every company driver's fuel card covers this much fuel and AdBlue a pay week. Diesel covered by a fuel contract doesn't count. Fill-ups past it are paid from the driver's own bank account. 0 = no limit.</div></div>
+    <div class="field"><label>Fuel-efficiency bonus per load</label><input name="fuel_bonus" type="number" step="1" min="0" max="100000" value="{{ S.fuel_bonus }}"><div class="hint">Paid when a load burns less fuel per distance than the fleet's 90-day average. Owner-operators get none. 0 = off.</div></div>
+    <div class="field"><label>{{ uf.fuel_bonus_min_km.label }}</label><input name="fuel_bonus_min_km" type="number" step="any" min="1" value="{{ uf.fuel_bonus_min_km.value }}"></div>
+  </div>
+  </section>
+  <section class="eco-group" id="eco-pay"><h2>Driver pay</h2><p class="small muted">What company drivers earn on payday.</p>
+  <div class="fields">
     <div class="field"><label>{{ uf.driver_pay_per_km.label }}</label><input name="driver_pay_per_km" type="number" step="any" min="0" value="{{ uf.driver_pay_per_km.value }}"></div>
+    <div class="field"><label>Driver commission % of revenue</label><input name="driver_commission_pct" type="number" step="0.5" min="0" max="100" value="{{ S.driver_commission_pct }}"></div>
     <div class="field"><label>Overtime after (hours a pay week)</label><input name="overtime_hours" type="number" step="0.5" min="0" max="168" value="{{ S.overtime_hours }}"><div class="hint">Driving hours past this in a pay week are paid extra, as their own line on the pay stub. Owner-operators get none. 0 = no overtime.</div></div>
     <div class="field"><label>Overtime extra (%)</label><input name="overtime_pct" type="number" step="1" min="0" max="200" value="{{ S.overtime_pct }}"><div class="hint">How much more an overtime hour pays: 50 = time and a half.</div></div>
+    <div class="field"><label>Per diem a day away from home ({{ S.currency or '$' }})</label><input name="per_diem" type="number" min="0" max="10000" step="1" value="{{ S.per_diem }}"><div class="hint">Paid with payday for each day a driver ended outside their home city's state or country (Household page). Not taxed. 0 turns it off.</div></div>
+    <div class="field"><label>Home time bonus</label><input name="household_home_bonus" type="number" min="0" max="10000" step="5" value="{{ S.household_home_bonus }}"><div class="hint">With household bills on, paid by the company on payday to a member whose last drive of the week ended in the state (country) they live in. 0 = none.</div></div>
+    <div class="field"><label>Paid time off: driving hours per paid day</label><input name="pto_hours" type="number" step="1" min="0" max="1000" value="{{ S.pto_hours }}"><div class="hint">Drivers earn a paid day off for every this many hours driven, and can use them when booking time off. 0 = no paid time off.</div></div>
+    <div class="field"><label>Paid day off pays</label><input name="pto_day_pay" type="number" step="1" min="0" max="100000" value="{{ S.pto_day_pay }}"></div>
+  </div>
+  <div id="profit-share"><h3>Profit share</h3>
+  {{ check('profit_share_on', 'Share part of each profitable month with the drivers', "After a month with a profit, a run is prepared on the Profit Share page (Company Money menu). Nobody is paid until the Owner or a Manager approves it; the Owner and owner-operators aren't included.") }}
+  <div class="fields">
+    <div class="field"><label>Share of the month's profit (%)</label><input name="profit_share_pct" type="number" min="0" max="50" step="0.5" value="{{ S.profit_share_pct }}"></div>
+    <div class="field"><label>Split it</label><select name="profit_share_split">{% for k, l in (('loads', 'by loads delivered'), ('revenue', 'by revenue earned'), ('equal', 'equally')) %}<option value="{{ k }}" {{ 'selected' if (S.profit_share_split or 'loads') == k }}>{{ l }}</option>{% endfor %}</select></div>
+  </div></div>
+  </section>
+  <section class="eco-group" id="eco-oo"><h2>Owner-operators</h2><p class="small muted">Drivers with their own truck.</p>
+  {{ check('owner_operators', 'Drivers can become owner-operators', "From My Bank, a driver buys or leases their own truck. They keep a bigger share of each load and pay their own fuel, repairs and truck insurance. The Owner can always go owner-operator from My Bank, even with this off.") }}
+  <div class="fields">
+    <div class="field"><label>Owner-operator share of a load (%)</label><input name="oo_share" type="number" min="40" max="95" step="1" value="{{ S.oo_share }}"><div class="hint">What an owner-operator is paid of each load's pay, instead of the pay per distance and commission.</div></div>
+    <div class="field"><label>Owner-operator truck insurance a week</label><input name="oo_insurance" type="number" min="0" max="10000" step="5" value="{{ S.oo_insurance }}"><div class="hint">Taken from the owner-operator's bank account every Friday.</div></div>
+  </div>
+  {{ check('oo_apply', 'Owner-operators can apply on contract', "The Apply page offers \"Owner-operator on contract\": they bring their own truck and, once accepted, are paid the owner-operator share from their first load (while owner-operators are turned off, they're paid as a company driver).") }}
+  <div class="fields">
+    <div class="field"><label>Owner-operator contract length (weeks)</label><input name="oo_contract_weeks" type="number" min="0" max="520" step="1" value="{{ S.oo_contract_weeks }}"><div class="hint">0 = no end date. A week before it ends, the owner-operator and Managers are reminded; renew it on their profile.</div></div>
+  </div>
+  </section>
+  <section class="eco-group" id="eco-customers"><h2>Customers and cargo</h2><p class="small muted">When customers pay, claims for damaged cargo, and where extra loads come from.</p>
+  <div class="fields">
+    <div class="field"><label>Payment terms for customers</label><select name="invoice_terms">{% for d in ('0', '7', '15', '30', '60') %}<option value="{{ d }}" {{ 'selected' if (S.invoice_terms or '0') == d }}>{{ 'Paid at delivery' if d == '0' else 'Net ' ~ d ~ ' days' }}</option>{% endfor %}</select><div class="hint">With terms, a delivered load's pay comes in when the shipper pays its invoice (Invoices page). Trusted customers pay on time, poor ones late.</div></div>
+    <div class="field"><label>Factoring fee (%)</label><input name="invoice_factor_pct" type="number" min="0" max="20" step="0.5" value="{{ S.invoice_factor_pct }}"><div class="hint">What "Get paid now" on an open invoice costs.</div></div>
     <div class="field"><label>Cargo claim from damage (%)</label><input name="cargo_claim_pct" type="number" step="0.5" min="0" max="100" value="{{ S.cargo_claim_pct }}"><div class="hint">A load delivered with at least this much cargo damage brings a claim from the customer, on top of what the game takes off the pay. 0 = no claims.</div></div>
     <div class="field"><label>Cargo claim size (x damaged value)</label><input name="cargo_claim_x" type="number" step="0.1" min="0" max="10" value="{{ S.cargo_claim_x }}"><div class="hint">The claim is the load's pay x the damage x this. 1 = the value of the damaged part.</div></div>
     <div class="field"><label>Driver's share of a cargo claim (%)</label><input name="cargo_claim_driver_pct" type="number" step="1" min="0" max="100" value="{{ S.cargo_claim_driver_pct }}"><div class="hint">Taken from the driver's bank account (when drivers pay their own fines). 0 = the company pays it all.</div></div>
-    <div class="field"><label>Paid time off: driving hours per paid day</label><input name="pto_hours" type="number" step="1" min="0" max="1000" value="{{ S.pto_hours }}"><div class="hint">Drivers earn a paid day off for every this many hours driven, and can use them when booking time off. 0 = no paid time off.</div></div>
-    <div class="field"><label>Paid day off pays</label><input name="pto_day_pay" type="number" step="1" min="0" max="100000" value="{{ S.pto_day_pay }}"></div>
-    <div class="field"><label>Annual truck and trailer inspection every (game days)</label><input name="inspection_due_days" type="number" step="1" min="0" max="3650" value="{{ S.inspection_due_days }}"><div class="hint">In-game days, counted from the last inspection it passed. Overdue ones are flagged, fined at roadside inspections, and can't be registered. 0 = off.</div></div>
-    <div class="field"><label>Overdue inspection fine</label><input name="inspection_overdue_fine" type="number" step="1" min="0" max="100000" value="{{ S.inspection_overdue_fine }}"></div>
-    <div class="field"><label>Fuel-efficiency bonus per load</label><input name="fuel_bonus" type="number" step="1" min="0" max="100000" value="{{ S.fuel_bonus }}"><div class="hint">Paid when a load burns less fuel per distance than the fleet's 90-day average. Owner-operators get none. 0 = off.</div></div>
-    <div class="field"><label>{{ uf.fuel_bonus_min_km.label }}</label><input name="fuel_bonus_min_km" type="number" step="any" min="1" value="{{ uf.fuel_bonus_min_km.value }}"></div>
-    <div class="field"><label>Truck warranty price (% of the truck's value)</label><input name="warranty_pct" type="number" step="0.5" min="0" max="50" value="{{ S.warranty_pct }}"><div class="hint">A warranty covers a truck's repairs, after insurance, up to 5 times its price. 0 = no warranties for sale.</div></div>
-    <div class="field"><label>Truck warranty length (months)</label><input name="warranty_months" type="number" step="1" min="1" max="120" value="{{ S.warranty_months }}"></div>
-    <div class="field"><label>Driver commission % of revenue</label><input name="driver_commission_pct" type="number" step="0.5" min="0" max="100" value="{{ S.driver_commission_pct }}"></div>
+  </div>
+  {{ check('brokers_on', 'Load brokers offer extra pay on lanes the company drives (Brokers page)') }}
+  {{ check('cargo_market_on', 'Cargo Market and storage', 'The company buys cargo, keeps it in dry, cold or bulk storage or in tanks and sells it later. Prices change every game day. When you turn this off, what is in storage can still be sold.') }}
+  </section>
+  <section class="eco-group" id="eco-repairs"><h2>Repairs and maintenance</h2><p class="small muted">What repairs and maintenance cost, and when you're reminded.</p>
+  {{ check('auto_charge_repairs', 'Charge in-game repairs to the company account') }}
+  <div class="fields">
     <div class="field"><label>Repair cost per 1% wear</label><input name="repair_cost_per_pct" type="number" step="1" min="0" value="{{ S.repair_cost_per_pct }}"><div class="hint">Prices every repair: in-game repairs (per 1% of wear removed) and Record maintenance repairs (the truck's current wear across engine, transmission, cabin, chassis and wheels). Default 40.</div></div>
     <div class="field"><label>Trailer repair cost per 1% wear</label><input name="trailer_repair_cost_per_pct" type="number" step="1" min="0" value="{{ S.trailer_repair_cost_per_pct }}"><div class="hint">What the game charges to repair your own trailer, per 1% of wear across its chassis, wheels and body. It decides the refund when the Repair Shop had already fixed it. Default 40.</div></div>
+    <div class="field"><label>Inspection defect repair</label><input name="dvir_repair_per_defect" type="number" step="0.01" min="0" value="{{ S.dvir_repair_per_defect }}"><div class="hint">Charged per defect when a manager marks a pre/post-trip report repaired. Default 250.</div></div>
     <div class="field"><label>Repair reminder at % wear</label><input name="wear_soon_pct" type="number" step="1" min="1" max="25" value="{{ S.wear_soon_pct }}"><div class="hint">When a truck's most worn part reaches this, the Owner, Managers and its driver are told to repair it soon; at 25% (where a roadside inspection puts it out of service) they're told to repair it now. Default 10.</div></div>
     <div class="field"><label>Worn truck at % permanent wear</label><input name="worn_truck_pct" type="number" step="1" min="1" max="100" value="{{ S.worn_truck_pct }}"><div class="hint">Hired drivers' trucks on the Fleet and Trucks pages are flagged "worn: think about replacing it" when any part's permanent wear (what no repair can fix) reaches this. Default 15.</div></div>
-    <div class="field"><label>Inspection defect repair</label><input name="dvir_repair_per_defect" type="number" step="0.01" min="0" value="{{ S.dvir_repair_per_defect }}"><div class="hint">Charged per defect when a manager marks a pre/post-trip report repaired. Default 250.</div></div>
     <div class="field"><label>Service price</label><input name="maint_price_service" type="number" step="0.01" min="0" value="{{ S.maint_price_service }}"><div class="hint">Record maintenance (Fleet page) always charges these prices and they can't be changed there. Default 800.</div></div>
     <div class="field"><label>Tyres price</label><input name="maint_price_tyres" type="number" step="0.01" min="0" value="{{ S.maint_price_tyres }}"><div class="hint">Default 2,400.</div></div>
     <div class="field"><label>Inspection price</label><input name="maint_price_inspection" type="number" step="0.01" min="0" value="{{ S.maint_price_inspection }}"><div class="hint">Default 150.</div></div>
     <div class="field"><label>Wash price</label><input name="maint_price_wash" type="number" step="0.01" min="0" value="{{ S.maint_price_wash }}"><div class="hint">Default 40.</div></div>
     <div class="field"><label>Upgrade price</label><input name="maint_price_upgrade" type="number" step="0.01" min="0" value="{{ S.maint_price_upgrade }}"><div class="hint">Default 0 (free) - set a price if upgrades should cost money.</div></div>
+  </div>
+  </section>
+  <section class="eco-group" id="eco-cover"><h2>Inspections, insurance and warranties</h2>
+  <div class="fields">
+    <div class="field"><label>Annual truck and trailer inspection every (game days)</label><input name="inspection_due_days" type="number" step="1" min="0" max="3650" value="{{ S.inspection_due_days }}"><div class="hint">In-game days, counted from the last inspection it passed. Overdue ones are flagged, fined at roadside inspections, and can't be registered. 0 = off.</div></div>
+    <div class="field"><label>Overdue inspection fine</label><input name="inspection_overdue_fine" type="number" step="1" min="0" max="100000" value="{{ S.inspection_overdue_fine }}"></div>
+    <div class="field"><label>Truck insurance a week, per truck ({{ S.currency or '$' }})</label><input name="truck_insurance_weekly" type="number" min="0" max="10000" step="5" value="{{ S.truck_insurance_weekly }}"><div class="hint">The company pays it every Friday for each of its trucks while an insurance policy is in force (Insurance page). This is the price at a 500 deductible and 5% share; more cover costs more. 0 turns it off.</div></div>
+    <div class="field"><label>Truck warranty price (% of the truck's value)</label><input name="warranty_pct" type="number" step="0.5" min="0" max="50" value="{{ S.warranty_pct }}"><div class="hint">A warranty covers a truck's repairs, after insurance, up to 5 times its price. 0 = no warranties for sale.</div></div>
+    <div class="field"><label>Truck warranty length (months)</label><input name="warranty_months" type="number" step="1" min="1" max="120" value="{{ S.warranty_months }}"></div>
+  </div>
+  </section>
+  <section class="eco-group" id="eco-taxes"><h2>Taxes and fines</h2>
+  {{ check('income_tax_yearly', 'Income tax is one bill a year', "Nothing is taken from paydays. Each driver gets a bill for 18% of their gross wages after a year of game time (365 game days), or a real year if that's sooner, and has 30 days to pay it. Late costs 5% more. Turning this off bills them for the year so far.") }}
+  <div class="fields">
+    <div class="field"><label>Income tax on drivers' pay (%)</label><input name="income_tax_pct" type="number" min="0" max="60" step="0.5" value="{{ S.income_tax_pct }}"><div class="hint">Taken from each payday and shown on the pay slip and the tax summary. 0 = none. Not used while the yearly bill is on.</div></div>
+    <div class="field"><label>Company tax on the year's profit (%)</label><input name="company_tax_pct" type="number" min="0" max="60" step="0.5" value="{{ S.company_tax_pct }}"><div class="hint">The yearly return on the Finance page uses it.</div></div>
+  </div>
+  {{ check('drivers_pay_fines', 'Drivers pay their own fines', "Game fines, Hours of Service, inspection report and roadside inspection fines come out of the driver's bank account. Off: the company pays them.") }}
+  </section>
+  <section class="eco-group" id="eco-bank"><h2>Drivers' bank accounts</h2>
+  <div class="fields">
+    <div class="field"><label>A driver's bank account starts with</label><input name="bank_opening" type="number" min="0" step="100" value="{{ S.bank_opening }}"><div class="hint">Given once, when a member's account opens. It doesn't come out of the company account.</div></div>
+    <div class="field"><label>Savings interest (% a year)</label><input name="savings_apr" type="number" min="0" max="20" step="0.1" value="{{ S.savings_apr }}"><div class="hint">Paid on drivers' savings every Friday (My Bank).</div></div>
+    <div class="field"><label>Savings for a credit nudge ({{ S.currency or '$' }})</label><input name="savings_credit_min" type="number" min="0" step="100" value="{{ S.savings_credit_min }}"><div class="hint">Keeping at least this much in savings at payday helps the driver's credit score.</div></div>
+  </div>
+  {{ check('credit_card_on', 'Drivers can have a credit card', 'It pays for vacations, My Garage, household bills, vehicle fees, medical card exams, night school, family costs, truck shows and the yearly income tax, with a statement every four weeks. Their credit score sets the limit and interest. Turn this off and nothing new goes on a card, but what is owed still has to be paid.') }}
+  {{ check('personal_loans', 'Drivers can take personal loans', "The money goes into the driver's own bank account and is paid back from it every Friday. Loans already taken carry on when you turn this off.") }}
+  </section>
+  <section class="eco-group" id="eco-retirement"><h2>Retirement</h2>
+  <div class="fields">
+    <div class="field"><label>Retirement match (% of what the driver puts in)</label><input name="retire_match_pct" type="number" min="0" max="200" step="5" value="{{ S.retire_match_pct }}"><div class="hint">The company adds this to each driver's retirement contribution. 0 = no match.</div></div>
+    <div class="field"><label>Match up to (% of pay)</label><input name="retire_match_cap" type="number" min="0" max="15" step="0.5" value="{{ S.retire_match_cap }}"><div class="hint">Contributions above this share of pay get no match.</div></div>
+    <div class="field"><label>Retirement growth (% a year)</label><input name="retire_return" type="number" min="0" max="15" step="0.5" value="{{ S.retire_return }}"><div class="hint">Added to the retirement accounts every Friday.</div></div>
+    <div class="field"><label>Weeks until the match is the driver's</label><input name="retire_vest_weeks" type="number" min="0" max="260" step="1" value="{{ S.retire_vest_weeks }}"><div class="hint">Vesting: a driver who leaves sooner loses the company's part. 0 = at once.</div></div>
+    <div class="field"><label>Years in the plan before taking money out costs no penalty</label><input name="retire_free_years" type="number" min="0" max="50" step="0.5" value="{{ S.retire_free_years }}"><div class="hint">After this long since a driver's first money went in, the 5% early withdrawal penalty no longer applies (income tax still does). 0 = never penalty-free. Default 2.</div></div>
+  </div>
+  </section>
+  <section class="eco-group" id="eco-home"><h2>Home life</h2><p class="small muted">What drivers spend their own money on.</p>
+  {{ check('household_bills', 'Drivers pay household bills', 'Every Friday after payday, the home, insurance, food, car and other bills each member picks on their Household page come out of their own bank account. Off: nobody pays them.') }}
+  <div class="fields">
+    <div class="field"><label>Household costs ×</label><input name="household_scale" type="number" min="0" max="10" step="0.05" value="{{ S.household_scale }}"><div class="hint">Multiplies every household bill, and what a home of their own costs. 1 is the normal price, 0.5 half, 2 double.</div></div>
+  </div>
+  {{ check('surprises_on', 'Rainy-day surprises', "About once a month something breaks or a doctor calls, and the driver pays their part from their own bank account. The insurance they pick on their Household page pays the rest.") }}
+  <div class="fields">
+    <div class="field"><label>Most a driver pays for surprises in a year</label><input name="surprises_limit" type="number" min="0" step="100" value="{{ S.surprises_limit }}"><div class="hint">After this the insurance pays it all.</div></div>
+  </div>
+  {{ check('homes_on', 'Drivers can buy a house', 'From their own bank account, in cash or with a mortgage paid every Friday. They can rent it out or sell it later. Homes already bought carry on when you turn this off.') }}
+  {{ check('family_on', 'Drivers can have pets and a family', 'They adopt a dog or a cat, get married and have kids. Pets give more XP, and a family makes the home time bonus the company pays bigger. The weekly costs are part of the household bills.') }}
+  {{ check('vacations_on', 'Drivers can book vacations', 'They pay for a trip from their own bank account. It books their time off, and they get all their money back if they cancel before it starts.') }}
+  {{ check('night_school_on', 'Drivers can go to night school', 'They pay for a course, study for a month of game time and take an exam. Each of the 9 courses gives a lasting benefit, such as cheaper repairs, vacations or medical exams.') }}
+  {{ check('side_business_on', 'Drivers can own a side business', 'They buy a food truck, laundromat, car wash or storage units from their own bank account. It pays them every Friday, with slow weeks and repairs. What they own carries on when you turn this off.') }}
+  {{ check('my_garage_on', 'Drivers can have a garage of their own', 'They buy old motorcycles, pickups, muscle cars and big rigs from their own bank account, restore them, then keep or sell them. What they own carries on when you turn this off.') }}
+  {{ check('truck_show_on', 'Drivers can enter truck shows', 'On the first Saturday of every month. They pay to enter their truck, get it looking its best, and win money and trophies.') }}
+  </section>
+  <section class="eco-group" id="eco-company"><h2>Company money</h2>
+  {{ check('growth_on', 'Company growth spending: training, marketing, upgrades, fuel contracts, driver perks, investments') }}
+  <div class="fields">
+    <div class="field"><label>Emergency reserve target ({{ S.currency or '$' }})</label><input name="reserve_target" type="number" min="0" step="1000" value="{{ S.reserve_target }}"><div class="hint">While the reserve (Investments page) holds at least this, the truck insurance is 10% cheaper. 0 = no discount.</div></div>
+  </div>
+  {{ check('bankruptcy_on', 'The company can file for bankruptcy', "When the company is far enough below zero, the Owner can file: pay back half the debt over 26 weeks, or close out and start over. It never happens by itself.") }}
+  <div class="fields">
+    <div class="field"><label>How far below zero before the Owner can file</label><input name="bankruptcy_limit" type="number" min="0" step="1000" value="{{ S.bankruptcy_limit }}"><div class="hint">The reserve, investments and unpaid invoices count as money the company still has.</div></div>
+  </div>
+  </section>
+  <section class="eco-group" id="eco-loads"><h2>Loads, XP and speeding</h2>
+  {{ check('require_manual_approval', 'Manual jobs from drivers need manager approval') }}
+  <div class="fields">
     <div class="field"><label>{{ uf.xp_per_km.label }}</label><input name="xp_per_km" type="number" step="any" min="0" value="{{ uf.xp_per_km.value }}"></div>
     <div class="field"><label>{{ uf.xp_per_tonne.label }}</label><input name="xp_per_tonne" type="number" step="any" min="0" value="{{ uf.xp_per_tonne.value }}"></div>
     <div class="field"><label>{{ uf.speeding_tolerance_kmh.label }}</label><input name="speeding_tolerance_kmh" type="number" step="any" min="0" max="{{ 31 if current_units() == 'imperial' else 50 }}" value="{{ uf.speeding_tolerance_kmh.value }}"></div>
     <div class="field"><label>{{ uf.nl_short_km.label }}</label><input name="nl_short_km" type="number" step="1" min="0" max="{{ 6213 if current_units() == 'imperial' else 10000 }}" value="{{ uf.nl_short_km.value }}"><div class="hint">Best Short Loads lists the jobs with a loaded drive under this, for a shorter trip. 0 = 500 mi (800 km).</div></div>
   </div>
-  <div class="fields"><div class="field"><label>A driver's bank account starts with</label><input name="bank_opening" type="number" min="0" step="100" value="{{ S.bank_opening }}"><div class="hint">Given once, when a member's account opens. It doesn't come out of the company account.</div></div></div>
-  {{ check('fuel_price_game', "Use the game's own diesel prices", 'Each fill-up is charged at the price in the state or country the truck is in.') }}
-  {{ check('personal_loans', 'Drivers can take personal loans', "The money goes into the driver's own bank account and is paid back from it every Friday. Loans already taken carry on when you turn this off.") }}
-  {{ check('bankruptcy_on', 'The company can file for bankruptcy', "When the company is far enough below zero, the Owner can file: pay back half the debt over 26 weeks, or close out and start over. It never happens by itself.") }}
-  <div class="fields"><div class="field"><label>How far below zero before the Owner can file</label><input name="bankruptcy_limit" type="number" min="0" step="1000" value="{{ S.bankruptcy_limit }}"><div class="hint">The reserve, investments and unpaid invoices count as money the company still has.</div></div></div>
-  {{ check('auto_charge_repairs', 'Charge in-game repairs to the company account') }}
-  {{ check('drivers_pay_fines', 'Drivers pay their own fines', "Game fines, Hours of Service, inspection report and roadside inspection fines come out of the driver's bank account. Off: the company pays them.") }}
-  {{ check('household_bills', 'Drivers pay household bills', 'Every Friday after payday, the home, insurance, food, car and other bills each member picks on their Household page come out of their own bank account. Off: nobody pays them.') }}
-  <div class="fields"><div class="field"><label>Household costs ×</label><input name="household_scale" type="number" min="0" max="10" step="0.05" value="{{ S.household_scale }}"><div class="hint">Multiplies every household bill, and what a home of their own costs. 1 is the normal price, 0.5 half, 2 double.</div></div>
-  <div class="field"><label>Home time bonus</label><input name="household_home_bonus" type="number" min="0" max="10000" step="5" value="{{ S.household_home_bonus }}"><div class="hint">With household bills on, paid by the company on payday to a member whose last drive of the week ended in the state (country) they live in. 0 = none.</div></div></div>
-  {{ check('homes_on', 'Drivers can buy a house', 'From their own bank account, in cash or with a mortgage paid every Friday. They can rent it out or sell it later. Homes already bought carry on when you turn this off.') }}
-  {{ check('credit_card_on', 'Drivers can have a credit card', 'It pays for vacations, My Garage, household bills, vehicle fees, medical card exams, night school, family costs, truck shows and the yearly income tax, with a statement every four weeks. Their credit score sets the limit and interest. Turn this off and nothing new goes on a card, but what is owed still has to be paid.') }}
-  {{ check('truck_show_on', 'Drivers can enter truck shows', 'On the first Saturday of every month. They pay to enter their truck, get it looking its best, and win money and trophies.') }}
-  {{ check('family_on', 'Drivers can have pets and a family', 'They adopt a dog or a cat, get married and have kids. Pets give more XP, and a family makes the home time bonus the company pays bigger. The weekly costs are part of the household bills.') }}
-  {{ check('night_school_on', 'Drivers can go to night school', 'They pay for a course, study for a month of game time and take an exam. Each of the 9 courses gives a lasting benefit, such as cheaper repairs, vacations or medical exams.') }}
-  {{ check('side_business_on', 'Drivers can own a side business', 'They buy a food truck, laundromat, car wash or storage units from their own bank account. It pays them every Friday, with slow weeks and repairs. What they own carries on when you turn this off.') }}
-  {{ check('my_garage_on', 'Drivers can have a garage of their own', 'They buy old motorcycles, pickups, muscle cars and big rigs from their own bank account, restore them, then keep or sell them. What they own carries on when you turn this off.') }}
-  {{ check('vacations_on', 'Drivers can book vacations', 'They pay for a trip from their own bank account. It books their time off, and they get all their money back if they cancel before it starts.') }}
-  {{ check('surprises_on', 'Rainy-day surprises', "About once a month something breaks or a doctor calls, and the driver pays their part from their own bank account. The insurance they pick on their Household page pays the rest.") }}
-  <div class="fields"><div class="field"><label>Most a driver pays for surprises in a year</label><input name="surprises_limit" type="number" min="0" step="100" value="{{ S.surprises_limit }}"><div class="hint">After this the insurance pays it all.</div></div></div>
-  {{ check('owner_operators', 'Drivers can become owner-operators', "From My Bank, a driver buys or leases their own truck. They keep a bigger share of each load and pay their own fuel, repairs and truck insurance. The Owner can always go owner-operator from My Bank, even with this off.") }}
-  <div class="fields"><div class="field"><label>Owner-operator share of a load (%)</label><input name="oo_share" type="number" min="40" max="95" step="1" value="{{ S.oo_share }}"><div class="hint">What an owner-operator is paid of each load's pay, instead of the pay per distance and commission.</div></div>
-  <div class="field"><label>Owner-operator truck insurance a week</label><input name="oo_insurance" type="number" min="0" max="10000" step="5" value="{{ S.oo_insurance }}"><div class="hint">Taken from the owner-operator's bank account every Friday.</div></div></div>
-  {{ check('oo_apply', 'Owner-operators can apply on contract', "The Apply page offers \"Owner-operator on contract\": they bring their own truck and, once accepted, are paid the owner-operator share from their first load (while owner-operators are turned off, they're paid as a company driver).") }}
-  <div class="fields"><div class="field"><label>Owner-operator contract length (weeks)</label><input name="oo_contract_weeks" type="number" min="0" max="520" step="1" value="{{ S.oo_contract_weeks }}"><div class="hint">0 = no end date. A week before it ends, the owner-operator and Managers are reminded; renew it on their profile.</div></div></div>
-  <div id="profit-share" style="margin:6px 0 14px"><b>Profit share</b>
-  {{ check('profit_share_on', 'Share part of each profitable month with the drivers', "After a month with a profit, a run is prepared on the Profit Share page (Company Money menu). Nobody is paid until the Owner or a Manager approves it; the Owner and owner-operators aren't included.") }}
-  <div class="fields"><div class="field"><label>Share of the month's profit (%)</label><input name="profit_share_pct" type="number" min="0" max="50" step="0.5" value="{{ S.profit_share_pct }}"></div>
-  <div class="field"><label>Split it</label><select name="profit_share_split">{% for k, l in (('loads', 'by loads delivered'), ('revenue', 'by revenue earned'), ('equal', 'equally')) %}<option value="{{ k }}" {{ 'selected' if (S.profit_share_split or 'loads') == k }}>{{ l }}</option>{% endfor %}</select></div></div></div>
-  {{ check('income_tax_yearly', 'Income tax is one bill a year', "Nothing is taken from paydays. Each driver gets a bill for 18% of their gross wages after a year of game time (365 game days), or a real year if that's sooner, and has 30 days to pay it. Late costs 5% more. Turning this off bills them for the year so far.") }}
-  <div class="fields"><div class="field"><label>Income tax on drivers' pay (%)</label><input name="income_tax_pct" type="number" min="0" max="60" step="0.5" value="{{ S.income_tax_pct }}"><div class="hint">Taken from each payday and shown on the pay slip and the tax summary. 0 = none. Not used while the yearly bill is on.</div></div>
-  <div class="field"><label>Company tax on the year's profit (%)</label><input name="company_tax_pct" type="number" min="0" max="60" step="0.5" value="{{ S.company_tax_pct }}"><div class="hint">The yearly return on the Finance page uses it.</div></div></div>
-  <div class="fields"><div class="field"><label>Truck insurance a week, per truck ({{ S.currency or '$' }})</label><input name="truck_insurance_weekly" type="number" min="0" max="10000" step="5" value="{{ S.truck_insurance_weekly }}"><div class="hint">The company pays it every Friday for each of its trucks while an insurance policy is in force (Insurance page). This is the price at a 500 deductible and 5% share; more cover costs more. 0 turns it off.</div></div></div>
-  <div class="fields"><div class="field"><label>Per diem a day away from home ({{ S.currency or '$' }})</label><input name="per_diem" type="number" min="0" max="10000" step="1" value="{{ S.per_diem }}"><div class="hint">Paid with payday for each day a driver ended outside their home city's state or country (Household page). Not taxed. 0 turns it off.</div></div>
-  <div class="field"><label>Savings interest (% a year)</label><input name="savings_apr" type="number" min="0" max="20" step="0.1" value="{{ S.savings_apr }}"><div class="hint">Paid on drivers' savings every Friday (My Bank).</div></div>
-  <div class="field"><label>Savings for a credit nudge ({{ S.currency or '$' }})</label><input name="savings_credit_min" type="number" min="0" step="100" value="{{ S.savings_credit_min }}"><div class="hint">Keeping at least this much in savings at payday helps the driver's credit score.</div></div></div>
-  <div class="fields"><div class="field"><label>Payment terms for customers</label><select name="invoice_terms">{% for d in ('0', '7', '15', '30', '60') %}<option value="{{ d }}" {{ 'selected' if (S.invoice_terms or '0') == d }}>{{ 'Paid at delivery' if d == '0' else 'Net ' ~ d ~ ' days' }}</option>{% endfor %}</select><div class="hint">With terms, a delivered load's pay comes in when the shipper pays its invoice (Invoices page). Trusted customers pay on time, poor ones late.</div></div>
-  <div class="field"><label>Factoring fee (%)</label><input name="invoice_factor_pct" type="number" min="0" max="20" step="0.5" value="{{ S.invoice_factor_pct }}"><div class="hint">What "Get paid now" on an open invoice costs.</div></div></div>
-  <div class="fields"><div class="field"><label>Retirement match (% of what the driver puts in)</label><input name="retire_match_pct" type="number" min="0" max="200" step="5" value="{{ S.retire_match_pct }}"><div class="hint">The company adds this to each driver's retirement contribution. 0 = no match.</div></div>
-  <div class="field"><label>Match up to (% of pay)</label><input name="retire_match_cap" type="number" min="0" max="15" step="0.5" value="{{ S.retire_match_cap }}"><div class="hint">Contributions above this share of pay get no match.</div></div>
-  <div class="field"><label>Retirement growth (% a year)</label><input name="retire_return" type="number" min="0" max="15" step="0.5" value="{{ S.retire_return }}"><div class="hint">Added to the retirement accounts every Friday.</div></div>
-  <div class="field"><label>Weeks until the match is the driver's</label><input name="retire_vest_weeks" type="number" min="0" max="260" step="1" value="{{ S.retire_vest_weeks }}"><div class="hint">Vesting: a driver who leaves sooner loses the company's part. 0 = at once.</div></div>
-  <div class="field"><label>Years in the plan before taking money out costs no penalty</label><input name="retire_free_years" type="number" min="0" max="50" step="0.5" value="{{ S.retire_free_years }}"><div class="hint">After this long since a driver's first money went in, the 5% early withdrawal penalty no longer applies (income tax still does). 0 = never penalty-free. Default 2.</div></div></div>
-  {{ check('brokers_on', 'Load brokers offer extra pay on lanes the company drives (Brokers page)') }}
-  {{ check('growth_on', 'Company growth spending: training, marketing, upgrades, fuel contracts, driver perks, investments') }}
-  {{ check('cargo_market_on', 'Cargo Market and storage', 'The company buys cargo, keeps it in dry, cold or bulk storage or in tanks and sells it later. Prices change every game day. When you turn this off, what is in storage can still be sold.') }}
-  <div class="fields"><div class="field"><label>Emergency reserve target ({{ S.currency or '$' }})</label><input name="reserve_target" type="number" min="0" step="1000" value="{{ S.reserve_target }}"><div class="hint">While the reserve (Investments page) holds at least this, the truck insurance is 10% cheaper. 0 = no discount.</div></div></div>
-  {{ check('require_manual_approval', 'Manual jobs from drivers need manager approval') }}
-  <button class="btn primary">Save</button></form>
+  </section>
+  <div class="eco-save"><button class="btn primary">Save</button></div></form>
 
 {% elif tab == 'telemetry' %}
 <form method="post" action="/telemetry/restart" id="tracker-restart" hidden>{{ csrf() }}<input type="hidden" name="next" value="/settings?tab=telemetry"></form>
@@ -453,108 +510,175 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
 
 {% elif tab == 'recruitment' %}
 <form method="post" class="card" style="max-width:820px">{{ csrf() }}<input type="hidden" name="section" value="recruitment"><input type="hidden" name="units" value="{{ current_units() }}">
+  <nav class="eco-jump" aria-label="Recruitment settings"><a href="#rec-apply">Applications</a><a href="#rec-trainees">Trainees and mentors</a><a href="#rec-members">New members and the handbook</a><a href="#rec-referral">Referral bonus</a><a href="#rec-awards">Driver of the Month and seasons</a><a href="#rec-crew">Crew</a><a href="#rec-shop">Repair Shop</a><a href="#rec-terminals">Terminals and garages</a><a href="#rec-registration">Registration and permits</a><a href="#rec-safety">Driving score and roadside events</a><a href="#rec-accidents">Accidents</a><a href="#rec-market">Freight market, weather and emissions</a><a href="#rec-planning">Trips, tenders and budgets</a><a href="#rec-rivals">Rivals, buyouts and shares</a><a href="#rec-news">Newsletter</a></nav>
+  <section class="eco-group" id="rec-apply"><h2>Applications</h2>
   {{ check('recruitment_open', 'Accept applications on your online Apply page (link on the Recruitment page)') }}
-  <div id="promote-rules" style="margin:6px 0 14px"><b>Trainee promotion</b>
+  <div class="fields">
+    <div class="field"><label>Text shown on the application page</label><textarea name="recruitment_text" maxlength="1000">{{ S.recruitment_text }}</textarea></div>
+  </div>
+  </section>
+  <section class="eco-group" id="rec-trainees"><h2>Trainees and mentors</h2><p class="small muted">When a trainee is ready to become a Driver.</p>
   {{ check('promote_on', 'Tell Managers when a trainee is ready to become a Driver', "The role never changes by itself: a Manager presses Promote on the trainee's profile.") }}
-  <div class="fields"><div class="field"><label>Delivered loads needed</label><input name="promote_loads" type="number" min="1" max="1000" value="{{ S.promote_loads }}"></div>
-  <div class="field"><label>Most licence points allowed</label><input name="promote_max_points" type="number" min="0" max="12" value="{{ S.promote_max_points }}"><div class="hint">Only checked when the drivers licence is on.</div></div></div>
+  <div class="fields">
+    <div class="field"><label>Delivered loads needed</label><input name="promote_loads" type="number" min="1" max="1000" value="{{ S.promote_loads }}"></div>
+    <div class="field"><label>Most licence points allowed</label><input name="promote_max_points" type="number" min="0" max="12" value="{{ S.promote_max_points }}"><div class="hint">Only checked when the drivers licence is on.</div></div>
+  </div>
   {{ check('promote_damage_free', 'Only loads with cargo damage under 1% count') }}
-  <div class="fields"><div class="field"><label>Mentor XP per clean trainee load</label><input name="mentor_xp" type="number" min="0" max="10000" value="{{ S.mentor_xp }}"><div class="hint">Pick a trainee's mentor on their profile. 0 = no mentor XP.</div></div></div></div>
-  <div id="referral-rules" style="margin:6px 0 14px"><b>Referral bonus</b>
+  <div class="fields">
+    <div class="field"><label>Mentor XP per clean trainee load</label><input name="mentor_xp" type="number" min="0" max="10000" value="{{ S.mentor_xp }}"><div class="hint">Pick a trainee's mentor on their profile. 0 = no mentor XP.</div></div>
+  </div>
+  </section>
+  <section class="eco-group" id="rec-members"><h2>New members and the handbook</h2>
+  <div class="fields">
+    <div class="field"><label>Welcome checklist XP</label><input name="welcome_xp" type="number" min="0" max="100000" value="{{ S.welcome_xp }}"><div class="hint">Paid once when a new member finishes the checklist on their dashboard. 0 = none.</div></div>
+  </div>
+  {{ check('handbook_block', 'Members must sign the company handbook before using the app', "Until they sign the newest version, members only see the handbook, their profile and notices. Off: they just get a reminder banner. Write the handbook on the Company Handbook page.") }}
+  <div class="fields">
+    <div class="field"><label>Remind members who haven't signed the handbook after (days)</label><input name="handbook_remind_days" type="number" min="0" max="60" value="{{ S.handbook_remind_days }}"><div class="hint">One reminder per handbook version; whoever sees the sign-off list is told who it was. 0 = no reminders.</div></div>
+  </div>
+  </section>
+  <section class="eco-group" id="rec-referral"><h2>Referral bonus</h2>
   {{ check('referral_on', 'Pay a bonus to members who refer a new driver', "Each member gets a referral link on their profile, and the Apply page asks \"Who referred you?\". The bonus is paid once, on the referrer's next payday, from the company account.") }}
-  <div class="fields"><div class="field"><label>Loads the new driver must deliver</label><input name="referral_loads" type="number" min="1" max="1000" value="{{ S.referral_loads }}"></div>
-  <div class="field"><label>Bonus ({{ S.currency or '$' }})</label><input name="referral_cash" type="number" min="0" step="100" value="{{ S.referral_cash }}"><div class="hint">0 = no cash.</div></div>
-  <div class="field"><label>Bonus XP</label><input name="referral_xp" type="number" min="0" max="100000" value="{{ S.referral_xp }}"></div></div></div>
-  <div id="dotm-rules" style="margin:6px 0 14px"><b>Driver of the Month</b>
+  <div class="fields">
+    <div class="field"><label>Loads the new driver must deliver</label><input name="referral_loads" type="number" min="1" max="1000" value="{{ S.referral_loads }}"></div>
+    <div class="field"><label>Bonus ({{ S.currency or '$' }})</label><input name="referral_cash" type="number" min="0" step="100" value="{{ S.referral_cash }}"><div class="hint">0 = no cash.</div></div>
+    <div class="field"><label>Bonus XP</label><input name="referral_xp" type="number" min="0" max="100000" value="{{ S.referral_xp }}"></div>
+  </div>
+  </section>
+  <section class="eco-group" id="rec-awards"><h2>Driver of the Month and seasons</h2>
   {{ check('dotm_on', 'Hold a Driver of the Month vote', "In the last days of each month every member except trainees votes for someone who delivered that month. The winner is picked when the month ends.") }}
-  <div class="fields"><div class="field"><label>Voting days at the end of the month</label><input name="dotm_days" type="number" min="1" max="15" value="{{ S.dotm_days }}"></div>
-  <div class="field"><label>Winner's XP</label><input name="dotm_xp" type="number" min="0" max="100000" value="{{ S.dotm_xp }}"></div></div></div>
-  <div id="season-rules" style="margin:6px 0 14px"><b>VTC seasons</b>
+  <div class="fields">
+    <div class="field"><label>Voting days at the end of the month</label><input name="dotm_days" type="number" min="1" max="15" value="{{ S.dotm_days }}"></div>
+    <div class="field"><label>Winner's XP</label><input name="dotm_xp" type="number" min="0" max="100000" value="{{ S.dotm_xp }}"></div>
+  </div>
   {{ check('seasons_on', 'Run quarterly seasons', "Standings for loads, distance, revenue, Safety and kudos each quarter. At the end the top three in each get a medal, XP and a Hall of Fame place, and the standings reset.") }}
-  <div class="fields"><div class="field"><label>Season winner's XP</label><input name="season_xp" type="number" min="0" max="100000" value="{{ S.season_xp }}"><div class="hint">2nd place gets 60%, 3rd 30%.</div></div>
-  <div class="field"><label>Season winner's cash bonus ({{ S.currency or '$' }})</label><input name="season_bonus" type="number" min="0" step="100" value="{{ S.season_bonus }}"><div class="hint">Paid on payday from the company, only after the Owner approves it on the Seasons page. 0 = none.</div></div></div></div>
-  <div id="growth-extra" style="margin:6px 0 14px"><b>Trips, rivals and budget</b>
-  {{ check('trips_on', 'Multi-stop trip planner', "Dispatchers chain 2 to 5 loads into one trip and assign it; each leg is ticked off as it's delivered.") }}
-  {{ check('rivals_on', 'Rival companies', "Computer-run haulers take part of the broker work in their home regions. Delivering from their regions pushes them back; a broke rival can be bought out. The company can buy shares in them, and take one over with 60% of its shares.") }}
-  <div class="fields"><div class="field"><label>Rivals per game</label><input name="rivals_count" type="number" min="3" max="5" value="{{ S.rivals_count }}"><div class="hint">Used the first time rivals are made.</div></div></div>
-  {{ check('budget_alerts_on', 'Tell Managers when spending reaches 80% and 100% of a budget', "Budgets are set on the Budget page under Reports.") }}</div>
-  <div id="growth-big" style="margin:6px 0 14px"><b>Terminals, tenders, repair shop, weather and market</b>
-  {{ check('terminals_on', 'Regional terminals', "Rent yards in cities. Trucks and drivers get a home terminal, each terminal has its own profit and loss, and loads that start or end at a terminal earn a bonus.") }}
-  <div class="fields"><div class="field"><label>Terminal opening fee ({{ S.currency or '$' }})</label><input name="terminal_open_fee" type="number" min="0" step="100" value="{{ S.terminal_open_fee }}"></div>
-  <div class="field"><label>Rent per parking slot a month ({{ S.currency or '$' }})</label><input name="terminal_rent_per_slot" type="number" min="0" step="10" value="{{ S.terminal_rent_per_slot }}"></div>
-  <div class="field"><label>Terminal bonus (% of the load's pay)</label><input name="terminal_bonus_pct" type="number" min="0" max="50" step="0.5" value="{{ S.terminal_bonus_pct }}"><div class="hint">For a load that starts or ends in a terminal's city. 0 = none.</div></div></div>
-  <div class="fields"><div class="field"><label>Terminal garage: cost to build ({{ S.currency or '$' }})</label><input name="terminal_garage_fee" type="number" min="0" step="100" value="{{ S.terminal_garage_fee }}"></div>
-  <div class="field"><label>Garage upkeep a month ({{ S.currency or '$' }})</label><input name="terminal_garage_upkeep" type="number" min="0" step="10" value="{{ S.terminal_garage_upkeep }}"><div class="hint">Added to that terminal's rent.</div></div>
-  <div class="field"><label>Garage: shorter shop repairs (%)</label><input name="terminal_garage_pct" type="number" min="0" max="90" step="1" value="{{ S.terminal_garage_pct }}"><div class="hint">For trucks based at a terminal with a garage.</div></div>
-  <div class="field"><label>Garage: fewer parts kits (%)</label><input name="terminal_garage_parts_pct" type="number" min="0" max="50" step="1" value="{{ S.terminal_garage_parts_pct }}"><div class="hint">A shop repair on those trucks uses this many % fewer kits.</div></div></div>
-  <div class="fields"><div class="field"><label>Truck transfer between terminals ({{ S.currency or '$' }})</label><input name="terminal_transfer_cost" type="number" min="0" step="50" value="{{ S.terminal_transfer_cost }}"><div class="hint">Double between regions.</div></div>
-  <div class="field"><label>Branch of the month XP</label><input name="terminal_win_xp" type="number" min="0" max="100000" step="10" value="{{ S.terminal_win_xp }}"><div class="hint">For each driver at the winning terminal who delivered that month.</div></div></div>
-  {{ check('tenders_on', 'Shipper tenders', "Shippers put lanes out to tender each week. Bid a rate against the rivals; the winner hauls the lane at that rate and owes a penalty for missed volume or late loads.") }}
-  <div class="fields"><div class="field"><label>{{ uf.tender_base_rate.label }} ({{ S.currency or '$' }})</label><input name="tender_base_rate" type="number" min="0.1" max="33" step="0.001" value="{{ uf.tender_base_rate.value }}"></div>
-  <div class="field"><label>Tender penalty per missed load ({{ S.currency or '$' }})</label><input name="tender_penalty" type="number" min="0" step="100" value="{{ S.tender_penalty }}"></div></div>
+  <div class="fields">
+    <div class="field"><label>Season winner's XP</label><input name="season_xp" type="number" min="0" max="100000" value="{{ S.season_xp }}"><div class="hint">2nd place gets 60%, 3rd 30%.</div></div>
+    <div class="field"><label>Season winner's cash bonus ({{ S.currency or '$' }})</label><input name="season_bonus" type="number" min="0" step="100" value="{{ S.season_bonus }}"><div class="hint">Paid on payday from the company, only after the Owner approves it on the Seasons page. 0 = none.</div></div>
+  </div>
+  </section>
+  <section class="eco-group" id="rec-crew"><h2>Crew</h2><p class="small muted">Computer-run drivers for your spare trucks.</p>
   {{ check('crew_on', 'Crew: computer-run drivers', 'Hire drivers for trucks nobody drives, on Team, Crew. They find loads by themselves, also while the program is closed, and are paid every week. While this is off they stand still and nobody is paid.') }}
-  <div class="fields"><div class="field"><label>Crew driver's weekly wage ({{ S.currency or '$' }})</label><input name="crew_wage" type="number" min="0" step="50" value="{{ S.crew_wage }}"><div class="hint">For skill level 2; better drivers ask for more. Drivers already hired keep their wage.</div></div>
-    <div class="field"><label>Pay for crew loads (%)</label><input name="crew_pay" type="number" min="10" max="100" step="5" value="{{ S.crew_pay }}"><div class="hint">Of what your own loads paid per mile over the last 180 days, before fuel, truck wear and wages. Better drivers find loads that pay a little more.</div></div></div>
+  <div class="fields">
+    <div class="field"><label>Crew driver's weekly wage ({{ S.currency or '$' }})</label><input name="crew_wage" type="number" min="0" step="50" value="{{ S.crew_wage }}"><div class="hint">For skill level 2; better drivers ask for more. Drivers already hired keep their wage.</div></div>
+    <div class="field"><label>Pay for crew loads (%)</label><input name="crew_pay" type="number" min="10" max="100" step="5" value="{{ S.crew_pay }}"><div class="hint">Of what your own loads paid per mile over the last 180 days, before fuel, truck wear and wages. Better drivers find loads that pay a little more.</div></div>
+    <div class="field"><label>Crew work week (days)</label><select name="crew_workdays">{% for n, l in (('5', '5, with two days off'), ('6', '6, with one day off'), ('7', '7, no days off')) %}<option value="{{ n }}"{% if (S.crew_workdays or '6')|float|int|string == n %} selected{% endif %}>{{ l }}</option>{% endfor %}</select><div class="hint">More days off keep them happier. With none, a driver on low pay will quit.</div></div>
+  </div>
+  {{ check('crew_trouble', 'Crew: trouble on the road', "Now and then a crew driver breaks down, runs late, damages cargo or gets a ticket. Better drivers have less of it.") }}
+  {{ check('crew_shop', 'Crew: worn trucks go to the Repair Shop', "A crew driver brings a worn-out truck to the shop by themselves. It uses your parts kits, and needs the shop turned on with a mechanic.") }}
+  </section>
+  <section class="eco-group" id="rec-shop"><h2>Repair Shop</h2><p class="small muted">Your own mechanics and parts.</p>
   {{ check('shop_on', 'In-house repair shop', "Hire mechanics and stock parts; trucks and trailers repaired in the shop cost less than the dealer but are off the road while they're worked on.") }}
-  <div class="fields"><div class="field"><label>Mechanic's weekly wage ({{ S.currency or '$' }})</label><input name="mechanic_wage" type="number" min="0" step="50" value="{{ S.mechanic_wage }}"><div class="hint">For a level-2 mechanic; other levels are paid in step with their speed.</div></div>
-  <div class="field"><label>Training course, per level ({{ S.currency or '$' }})</label><input name="mechanic_train_cost" type="number" min="0" step="100" value="{{ S.mechanic_train_cost }}"><div class="hint">A course from level N costs N times this.</div></div>
-  <div class="field"><label>Training course length (days)</label><input name="mechanic_train_days" type="number" min="0.5" max="30" step="0.5" value="{{ S.mechanic_train_days }}"></div>
-  <div class="field"><label>Price of one parts kit ({{ S.currency or '$' }})</label><input name="shop_parts_price" type="number" min="0" step="5" value="{{ S.shop_parts_price }}"><div class="hint">One kit fixes 1% of wear. The dealer charges {{ S.repair_cost_per_pct or 40 }} per 1%.</div></div></div>
-  <div class="fields">{% for i in (1, 2, 3) %}<div class="field"><label>Bulk discount {{ i }}: kits in one order</label><input name="shop_bulk{{ i }}_qty" type="number" min="0" max="5000" step="10" value="{{ S['shop_bulk%d_qty' % i] }}"></div>
-  <div class="field"><label>Bulk discount {{ i }}: % off</label><input name="shop_bulk{{ i }}_pct" type="number" min="0" max="75" step="1" value="{{ S['shop_bulk%d_pct' % i] }}"><div class="hint">{% if i == 1 %}Buying at least that many kits at once takes this much off every kit. 0 turns a tier off.{% endif %}</div></div>{% endfor %}</div>
-  <div class="fields"><div class="field"><label>Reorder parts when stock falls to (kits)</label><input name="shop_reorder_at" type="number" min="0" max="5000" step="5" value="{{ S.shop_reorder_at }}"><div class="hint">The shop buys more parts by itself. 0 = off.</div></div>
-  <div class="field"><label>Kits to reorder</label><input name="shop_reorder_qty" type="number" min="1" max="5000" step="5" value="{{ S.shop_reorder_qty }}"></div></div>
+  <div class="fields">
+    <div class="field"><label>Mechanic's weekly wage ({{ S.currency or '$' }})</label><input name="mechanic_wage" type="number" min="0" step="50" value="{{ S.mechanic_wage }}"><div class="hint">For a level-2 mechanic; other levels are paid in step with their speed.</div></div>
+    <div class="field"><label>Training course, per level ({{ S.currency or '$' }})</label><input name="mechanic_train_cost" type="number" min="0" step="100" value="{{ S.mechanic_train_cost }}"><div class="hint">A course from level N costs N times this.</div></div>
+    <div class="field"><label>Training course length (days)</label><input name="mechanic_train_days" type="number" min="0.5" max="30" step="0.5" value="{{ S.mechanic_train_days }}"></div>
+    <div class="field"><label>Price of one parts kit ({{ S.currency or '$' }})</label><input name="shop_parts_price" type="number" min="0" step="5" value="{{ S.shop_parts_price }}"><div class="hint">One kit fixes 1% of wear. The dealer charges {{ S.repair_cost_per_pct or 40 }} per 1%.</div></div>
+    <div class="field"><label>Reorder parts when stock falls to (kits)</label><input name="shop_reorder_at" type="number" min="0" max="5000" step="5" value="{{ S.shop_reorder_at }}"><div class="hint">The shop buys more parts by itself. 0 = off.</div></div>
+    <div class="field"><label>Kits to reorder</label><input name="shop_reorder_qty" type="number" min="1" max="5000" step="5" value="{{ S.shop_reorder_qty }}"></div>
+    {% for i in (1, 2, 3) %}<div class="field"><label>Bulk discount {{ i }}: kits in one order</label><input name="shop_bulk{{ i }}_qty" type="number" min="0" max="5000" step="10" value="{{ S['shop_bulk%d_qty' % i] }}"></div>
+  <div class="field"><label>Bulk discount {{ i }}: % off</label><input name="shop_bulk{{ i }}_pct" type="number" min="0" max="75" step="1" value="{{ S['shop_bulk%d_pct' % i] }}"><div class="hint">{% if i == 1 %}Buying at least that many kits at once takes this much off every kit. 0 turns a tier off.{% endif %}</div></div>{% endfor %}
+  </div>
+  </section>
+  <section class="eco-group" id="rec-terminals"><h2>Terminals and garages</h2>
+  {{ check('terminals_on', 'Regional terminals', "Rent yards in cities. Trucks and drivers get a home terminal, each terminal has its own profit and loss, and loads that start or end at a terminal earn a bonus.") }}
+  <div class="fields">
+    <div class="field"><label>Terminal opening fee ({{ S.currency or '$' }})</label><input name="terminal_open_fee" type="number" min="0" step="100" value="{{ S.terminal_open_fee }}"></div>
+    <div class="field"><label>Rent per parking slot a month ({{ S.currency or '$' }})</label><input name="terminal_rent_per_slot" type="number" min="0" step="10" value="{{ S.terminal_rent_per_slot }}"></div>
+    <div class="field"><label>Terminal bonus (% of the load's pay)</label><input name="terminal_bonus_pct" type="number" min="0" max="50" step="0.5" value="{{ S.terminal_bonus_pct }}"><div class="hint">For a load that starts or ends in a terminal's city. 0 = none.</div></div>
+    <div class="field"><label>Truck transfer between terminals ({{ S.currency or '$' }})</label><input name="terminal_transfer_cost" type="number" min="0" step="50" value="{{ S.terminal_transfer_cost }}"><div class="hint">Double between regions.</div></div>
+    <div class="field"><label>Branch of the month XP</label><input name="terminal_win_xp" type="number" min="0" max="100000" step="10" value="{{ S.terminal_win_xp }}"><div class="hint">For each driver at the winning terminal who delivered that month.</div></div>
+    <div class="field"><label>Terminal garage: cost to build ({{ S.currency or '$' }})</label><input name="terminal_garage_fee" type="number" min="0" step="100" value="{{ S.terminal_garage_fee }}"></div>
+    <div class="field"><label>Garage upkeep a month ({{ S.currency or '$' }})</label><input name="terminal_garage_upkeep" type="number" min="0" step="10" value="{{ S.terminal_garage_upkeep }}"><div class="hint">Added to that terminal's rent.</div></div>
+    <div class="field"><label>Garage: shorter shop repairs (%)</label><input name="terminal_garage_pct" type="number" min="0" max="90" step="1" value="{{ S.terminal_garage_pct }}"><div class="hint">For trucks based at a terminal with a garage.</div></div>
+    <div class="field"><label>Garage: fewer parts kits (%)</label><input name="terminal_garage_parts_pct" type="number" min="0" max="50" step="1" value="{{ S.terminal_garage_parts_pct }}"><div class="hint">A shop repair on those trucks uses this many % fewer kits.</div></div>
+  </div>
+  </section>
+  <section class="eco-group" id="rec-registration"><h2>Registration and permits</h2>
   {{ check('registration_on', 'Truck and trailer registration, and permits', "Every truck and trailer is registered once a period for a fee, after a passed inspection; an expired one is fined at roadside inspections. An overweight permit lets a truck carry heavy loads without weigh station or inspection fines.") }}
-  <div class="fields"><div class="field"><label>Truck registration fee ({{ S.currency or '$' }})</label><input name="registration_fee" type="number" min="0" step="50" value="{{ S.registration_fee }}"></div>
-  <div class="field"><label>Registration lasts (game days)</label><input name="registration_days" type="number" min="30" max="3650" step="1" value="{{ S.registration_days }}"></div>
-  <div class="field"><label>Expired truck registration fine ({{ S.currency or '$' }})</label><input name="registration_fine" type="number" min="0" step="50" value="{{ S.registration_fine }}"></div>
-  <div class="field"><label>Trailer registration fee ({{ S.currency or '$' }})</label><input name="trailer_registration_fee" type="number" min="0" step="25" value="{{ S.trailer_registration_fee }}"></div>
-  <div class="field"><label>Expired trailer registration fine ({{ S.currency or '$' }})</label><input name="trailer_registration_fine" type="number" min="0" step="25" value="{{ S.trailer_registration_fine }}"></div>
-  <div class="field"><label>Trailer inspection price ({{ S.currency or '$' }})</label><input name="trailer_inspection_price" type="number" min="0" step="5" value="{{ S.trailer_inspection_price }}"><div class="hint">A truck's inspection price is in the Economy tab, and how often both are due is with the truck costs there.</div></div>
-  <div class="field"><label>Overweight permit fee ({{ S.currency or '$' }})</label><input name="permit_fee" type="number" min="0" step="25" value="{{ S.permit_fee }}"></div>
-  <div class="field"><label>Overweight permit lasts (real days)</label><input name="permit_days" type="number" min="1" max="365" step="1" value="{{ S.permit_days }}"></div></div>
+  <div class="fields">
+    <div class="field"><label>Truck registration fee ({{ S.currency or '$' }})</label><input name="registration_fee" type="number" min="0" step="50" value="{{ S.registration_fee }}"></div>
+    <div class="field"><label>Expired truck registration fine ({{ S.currency or '$' }})</label><input name="registration_fine" type="number" min="0" step="50" value="{{ S.registration_fine }}"></div>
+    <div class="field"><label>Trailer registration fee ({{ S.currency or '$' }})</label><input name="trailer_registration_fee" type="number" min="0" step="25" value="{{ S.trailer_registration_fee }}"></div>
+    <div class="field"><label>Expired trailer registration fine ({{ S.currency or '$' }})</label><input name="trailer_registration_fine" type="number" min="0" step="25" value="{{ S.trailer_registration_fine }}"></div>
+    <div class="field"><label>Registration lasts (game days)</label><input name="registration_days" type="number" min="30" max="3650" step="1" value="{{ S.registration_days }}"></div>
+    <div class="field"><label>Trailer inspection price ({{ S.currency or '$' }})</label><input name="trailer_inspection_price" type="number" min="0" step="5" value="{{ S.trailer_inspection_price }}"><div class="hint">A truck's inspection price is in the Economy tab, and how often both are due is with the truck costs there.</div></div>
+    <div class="field"><label>Overweight permit fee ({{ S.currency or '$' }})</label><input name="permit_fee" type="number" min="0" step="25" value="{{ S.permit_fee }}"></div>
+    <div class="field"><label>Overweight permit lasts (real days)</label><input name="permit_days" type="number" min="1" max="365" step="1" value="{{ S.permit_days }}"></div>
+  </div>
   {{ check('registration_driver_pays', 'Drivers pay for inspections and registration', "They come out of the driver's own bank account, then their savings: whoever the truck is assigned to, or last pulled the trailer. The company pays for ones without a driver, and always for overweight permits. Off: the company pays for everything.") }}
   {{ check('registration_block', 'Hold loads when a registration has expired', "Dispatch won't give a load to a driver whose truck or trailer has an expired registration. Off: it only warns. It can't stop a load being taken in the game.") }}
-  {{ check('emissions_on', 'Emissions and green bonus', "Works out each load's CO2 from the fuel it burnt and reports it per tonne-kilometre. Loads at or under the target earn a green bonus.") }}
-  <div class="fields"><div class="field"><label>CO2 target (g per tonne-km)</label><input name="co2_target" type="number" min="5" max="500" step="1" value="{{ S.co2_target }}"></div>
-  <div class="field"><label>Green bonus (% of the load's pay)</label><input name="green_bonus_pct" type="number" min="0" max="20" step="0.5" value="{{ S.green_bonus_pct }}"><div class="hint">0 = report only.</div></div></div>
-  {{ check('weather_on', 'Weather and road events', "A weekly forecast per region. Loads through bad weather earn hazard pay and XP but are more likely to run late.") }}
-  <div class="fields"><div class="field"><label>Hazard pay at the worst weather (%)</label><input name="hazard_pay_pct" type="number" min="0" max="50" value="{{ S.hazard_pay_pct }}"><div class="hint">Of the load's pay; milder weather pays part of it.</div></div>
-  <div class="field"><label>Hazard XP per load</label><input name="hazard_xp" type="number" min="0" max="10000" value="{{ S.hazard_xp }}"></div></div>
-  {{ check('market_on', 'Freight market rates', "Each region's demand moves week to week. Busy regions pay more on the job board, Next Load, the trip planner and the budget.") }}
-  {{ check('delivery_rep_on', 'Delivery reputation', "Perfect loads (on time, no damage, no accident) raise it, with a bonus every 5 in a row and double gains under 50; clean roadside inspections raise it too; late or damaged loads, accidents, failed inspections, overweight loads at weigh stations and cargo claims lower it. It adds up to 8% to every delivery's pay (or takes up to 8% off), and changes the customer contract and broker deals you're offered. Shown on Best Loads.") }}</div>
-  <div id="safety-rules" style="margin:6px 0 14px"><b>Driving scorecard, roadside events and safety rating</b>
+  </section>
+  <section class="eco-group" id="rec-safety"><h2>Driving score and roadside events</h2>
   {{ check('scorecard_on', 'Driving scorecard', "Hard braking, speeding, sharp turns and collisions are caught on each trip and give every delivery a driving score.") }}
-  <div class="fields"><div class="field"><label>Safe-trip bonus ({{ S.currency or '$' }})</label><input name="safe_trip_bonus" type="number" min="0" step="10" value="{{ S.safe_trip_bonus }}"><div class="hint">Paid into the driver's bank account for a load that scores at least the minimum. 0 = none.</div></div>
-  <div class="field"><label>Safe-trip minimum score</label><input name="safe_trip_min" type="number" min="50" max="100" value="{{ S.safe_trip_min }}"></div></div>
+  <div class="fields">
+    <div class="field"><label>Safe-trip bonus ({{ S.currency or '$' }})</label><input name="safe_trip_bonus" type="number" min="0" step="10" value="{{ S.safe_trip_bonus }}"><div class="hint">Paid into the driver's bank account for a load that scores at least the minimum. 0 = none.</div></div>
+    <div class="field"><label>Safe-trip minimum score</label><input name="safe_trip_min" type="number" min="50" max="100" value="{{ S.safe_trip_min }}"></div>
+  </div>
   {{ check('roadside_on', 'Roadside events', "Weigh stations, breakdowns of badly worn trucks and cargo theft at long stops happen on real trips, and they set the company's safety rating.") }}
-  <div class="fields"><div class="field"><label>Weigh station check (% of trips)</label><input name="weigh_chance_pct" type="number" min="0" max="100" value="{{ S.weigh_chance_pct }}"></div>
-  <div class="field"><label>Breakdowns start at wear (%)</label><input name="breakdown_wear_pct" type="number" min="0" max="100" value="{{ S.breakdown_wear_pct }}"></div>
-  <div class="field"><label>Breakdown chance for a worn truck (%)</label><input name="breakdown_chance_pct" type="number" min="0" max="100" value="{{ S.breakdown_chance_pct }}"></div>
-  <div class="field"><label>Tow and roadside repair ({{ S.currency or '$' }})</label><input name="tow_cost" type="number" min="0" step="50" value="{{ S.tow_cost }}"></div></div>
-  <div class="fields"><div class="field"><label>A stop counts as long after (minutes)</label><input name="theft_stop_min" type="number" min="1" max="600" value="{{ S.theft_stop_min }}"></div>
-  <div class="field"><label>Cargo theft chance at a long stop (%)</label><input name="theft_chance_pct" type="number" min="0" max="100" value="{{ S.theft_chance_pct }}"></div>
-  <div class="field"><label>Cargo lost to a theft (% of its value)</label><input name="theft_loss_pct" type="number" min="0" max="100" value="{{ S.theft_loss_pct }}"></div></div>
+  <div class="fields">
+    <div class="field"><label>Weigh station check (% of trips)</label><input name="weigh_chance_pct" type="number" min="0" max="100" value="{{ S.weigh_chance_pct }}"></div>
+    <div class="field"><label>Breakdowns start at wear (%)</label><input name="breakdown_wear_pct" type="number" min="0" max="100" value="{{ S.breakdown_wear_pct }}"></div>
+    <div class="field"><label>Breakdown chance for a worn truck (%)</label><input name="breakdown_chance_pct" type="number" min="0" max="100" value="{{ S.breakdown_chance_pct }}"></div>
+    <div class="field"><label>Tow and roadside repair ({{ S.currency or '$' }})</label><input name="tow_cost" type="number" min="0" step="50" value="{{ S.tow_cost }}"></div>
+    <div class="field"><label>A stop counts as long after (minutes)</label><input name="theft_stop_min" type="number" min="1" max="600" value="{{ S.theft_stop_min }}"></div>
+    <div class="field"><label>Cargo theft chance at a long stop (%)</label><input name="theft_chance_pct" type="number" min="0" max="100" value="{{ S.theft_chance_pct }}"></div>
+    <div class="field"><label>Cargo lost to a theft (% of its value)</label><input name="theft_loss_pct" type="number" min="0" max="100" value="{{ S.theft_loss_pct }}"></div>
+  </div>
   {{ check('safety_pay_on', 'The safety rating changes load pay', "Satisfactory earns a little more from shippers; Conditional and Unsatisfactory earn less.") }}
-  <div class="fields"><div class="field"><label>Satisfactory: more pay (%)</label><input name="safety_pay_good_pct" type="number" min="0" max="25" step="0.5" value="{{ S.safety_pay_good_pct }}"></div>
-  <div class="field"><label>Conditional: less pay (%)</label><input name="safety_pay_cond_pct" type="number" min="0" max="25" step="0.5" value="{{ S.safety_pay_cond_pct }}"></div>
-  <div class="field"><label>Unsatisfactory: less pay (%)</label><input name="safety_pay_bad_pct" type="number" min="0" max="25" step="0.5" value="{{ S.safety_pay_bad_pct }}"></div></div></div>
-  <div id="corporate-rules" style="margin:6px 0 14px"><b>Mergers, shares and the newsletter</b>
-  {{ check('buyout_open', 'Open to buyout offers', "List this company so another Fleet Manager Pro company can offer to buy it, at the value worked out on Mergers > Buy a player's company. You still accept or decline each offer.") }}
+  <div class="fields">
+    <div class="field"><label>Satisfactory: more pay (%)</label><input name="safety_pay_good_pct" type="number" min="0" max="25" step="0.5" value="{{ S.safety_pay_good_pct }}"></div>
+    <div class="field"><label>Conditional: less pay (%)</label><input name="safety_pay_cond_pct" type="number" min="0" max="25" step="0.5" value="{{ S.safety_pay_cond_pct }}"></div>
+    <div class="field"><label>Unsatisfactory: less pay (%)</label><input name="safety_pay_bad_pct" type="number" min="0" max="25" step="0.5" value="{{ S.safety_pay_bad_pct }}"></div>
+  </div>
+  </section>
+  <section class="eco-group" id="rec-accidents"><h2>Accidents</h2>
+  <div class="fields">
+    <div class="field"><label>Ask for an accident report at damage of (%)</label><input name="accident_damage_pct" type="number" min="0" max="100" step="1" value="{{ S.accident_damage_pct }}"><div class="hint">Cargo damage or truck wear on one load. 0 = never ask.</div></div>
+    <div class="field"><label>At-fault driver pays this % of the repair</label><input name="accident_charge_pct" type="number" min="0" max="100" step="1" value="{{ S.accident_charge_pct }}"><div class="hint">When a reviewer marks the driver at fault on an accident report: the load's truck wear x the repair rate, from the driver's bank account to the company. 0 = off.</div></div>
+  </div>
+  {{ check('accident_safety', 'At-fault accidents lower the Safety score', "A load whose accident report found the driver at fault counts as an unsafe load on the Leaderboard and the Driver of the Month ballot.") }}
+  </section>
+  <section class="eco-group" id="rec-market"><h2>Freight market, weather and emissions</h2><p class="small muted">What changes the pay of a load.</p>
+  {{ check('market_on', 'Freight market rates', "Each region's demand moves week to week. Busy regions pay more on the job board, Next Load, the trip planner and the budget.") }}
+  {{ check('delivery_rep_on', 'Delivery reputation', "Perfect loads (on time, no damage, no accident) raise it, with a bonus every 5 in a row and double gains under 50; clean roadside inspections raise it too; late or damaged loads, accidents, failed inspections, overweight loads at weigh stations and cargo claims lower it. It adds up to 8% to every delivery's pay (or takes up to 8% off), and changes the customer contract and broker deals you're offered. Shown on Best Loads.") }}
+  {{ check('weather_on', 'Weather and road events', "A weekly forecast per region. Loads through bad weather earn hazard pay and XP but are more likely to run late.") }}
+  <div class="fields">
+    <div class="field"><label>Hazard pay at the worst weather (%)</label><input name="hazard_pay_pct" type="number" min="0" max="50" value="{{ S.hazard_pay_pct }}"><div class="hint">Of the load's pay; milder weather pays part of it.</div></div>
+    <div class="field"><label>Hazard XP per load</label><input name="hazard_xp" type="number" min="0" max="10000" value="{{ S.hazard_xp }}"></div>
+  </div>
+  {{ check('emissions_on', 'Emissions and green bonus', "Works out each load's CO2 from the fuel it burnt and reports it per tonne-kilometre. Loads at or under the target earn a green bonus.") }}
+  <div class="fields">
+    <div class="field"><label>CO2 target (g per tonne-km)</label><input name="co2_target" type="number" min="5" max="500" step="1" value="{{ S.co2_target }}"></div>
+    <div class="field"><label>Green bonus (% of the load's pay)</label><input name="green_bonus_pct" type="number" min="0" max="20" step="0.5" value="{{ S.green_bonus_pct }}"><div class="hint">0 = report only.</div></div>
+  </div>
+  </section>
+  <section class="eco-group" id="rec-planning"><h2>Trips, tenders and budgets</h2>
+  {{ check('trips_on', 'Multi-stop trip planner', "Dispatchers chain 2 to 5 loads into one trip and assign it; each leg is ticked off as it's delivered.") }}
+  {{ check('tenders_on', 'Shipper tenders', "Shippers put lanes out to tender each week. Bid a rate against the rivals; the winner hauls the lane at that rate and owes a penalty for missed volume or late loads.") }}
+  <div class="fields">
+    <div class="field"><label>{{ uf.tender_base_rate.label }} ({{ S.currency or '$' }})</label><input name="tender_base_rate" type="number" min="0.1" max="33" step="0.001" value="{{ uf.tender_base_rate.value }}"></div>
+    <div class="field"><label>Tender penalty per missed load ({{ S.currency or '$' }})</label><input name="tender_penalty" type="number" min="0" step="100" value="{{ S.tender_penalty }}"></div>
+  </div>
+  {{ check('budget_alerts_on', 'Tell Managers when spending reaches 80% and 100% of a budget', "Budgets are set on the Budget page under Reports.") }}
+  </section>
+  <section class="eco-group" id="rec-rivals"><h2>Rivals, buyouts and shares</h2>
+  {{ check('rivals_on', 'Rival companies', "Computer-run haulers take part of the broker work in their home regions. Delivering from their regions pushes them back; a broke rival can be bought out. The company can buy shares in them, and take one over with 60% of its shares.") }}
+  <div class="fields">
+    <div class="field"><label>Rivals per game</label><input name="rivals_count" type="number" min="3" max="10" value="{{ S.rivals_count|float|int }}"><div class="hint">From 3 to 10. A higher number adds new rivals within a few minutes; a lower one doesn't take any away.</div></div>
+  </div>
   {{ check('mergers_on', 'Mergers and acquisitions', "Buy rival companies with friendly bids; when the company is out of money, rivals may offer to buy trucks. Needs rival companies on.") }}
+  {{ check('buyout_open', 'Open to buyout offers', "List this company so another Fleet Manager Pro company can offer to buy it, at the value worked out on Mergers > Buy a player's company. You still accept or decline each offer.") }}
   {{ check('shares_on', 'Shares and stock options', "Once big enough the company can go public; a weekly share price, driver stock options and dividends per share.") }}
+  </section>
+  <section class="eco-group" id="rec-news"><h2>Newsletter</h2>
   {{ check('newsletter_on', 'Weekly company newsletter', "Written every Monday about the week before; a Manager adds a note and publishes it.") }}
   {{ check('newsletter_discord', 'Post the newsletter to Discord', "A short version without any money goes to the company's Discord webhook when an issue is published.") }}
-  <div class="fields"><div class="field"><label>Publish a draft by itself after (hours)</label><input name="newsletter_hold_h" type="number" min="0" max="336" value="{{ S.newsletter_hold_h }}"></div></div></div>
-  <div id="newcomer-rules" style="margin:6px 0 14px"><b>New members, handbook and accidents</b>
-  {{ check('handbook_block', 'Members must sign the company handbook before using the app', "Until they sign the newest version, members only see the handbook, their profile and notices. Off: they just get a reminder banner. Write the handbook on the Company Handbook page.") }}
-  <div class="fields"><div class="field"><label>Welcome checklist XP</label><input name="welcome_xp" type="number" min="0" max="100000" value="{{ S.welcome_xp }}"><div class="hint">Paid once when a new member finishes the checklist on their dashboard. 0 = none.</div></div>
-  <div class="field"><label>Ask for an accident report at damage of (%)</label><input name="accident_damage_pct" type="number" min="0" max="100" step="1" value="{{ S.accident_damage_pct }}"><div class="hint">Cargo damage or truck wear on one load. 0 = never ask.</div></div>
-  <div class="field"><label>Remind members who haven't signed the handbook after (days)</label><input name="handbook_remind_days" type="number" min="0" max="60" value="{{ S.handbook_remind_days }}"><div class="hint">One reminder per handbook version; whoever sees the sign-off list is told who it was. 0 = no reminders.</div></div>
-  <div class="field"><label>At-fault driver pays this % of the repair</label><input name="accident_charge_pct" type="number" min="0" max="100" step="1" value="{{ S.accident_charge_pct }}"><div class="hint">When a reviewer marks the driver at fault on an accident report: the load's truck wear x the repair rate, from the driver's bank account to the company. 0 = off.</div></div></div>
-  {{ check('accident_safety', 'At-fault accidents lower the Safety score', "A load whose accident report found the driver at fault counts as an unsafe load on the Leaderboard and the Driver of the Month ballot.") }}</div>
-  <div class="field"><label>Text shown on the application page</label><textarea name="recruitment_text" maxlength="1000">{{ S.recruitment_text }}</textarea></div>
-  <button class="btn primary">Save</button></form>
+  <div class="fields">
+    <div class="field"><label>Publish a draft by itself after (hours)</label><input name="newsletter_hold_h" type="number" min="0" max="336" value="{{ S.newsletter_hold_h }}"></div>
+  </div>
+  </section>
+  <div class="eco-save"><button class="btn primary">Save</button></div></form>
 
 {% elif tab == 'roles' %}
 {% set imp = current_units() == 'imperial' %}{% set owner = can('owner') %}

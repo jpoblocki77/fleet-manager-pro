@@ -47,7 +47,9 @@ def mark_due(rows):
 
 def refusal(uid, game):
     """Why a driver can't be given a load in this game now, as text, else None: the same as when they'd claim it."""
-    from . import compliance, timeoff
+    from . import compliance, crewloads, timeoff
+    if crewloads.picked(uid):
+        return crewloads.refusal(crewloads.picked(uid), game)
     off = timeoff.refusal(uid)
     if off:
         return off + " Pick someone else, or leave the load open."
@@ -59,7 +61,14 @@ def refusal(uid, game):
 
 
 def assign(cid, uid, by):
-    """Give an open contract to a driver, move it to another one, or open it to everyone (uid None). Returns (ok, message)."""
+    """Give an open contract to a driver ("crew:5": to the crew), move it to another one, or open it to everyone (uid None). Returns (ok, message)."""
+    from . import crewloads
+    if crewloads.picked(uid):
+        return crewloads.give(cid, crewloads.picked(uid), by)
+    if db.val("SELECT crew_id FROM contracts WHERE id=? AND status='assigned'", (cid,)):
+        ok, text = crewloads.release(cid)
+        if not ok or not uid:
+            return ok, text
     c = db.one("SELECT c.*, j.status job FROM contracts c LEFT JOIN jobs j ON j.id=c.job_id WHERE c.id=?", (cid,))
     if not c or c["status"] not in ("open", "assigned"):
         return False, "That load isn't waiting any more."

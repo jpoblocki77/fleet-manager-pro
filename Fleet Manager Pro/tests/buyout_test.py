@@ -122,6 +122,7 @@ def main():
         db.insert("cargo_lots", place=pc, good="meat", tons=30, price=3000, since=now - 41 * 86400, created_at=now)
         db.insert("cargo_orders", good="tires", tons=15, price=2000, since=now, game="ats", city_id="reno", city="Reno", place=pl, created_at=now)
         db.insert("cargo_orders", good="steel", tons=5, price=1500, since=now, game="ats", city_id="denver", city="Denver", place=pl, created_at=now, sale=1, to_id="reno", to_city="Reno")
+        db.insert("contracts", title="Crew run", destination_city="Denver", status="assigned", crew_id=3, crew_at=now, created_at=now)
         k = db.insert("contracts", title="Our tires", destination_city="Denver", status="open", created_at=now)
         db.ex("INSERT INTO cargo_loads(contract_id, order_id) SELECT ?, MAX(id) FROM cargo_orders", (k,))
         cargo, theirs = cargomarket.stock_value(), {r["good"]: cargomarket.worth(r, cargomarket.state()) for r in db.q("SELECT * FROM cargo_lots")}
@@ -192,6 +193,7 @@ def main():
         check(db.val("SELECT COUNT(*) FROM users") == users0 + 2, "its members join")
         got = {r["good"]: r for r in db.q("SELECT * FROM cargo_lots")}
         check({k: v["tons"] for k, v in got.items()} == {"lumber": 50, "flour": 100, "meat": 30, "tires": 15, "crude": 10, "steel": 5} and got["lumber"]["price"] == 600, "its cargo joins the buyer's own in storage")
+        check(db.one("SELECT crew_id, status FROM contracts WHERE title='Crew run'") == {"crew_id": None, "status": "open"}, "a contract its crew had is open to everyone")
         check(got["tires"]["place"] == got["flour"]["place"] and not db.one("SELECT 1 FROM cargo_orders") and db.val("SELECT status FROM contracts WHERE title='Our tires'") == "cancelled", "cargo it still had to haul is in storage, its load called off")
         check(all(abs(got[k]["price"] - theirs[k]) < 0.01 for k in theirs), "at what the buyer paid for it")
         check(cargomarket.age(got["flour"]) == 5 and cargomarket.age(got["meat"]) == 41, "as old as it was")

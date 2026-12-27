@@ -153,6 +153,17 @@
   {{ stat('Distance · 30 days', stats.km|dist, stats.jobs ~ ' deliveries') }}
   {{ stat('Avg. driving score', '%.0f'|format(stats.score), 'out of 100') }}
 </div>
+{% if money %}<div class="card" id="money-card" style="margin-bottom:16px">
+  <div class="card-head"><h2>{{ icon('money') }} Your money</h2><a class="right small" href="/money">Money →</a></div>
+  <div class="grid g4" style="gap:14px">
+    <div><div class="small muted">Bank account</div><b class="{{ 'neg' if money.balance < 0 }}">{{ money.balance|money }}</b></div>
+    <div><div class="small muted">Savings</div><b>{{ money.savings|money }}</b></div>
+    <div><div class="small muted">Next payday, {{ money.payday|dt('%b %d') }}</div><b>{{ money.pending|money }}</b></div>
+    <div><div class="small muted">Next bill{% if money.next %}, {% if money.next.late %}<span class="neg">overdue</span>{% else %}{{ money.next.t|dt('%b %d') }}{% endif %}{% endif %}</div>{% if money.next %}<a href="/bills"><b>{{ money.next.amount|money }}</b> {{ money.next.name }}</a>{% else %}<b>None</b>{% endif %}</div>
+  </div>
+  {% if money.short %}<p class="small neg" style="margin:10px 0 0">Your bank account runs short on {{ money.short.t|dt('%a %b %d') }} ({{ money.short.name }}).</p>{% endif %}
+  {% if money.below %}<p class="small neg" style="margin:10px 0 0">The company account is below zero.</p>{% elif money.company %}<p class="small neg" style="margin:10px 0 0">The company account is heading below zero on {{ money.company.t|dt('%a %b %d') }}.</p>{% endif %}
+</div>{% endif %}
 {% if time_off_week %}
 <div class="card" id="time-off-week" style="margin-bottom:16px">
   <div class="card-head"><h2>Time off · this week</h2></div>

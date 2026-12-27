@@ -10,13 +10,15 @@
 * With a part WEAR_DUE worn, or the truck off the road, there are no new loads until that's fixed.
 * process() works through everything since last time, so a closed program catches up. While the crew is off in Settings
   the clock stands still (pause, resume).
+* Trouble on the way, worn trucks, courses and days off are in crewlife.py.
+* Contracts and own cargo a dispatcher gives them come first (crewloads.py).
 * Losing the truck on the way drops the load: no pay, but the fuel, km and wear so far count (stop)."""
 import logging
 import math
 import random
 import time
 
-from . import bank, db
+from . import bank, crewlife, db
 
 log = logging.getLogger("fmpro.crew")
 SCHEMA = """
@@ -43,12 +45,14 @@ STEPS = 500                                                # trips caught up for
 def init():
     c = db.conn()
     c.executescript(SCHEMA)
-    for table, cols in (("trucks", {"crew_km": "REAL DEFAULT 0", "crew_wear": "REAL DEFAULT 0"}),
+    for table, cols in (("crew_trips", {"contract_id": "INTEGER", "tons": "REAL NOT NULL DEFAULT 0", "empty_km": "REAL NOT NULL DEFAULT 0"}),
+                        ("trucks", {"crew_km": "REAL DEFAULT 0", "crew_wear": "REAL DEFAULT 0"}),
                         ("crew", {"at_key": "TEXT NOT NULL DEFAULT ''", "at_name": "TEXT NOT NULL DEFAULT ''", "free_at": "REAL NOT NULL DEFAULT 0", "wait": "TEXT NOT NULL DEFAULT ''"})):
         have = {r[1] for r in c.execute(f"PRAGMA table_info({table})")}
         for col, decl in cols.items():
             if col not in have:
                 c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
+    crewlife.init()
 
 
 # ------------------------------------------------------------------------------------------------ finding a load
@@ -158,16 +162,28 @@ def _onto(truck_id, km, wear):
 
 
 def _arrive(t):
-    from . import economy, fleetplus
+    from . import cargomarket, crewloads, economy, fleetplus
     with bank.lock:
         if db.val("SELECT status FROM crew_trips WHERE id=?", (t["id"],)) != "going":
             return
-        db.update("crew_trips", t["id"], status="delivered", done_at=t["arrive_at"])
-        db.update("crew", t["crew_id"], at_key=t["dst_key"], at_name=t["dst"], free_at=max(t["arrive_at"] + REST * HOUR, t["started_at"] + DAY))
+        end = crewlife.result(t)
+        t = dict(t, **end)
+        db.update("crew_trips", t["id"], status="delivered", done_at=t["arrive_at"], **end)
+        streak, free = crewlife.worked(db.one("SELECT streak FROM crew WHERE id=?", (t["crew_id"],)), max(t["arrive_at"] + REST * HOUR, t["started_at"] + DAY))
+        db.update("crew", t["crew_id"], at_key=t["dst_key"], at_name=t["dst"], free_at=free, streak=streak)
+        crewlife.begin(t["crew_id"], t["arrive_at"])
         what = f"{t['name']}: {t['cargo']}, {t['src']} → {t['dst']}"
-        economy.post("crew freight", t["pay"], what)
+        if t["pay"]:
+            economy.post("crew freight", t["pay"], what)
         economy.post("crew fuel", -t["fuel"], what)
         _onto(t["truck_id"], t["km"], t["wear"])
+        if t["contract_id"]:
+            crewloads.arrived(t)
+    try:
+        if t["tons"]:
+            cargomarket.process()                          # the company's own cargo: sold or stored now
+    except Exception:  # noqa: BLE001  # the background loop tries again
+        log.exception("crew: own cargo")
     try:
         fleetplus.check_service(t["truck_id"])
     except Exception:  # noqa: BLE001  # a reminder must never stop a load being paid
@@ -184,10 +200,14 @@ def stop(d, now=None):
             return ""
         done = min(1.0, max(0.0, (now - t["started_at"]) / max(1.0, t["arrive_at"] - t["started_at"])))
         fuel, km = round(t["fuel"] * done, 2), round(t["km"] * done, 1)
-        db.update("crew_trips", t["id"], status="dropped", done_at=now, pay=0, fuel=fuel, km=km)
+        db.update("crew_trips", t["id"], status="dropped", done_at=now, pay=0, fuel=fuel, km=km, **crewlife.untold(t))
         economy.post("crew fuel", -fuel, f"{t['name']}: gave back {t['cargo']} to {t['dst']}")
         _onto(t["truck_id"], km, t["wear"] * done)
         db.update("crew", d["id"], at_key="", at_name="")
+        crewlife.begin(d["id"], now)
+        if t["contract_id"]:
+            db.ex("UPDATE contracts SET crew_id=NULL, status='open' WHERE id=? AND crew_id=? AND status='assigned'", (t["contract_id"], d["id"]))
+            return f" Contract #{t['contract_id']} to {t['dst']} was given back and is open to everyone."
     return f" Their load of {t['cargo'].lower()} to {t['dst']} was given back, so it doesn't pay."
 
 
@@ -205,9 +225,13 @@ def _blocked(truck_id):
 
 
 def _drive(cid, now, w):
+    from . import crewloads
     for _ in range(STEPS):
         t = current(cid)
         if t:
+            if t["trouble"] and not t["happened"] and t["trouble_at"] <= now:
+                crewlife.happen(t)
+                continue
             if t["arrive_at"] > now:
                 return
             _arrive(t)
@@ -215,18 +239,27 @@ def _drive(cid, now, w):
         d = db.one("SELECT * FROM crew WHERE id=? AND left_at IS NULL", (cid,))
         if not d or not d["truck_id"] or d["free_at"] > now:
             return
+        if d["course"] > 0:                                # back from a course: a better driver from this load on
+            d = crewlife.finish(d, now)
+            if not d or not d["truck_id"] or d["course"] > now:
+                return
         truck, why = _blocked(d["truck_id"])
-        load = None if why else find(d, truck, truck["game"] or "ats", w, now)
+        if why == "worn":
+            why = crewlife.to_shop(d, truck)
+        load, given = (None, 0) if why else crewloads.next_for(d, truck, w, now)
+        load = load or (None if why else find(d, truck, truck["game"] or "ats", w, now))
         with bank.lock:                                    # someone may have taken the truck back while it was looking
             still = db.one("SELECT truck_id, free_at FROM crew WHERE id=? AND left_at IS NULL", (cid,))
             if not still or still["truck_id"] != d["truck_id"] or still["free_at"] != d["free_at"] or current(cid):
                 return
+            if load and load.get("contract_id") and not crewloads.still(load["contract_id"], cid):
+                continue                                   # it was called off meanwhile
             if not load:
                 db.update("crew", cid, free_at=now, wait=why or "none")      # no loads for the time it stood still
                 return
-            start = d["free_at"] or now
+            start, takes = max(d["free_at"] or now, given), hours(load["km"])
             db.insert("crew_trips", crew_id=cid, name=d["name"], truck_id=d["truck_id"], game=truck["game"] or "ats", started_at=start,
-                      arrive_at=start + hours(load["km"]) * HOUR, **load)
+                      arrive_at=start + takes * HOUR, **load, **crewlife.trouble(d, truck, load, start, takes))
             db.update("crew", cid, wait="")
 
 
@@ -252,6 +285,7 @@ def resume(now):
             off = max(0.0, now - float(since))
             db.ex("UPDATE crew_trips SET started_at=started_at+?, arrive_at=arrive_at+? WHERE status='going'", (off, off))
             db.ex("UPDATE crew SET free_at=free_at+? WHERE left_at IS NULL AND free_at>0", (off,))
+            crewlife.resume(off)
             db.set_setting("crew_paused", "")
 
 
@@ -282,16 +316,16 @@ def current(cid):
 
 
 def waiting(d):
-    """Why a driver with a truck has no load: worn, shop, home, truck, none, rest or soon."""
+    """Why a driver with a truck has no load: course, worn, shop, home, truck, none, rest or soon."""
     if not d["truck_id"]:
         return ""
     why = _blocked(d["truck_id"])[1]
-    return why or ("none" if d["wait"] == "none" else "rest" if d["free_at"] > time.time() else "soon")
+    return ("course" if d["course"] > 0 else "") or why or ("none" if d["wait"] == "none" else "rest" if d["free_at"] > time.time() else "soon")
 
 
 def made(cid, days=7):
-    """What a driver's loads brought in over the last days, after fuel."""
-    return db.val("SELECT SUM(pay-fuel) FROM crew_trips WHERE crew_id=? AND status!='going' AND done_at>=?", (cid, time.time() - days * DAY), 0) or 0
+    """What a driver's loads brought in over the last days, after fuel, breakdowns and tickets."""
+    return db.val("SELECT SUM(pay-fuel-cost) FROM crew_trips WHERE crew_id=? AND status!='going' AND done_at>=?", (cid, time.time() - days * DAY), 0) or 0
 
 
 def recent(n):

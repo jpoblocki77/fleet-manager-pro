@@ -10,14 +10,19 @@
   <div class="card stat"><div class="label">Drivers</div><div class="value">{{ total }} / {{ room }}</div></div>
   <div class="card stat"><div class="label">Waiting for a truck</div><div class="value">{{ idle }}</div></div>
   <div class="card stat"><div class="label">Wages a week</div><div class="value">{{ wages|money }}</div></div>
-  <div class="card stat"><div class="label">Loads, last 7 days</div><div class="value">{{ made|money }}</div><div class="small muted">After fuel, before wages</div></div>
+  <div class="card stat"><div class="label">Loads, last 7 days</div><div class="value">{{ made|money }}</div><div class="small muted">After fuel, repairs and fines, before wages</div></div>
 </div>
+{% for d in rows if d.offer_by and on %}<div class="card crew-offer row" style="margin-bottom:16px;gap:12px;flex-wrap:wrap;align-items:center"><div style="flex:1;min-width:240px"><b>{{ d.offer_by }} wants to hire {{ d.name }}</b> for {{ d.offer_wage|money }} a week ({{ d.wage|money }} now).<div class="small muted">Match it by {{ d.offer_until|dt('%a %b %d, %H:%M') }}, or they may leave. Happier drivers are more likely to stay.</div></div>
+  {% if can('admin') %}<form method="post" action="/crew/match">{{ csrf() }}<input type="hidden" name="driver" value="{{ d.id }}"><button class="btn primary">Match the offer</button></form>{% endif %}</div>{% endfor %}
 <div class="card flush" id="crew-list" style="margin-bottom:16px"><div class="card-head pad"><h2>Your crew</h2></div>
   <div class="table-wrap"><table><thead><tr><th>Name</th><th>Skill</th><th>Best at</th><th class="num">Wage a week</th><th>Truck</th><th>On the road</th>{% if can('admin') %}<th></th>{% endif %}</tr></thead><tbody>
   {% for d in rows %}<tr class="crew-row" data-id="{{ d.id }}">
-    <td><b>{{ d.name }}</b><div class="small muted">Since {{ d.hired_at|dt('%b %d, %Y') }}</div></td>
-    <td style="white-space:nowrap">{{ skill(d.skill) }}</td><td>{{ STRENGTHS.get(d.strength, 'All-round') }}</td>
-    <td class="num">{{ d.wage|money }}{% if on %}<div class="small muted">Next {{ d.payday|dt('%b %d') }}</div>{% endif %}</td>
+    <td><b>{{ d.name }}</b><div class="small muted">Since {{ d.hired_at|dt('%b %d, %Y') }}</div>
+      <div class="small crew-mood" style="margin-top:3px"><b class="{{ 'neg' if d.feel in ('Unhappy', 'Wants to leave') else 'pos' if d.feel == 'Happy' }}">{{ d.feel }}</b>{% if d.why %}<div class="muted">{{ d.why|join(', ') }}</div>{% endif %}</div></td>
+    <td style="white-space:nowrap">{{ skill(d.skill) }}{% if d.course > 0 %}<div class="small muted">On a course until {{ d.course|dt('%b %d') }}</div>{% elif d.course %}<div class="small muted">Course after this load</div>
+      {% elif can('admin') and on and d.train %}<form method="post" action="/crew/train" style="margin-top:5px">{{ csrf() }}<input type="hidden" name="driver" value="{{ d.id }}"><button class="btn sm" data-confirm="Send {{ d.name }} on a {{ COURSE }}-day course for {{ d.train|money }}? They come back one level better, with a higher wage.">Course, {{ d.train|money }}</button></form>{% endif %}</td><td>{{ STRENGTHS.get(d.strength, 'All-round') }}</td>
+    <td class="num">{{ d.wage|money }}{% if on %}<div class="small muted">Next {{ d.payday|dt('%b %d') }}</div>{% endif %}
+      {% if can('admin') and on %}<form method="post" action="/crew/raise" style="margin-top:5px">{{ csrf() }}<input type="hidden" name="driver" value="{{ d.id }}"><button class="btn sm" data-confirm="Give {{ d.name }} about 10% more a week?">Raise 10%</button></form>{% endif %}</td>
     <td>{% if d.truck_id %}<a href="/fleet/truck/{{ d.truck_id }}">{{ d.label }}</a><div class="small muted">{{ d.home or 'No home terminal' }}{% if d.truck_status == 'maintenance' %}, in the shop{% endif %}</div>
       {% elif can('admin') and on and trucks %}<form method="post" action="/crew/truck" class="row crew-give" style="gap:6px;flex-wrap:wrap">{{ csrf() }}<input type="hidden" name="driver" value="{{ d.id }}">
         <select name="truck" aria-label="Truck for {{ d.name }}" style="width:auto;max-width:260px">{% for t in trucks %}<option value="{{ t.id }}" data-game="{{ t.game }}"{% if not t.home_id %} data-nohome="1"{% endif %}>{{ t.label }}, {{ t.home or 'no terminal yet' }}</option>{% endfor %}</select>
@@ -25,10 +30,12 @@
         <button class="btn sm primary">Give truck</button></form>
       {% else %}<span class="muted">No truck</span>{% endif %}</td>
     <td class="crew-trip" style="min-width:190px">{% if d.trip %}{% set t = d.trip %}{% set part = [[(now - t.started_at) / (t.arrive_at - t.started_at), 0]|max, 1]|min %}
-      <b>{{ t.cargo }}</b> to {{ t.dst }}<div class="small muted">{{ t.km|dist(0, t.game) }}, pays {{ t.pay|money }}</div>
+      <b>{{ t.cargo }}</b> to {{ t.dst }}<div class="small muted">{% if t.contract_id %}Contract #{{ t.contract_id }}, {% endif %}{{ t.km|dist(0, t.game) }}{% if t.empty_km >= 1 %} ({{ t.empty_km|dist(0, t.game) }} empty){% endif %}, {% if t.tons %}your own cargo{% else %}pays {{ t.pay|money }}{% endif %}</div>
+      {% if t.happened %}<div class="small neg">{{ WHAT[t.trouble] }}: {{ t.why }}{% if t.delay %}, {{ '%g'|format(t.delay) }} hours lost{% endif %}{% if t.cost %}, {{ t.cost|money }}{% endif %}{% if t.damage %}, {{ (t.damage * 100)|round|int }}% of the load{% endif %}</div>{% endif %}
       {% if on %}<div class="bar" style="margin:5px 0 3px"><i style="width:{{ (part * 100)|round|int }}%"></i></div><div class="small muted">{% if t.arrive_at <= now %}Arriving now{% else %}Arrives {{ t.arrive_at|dt('%a %b %d, %H:%M') }}{% endif %}</div>{% else %}<div class="small muted">Standing still while the crew is off</div>{% endif %}
-      {% elif d.truck_id and on %}<span class="{{ 'neg' if d.wait == 'worn' else 'muted' }}">{{ {'worn': 'Waiting: the truck is worn out. Have it repaired.', 'shop': 'Waiting for the truck to come out of the shop', 'home': 'Waiting: the truck has no home terminal', 'truck': 'Waiting: the truck is off the road', 'none': 'Found no load from this terminal', 'soon': 'Looking for a load'}.get(d.wait) or 'Resting' ~ (' in ' ~ d.at_name if d.at_key else '') ~ '. Next load ' ~ (d.free_at|dt('%a %H:%M')) }}</span>
+      {% elif d.truck_id and on %}<span class="{{ 'neg' if d.wait == 'worn' else 'muted' }}">{{ {'course': 'On a course until ' ~ (d.course|dt('%a %b %d, %H:%M')), 'worn': 'Waiting: the truck is worn out. Have it repaired.', 'shop': 'Waiting for the truck to come out of the shop', 'home': 'Waiting: the truck has no home terminal', 'truck': 'Waiting: the truck is off the road', 'none': 'Found no load from this terminal', 'soon': 'Looking for a load'}.get(d.wait) or 'Resting' ~ (' in ' ~ d.at_name if d.at_key else '') ~ '. Next load ' ~ (d.free_at|dt('%a %H:%M')) }}</span>
       {% else %}<span class="muted">—</span>{% endif %}
+      {% for g in d.given %}<div class="small">{{ 'Next' if loop.first else 'Then' }}: contract #{{ g.id }}, {{ (g.cargo or 'any cargo')|lower }} to {{ g.destination_city }}</div>{% endfor %}
       {% if d.week %}<div class="small muted">Last 7 days: {{ d.week|money }}</div>{% endif %}</td>
     {% if can('admin') %}<td style="white-space:nowrap;text-align:right">{% if d.truck_id %}<form method="post" action="/crew/take" style="display:inline">{{ csrf() }}<input type="hidden" name="driver" value="{{ d.id }}"><button class="btn sm"{% if d.trip %} data-confirm="{{ d.name }} is on the road. Their load of {{ d.trip.cargo|lower }} is given back and doesn't pay. Take the truck back anyway?"{% endif %}>Take truck back</button></form>{% endif %}
       <form method="post" action="/crew/leave" style="display:inline">{{ csrf() }}<input type="hidden" name="driver" value="{{ d.id }}"><button class="btn sm danger" data-confirm="Let {{ d.name }} go? The days since their last payday are paid now.{% if d.trip %} Their load is given back and doesn't pay.{% endif %}">Let go</button></form></td>{% endif %}</tr>
@@ -38,9 +45,9 @@
 </div>
 {% endif %}
 {% if trips %}<div class="card flush" id="crew-trips" style="margin-bottom:16px"><div class="card-head pad"><h2>Latest loads</h2></div>
-  <div class="table-wrap"><table><thead><tr><th>Arrived</th><th>Driver</th><th>Load</th><th class="num">Distance</th><th class="num">Paid</th><th class="num">Fuel</th></tr></thead><tbody>
-  {% for t in trips %}<tr><td style="white-space:nowrap">{{ t.done_at|dt('%b %d, %H:%M') }}</td><td>{{ t.name }}</td><td>{{ t.cargo }}<div class="small muted">{{ t.src }} → {{ t.dst }}{% if t.status == 'dropped' %}, given back{% endif %}</div></td>
-    <td class="num">{{ t.km|dist(0, t.game) }}</td><td class="num">{{ t.pay|money }}</td><td class="num">{{ t.fuel|money }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+  <div class="table-wrap"><table><thead><tr><th>Arrived</th><th>Driver</th><th>Load</th><th class="num">Distance</th><th class="num">Paid</th><th class="num">Fuel</th><th class="num">Repairs and fines</th></tr></thead><tbody>
+  {% for t in trips %}<tr><td style="white-space:nowrap">{{ t.done_at|dt('%b %d, %H:%M') }}</td><td>{{ t.name }}</td><td>{{ t.cargo }}<div class="small muted">{{ t.src }} → {{ t.dst }}{% if t.status == 'dropped' %}, given back{% endif %}</div>{% if t.happened %}<div class="small neg">{{ WHAT[t.trouble] }}: {{ t.why }}{% if t.late and t.trouble != 'late' %}, and arrived late{% endif %}</div>{% endif %}</td>
+    <td class="num">{{ t.km|dist(0, t.game) }}</td><td class="num">{{ 'Own cargo' if t.tons else t.pay|money }}{% if t.lost %}<div class="small neg">{{ t.lost|money }} less</div>{% endif %}</td><td class="num">{{ t.fuel|money }}</td><td class="num">{% if t.cost %}{{ t.cost|money }}{% else %}—{% endif %}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
 {% if can('admin') and on %}<div class="card flush" id="crew-pool"><div class="card-head pad"><h2>Applicants this week</h2><span class="right small muted">A new list every week</span></div>
   <div class="table-wrap"><table><thead><tr><th>Name</th><th>Skill</th><th>Best at</th><th class="num">Wage a week</th><th></th></tr></thead><tbody>
   {% for c in pool %}<tr class="pool-row"><td><b>{{ c.name }}</b></td><td style="white-space:nowrap">{{ skill(c.skill) }}</td><td>{{ STRENGTHS.get(c.strength, 'All-round') }}</td><td class="num">{{ c.wage|money }}</td>

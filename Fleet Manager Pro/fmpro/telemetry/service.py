@@ -359,7 +359,7 @@ class JobTracker:
         no_card = medcard.blocked(self.user_id) and not self.demo and not cdl.active_test(self.user_id)
         trailer = next((t for t in trailers if t.get("attached")), None)
         contract = db.one("SELECT *, cargo_mass_ok(?, min_mass_t) heavy_enough FROM contracts WHERE status IN ('open','assigned') AND "
-                          "(assigned_user_id IS NULL OR assigned_user_id=?) "
+                          "(assigned_user_id IS NULL OR assigned_user_id=?) AND crew_id IS NULL "
                           "AND (destination_city=? COLLATE NOCASE OR (COALESCE(destination_city_id,'')!='' AND destination_city_id=?)) "
                           "AND (source_city='' OR source_city=? COLLATE NOCASE "
                           "     OR (COALESCE(source_city_id,'')!='' AND source_city_id=?)) "
@@ -976,7 +976,7 @@ class LocalSampler(threading.Thread):
                                      ("tenders", tenders.process), ("repair shop", shop.process), ("registration", registration.remind),
                                      ("medical cards", medcard.process),
                                      ("weather", weather.process), ("market", market.process),
-                                     ("cargo market", cargomarket.process), ("crew", crew.process)):
+                                     ("crew", crew.process), ("cargo market", cargomarket.process)):
                         try:
                             fn()
                         except Exception:  # noqa: BLE001  # never stop the tracker over it

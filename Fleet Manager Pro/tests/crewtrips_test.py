@@ -34,6 +34,8 @@ def main():
         page = lambda: c.get("/crew").get_data(as_text=True)  # noqa: E731
         led = lambda cat: round(db.val("SELECT SUM(amount) FROM ledger WHERE category=?", (cat,), 0) or 0, 2)  # noqa: E731
         now = time.time()
+        db.set_setting("crew_trouble", "0")                    # its own test: crewlife_test.py
+        db.set_setting("crew_workdays", "7")
         for k in ("crew_on", "terminals_on"):
             db.set_setting(k, "1")
         economy.post("capital", 1e6, "test")

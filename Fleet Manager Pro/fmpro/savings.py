@@ -24,8 +24,13 @@ CREATE TABLE IF NOT EXISTS savings_prefs (
 
 
 def init():
-    db.conn().executescript(SCHEMA)
-    db.conn().commit()
+    c = db.conn()
+    c.executescript(SCHEMA)
+    have = {r[1] for r in c.execute("PRAGMA table_info(savings_prefs)")}
+    for col, decl in (("goal", "REAL NOT NULL DEFAULT 0"), ("goal_name", "TEXT NOT NULL DEFAULT ''")):
+        if col not in have:
+            c.execute(f"ALTER TABLE savings_prefs ADD COLUMN {col} {decl}")
+    c.commit()
 
 
 def balance(uid):
@@ -51,6 +56,28 @@ def set_auto(uid, pct):
     db.ex("INSERT INTO savings_prefs(user_id, auto_pct, week) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET "
           "auto_pct=excluded.auto_pct", (uid, pct, bank.last_payday()))      # from the next payday on
     return pct
+
+
+def set_goal(uid, amount, name=""):
+    """What a member is saving for; 0 takes the goal away. Returns (ok, message)."""
+    from . import bank
+    amount, name = round(max(0.0, min(1e9, float(amount or 0))), 2), " ".join(str(name or "").split())[:40]
+    db.ex("INSERT INTO savings_prefs(user_id, auto_pct, week, goal, goal_name) VALUES (?,0,?,?,?) ON CONFLICT(user_id) DO UPDATE SET "
+          "goal=excluded.goal, goal_name=excluded.goal_name", (uid, bank.last_payday(), amount, name if amount else ""))
+    return True, f"Your savings goal is {db.setting('currency', '$')}{amount:,.2f}." if amount else "Your savings goal is gone."
+
+
+def goal(uid, now=None):
+    """{amount, name, have, pct, left, when: about when it's reached at the pace of the last 8 weeks, or None}, or None."""
+    now = now or time.time()
+    r = db.one("SELECT goal, goal_name FROM savings_prefs WHERE user_id=? AND goal>0", (uid,))
+    if not r:
+        return None
+    have, weeks = max(0.0, balance(uid)), 8
+    left = round(max(0.0, r["goal"] - have), 2)
+    pace = (db.val("SELECT SUM(amount) FROM ledger WHERE account='savings' AND user_id=? AND created_at>=?", (uid, now - weeks * 7 * 86400), 0) or 0) / weeks
+    when = now + left / pace * 7 * 86400 if left and pace > 0 and left / pace < 520 else None
+    return {"amount": r["goal"], "name": r["goal_name"], "have": have, "pct": min(100, int(have / r["goal"] * 100)), "left": left, "when": when}
 
 
 def _move(uid, amount, into_savings, text):

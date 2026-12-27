@@ -176,6 +176,7 @@ TABLES = {
     "save_fee_slots": (SKIP, {}),
     "save_links": (SKIP, {}),
     "save_sync": (SKIP, {}),
+    "bill_warnings": (SKIP, {}),
     "savings_prefs": (MERGE, {"user_id": U}),
     "season_awards": (SKIP, {}),
     "season_closes": (SKIP, {}),
@@ -423,6 +424,8 @@ def merge(path, price, company, buyer_uid=None, now=None, marker=None):
                     r["career_step"], r["career_told"] = 1, 0        # a step on the seller's ladder means nothing on the buyer's
                 if t == "trucks" and "career_step" in r:
                     r["career_step"] = 0
+                if t == "contracts" and r.get("crew_id"):               # the crew stays behind
+                    r["crew_id"], r["status"] = None, "open" if r["status"] == "assigned" else r["status"]
                 if t == "maint_plans":
                     r["active"] = 0                     # "every truck" would now mean the buyer's too: they turn it on
                 cur = c.execute(ins, tuple(r[k] for k in cols))

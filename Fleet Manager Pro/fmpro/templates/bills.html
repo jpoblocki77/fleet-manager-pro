@@ -1,14 +1,14 @@
 {% extends "base.html" %}
-{% from "_macros.html" import csrf, stat %}
+{% from "_macros.html" import stat %}
+{% from "_bills.html" import lines, runs_short %}
+{% from "_macros.html" import csrf %}
 {% block title %}Bills{% endblock %}
-{% macro button(what, id, words, amount, name) %}<form method="post" action="/bills/pay" style="margin-top:5px">{{ csrf() }}<input type="hidden" name="what" value="{{ what }}"><input type="hidden" name="id" value="{{ id }}"><input type="hidden" name="days" value="{{ days }}"><button class="btn sm" data-confirm="{{ words }}: {{ amount|money(2) }} for {{ name }}?">{{ words }}{% if words != 'Pay' %} · {{ amount|money(2) }}{% endif %}</button></form>{% endmacro %}
-{% macro lines(rows, own) %}{% for e in rows %}<tr class="bill{{ ' late' if e.late }}"><td style="white-space:nowrap;vertical-align:top">{% if e.late %}<b class="neg">Overdue</b>{% elif e.hand == 'now' %}<b>Due now</b>{% else %}{{ e.t|dt('%a %b %d') }}{% endif %}</td>
-    <td style="vertical-align:top"><a href="{{ e.link }}">{{ e.name }}</a><div class="small muted">{{ e.note }}{{ ', ' if e.note }}{{ ('paid automatically' if e.auto else 'not paid automatically') if own else ('not paid automatically' if e.hand else 'paid automatically') }}</div></td>
-    <td class="num" style="vertical-align:top">{{ e.amount|money(2) }}{% if own %}{% if e.pay %}{{ button(e.pay[0], e.pay[1], e.pay[2], e.pay[3], e.name) }}{% endif %}{% elif e.loan and can('owner') and e.loan in payoff %}{{ button('company', e.loan, 'Pay it off', payoff[e.loan], e.name) }}{% elif e.hand == 'now' and can('owner') %}<div style="margin-top:5px"><a class="btn sm" href="{{ e.link }}">File and pay</a></div>{% endif %}</td></tr>{% endfor %}{% endmacro %}
-{% macro listed(title, rows, own, id) %}<div class="card flush" id="{{ id }}"><div class="card-head pad"><h2>{{ title }}</h2>{% if rows %}<span class="right small muted">{{ rows|sum(attribute='amount')|money(2) }} in {{ dict(ranges)[days] }}</span>{% endif %}</div>
-  {% if rows %}<div class="table-wrap"><table><tbody>{{ lines(rows[:10], own) }}</tbody></table></div>
-  {% if rows|length > 10 %}<details><summary class="small" style="padding:10px 18px;cursor:pointer">Show {{ rows|length - 10 }} more</summary><div class="table-wrap"><table><tbody>{{ lines(rows[10:], own) }}</tbody></table></div></details>{% endif %}
-  {% else %}<p class="empty">Nothing to pay in the next {{ dict(ranges)[days] }}.</p>{% endif %}</div>{% endmacro %}
+{% macro listed(title, rows, own, id, done) %}<div class="card flush" id="{{ id }}"><div class="card-head pad"><h2>{{ title }}</h2>{% if rows %}<span class="right small muted">{{ rows|sum(attribute='total')|money(2) }} in {{ dict(ranges)[days] }}</span>{% endif %}</div>
+  {% if own and by_hand|length > 1 %}{% set all = by_hand|sum(attribute='amount') %}<form method="post" action="/bills/pay" id="pay-all" style="padding:0 18px 12px">{{ csrf() }}<input type="hidden" name="what" value="all"><input type="hidden" name="days" value="{{ days }}"><button class="btn sm primary" data-confirm="Pay these {{ by_hand|length }} bills now, {{ all|money(2) }} in all?">Pay all {{ by_hand|length }}: {{ all|money(2) }}</button> <span class="small muted">Those that aren't paid automatically</span></form>{% endif %}
+  {% if rows %}<div class="table-wrap"><table><tbody>{{ lines(rows[:10], own, payoff, {'days': days}) }}</tbody></table></div>
+  {% if rows|length > 10 %}<details><summary class="small" style="padding:10px 18px;cursor:pointer">Show {{ rows|length - 10 }} more</summary><div class="table-wrap"><table><tbody>{{ lines(rows[10:], own, payoff, {'days': days}) }}</tbody></table></div></details>{% endif %}
+  {% else %}<p class="empty">Nothing to pay in the next {{ dict(ranges)[days] }}.</p>{% endif %}
+  {% if done %}<details class="paid"><summary class="small" style="padding:10px 18px;cursor:pointer">Paid in the last {{ [30, days]|max }} days: {{ done|sum(attribute='amount')|money(2) }}</summary><div class="table-wrap"><table><tbody>{% for e in done[:40] %}<tr><td style="white-space:nowrap;width:1%">{{ e.t|dt('%a %b %d') }}</td><td>{{ e.name }}</td><td class="num">{{ e.amount|money(2) }}</td></tr>{% endfor %}</tbody></table></div>{% if done|length > 40 %}<p class="small muted" style="padding:0 18px 12px;margin:8px 0 0">The {{ done|length - 40 }} before these are in the {{ 'My Bank' if own else 'Finance' }} statement.</p>{% endif %}</details>{% endif %}</div>{% endmacro %}
 {% block content %}
 <div class="page-head">
   <div><h1>Bills</h1><p>{% if cal %}Everything the company and you have to pay, by date, and what it does to the company account.{% else %}Everything you have to pay, by date.{% endif %}</p></div>
@@ -26,7 +26,8 @@
   {{ stat('Invoices coming in', cal.money_in|money(2), 'customers paying on terms') }}
   {{ stat('Lowest balance', cal.low|money(2), cal.low_at|dt('%b %d')) }}
 </div>{% endif %}
-<div class="grid {{ 'g2' if cal }}" style="gap:16px;margin-bottom:16px;align-items:start">{% if cal %}{{ listed("The company's bills", ours, false, 'bills-company') }}{% endif %}{{ listed('Your own bills', mine, true, 'bills-mine') }}</div>
+{% if mine %}{{ runs_short(short) }}{% endif %}
+<div class="grid {{ 'g2' if cal }}" style="gap:16px;margin-bottom:16px;align-items:start">{% if cal %}{{ listed("The company's bills", ours, false, 'bills-company', paid_ours) }}{% endif %}{{ listed('Your own bills', mine, true, 'bills-mine', paid) }}</div>
 {% if cal %}<h2 id="calendar" style="margin:26px 0 12px;scroll-margin-top:72px">Day by day</h2>
 <div class="card" style="margin-bottom:16px"><div class="card-head"><h2>Balance day by day</h2>
   <div class="right legend"><span><i style="background:#2fb67c"></i>Expected</span><span><i style="background:#e0a800"></i>With no new loads</span></div></div>

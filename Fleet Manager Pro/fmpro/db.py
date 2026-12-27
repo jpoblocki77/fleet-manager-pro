@@ -338,7 +338,7 @@ DEFAULT_SETTINGS = {
     "inspection_due_days": "365", "inspection_overdue_fine": "500",                        # annualinsp.py
     "fuel_bonus": "0", "fuel_bonus_min_km": "50",                                          # fuelbonus.py
     "brokers_on": "1",                                                   # brokers.py
-    "crew_on": "0", "crew_wage": "1500", "crew_pay": "30",                # computer-run drivers (crew.py)
+    "crew_on": "0", "crew_wage": "1500", "crew_pay": "30", "crew_trouble": "1", "crew_workdays": "6", "crew_shop": "1",                # computer-run drivers (crew.py)
     "cargo_market_on": "1",                              # the Cargo Market and its storage (cargomarket.py)
     "growth_on": "1", "perk_safety_bonus": "0", "perk_signon_bonus": "0",  # training/marketing/upgrades/perks.py
     "reserve_target": "25000",                                           # investments.py
@@ -368,6 +368,7 @@ def init(path):
                              ("contracts", "game_slot", "TEXT DEFAULT ''"), ("contracts", "sent_at", "REAL"),
                              # 2.2.54: a deadline in game hours from the pickup (contracts.py); deadline was a real time
                              ("contracts", "deadline_h", "REAL"),
+                             ("contracts", "crew_id", "INTEGER"), ("contracts", "crew_at", "REAL"),        # 2.2.59: given to a crew driver (crewloads.py)
                              # 0.02: pay deductions (cargo damage / late), expenses, garages from the game's list
                              ("jobs", "driver_fines", "REAL DEFAULT 0"),       # the part of fines the driver paid
                              ("jobs", "deduction", "REAL DEFAULT 0"), ("jobs", "deduction_reason", "TEXT DEFAULT ''"),
@@ -429,6 +430,8 @@ def init(path):
     from . import bankruptcy, contracts, creditcard, family, medcard, mygarage, nightschool, sidebiz, surprises, truckshow, vacations
     bankruptcy.init()
     contracts.init()
+    from . import moneypage
+    moneypage.init()
     mygarage.init()
     sidebiz.init()
     creditcard.init()

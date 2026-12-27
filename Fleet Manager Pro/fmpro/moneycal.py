@@ -31,17 +31,17 @@ def _midnight(t):
 
 def events(a, b):
     """The dated payments in [a, b), oldest first: [{"t", "name", "amount" (money in positive, out negative, None
-    for a pay day that doesn't touch the balance), "kind", "note", "link", "late", "hand" (it isn't taken by itself: "now" or "later"), "loan"
+    for a pay day that doesn't touch the balance), "kind", "note", "link", "late", "hand" (it isn't taken by itself: "now" or "later"), "key" (the same for every payment of one bill), "loan"
     (the id of a loan whose next instalment this is)}]. Payments already overdue
     before a are put on a, marked late: they come out at the next run."""
     from . import cashflow, crew, insurance, invoices, shop, taxes, terminals, upgrades
     out = []
 
-    def add(t, name, amount, kind, note="", link="", hand=False, loan=None):
+    def add(t, name, amount, kind, note="", link="", hand=False, loan=None, key=None):
         if amount is not None and abs(amount) < 0.005:
             return
         out.append({"t": max(t, a), "name": name, "amount": None if amount is None else round(amount, 2), "kind": kind,
-                    "note": note, "link": link, "late": t < a, "hand": hand, "loan": loan})
+                    "note": note, "link": link, "late": t < a, "hand": hand, "loan": loan, "key": key or name})
 
     for loan in db.q("SELECT id, lender, installment, balance, next_due, weeks, payments_made FROM loans "
                      "WHERE status='active' ORDER BY next_due"):
@@ -50,13 +50,13 @@ def events(a, b):
             pay = min(loan["installment"], bal)
             n += 1
             add(due, f"Loan instalment · {loan['lender']}", -pay, "loan", f"payment {n} of {loan['weeks']}", "/finance#loans",
-                loan=loan["id"] if n == loan["payments_made"] + 1 else None)
+                loan=loan["id"] if n == loan["payments_made"] + 1 else None, key=f"loan{loan['id']}")
             bal, due = round(bal - pay, 2), due + WEEK
     for table, label, join, what in (
             ("leases", "Truck lease", "LEFT JOIN trucks v ON v.id=l.truck_id", "TRIM(COALESCE(v.brand,'') || ' ' || COALESCE(v.model,''))"),
             ("trailer_leases", "Trailer lease", "LEFT JOIN trailers v ON v.id=l.trailer_id", "COALESCE(v.name, '')")):
         try:
-            rows = db.q(f"SELECT l.payment, l.payments_made, l.weeks, l.next_due, {what} what FROM {table} l {join} "  # nosec B608  # fixed text in the code
+            rows = db.q(f"SELECT l.id, l.payment, l.payments_made, l.weeks, l.next_due, {what} what FROM {table} l {join} "  # nosec B608  # fixed text in the code
                         "WHERE l.status='active' ORDER BY l.next_due")
         except Exception:                                  # noqa: BLE001  # table not made yet
             rows = []
@@ -65,7 +65,7 @@ def events(a, b):
             while due < b and made < r["weeks"]:
                 made += 1
                 add(due, f"{label} · {r['what'] or 'payment'}", -r["payment"], "lease", f"payment {made} of {r['weeks']}",
-                    "/leasing" if table == "leases" else "/trailer-leasing")
+                    "/leasing" if table == "leases" else "/trailer-leasing", key=f"{table}{r['id']}")
                 due += WEEK
     from . import bankruptcy
     for t, amount in bankruptcy.due(a, b, late=True):
@@ -82,7 +82,7 @@ def events(a, b):
         add(due, f"Terminal rent · {t['name']}", -rent, "terminal", f"{t['slots']} parking slots" + (" and a garage" if t["garage"] else ""),
             f"/terminals/{t['id']}")
     for due, d, wage in crew.wages_due(a, b):
-        add(due, f"Crew wages · {d['name']}", -wage, "wages", "a week", "/crew")
+        add(due, f"Crew wages · {d['name']}", -wage, "wages", "a week", "/crew", key="crew")
     for due, wage in shop.wages_due(a, b):
         add(due, "Mechanics' wages", -wage, "wages", "a week", "/shop")
     first = True
@@ -165,6 +165,17 @@ def bills(cal):
     return sorted(out, key=lambda e: (not e["late"], e["t"]))
 
 
+def by_hand(rows):
+    """A member's bills that aren't paid by themselves."""
+    return [e for e in rows if e["pay"] and not e["auto"]]
+
+
+def payoffs():
+    """{loan id: what paying it off today costs} of the company's loans."""
+    from . import economy
+    return {r["id"]: r["payoff"] for r in economy.with_payoff(db.q("SELECT * FROM loans WHERE status='active'"))}
+
+
 @bp.route("/money-calendar", endpoint="old_page")
 @login_required(role="admin")
 def old_page():
@@ -193,8 +204,20 @@ def pay():
             else:
                 ok, text = yearlytax.pay(uid, n) if what == "tax" else personal_loans.payoff(uid, n) if what == "loan" else house.payoff(uid)
         flash(text, "success" if ok else "error")
+    elif what == "all":
+        bank.process()
+        now, days = time.time(), int(request.form["days"]) if request.form.get("days", "") in {str(d) for d, _l in RANGES} else 30
+        with bank.lock:
+            due = by_hand(moneypage.my_bills(uid, now, _midnight(now) + days * DAY))
+            for e in due:
+                ok, text = creditcard.pay(uid, e["pay"][3]) if e["pay"][0] == "card" else yearlytax.pay(uid, e["pay"][1])
+                flash(text, "success" if ok else "error")
+        if not due:
+            flash("There's nothing left to pay.", "info")
     else:
         abort(400)
+    if request.form.get("back") == "money":
+        return redirect(url_for("moneypage.page"))
     days = request.form.get("days", "")
     return redirect(url_for("moneycal.page", days=days if days in {str(d) for d, _l in RANGES} else None))
 
@@ -202,16 +225,16 @@ def pay():
 @bp.route("/bills")
 @login_required
 def page():
-    from . import economy, moneypage
+    from . import moneypage
     bank.process()
     days = request.args.get("days", "30")
     days = int(days) if days.isdecimal() and int(days) in dict(RANGES) else 30
     now = time.time()
     mine = moneypage.my_bills(user()["id"], now, _midnight(now) + days * DAY)
+    own = {"mine": moneypage.grouped(mine), "by_hand": by_hand(mine), "paid": moneypage.paid(user()["id"], max(30, days)), "short": moneypage.runs_short(user()["id"], mine), "days": days, "ranges": RANGES}
     if not perms.has("finance"):
-        return render_template("bills.html", mine=mine, cal=None, days=days, ranges=RANGES, payoff={})
+        return render_template("bills.html", cal=None, payoff={}, **own)
     cal = calendar(days)
-    payoff = {r["id"]: r["payoff"] for r in economy.with_payoff(db.q("SELECT * FROM loans WHERE status='active'"))}
     shown = [d for i, d in enumerate(cal["days"])
              if d["events"] or i == 0 or d is cal["short"] or d is cal["bare_short"]]
-    return render_template("bills.html", mine=mine, ours=bills(cal), payoff=payoff, cal=cal, shown=shown, days=days, ranges=RANGES)
+    return render_template("bills.html", ours=moneypage.grouped(bills(cal)), payoff=payoffs(), paid_ours=moneypage.paid(None, max(30, days)), cal=cal, shown=shown, **own)

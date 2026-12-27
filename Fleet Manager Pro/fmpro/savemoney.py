@@ -60,7 +60,7 @@ KEPT = ("maintenance", "repairs", "compliance fine", "inspection fine", "licence
         "factoring fee", "broker premium", "retirement match", "retirement penalty", "retirement forfeit",
         "training", "marketing", "sponsorship", "office upgrade", "office costs", "truck upgrade", "fuel contract",
         "fuel savings", "investment", "investment return", "reserve", "reserve cover",
-        "cargo stock", "cargo trading", "storage rent", "rival shares", "share trading", "lawyer fees", "crew wages", "crew freight", "crew fuel",
+        "cargo stock", "cargo trading", "storage rent", "rival shares", "share trading", "lawyer fees", "crew wages", "crew freight", "crew fuel", "crew repairs", "crew fines", "crew training",
         "contract bonus", "customer bonus", "customer penalty",
         "dividend", "fuel card", "truck market sale", "trailer market sale", "warranty",
         "cargo claim", "paid time off", "expense claim", "fuel bonus", "shop repair credit", "medical exam",

@@ -6620,8 +6620,8 @@ def main():
         _nav = c.get("/").get_data(as_text=True)
         check(all(h_ in _nav for h_ in ('href="/trips"', 'href="/budget"', 'href="/seasons"')) and 'href="/rivals"' not in _nav,
               "the menu has the new pages, and Rivals hides when off")
-        post("/settings", {"tab": "company", "rivals_count": "9"})
-        check(db.setting("rivals_count") in ("3", "5", _set9["rivals_count"] or "4", "3.0", "5.0"), "the rivals count stays 3 to 5")
+        post("/settings", {"tab": "company", "rivals_count": "99"})
+        check(3 <= db.setting_f("rivals_count", 0) <= 10, "the rivals count stays 3 to 10")
     finally:
         _e9.webhook = _real_hook9
         for k_, v_ in _set9.items():
@@ -14601,7 +14601,7 @@ def main():
                                           'href="/newsletter"')), "the menu has the new pages")
         check('href="/mergers"' not in _d7c.get("/").get_data(as_text=True), "drivers don't see Mergers in the menu")
         _st7 = c.get("/settings?tab=recruitment").get_data(as_text=True)
-        check('id="safety-rules"' in _st7 and 'id="corporate-rules"' in _st7, "Settings has the new sections")
+        check('id="rec-safety"' in _st7 and 'id="rec-rivals"' in _st7, "Settings has the new sections")
         post("/settings", {"section": "recruitment", "safe_trip_min": "500"})
         check(db.setting_f("safe_trip_min", 90) <= 100, "a setting out of range is not stored")
         check(all(isinstance(t_, str) for _k, t_ in _hooks7), "webhook posts are text")

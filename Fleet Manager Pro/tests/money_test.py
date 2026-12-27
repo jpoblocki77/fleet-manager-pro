@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import buyout_test as bt  # noqa: E402
-from fmpro import auth, bank, cashflow, crew, db, economy, moneycal, moneypage as mp, perms, reports, rivals, shop  # noqa: E402
+from fmpro import auth, bank, cashflow, crew, db, economy, moneycal, moneypage as mp, perms, reports, rivals, savings, shop  # noqa: E402
 
 FAILS = []
 DAY = 86400
@@ -53,6 +53,7 @@ def main():
 
         print("In and out")
         was = dict(mp.months(mp._company)[0][1])
+        check(mp._costs([]) == [] and mp._costs([(x, n) for x, n in zip("abcdef", (10, 50, 20, 5, 10, 5))])[-1] == ("Everything else", 10, 10), "the four biggest costs, and the rest together")
         led("company", "freight", 1000)
         led("company", "repairs", -300)
         led("company", "loan", 50000)
@@ -65,7 +66,8 @@ def main():
         for cat, n in (("payday", 900), ("savings", -500), ("credit card", 60), ("household", -60), ("personal loan", 2000), ("card payment", -60), ("retirement", -90)):
             led("driver", cat, n, uid=boss)
         r = mp.months(lambda a, b: mp._mine(boss, a, b))[0][1]
-        r = {k: round(r[k] - old[k], 2) for k in r}
+        check(any(x[0] == "Household" for x in r["costs"]) and not any(x[0] in ("Savings", "Card payment") for x in r["costs"]) and "Where it went this month" in page(), "where your money went")
+        r = {k: round(r[k] - old[k], 2) for k in ("in", "out", "left")}
         check(r == {"in": 900, "out": 60, "left": 840}, f"your own: what the card bought counts once, moves don't ({r})")
 
         print("What there is")
@@ -100,6 +102,23 @@ def main():
         b = mp.my_bills(boss, now, now + 30 * DAY)
         check(b[0]["name"] == "Credit card" and b[0]["late"] and "Overdue" in page(), "a missed payment is first, as overdue")
 
+        print("One line a bill")
+        g = mp.grouped(moneycal.bills(moneycal.calendar(30)))
+        t = [e for e in g if "Test Bank" in e["name"]]
+        check(len(t) == 1 and t[0]["amount"] == 500 and t[0]["times"] in (4, 5) and t[0]["total"] == 500 * t[0]["times"] and round((t[0]["next"] - t[0]["t"]) / DAY) == 7 and t[0]["loan"], "a weekly loan is one line: this payment, the next date and the total")
+        w = [{"t": now + n * DAY, "name": f"Crew wages · {x}", "amount": 100, "late": False, "key": "crew", "note": "a week"} for n, x in ((1, "A"), (1, "B"), (2, "C"), (8, "A"))]
+        e, = mp.grouped(w)
+        check((e["name"], e["amount"], e["times"], e["total"]) == ("Crew wages · 3 drivers", 200, 3, 400), "the crew is one line too")
+        two = [{"t": now, "name": "X", "amount": 5, "late": True}, {"t": now + DAY, "name": "X", "amount": 7, "late": False}]
+        check([x["amount"] for x in mp.grouped(two)] == [5, 7] and mp.grouped([]) == [], "an overdue one stays apart")
+        led("driver", "bonus", 1000 - bank.balance(mia), uid=mia)
+        r = mp.runs_short(mia, [{"t": now + DAY, "name": "First", "amount": 600}, {"t": now + 40 * DAY, "name": "Second", "amount": 700}])
+        led("wages", "earnings", 500, uid=mia)
+        r2 = mp.runs_short(mia, [{"t": now + 60, "name": "First", "amount": 600}, {"t": now + 40 * DAY, "name": "Second", "amount": 700}])
+        check(r["name"] == "Second" and r["short"] == 300 and r2 is None, "your account runs short on the first bill it can't cover; pay you already earned counts")
+        led("driver", "bonus", 10 - bank.balance(boss), uid=boss)
+        check('id="own-short"' in page() and 'id="own-short"' in c.get("/bills").get_data(as_text=True) and 'id="own-short"' not in page(d), "Money and Bills say so, only to you")
+
         print("The Bills page")
         bills = lambda who=c, q="": who.get("/bills" + q).get_data(as_text=True)  # noqa: E731
         h, m = bills(), bills(d)
@@ -118,6 +137,7 @@ def main():
         dpost("/bills/pay", {"what": "tax", "id": yid})
         dpost("/bills/pay", {"what": "loan", "id": lid})
         check(db.val("SELECT status FROM income_tax_years WHERE id=?", (yid,)) == "due" and db.val("SELECT status FROM personal_loans WHERE id=?", (lid,)) == "active", "nobody pays another member's bill")
+        check(post("/bills/pay", {"what": "tax", "id": 0, "back": "money"}).headers["Location"].endswith("/money") and 'action="/bills/pay"' in page(), "Pay works from Money too, and goes back there")
         r = post("/bills/pay", {"what": "tax", "id": yid, "days": "60"})
         check(db.val("SELECT status FROM income_tax_years WHERE id=?", (yid,)) == "paid" and bank.balance(boss) == 4795 and r.headers["Location"].endswith("/bills?days=60"), "income tax, and back to the same list")
         have = bank.balance(boss)
@@ -138,6 +158,43 @@ def main():
         check(len(t) == 1 and t[0]["hand"] == "later" and "File and pay" not in bills(q="?days=90"), "this year's company tax isn't called automatic, or due yet")
         led("company", "freight", 80000, time.mktime((year - 1, 6, 1, 12, 0, 0, 0, 0, -1)))
         check("Due now" in bills() and "File and pay" in bills(), "last year's is due now, with a way to file it")
+
+        print("Savings, paid bills, pay all, the dashboard")
+        led("driver", "bonus", 5000 - bank.balance(boss), uid=boss)
+        r = post("/bank/savings", {"do": "deposit", "amount": "1200", "back": "money"})
+        check(r.headers["Location"].endswith("/money") and savings.balance(boss) == 1200, "money goes to savings from the Money page")
+        post("/bank/savings", {"do": "goal", "amount": "4800", "name": "A  boat", "back": "money"})
+        have, g = savings.balance(boss), savings.goal(boss)
+        check(g["name"] == "A boat" and g["left"] == 4800 - have and g["when"] > now and 'id="goal"' in page() and savings.goal(mia) is None, "a savings goal, with about when it's reached")
+        savings.set_goal(boss, 100)
+        check(savings.goal(boss)["pct"] == 100 and savings.goal(boss)["when"] is None and savings.set_auto(boss, 5) == 5 and savings.goal(boss), "a goal reached, and kept when the automatic share changes")
+        savings.set_goal(boss, 0)
+        check(savings.goal(boss) is None and 'id="goal"' not in page(), "and taken away")
+        k = mp.chart(mp._company)
+        check(len(k["labels"]) == 6 and k["in"][-1] == mp._company(start, now + DAY)["in"] and 'id="chart-company"' in page() and 'id="chart-company"' not in page(d), "six months, ending with this one")
+        db.ex("DELETE FROM ledger WHERE account='driver' AND user_id=?", (mia,))
+        for cat, what, n in (("household", "Home: flat", -200), ("household", "Food: basic", -100), ("house", "House #1: bought", -9000), ("house", "House #1: mortgage payment 1/9", -50), ("payday", "Payday", 900)):
+            db.insert("ledger", account="driver", user_id=mia, category=cat, amount=n, description=what, created_at=now - 60)
+        check(sorted((x["name"], x["amount"]) for x in mp.paid(mia)) == [("Household bills", 300), ("Mortgage", 50)] and "Paid in the last" in bills(d) and not mp.paid(mia, now=now + 40 * DAY), "paid bills, one line each; buying a house isn't one")
+        check(any(x["name"] == "Loan" for x in mp.paid()), "and the company's")
+        yid = db.insert("income_tax_years", user_id=boss, started_at=1, start_age=0, status="due", ended_at=2, gross=1000, rate=18, tax=180, due_at=now + 4 * DAY)
+        db.ex("UPDATE credit_cards SET balance=400, statement=400, min_due=40, paid=0, past_due=0, due_at=? WHERE user_id=?", (now + 2 * DAY, boss))
+        check("Pay all 2" in bills(), "two bills to pay by hand can be paid at once")
+        have = bank.balance(boss)
+        post("/bills/pay", {"what": "all", "days": "30"})
+        check(bank.balance(boss) == have - 220 and db.val("SELECT status FROM income_tax_years WHERE id=?", (yid,)) == "paid" and 'id="pay-all"' not in bills(), "Pay all pays both")
+        post("/bills/pay", {"what": "all", "days": "30"})
+        check(bank.balance(boss) == have - 220, "and only once")
+        dash = c.get("/").get_data(as_text=True)
+        check('id="money-card"' in dash and 'id="money-card"' in d.get("/").get_data(as_text=True), "the money card on the dashboard")
+        db.insert("personal_loans", user_id=mia, principal=900, apr=5, weeks=3, installment=900, balance=900, payments_made=0, next_due=now + 2 * DAY, created_at=now)
+        told = lambda: db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE '%your bank account is%short%'", (mia,))  # noqa: E731
+        db.ex("DELETE FROM notifications WHERE user_id=?", (mia,))
+        led("driver", "bonus", 100 - bank.balance(mia), uid=mia)
+        for h_ in (2, 4, 6):
+            mp.remind(now + h_ * 3600)
+        check(told() == 1 and "runs short on" in d.get("/").get_data(as_text=True), "a bill the account can't cover: told once, and shown on the dashboard")
+        db.ex("DELETE FROM personal_loans WHERE user_id=?", (mia,))
 
         print("Wages")
         base = {k: v for k, v in cashflow._scheduled(now, now + 14 * DAY).items() if "ages" in k}

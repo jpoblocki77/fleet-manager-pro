@@ -9,7 +9,8 @@ They aren't members (no login, no Logbook, no leaderboard) and not the drivers h
 * Wages: every driver is paid for each full week since they were hired, and for the days worked when they leave. Nothing
   runs up while the crew is off in Settings.
 
-* They find loads by themselves (crewtrips.py).
+* They find loads by themselves (crewtrips.py). Trouble on the road, courses, mood, quitting and rivals' offers are in
+  crewlife.py.
 
 A truck that's sold, returned or given to a member is taken off its crew driver by tidy()."""
 import logging
@@ -18,7 +19,7 @@ import time
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
-from . import bank, crewtrips, db
+from . import bank, crewlife, crewtrips, db
 from .auth import game_sql, login_required, user
 
 log = logging.getLogger("fmpro.crew")
@@ -113,7 +114,7 @@ def hire(uid, cand, now=None):
 
 
 def let_go(uid, cid, now=None):
-    from . import reports
+    from . import crewloads, reports
     now = now or time.time()
     with bank.lock:
         d = _driver(cid)
@@ -122,6 +123,7 @@ def let_go(uid, cid, now=None):
         owed = _pay(d, now, last=True)
         dropped = crewtrips.stop(d, now)
         db.update("crew", d["id"], left_at=now, truck_id=None)
+        crewloads.loosen()
         db.audit(uid, "crew let go", d["name"])
     return True, f"{d['name']} left the crew." + (f" The days since their last payday cost {reports.money_txt(owed)}." if owed else "") + dropped
 
@@ -182,6 +184,8 @@ def take(uid, cid):
 
 def tidy():
     """A truck that left the fleet, or that a member drives now, isn't the crew driver's any more."""
+    from . import crewloads
+    crewloads.loosen()
     with bank.lock:
         for r in db.q("""SELECT c.id, c.name, t.brand, t.model, t.plate, t.status FROM crew c LEFT JOIN trucks t ON t.id=c.truck_id
                          WHERE c.left_at IS NULL AND c.truck_id IS NOT NULL
@@ -199,6 +203,8 @@ def _pay(d, now, last=False):
     weeks = max(0.0, (now - d["paid_to"]) / WEEK)
     weeks = weeks if last else int(weeks)
     amount = round(d["wage"] * weeks, 2)
+    if weeks and not last:
+        crewlife.week(d, weeks)
     if weeks:
         db.update("crew", d["id"], paid_to=d["paid_to"] + weeks * WEEK)
         economy.post("crew wages", -amount, f"{d['name']}, " + ("last days" if last else "1 week" if weeks == 1 else f"{weeks} weeks"))
@@ -229,6 +235,7 @@ def process(now=None):
     with bank.lock:
         for d in drivers():
             _pay(d, now)
+    crewlife.process(now)
 
 
 # ------------------------------------------------------------------------------------------------ page
@@ -245,15 +252,18 @@ def page():
         r["label"] = _name(r) if r["brand"] else ""
         r["payday"] = r["paid_to"] + WEEK
         r["trip"], r["wait"] = crewtrips.current(r["id"]), crewtrips.waiting(r)
+        r["given"] = db.q("SELECT id, cargo, destination_city FROM contracts WHERE crew_id=? AND status='assigned' AND id!=? ORDER BY crew_at, id", (r["id"], (r["trip"] or {}).get("contract_id") or 0))
         r["week"] = crewtrips.made(r["id"])
+        r["feel"], r["why"] = crewlife.feel(r)
+        r["train"] = crewlife.price(r["skill"]) if r["skill"] < crewlife.TOP and not r["course"] else 0
     boss = user()["role"] in ("owner", "admin") and on()
     everyone = drivers()
     return render_template("crew.html", rows=rows, on=on(), pool=pool() if boss else [], trucks=free_trucks() if boss else [], homes=terminals.open_terminals(),
                            total=len(everyone), room=room(), wages=sum(d["wage"] for d in everyone), idle=sum(1 for d in everyone if not d["truck_id"]), made=sum(crewtrips.made(d["id"]) for d in everyone), trips=crewtrips.recent(ROWS), now=time.time(),
-                           SKILLS=SKILLS, STRENGTHS=STRENGTHS, PER_TERMINAL=PER_TERMINAL, MOST=MOST)
+                           SKILLS=SKILLS, STRENGTHS=STRENGTHS, PER_TERMINAL=PER_TERMINAL, MOST=MOST, WHAT=crewlife.WHAT, COURSE=crewlife.COURSE, LATE=crewlife.LATE)
 
 
-@bp.route("/crew/<any(hire, truck, take, leave):what>", methods=["POST"])
+@bp.route("/crew/<any(hire, truck, take, leave, train, raise, match):what>", methods=["POST"])
 @login_required(role="admin")
 def act_view(what):
     f, uid = request.form, user()["id"]
@@ -263,6 +273,6 @@ def act_view(what):
         cid = f.get("driver") or ""
         if not cid.isdecimal() or not db.val("SELECT 1 FROM crew WHERE id=?", (cid[:9],)):
             abort(404)
-        ok, msg = give(uid, cid, f.get("truck"), f.get("home")) if what == "truck" else take(uid, cid) if what == "take" else let_go(uid, cid)
+        ok, msg = give(uid, cid, f.get("truck"), f.get("home")) if what == "truck" else {"take": take, "leave": let_go, "train": crewlife.train, "raise": crewlife.raise_wage, "match": crewlife.match}[what](uid, cid)
     flash(msg, "success" if ok else "error")
     return redirect(url_for("crew.page"))

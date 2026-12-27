@@ -13,7 +13,7 @@ import time
 
 from flask import abort, flash, redirect, render_template, request, url_for
 
-from . import bank, cargomarket as cm, contracts, db, growth, units
+from . import bank, cargomarket as cm, contracts, crewloads, db, growth, units
 from .auth import can, login_required, user
 from .cargomarket import bp
 
@@ -135,8 +135,8 @@ def start(uid, how, ref, tons, place, city, driver=None):
         oid = db.val("SELECT MAX(id) FROM cargo_orders WHERE id>?", (before,)) if ok else None
         if oid and driver:
             for x in cm._order_loads(oid):
-                contracts.assign(x["contract_id"], driver, uid)
-            text += f" {db.val('SELECT display_name FROM users WHERE id=?', (driver,))} hauls it."
+                given = contracts.assign(x["contract_id"], driver, uid)
+            text += f" {db.val('SELECT display_name FROM users WHERE id=?', (driver,))} hauls it." if isinstance(driver, int) else " " + given[1]
     return ok, text
 
 
@@ -152,6 +152,8 @@ def _driver():
     v = request.form.get("driver", "")
     if not v:
         return None
+    if crewloads.picked(v):
+        return v
     if not (v.isdecimal() and len(v) < 13 and db.one("SELECT 1 FROM users WHERE id=? AND status!='removed'", (int(v),))):
         abort(400)
     return int(v)
@@ -167,7 +169,7 @@ def routes():
     by = "km" if request.args.get("by") == "km" else "profit"
     rows = best(s, good, units.km_from(longest) if longest else None, by)
     return render_template("cargo_routes.html", on=cm.enabled(), rows=rows, places=cm.places(), GOODS=cm.GOODS, good=good, longest=longest, LONGEST=LONGEST, by=by, wt=cm._wt,
-                           drivers=drivers() if can("admin") else [], unit=units.dist_unit(), rate=units.rate_val, fee=round(cm.FEE * 100), cash=growth.company_cash())
+                           drivers=drivers() if can("admin") else [], crew=crewloads.choices() if can("admin") else [], unit=units.dist_unit(), rate=units.rate_val, fee=round(cm.FEE * 100), cash=growth.company_cash())
 
 
 @bp.route("/cargo-market/start", methods=["POST"])
