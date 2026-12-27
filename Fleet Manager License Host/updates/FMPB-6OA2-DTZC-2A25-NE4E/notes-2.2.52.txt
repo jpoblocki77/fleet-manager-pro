@@ -1,0 +1,17 @@
+- My Garage: each restoration stage now takes 2 real days instead of 5. A stage already under way is shortened too, so it may be done as soon as you update
+
+- The restoration bar now moves as the work goes on, and the page shows when the stage will be done. You still start and pay for each stage yourself
+
+- If you skipped 2.2.51, this beta also has:
+
+- Yearly income tax: instead of tax from every payday, drivers can get one bill a year for 18% of their gross wages. Turn it on in Settings, Economy. It's off to start
+
+- A tax year is 365 days on the driver's in-game clock, or one real year if that ends first. The driver then has 30 days to pay from the bank account, savings or a credit card. Paying late costs 5% more and lowers the credit score
+
+- Tax calculator: the new Income Tax page estimates a driver's tax for the year and how much to put aside each payday. Money put into retirement isn't taxed until it's taken out
+
+- Multi Drop Plugin (by jon-ruda) support: each stop shows on the load's page as you unload, and its pay counts toward the load. Before, only the last stop's pay was recorded. This is new, so please tell us if a stop or its pay is missing
+
+- Night school has six more classes, each with a perk you keep for good
+
+- The night school exam now opens after 30 days on your in-game clock, or after a real month if that comes first. Courses already under way get the shorter wait too
