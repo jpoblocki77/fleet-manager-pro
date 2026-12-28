@@ -10,6 +10,7 @@ Fleet Manager Pro is free, so there is one build: the public copy. This
   4. packs  Build Output\updates-for-cloud-<version>-<date>.zip  - everything the cloud server needs,
   5. publishes the release notes (release_notes.py): the notes on GitHub, and a GitHub release with the Setup and the
      zip, which also posts the notes to Discord. With --beta only the notes file goes on GitHub.
+Website.zip is rebuilt with --beta too, from the website's pages as they are.
 Then upload that zip's updates\ folder to the server's License Host folder (and the website, for the new download),
 and send the new Setup to Microsoft (microsoft.com/wdsi/filesubmission) so Defender stops flagging it.
 
@@ -277,9 +278,31 @@ def write_whats_new(site=WEBSITE, changelog=CHANGELOG, dated=True):
     return out
 
 
+def rebuild_website_zip(site=WEBSITE):
+    """Pack the website as it is now into Website.zip, when that zip is there: the files it already holds, plus anything
+    new in the folder (never a zip). Returns the number of files, or None without a zip."""
+    zpath = os.path.join(site, "Website.zip")
+    if not os.path.isfile(zpath):
+        return None
+    with zipfile.ZipFile(zpath) as z:
+        names = [i.filename for i in z.infolist() if not i.is_dir()]
+    for folder, _dirs, files in os.walk(site):
+        for f in sorted(files):
+            n = os.path.relpath(os.path.join(folder, f), site).replace(os.sep, "/")
+            if n not in names and not n.startswith(".") and not f.lower().endswith((".zip", ".tmp")):
+                names.append(n)
+    names = [n for n in names if os.path.isfile(os.path.join(site, *n.split("/")))]
+    tmp = zpath + ".tmp"
+    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
+        for n in names:
+            z.write(os.path.join(site, *n.split("/")), n)
+    os.replace(tmp, zpath)
+    return len(names)
+
+
 def update_website(ver, setup, site=WEBSITE):
     """Write the version, download size and SHA-256 into the <!--fmp:ver/mb/sha--> markers of the website's
-    index.html, then rebuild Website.zip (same file list) when it's there. Returns the SHA-256."""
+    index.html, then rebuild Website.zip when it's there. Returns the SHA-256."""
     digest = sha256(setup)
     mb = f"{os.path.getsize(setup) / 1e6:.1f}"
     index = os.path.join(site, "index.html")
@@ -292,18 +315,7 @@ def update_website(ver, setup, site=WEBSITE):
             raise RuntimeError(f"index.html has no <!--fmp:{name}--> marker")
     with open(index, "w", encoding="utf-8", newline="") as fh:
         fh.write(s)
-    zpath = os.path.join(site, "Website.zip")
-    if os.path.isfile(zpath):
-        with zipfile.ZipFile(zpath) as z:
-            names = [i.filename for i in z.infolist() if not i.is_dir()]
-        names += [n for n in ("whats-new.html",) if n not in names and os.path.isfile(os.path.join(site, n))]
-        tmp = zpath + ".tmp"
-        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
-            for n in names:
-                src = os.path.join(site, *n.split("/"))
-                if os.path.isfile(src):
-                    z.write(src, n)
-        os.replace(tmp, zpath)
+    rebuild_website_zip(site)
     return digest
 
 
@@ -352,12 +364,12 @@ def notes_only(a, ver):
 
 def ship_beta(a, ver):
     """--beta: build the beta testers' copy (the BETA build tag, its own update channel), publish it to that channel
-    only, make the beta Setup and a beta cloud zip, and put the notes file on GitHub. The public channel and the website
-    are left alone, there is no GitHub release, and fmpro/changelog.json is put back afterwards so beta notes don't reach the public What's new."""
+    only, make the beta Setup and a beta cloud zip, rebuild Website.zip from the website's pages, and put the notes file on
+    GitHub. The public channel, the website's pages and its download are left alone, there is no GitHub release, and fmpro/changelog.json is put back afterwards so beta notes don't reach the public What's new."""
     tag = channel_tag("--beta")
     print(f"Ship Fleet Manager Pro {ver} to the BETA TESTERS")
-    print(f"  Channel: beta only ({tag[:9]}...)  - the public channel and website are not touched")
-    print("  Then: " + ("the beta Setup, " if not a.no_installer else "") + "the beta cloud upload zip"
+    print(f"  Channel: beta only ({tag[:9]}...)  - the public channel and the website's download are not touched")
+    print("  Then: " + ("the beta Setup, " if not a.no_installer else "") + "the beta cloud upload zip, Website.zip"
           + ("" if a.no_publish_notes else ", the release notes on GitHub"))
     problems = [p for p in preflight(ver, a.notes) if "website differ" not in p]   # the website isn't touched
     if not a.no_publish_notes:
@@ -409,6 +421,14 @@ def ship_beta(a, ver):
             cloud = pack_cloud(ver, [tag], "beta")
         except Exception as e:
             failed.append(("cloud zip", f"error: {e}"))
+
+    if not err:
+        try:
+            n = rebuild_website_zip()
+            if n:
+                print(f"    {os.path.join(WEBSITE, 'Website.zip')} rebuilt ({n} files)")
+        except Exception as e:
+            failed.append(("Website.zip", f"error: {e}"))
 
     notes_done = False
     if not a.no_publish_notes and not err:

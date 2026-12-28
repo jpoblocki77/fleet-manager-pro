@@ -164,7 +164,15 @@ try:
     before = tip()
     out, code = go("--beta", "--dry-run", "--notes", "Map: fixed")
     check(code == 0 and "release notes on GitHub" in out and not ran and tip() == before, "a dry run says the notes will be published, and does nothing")
+    os.makedirs(os.path.join(ship.WEBSITE, "guides"))
+    zipped(os.path.join(ship.WEBSITE, "Website.zip"), **{"faq.html": "old", "gone.html": "old"})
+    for n, text in (("faq.html", "new"), ("guides/new.pdf", "pdf"), ("big.zip", "no")):
+        with open(os.path.join(ship.WEBSITE, n), "w") as fh:
+            fh.write(text)
     out, code = go("--beta", "--yes", "--notes", "Map: fixed\nCafé: added")
+    with zipfile.ZipFile(os.path.join(ship.WEBSITE, "Website.zip")) as z:
+        check(sorted(z.namelist()) == ["faq.html", "guides/new.pdf"] and z.read("faq.html") == b"new", "a beta rebuilds Website.zip from the website's pages")
+    shutil.rmtree(ship.WEBSITE)
     note = f"Fleet Manager License Host/updates/{BETA}/notes-1.0.1.txt"
     check(code == 0 and "Café: added" in (on_github(note) or ""), "shipping a beta puts its notes on GitHub")
     check(sent(before) == sorted([note, VER]) and on_github(VER) == "1.0.1\n", "with the version number and nothing else")

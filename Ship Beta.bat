@@ -13,7 +13,8 @@ echo.
 echo  This builds Fleet Manager Pro once, publishes it as an update for the
 echo  beta testers only, makes the beta Setup and packs the beta zip for the
 echo  cloud server. Then it publishes the release notes on GitHub, where
-echo  everyone can read them. The public channel and website are not touched.
+echo  everyone can read them, and rebuilds Website.zip from the website's pages.
+echo  The public channel and the website's download are not touched.
 echo  It takes about 10 minutes.
 echo.
 echo  BEFORE you run this: bump  Fleet Manager Pro\VERSION  and run the tests,
