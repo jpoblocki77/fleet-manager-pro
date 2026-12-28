@@ -124,6 +124,10 @@
   </div>
   {{ check('brokers_on', 'Load brokers offer extra pay on lanes the company drives (Brokers page)') }}
   {{ check('cargo_market_on', 'Cargo Market and storage', 'The company buys cargo, keeps it in dry, cold or bulk storage or in tanks and sells it later. Prices change every game day. When you turn this off, what is in storage can still be sold.') }}
+  {{ check('industries_on', 'Industries', 'The Owner can buy farms, sawmills and oil wells that make cargo every game day. It needs the Cargo Market. When you turn this off, the sites stand still and cost nothing.') }}
+  <div class="fields">
+    <div class="field"><label>Price of a site (%)</label><input name="industries_price" type="number" min="10" max="1000" step="5" value="{{ S.industries_price }}"><div class="hint">100 = the usual price. A site then pays for itself in about 100 game days. Sites you have already keep their price.</div></div>
+  </div>
   </section>
   <section class="eco-group" id="eco-repairs"><h2>Repairs and maintenance</h2><p class="small muted">What repairs and maintenance cost, and when you're reminded.</p>
   {{ check('auto_charge_repairs', 'Charge in-game repairs to the company account') }}

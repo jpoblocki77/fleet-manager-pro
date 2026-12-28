@@ -114,6 +114,7 @@
       ]),
       ('Trading', [
         ('/cargo-market', ep.startswith('cargomarket.'), 'chart', 'Cargo Market', S.cargo_market_on != '0', ''),
+        ('/industries', ep.startswith('industries.'), 'home', 'Industries', S.industries_on == '1' and S.cargo_market_on != '0', ''),
         ('/fuel-contracts', ep.startswith('fuelcontracts.'), 'fuel', 'Fuel Contracts', S.growth_on != '0', ''),
         ('/investments', ep.startswith('investments.'), 'chart', 'Investments', S.growth_on != '0', ''),
       ]),

@@ -339,6 +339,7 @@ DEFAULT_SETTINGS = {
     "fuel_bonus": "0", "fuel_bonus_min_km": "50",                                          # fuelbonus.py
     "brokers_on": "1",                                                   # brokers.py
     "crew_on": "0", "crew_wage": "1500", "crew_pay": "30", "crew_trouble": "1", "crew_workdays": "6", "crew_shop": "1",                # computer-run drivers (crew.py)
+    "industries_on": "0", "industries_price": "100",     # the company's own sites that make cargo (industries.py)
     "cargo_market_on": "1",                              # the Cargo Market and its storage (cargomarket.py)
     "growth_on": "1", "perk_safety_bonus": "0", "perk_signon_bonus": "0",  # training/marketing/upgrades/perks.py
     "reserve_target": "25000",                                           # investments.py
@@ -464,9 +465,10 @@ def init(path):
     fuelcontracts.init()
     perks.init()
     investments.init()
-    from . import cargomarket, crew, rivalshares
+    from . import cargomarket, crew, industries, rivalshares
     crew.init()
     cargomarket.init()
+    industries.init()
     rivalshares.init()
     from . import roles
     roles.init()

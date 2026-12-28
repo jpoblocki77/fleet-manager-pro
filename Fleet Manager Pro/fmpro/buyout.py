@@ -238,7 +238,9 @@ def import_offer(o):
                                  f"{got['trucks']} trucks, {got['jobs']} jobs")
         _tell(_managers(), f"You bought {o.get('seller_name') or 'the company'} for {_money(price)}: "
                            f"{got['members']} members, {got['trucks']} trucks and {got['jobs']} jobs joined. "
-                           + (f"Its cargo, {units.mass(got['cargo'] * 1000)}, is in your storage on the Cargo Market page. " if got.get("cargo") else "") +
+                           + (f"Its cargo, {units.mass(got['cargo'] * 1000)}, is in your storage on the Cargo Market page. " if got.get("cargo") else "")
+                           + (f"Its {got['sites']} sites that make cargo are on the Industries page. " if got.get("sites", 0) > 1
+                              else "Its site that makes cargo is on the Industries page. " if got.get("sites") else "") +
                            "Its managers are drivers now; promote them on the Drivers page.", "success")
         try:
             _call("done", offer_id=oid, ok=True)

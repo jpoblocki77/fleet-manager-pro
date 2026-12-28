@@ -43,6 +43,7 @@ TABLES = {
     "cargo_market": (SKIP, {}),
     "cargo_loads": (SKIP, {}),
     "cargo_orders": (SKIP, {}),
+    "industry_sites": (SKIP, {}),                   # industries.take_over, for the same reason
     "cargo_storage": (SKIP, {}),                    # with the lots: cargomarket.take_over
     "cargo_trades": (SKIP, {}),
     "career_moves": (MERGE, {"user_id": U, "by_id": U}),
@@ -230,8 +231,8 @@ USER_CLEAR = ("agent_token", "ref_code", "cal_token", "locked_until", "failed_lo
 
 # ------------------------------------------------------------------ valuation
 def valuation(now=None):
-    """{"trucks", "trailers", "garages", "cargo", "cash", "loans", "price", "members", "truck_count", "games"} for this company."""
-    from . import cargomarket, economy
+    """{"trucks", "trailers", "garages", "cargo", "sites", "cash", "loans", "price", "members", "truck_count", "games"} for this company."""
+    from . import cargomarket, economy, industries
     from .fleetplus import truck_value
     now = now or time.time()
     trucks = 0.0
@@ -249,11 +250,12 @@ def valuation(now=None):
         trailers += float(r["market_price"] or 0) or float(r["purchase_price"] or 0) * 0.5
     garages = float(db.val("SELECT SUM(purchase_price) FROM garages", (), 0) or 0) * 0.6
     cargo = cargomarket.stock_value()                  # what's in storage, at today's price less the market's fee
+    sites = industries.value()                         # its farms and wells, at what they sell for
     cash = economy.balance()
     loans = float(db.val("SELECT SUM(balance) FROM loans WHERE status='active'", (), 0) or 0)
-    price = max(10_000.0, round(trucks + trailers + garages + cargo + cash - loans, -2))
+    price = max(10_000.0, round(trucks + trailers + garages + cargo + sites + cash - loans, -2))
     return {"trucks": round(trucks, 2), "trailers": round(trailers, 2), "garages": round(garages, 2),
-            "cargo": cargo, "cash": round(cash, 2), "loans": round(loans, 2), "price": price,
+            "cargo": cargo, "sites": sites, "cash": round(cash, 2), "loans": round(loans, 2), "price": price,
             "members": db.val("SELECT COUNT(*) FROM users WHERE status='active'", (), 0),
             "truck_count": count, "games": sorted(games)}
 
@@ -432,7 +434,9 @@ def merge(path, price, company, buyer_uid=None, now=None, marker=None):
                 n += cur.rowcount
             counts[t] = n
         if {"cargo_lots", "cargo_market"} <= src_tables:                 # a package from before the Cargo Market has none
-            from . import cargomarket
+            from . import cargomarket, industries
+            if "industry_sites" in src_tables:                              # before the cargo: it may be in their yards
+                counts["sites"] = industries.take_over(c, src, now)
             counts["cargo"] = cargomarket.take_over(c, src, now, off.get("contracts", 0))
         for old, new, uid in renamed:
             c.execute("INSERT INTO notifications(user_id, kind, text, link, read, created_at) VALUES (?,?,?,?,0,?)",
@@ -451,7 +455,7 @@ def merge(path, price, company, buyer_uid=None, now=None, marker=None):
     finally:
         src.close()
     return {"members": counts.get("users", 0), "trucks": counts.get("trucks", 0), "jobs": counts.get("jobs", 0),
-            "cargo": counts.get("cargo", 0),
+            "cargo": counts.get("cargo", 0), "sites": counts.get("sites", 0),
             "renamed": [(o, n) for o, n, _ in renamed], "owner_id": owner_id}
 
 

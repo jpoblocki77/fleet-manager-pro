@@ -340,6 +340,18 @@ def coming(kind, place, sale=None):
     return round(sum(r["tons"] for r in db.q("SELECT good, tons, sale FROM cargo_orders WHERE place=?", (place,)) if GOODS[r["good"]]["kind"] == kind and sale in (None, r["sale"])), 6)
 
 
+def room(at, kind):
+    """Tons of a kind this place holds: the rented units, and the yards of the company's own sites there (industries.py)."""
+    from . import industries
+    return round(at[kind] * ROOM + industries.yard_room(at["game"], at["city_id"], kind), 6)
+
+
+def tidy():
+    """Forget the cities where nothing is rented and there's no site either."""
+    db.ex("DELETE FROM cargo_storage WHERE dry=0 AND cold=0 AND silo=0 AND fuel=0 AND foodtank=0 AND NOT EXISTS "
+          "(SELECT 1 FROM industry_sites i WHERE i.game=cargo_storage.game AND i.city_id=cargo_storage.city_id)")
+
+
 def places():
     return db.q("SELECT * FROM cargo_storage ORDER BY city COLLATE NOCASE, id")
 
@@ -402,7 +414,7 @@ def buy(uid, key, tons, place=None, slack=0.0, city=None):
             return False, "Pick the city to store it in." if s[g["kind"]] else f"Rent {KIND_NAMES[g['kind']].lower()} first."
         if src and (src["game"] != at["game"] or src["city_id"] == at["city_id"]):
             return False, f"{src['city']} and {at['city']} aren't in the same game." if src["game"] != at["game"] else f"The cargo is already in {at['city']}. Buy it on the market instead, no hauling needed."
-        free = round(at[g["kind"]] * ROOM - used(g["kind"], at["id"]) - coming(g["kind"], at["id"]), 6)
+        free = round(room(at, g["kind"]) - used(g["kind"], at["id"]) - coming(g["kind"], at["id"]), 6)
         if n > free + slack or free <= 0:
             return False, f"Not enough {KIND_NAMES[g['kind']].lower()} in {at['city']}: there's room for {_wt(max(0, free))}. Rent more first."
         n = min(left if left - n <= slack else n, free)      # all that's left, not all but a crumb
@@ -726,6 +738,7 @@ def take_over(c, src, now, contracts_off=0):
     """A bought company's cargo joins this one's storage, inside the buyout's transaction (buyout_merge.py). The seller's
     price for it was part of what was paid, so that's what each ton cost now. It stays as old as it was, in the city
     it was in, and rented units come along only where there's no room for it. Cargo still to be hauled is in storage too: its loads are called off."""
+    from . import industries
     theirs, mine = src.execute("SELECT * FROM cargo_market WHERE id=1").fetchone(), c.execute("SELECT * FROM cargo_market WHERE id=1").fetchone()
     lots_ = [dict(r) for r in src.execute("SELECT * FROM cargo_lots") if r["good"] in GOODS and r["tons"] > 0]
     lots_ += [dict(r) for r in src.execute("SELECT * FROM cargo_orders") if r["good"] in GOODS and r["tons"] > 0]
@@ -747,7 +760,8 @@ def take_over(c, src, now, contracts_off=0):
                   (at[x["place"]], x["good"], x["tons"], back_price(x, s) if "city_id" in x else worth(x, s), x["since"], x["warned"], now))
     for k, pid in ((k, pid) for k in RENT for pid in at.values()):
         full = sum(r["tons"] for r in c.execute("SELECT good, tons FROM cargo_lots WHERE place=?", (pid,)) if GOODS[r["good"]]["kind"] == k)
-        c.execute(f"UPDATE cargo_storage SET {k}=MAX({k}, ?) WHERE id=?", (math.ceil(round(full / ROOM, 6)), pid))  # nosec B608  # fixed names
+        own = industries.yard_room(*c.execute("SELECT game, city_id FROM cargo_storage WHERE id=?", (pid,)).fetchone(), k, c)
+        c.execute(f"UPDATE cargo_storage SET {k}=MAX({k}, ?) WHERE id=?", (math.ceil(round(max(0, full - own) / ROOM, 6)), pid))  # nosec B608  # fixed names
     return round(sum(x["tons"] for x in lots_), 6)
 
 
@@ -788,10 +802,10 @@ def give_up(uid, kind, place=None):
         at = _place(place, kind)
         if not at or not at[kind]:
             return False, "The company doesn't rent any there."
-        if used(kind, at["id"]) + coming(kind, at["id"]) > (at[kind] - 1) * ROOM:
+        if used(kind, at["id"]) + coming(kind, at["id"]) > room(at, kind) - ROOM:
             return False, "There's cargo in it, on its way to it or waiting to leave it. Sell some first."
         db.ex(f"UPDATE cargo_storage SET {kind}={kind}-1 WHERE id=?", (at["id"],))  # nosec B608  # a kind of storage, checked above
-        db.ex("DELETE FROM cargo_storage WHERE dry=0 AND cold=0 AND silo=0 AND fuel=0 AND foodtank=0")
+        tidy()
         db.audit(uid, "cargo storage", f"gave up a unit in {at['city']}: {KIND_NAMES[kind].lower()}")
     return True, f"One unit of {KIND_NAMES[kind].lower()} in {at['city']} given up. Its rent stops."
 
@@ -799,6 +813,7 @@ def give_up(uid, kind, place=None):
 def process():
     """From the background loop and before every trade: the clock, the rent for the days that began, and spoiled cargo.
     Returns the state."""
+    from . import industries
     with bank.lock:
         s = _tick()
         days = s["day"] - s["rent_day"]
@@ -810,6 +825,7 @@ def process():
                 _line(c, "storage rent", -cost, f"Cargo storage: {days} game day{'' if days == 1 else 's'}, {', '.join(f'{KIND_NAMES[k].lower()} {s[k]}' for k in RENT if s[k])}", time.time())
             s["rent_day"] = s["day"]
         _follow(s)
+        industries.process(s)
         at = {p["id"]: p for p in places()}
         where = lambda x: at[x["place"]]["city"] if x["place"] in at else "?"  # noqa: E731
         for lot in db.q("SELECT * FROM cargo_lots"):
@@ -817,7 +833,7 @@ def process():
             old = age(lot)
             if quality(lot["good"], old) <= 0:
                 _, lost = _close(lot, lot["tons"], 0.0, "spoiled", s, None)
-                growth.notify_admins(f"{_wt(lot['tons'], (at.get(lot['place']) or {}).get('game'))} of {g['name'].lower()} went bad in {KIND_NAMES[g['kind']].lower()} in {where(lot)} and had to be thrown away: {_cur(-lost)} lost.", "/cargo-market", "error")
+                growth.notify_admins(f"{_wt(lot['tons'], (at.get(lot['place']) or {}).get('game'))} of {g['name'].lower()} went bad in {KIND_NAMES[g['kind']].lower()} in {where(lot)} and had to be thrown away{f': {_cur(-lost)} lost' if lost else ''}.", "/cargo-market", "error")
             elif g["fresh"] and old >= g["fresh"] and not lot["warned"]:
                 db.update("cargo_lots", lot["id"], warned=1)
                 growth.notify_admins(f"The {g['name'].lower()} in {KIND_NAMES[g['kind']].lower()} in {where(lot)} is past its best: it loses {SPOIL:.0%} of its worth every day. Sell it soon.", "/cargo-market", "warning")
@@ -908,8 +924,8 @@ def page():
     all_, here = cities(), places()
     for p in here:
         p["label"] = p["city"] + (f", {p['region']}" if p["region"] else "")
-        p["rooms"] = [{"kind": k, "name": KIND_NAMES[k], "icon": KIND_ICONS[k], "who": p[KEEPER[k]], "units": p[k], "room": p[k] * ROOM, "used": used(k, p["id"]), "rent": RENT[k]} for k in RENT]
-        p["left"] = {k: round(p[k] * ROOM - used(k, p["id"]) - coming(k, p["id"]), 6) for k in RENT}
+        p["rooms"] = [{"kind": k, "name": KIND_NAMES[k], "icon": KIND_ICONS[k], "who": p[KEEPER[k]], "units": p[k], "room": room(p, k), "yard": round(room(p, k) - p[k] * ROOM, 6), "used": used(k, p["id"]), "rent": RENT[k]} for k in RENT]
+        p["left"] = {k: round(room(p, k) - used(k, p["id"]) - coming(k, p["id"]), 6) for k in RENT}
         for r in p["rooms"]:
             r["coming"], r["going"] = coming(r["kind"], p["id"], 0), coming(r["kind"], p["id"], 1)
         p["key"] = f"{p['game']}:{p['city_id']}"

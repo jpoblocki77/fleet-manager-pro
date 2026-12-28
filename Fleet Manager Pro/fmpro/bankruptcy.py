@@ -89,12 +89,13 @@ def plan():
 
 
 def money():
-    """What the company has: {balance, reserve, invested, cargo, rivals, invoices, position}. The position is all of them together."""
-    from . import cargomarket, investments, rivalshares
+    """What the company has: {balance, reserve, invested, cargo, sites, rivals, invoices, position}. The position is all of them together."""
+    from . import cargomarket, industries, investments, rivalshares
     units, paid = investments.holding()                     # the fund counts at today's price
     m = {"balance": economy.balance(), "reserve": investments.balance("reserve"),
          "invested": round(investments.balance("invest") - paid + units * investments.price(), 2),
          "cargo": cargomarket.stock_value(),                # what's in storage, at today's price
+         "sites": industries.value(),                       # its farms and wells, at what they sell for
          "rivals": rivalshares.value(),                     # its shares in rival companies
          "invoices": round(db.val("SELECT SUM(amount) FROM ledger WHERE account='receivable'", (), 0.0) or 0.0, 2)}
     m["position"] = round(sum(m.values()), 2)
@@ -121,7 +122,7 @@ def why_not(kind, now=None):
         day = time.strftime("%b %d, %Y", time.localtime(prev["filed_at"] + WAIT_WEEKS * WEEK))
         return f"The company filed less than {WAIT_WEEKS} weeks ago. It can file again from {day}."
     if not past_limit():
-        return f"The company has to be {_cur(limit())} or more below zero, counting its reserve, investments, shares in rivals, cargo in storage and unpaid invoices."
+        return f"The company has to be {_cur(limit())} or more below zero, counting its reserve, investments, shares in rivals, cargo in storage, its own sites and unpaid invoices."
     return ""
 
 
@@ -222,7 +223,7 @@ def terms(kind, keep_truck=None, keep_garage=None, now=None, cash=None):
     """Exactly what filing does, without doing it. cash: the balance once the reserve and investments are in it."""
     if cash is None:
         m = money()
-        cash = round(m["balance"] + m["reserve"] + m["invested"] + m["cargo"] + m["rivals"], 2)
+        cash = round(m["balance"] + m["reserve"] + m["invested"] + m["cargo"] + m["sites"] + m["rivals"], 2)
     t = dict(debts(now, cash), kind=kind, cash=cash)
     if kind == "reorganize":
         t["plan_total"] = round(t["debt"] * (1 - FORGIVEN), 2)
@@ -245,9 +246,10 @@ def terms(kind, keep_truck=None, keep_garage=None, now=None, cash=None):
 
 # ------------------------------------------------------------------------------------------- filing
 def _cash_in(now):
-    """The reserve, the investments, the shares in rivals and the cargo in storage go into the company account first."""
-    from . import cargomarket, investments, rivalshares
+    """The reserve, the investments, the shares in rivals, the cargo in storage and the company's own sites go into the company account first."""
+    from . import cargomarket, industries, investments, rivalshares
     cargomarket.liquidate(now)
+    industries.liquidate(now)
     rivalshares.liquidate()
     for d in db.q("SELECT id FROM invest_deposits WHERE status='open'"):
         investments.close_deposit(d["id"], now, early=True)

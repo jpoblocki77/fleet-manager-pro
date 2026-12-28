@@ -85,7 +85,7 @@ def prev_quarter(key):
 
 # ------------------------------------------------------------------------------------------------ valuation
 def book_value():
-    from . import cargomarket, economy, fleetplus, rivalshares
+    from . import cargomarket, economy, fleetplus, industries, rivalshares
     trucks = 0.0
     for t in db.q("SELECT * FROM trucks WHERE status IN ('active','maintenance')"):
         try:
@@ -93,7 +93,7 @@ def book_value():
         except Exception:  # noqa: BLE001  # a truck the dealer can't price counts for nothing
             v = None
         trucks += v["offer"] if v else 0.0
-    return round(economy.balance() + trucks + cargomarket.stock_value() + rivalshares.value(), 2)
+    return round(economy.balance() + trucks + cargomarket.stock_value() + industries.value() + rivalshares.value(), 2)
 
 
 def _profit(start, end):
