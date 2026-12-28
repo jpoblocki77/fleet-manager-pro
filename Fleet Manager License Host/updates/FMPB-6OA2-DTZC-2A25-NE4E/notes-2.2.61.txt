@@ -1,0 +1,9 @@
+- Speeding: choose how far over the limit your drivers may go before it counts (Settings > Compliance > Speed allowed over the limit). It starts at 10 mph (16 km/h), and going over by that much or less costs no licence points
+
+- Speeding: 1 licence point for every few real minutes over that speed on a load. You set the minutes next to it (Real minutes of speeding per point); it starts at 5
+
+- The speeding minutes start again with every load, and after 10 real minutes without speeding
+
+- The points list on CDL & Points now shows how far over the limit the driver was
+
+- The guides and the FAQ now cover the newer features, including multi-stop trips in the Trip Planner and join codes for drivers on their own PC
