@@ -47,7 +47,7 @@ def page():
     return render_template(
         "cdl.html", on=cdl.enabled(), lic=info, test=test, history=_history(me["id"]), tests=tests, team=team, shown=shown,
         shown_history=_history(shown["id"]) if shown else [], offences=cdl.OFFENCES, bands=cdl.SPEED_BANDS,
-        max_points=cdl.MAX_POINTS, fine=cdl.fine_cost(), speed_min=cdl.speed_minutes(), wallet=economy.balance("driver", me["id"]),
+        max_points=cdl.MAX_POINTS, fine=cdl.fine_cost(), speed_over=cdl.speed_over(), speed_min=cdl.speed_minutes(), wallet=economy.balance("driver", me["id"]),
         fines=db.setting("drivers_pay_fines", "1") == "1", tickets=db.setting("licence_tickets", "1") == "1", live=bool(HUB.get(me["id"])), T=cdl_test)
 
 

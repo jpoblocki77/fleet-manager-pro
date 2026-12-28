@@ -78,7 +78,7 @@
   <div class="card"><h2>What offences cost</h2>
     {% if fines %}<p class="small muted">When the game or an inspector fines you, that fine comes out of your bank account and there is no ticket on top.</p>{% endif %}
     <div class="table-wrap"><table><thead><tr><th>Offence</th><th class="num">Points</th>{% if tickets %}<th class="num">Ticket</th>{% endif %}</tr></thead><tbody>
-    {% for code, o in offences.items() %}{% if code == 'speeding_time' %}<tr><td>Speeding: every {{ '%g'|format(speed_min) }} real minutes over the limit</td><td class="num">{{ o[0] }}</td>{% if tickets %}<td class="num small">by speed</td>{% endif %}</tr>
+    {% for code, o in offences.items() %}{% if code == 'speeding_time' %}<tr><td>Speeding: every {{ '%g'|format(speed_min) }} real minutes on a load more than {{ speed_over|speed }} over the limit</td><td class="num">{{ o[0] }}</td>{% if tickets %}<td class="num small">by speed</td>{% endif %}</tr>
     {% else %}<tr><td>{{ o[2] }}</td><td class="num">{{ o[0] if o[0] is not none else 'by speed' }}</td>{% if tickets %}<td class="num">{{ 'by speed' if o[1] is none else o[1]|money if o[1] else '—' }}</td>{% endif %}</tr>{% endif %}{% endfor %}
     </tbody></table></div>
     <h3 style="margin-top:12px">Speeding by speed</h3>

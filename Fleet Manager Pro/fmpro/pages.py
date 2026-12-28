@@ -2599,6 +2599,8 @@ UNIT_SETTINGS = {
     "xp_per_km": (KM_PER_MI, 2, "XP per mile", "XP per km"),
     "xp_per_tonne": (0.90718474, 2, "XP per ton (2,000 lb)", "XP per tonne"),
     "speeding_tolerance_kmh": (1 / KM_PER_MI, 1, "Speeding tolerance (mph)", "Speeding tolerance (km/h)"),
+    "licence_speed_over_kmh": (1 / KM_PER_MI, 1, "Speed allowed over the limit (mph)",
+                               "Speed allowed over the limit (km/h)"),
     "nl_short_km": (1 / KM_PER_MI, 0, "Short load limit (mi)", "Short load limit (km)"),
     "fuel_bonus_min_km": (1 / KM_PER_MI, 0, "Fuel bonus: shortest load (mi)", "Fuel bonus: shortest load (km)"),
     "tender_base_rate": (KM_PER_MI, 3, "Tender rate when there's no history (per mile)",
@@ -2639,7 +2641,7 @@ SETTING_FIELDS = {
     "fluid_alerts": ("bool", None), "inspections_enabled": ("bool", None), "inspection_chance_pct": ("num", (0, 100)), "oos_fine": ("num", (0, 1e6)),
     "licence_enabled": ("bool", None), "licence_block": ("bool", None), "licence_tickets": ("bool", None),
     "medcard_on": ("bool", None), "medcard_block": ("bool", None), "medcard_company": ("bool", None), "medcard_cost": ("num", (0, 10000)),
-    "licence_fine": ("num", (0, 1e6)), "licence_speed_min": ("num", (1, 120)), "licence_retest_hours": ("num", (0, 720)),
+    "licence_fine": ("num", (0, 1e6)), "licence_speed_over_kmh": ("num", (0, 100)), "licence_speed_min": ("num", (1, 120)), "licence_retest_hours": ("num", (0, 720)),
     "allowed_hosts": ("hosts", 400),
 }
 

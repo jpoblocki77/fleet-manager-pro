@@ -1953,9 +1953,6 @@
 "A leg is ticked off when {0} deliver{1} a job between the same cities": [
 "templates/trip.html"
 ],
-"A licence has 12 points. Accidents, red lights, fines and every few real minutes of speeding cost points and a ticket.": [
-"howto.py"
-],
 "A linked save game isn't affected: the game pays a load at delivery, and Fleet Manager Pro counts invoices not paid yet as the company's money. A factoring fee is kept on top of the save like Fleet Manager Pro's other fees.": [
 "templates/invoices.html"
 ],
@@ -13053,14 +13050,8 @@
 "Speeding by speed": [
 "templates/cdl.html"
 ],
-"Speeding for too long": [
-"cdl.py (label)"
-],
 "Speeding tolerance (mph)": [
 "pages.py (label)"
-],
-"Speeding: every {0} real minutes over the limit": [
-"templates/cdl.html"
 ],
 "Spend company money on training, marketing, sponsorships, upgrades and fuel contracts.": [
 "perms.py (label)"
@@ -21889,5 +21880,23 @@
 ],
 "🧭 You've been given a {0}-stop trip: {1}.": [
 "trips.py"
+],
+"A licence has 12 points. Accidents, red lights, fines and every few real minutes of driving too far over the speed limit cost points and a ticket. The speeding minutes start again with every load, and after 10 real minutes without speeding.": [
+"howto.py"
+],
+"Speeding: every {0} real minutes on a load more than {1} over the limit": [
+"templates/cdl.html"
+],
+"Speed allowed over the limit (mph)": [
+"pages.py (label)"
+],
+"Speed allowed over the limit (km/h)": [
+"pages.py (label)"
+],
+"Drivers can go this much over without losing points.": [
+"templates/settings.html"
+],
+"Counted only while over the speed allowed above. The count starts again with every load, and after 10 real minutes without speeding.": [
+"templates/settings.html"
 ]
 }

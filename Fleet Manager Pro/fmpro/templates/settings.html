@@ -290,7 +290,7 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
 </div>
 
 {% elif tab == 'compliance' %}
-<form method="post" class="card" style="max-width:820px">{{ csrf() }}<input type="hidden" name="section" value="compliance">
+<form method="post" class="card" style="max-width:820px">{{ csrf() }}<input type="hidden" name="section" value="compliance"><input type="hidden" name="units" value="{{ current_units() }}">
   <h2>ELD / Hours of Service</h2>
   {{ check('hos_enabled', 'Keep an electronic logbook and enforce Hours of Service', 'Duty status comes from telemetry on in-game time.') }}
   <div class="fields">
@@ -322,7 +322,8 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
   {{ check('licence_tickets', 'Drivers pay a traffic ticket for every offence', "Taken from the driver's own bank account. An offence the driver already paid a fine for gets no extra ticket.") }}
   <div class="fields">
     <div class="field"><label>Fine to clear all points</label><input name="licence_fine" type="number" min="0" step="100" value="{{ S.licence_fine }}"></div>
-    <div class="field"><label>Real minutes of speeding per point</label><input name="licence_speed_min" type="number" min="1" max="120" step="1" value="{{ S.licence_speed_min }}"></div>
+    <div class="field"><label>{{ uf.licence_speed_over_kmh.label }}</label><input name="licence_speed_over_kmh" type="number" step="any" min="0" max="{{ 62 if current_units() == 'imperial' else 100 }}" value="{{ uf.licence_speed_over_kmh.value }}"><div class="hint">Drivers can go this much over without losing points.</div></div>
+    <div class="field"><label>Real minutes of speeding per point</label><input name="licence_speed_min" type="number" min="1" max="120" step="1" value="{{ S.licence_speed_min }}"><div class="hint">Counted only while over the speed allowed above. The count starts again with every load, and after 10 real minutes without speeding.</div></div>
     <div class="field"><label>Hours to wait after a failed test</label><input name="licence_retest_hours" type="number" min="0" max="720" step="1" value="{{ S.licence_retest_hours }}"></div>
   </div>
   <button class="btn primary">Save</button></form>

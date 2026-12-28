@@ -2,8 +2,9 @@
 
 Not to be confused with licensing.py, which is the purchase licence of the program itself.
 
-  * A licence starts with 12 points. Every fine, accident and 5 minutes of speeding costs points (OFFENCES below)
-    and a ticket the driver pays. Speeding counts in REAL minutes, not in-game ones.
+  * A licence starts with 12 points. Every fine and accident costs points (OFFENCES below) and a ticket the driver
+    pays. So does every few REAL minutes (speed_minutes) on one load driven further over the limit than
+    allowed (speed_over); the count starts again with every load and after QUIET without speeding.
   * Points come back one per real day (one clock per driver: the next point comes back a day after the last one).
   * At zero the licence is suspended. Once every point is back - 12 days, or straight away by paying the fine from the
     driver's own bank account - the driver retakes the drivers test (cdl_test.py) and is licensed again.
@@ -16,7 +17,7 @@ import logging
 import threading
 import time
 
-from . import bank, cdl_test, db, economy
+from . import bank, cdl_test, db, economy, units
 
 log = logging.getLogger("fmpro.cdl")
 MAX_POINTS = 12
@@ -52,7 +53,7 @@ OFFENCES = {
     "illegal_border_crossing": (3, 300, "Illegal border crossing"),
     "speeding": (None, None, "Speeding (caught by police)"),
     "speeding_camera": (None, None, "Speeding (caught by a camera)"),
-    "speeding_time": (1, None, "Speeding for too long"),
+    "speeding_time": (1, None, "Speeding"),
     "hard_shoulder_violation": (2, 100, "Driving on the hard shoulder"),
     "avoid_sleeping": (2, 100, "Driving while tired"),
     "avoid_weighting": (2, 150, "Skipping a weigh station"),
@@ -66,6 +67,7 @@ OFFENCES = {
 }
 SPEED_BANDS = [   # km/h over the limit, up to; points when the game catches it; ticket
     (10, 1, 50), (20, 1, 120), (30, 2, 200), (40, 2, 320), (60, 3, 550), (1e9, 3, 800)]
+QUIET = 600                         # real seconds without speeding after which the count starts again
 SERIOUS_TRUCK, SERIOUS_LOAD = 0.05, 0.15      # damage in one go that makes an accident a serious one
 SIMULATED = set()       # drivers whose telemetry is the built-in simulator right now
 CRASH_WINDOW = 15                   # seconds: the damage, the fine and a second bump in the same accident count once
@@ -73,6 +75,10 @@ CRASH_WINDOW = 15                   # seconds: the damage, the fine and a second
 
 def init():
     db.conn().executescript(SCHEMA)
+    have = {r[1] for r in db.conn().execute("PRAGMA table_info(licences)")}
+    for col in ("speed_job", "speed_at"):           # the load the speeding time (speed_s) is from, and when it was last added to
+        if col not in have:
+            db.conn().execute(f"ALTER TABLE licences ADD COLUMN {col} INTEGER NOT NULL DEFAULT 0")
     db.conn().commit()
 
 
@@ -84,7 +90,13 @@ def fine_cost():
     return max(0.0, db.setting_f("licence_fine", 5000))
 
 
+def speed_over():
+    """km/h over the limit the company allows before speeding counts."""
+    return max(0.0, db.setting_f("licence_speed_over_kmh", 16.09344))
+
+
 def speed_minutes():
+    """Real minutes of speeding on one load that cost a point."""
     return max(1.0, db.setting_f("licence_speed_min", 5))
 
 
@@ -374,7 +386,10 @@ class Watcher:
         self.on, self.on_t = False, 0
         self.tol = 5.0
         self.lic, self.lic_t = None, 0          # cached licence status
-        self.speed_s, self.speed_t = None, 0
+        self.speed_over = 16.09344              # km/h over the limit that's allowed
+        self.speed_s, self.speed_t = None, 0    # real seconds of speeding toward the next point
+        self.speed_at = 0                       # when the driver was last speeding, real time
+        self.speed_job = 0                      # the load they belong to (0: no load)
         self.refunded = None
         self.over_sum = self.over_t = 0.0       # how far over the limit, for the ticket
         self.crash_t = 0                        # last accident or crash fine
@@ -386,6 +401,7 @@ class Watcher:
         if now - self.on_t >= 5 or now < self.on_t:
             self.on, self.on_t = enabled(), now
             self.tol = db.setting_f("speeding_tolerance_kmh", 5)
+            self.speed_over = speed_over()
             from . import household
             self.bills = household.enabled()
         if not self.on:
@@ -394,7 +410,7 @@ class Watcher:
             r = refresh(self.uid, now)
             self.lic, self.lic_t = (r or {}).get("status"), now
             if r and self.speed_s is None:
-                self.speed_s = r["speed_s"] or 0
+                self.speed_s, self.speed_job, self.speed_at = r["speed_s"], r["speed_job"], r["speed_at"]
         if now - self.test_t >= 2 or now < self.test_t:
             self.test_t = now
             row = _test_row(self.uid)
@@ -476,24 +492,32 @@ class Watcher:
                 f"truck damage +{worse * 100:.1f}%" if worse >= 0.01 else f"load damage +{load * 100:.1f}%")
 
     def _speeding(self, v, dt, job_id, now):
+        """Real time spent further over the limit than the company allows: a point every speed_minutes(). The count
+        starts again with every load (driving without one counts by itself), and after QUIET real seconds without speeding,
+        with the game paused or closed too."""
         if self.speed_s is None:
             return
+        if (job_id or 0) != self.speed_job or (self.speed_s and now - self.speed_at >= QUIET):
+            self.speed_s, self.speed_job, self.speed_t = 0, job_id or 0, 0
+            self.over_sum = self.over_t = 0.0
         over = abs(v["speed_kmh"]) - v["speed_limit_kmh"]
-        if v["speed_limit_kmh"] > 1 and over > self.tol:
+        if v["speed_limit_kmh"] > 1 and over > self.speed_over:
             dt = min(2.0, max(0.0, dt))
+            self.speed_at = now
             self.speed_s += dt
             self.over_sum += over * dt
             self.over_t += dt
             need = speed_minutes() * 60
             if self.speed_s >= need:
-                self.speed_s -= need
+                self.speed_s = min(self.speed_s - need, need)       # the minutes were lowered: never a pile of points at once
                 avg = self.over_sum / self.over_t if self.over_t else over
                 self.over_sum = self.over_t = 0.0
                 self.speed_t = 0
-                offence(self.uid, "speeding_time", f"{need / 60:g} minutes", job_id, v["game"], avg, now)
+                offence(self.uid, "speeding_time", f"{need / 60:g} min, {units.speed(avg, v['game'])} over the limit", job_id,
+                        v["game"], avg, now)
         if now - self.speed_t >= 10 or now < self.speed_t:
             self.speed_t = now
-            _save(self.uid, speed_s=round(self.speed_s, 1))
+            _save(self.uid, speed_s=round(self.speed_s, 1), speed_job=self.speed_job, speed_at=int(self.speed_at))
 
     def fine(self, v, job_id, now, demo=False):
         """The game fined the driver."""

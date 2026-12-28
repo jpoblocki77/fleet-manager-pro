@@ -197,6 +197,14 @@ def build():
              "PC): choose <b>Advanced &gt; Continue</b>. The connection is encrypted.",
              "A manager adds each driver under <b>Drivers &gt; Add member</b>, or drivers apply on your online Apply link (section 8) and a manager accepts them."]))
     A(Paragraph("Logging a driver's own game", H2))
+    A(Paragraph("A driver who plays on their own PC, at home or anywhere, connects with a <b>join code</b>. No port forwarding, firewall or router setup is needed.", P))
+    A(steps(["Add the driver under <b>Drivers &gt; Add member</b> and give them their username and password.",
+             "The Owner opens <b>Drivers &gt; Connect a driver</b> and presses <b>Turn on join codes</b> (once).",
+             "Pick the driver, press <b>Invite</b> and send them the code. It works once, for 48 hours.",
+             "The driver installs Fleet Manager Pro with the same Setup file and installs the game plugin (step 4).",
+             "They open <b>Team &gt; Join a company</b>, type the code and press <b>Join</b>. Under <b>My companies</b> they press <b>Open</b> and sign in."]))
+    A(Paragraph("Keep Fleet Manager Pro open on both PCs while they drive.", SMALL))
+    A(Paragraph("Without a join code", H2))
     A(Paragraph("Each driver who plays on their own PC installs Fleet Manager Pro on that PC with the same Setup file and runs one command. The exact command, "
                 "with that driver's token and your server's fingerprint, is on their <b>profile page</b> under <b>Remote telemetry</b>:", P))
     A(Paragraph('"Fleet Manager Pro.exe" agent --server https://HOST-PC:8760 --token TOKEN --pin FINGERPRINT', CODE))
@@ -247,7 +255,7 @@ def build():
     A(Paragraph("8. Recruit drivers", H1))
     A(Paragraph("Drivers apply to your company on your own <b>online Apply page</b>. It is hosted for you, so there is nothing to "
                 "set up and no router or firewall to change, and it works even while your PC is off.", P))
-    A(steps(["Open <b>Recruitment</b> (Company menu). A few minutes after you set up the company your link appears under "
+    A(steps(["Open <b>Recruitment</b> (Team menu). A few minutes after you set up the company your link appears under "
              "<b>Your Apply link</b>, for example <i>http://fleetmanager.servehttp.com:8750/apply/k7m2p9qa</i>. "
              "Each company gets its own link.",
              "Click <b>Copy</b> and share the link on your Discord, TruckersMP page, website or socials.",
@@ -270,7 +278,7 @@ def build():
     A(Paragraph("9. Lease trucks", H1))
     A(Paragraph("Instead of paying for a truck all at once, the company can lease it: a small down payment, then a fixed weekly "
                 "payment for a set number of weeks with a set number of miles included.", P))
-    A(steps(["Open <b>Truck Leasing</b> (Company menu).",
+    A(steps(["Open <b>Truck Leasing</b> (Buy &amp; Lease menu).",
              "Under <b>Compare lease plans</b> pick a new truck from the dealer list (or one of your own trucks) - the price fills in.",
              "Every plan is shown side by side: length, miles included, interest rate, down payment, weekly payment (truck value "
              "used plus interest), total you pay, total interest, the price to buy it at the end, the extra-mile charge and the "

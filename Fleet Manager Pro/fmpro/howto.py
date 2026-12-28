@@ -192,7 +192,7 @@ GUIDES = {
     ],
     "cdl": [
         "Take the drivers test to get your licence: two in-game hours, in your own truck, with the game running.",
-        "A licence has 12 points. Accidents, red lights, fines and every few real minutes of speeding cost points and a ticket.",
+        "A licence has 12 points. Accidents, red lights, fines and every few real minutes of driving too far over the speed limit cost points and a ticket. The speeding minutes start again with every load, and after 10 real minutes without speeding.",
         "One point comes back every real day. At zero your licence is suspended: wait, or pay the fine, then retake the test.",
         ("admin", "Turn licences on in Settings, Compliance tab. Issue, suspend or clear a driver's licence in the table here."),
     ],

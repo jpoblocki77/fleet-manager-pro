@@ -276,7 +276,7 @@ DEFAULT_SETTINGS = {
     "inspections_enabled": "1", "inspection_chance_pct": "15", "oos_fine": "1500",
     # driver's licences (cdl.py): off until the Owner or a Manager turns them on
     "licence_enabled": "0", "licence_block": "1", "licence_tickets": "1", "licence_fine": "5000",
-    "licence_speed_min": "5", "licence_retest_hours": "0",
+    "licence_speed_over_kmh": "16.09344", "licence_speed_min": "5", "licence_retest_hours": "0",
     "personal_loans": "1",                               # drivers may borrow (personal_loans.py)
     "bank_opening": "3000",                              # what a driver's bank account starts with
     "drivers_pay_fines": "1",                            # fines come out of the driver's bank account

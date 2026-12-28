@@ -8454,13 +8454,59 @@ def main():
     cdl.issue(cu, "test", clock.t)
     cw = service.JobTracker(cu)
     drive({}, 3)
-    drive({"speed": 31.0}, 298, x=lambda q: q + 31)
-    check(cdl.info(cu, clock.t)["left"] == 12, "just under 5 real minutes of speeding costs nothing yet")
-    drive({"speed": 20.0}, 30, x=lambda q: q + 20)
-    drive({"speed": 31.0}, 5, x=lambda q: q + 31)
-    check(cdl.info(cu, clock.t)["left"] == 11, "5 real minutes of speeding in total cost 1 point")
-    drive({"speed": 31.0}, 601, x=lambda q: q + 31)
-    check(cdl.info(cu, clock.t)["left"] == 9, f"and every 5 minutes after that another ({cdl.info(cu, clock.t)['left']} left)")
+    left_ = lambda: cdl.info(cu, clock.t)["left"]  # noqa: E731
+    def fast(speed, secs):
+        drive({"speed": speed}, secs, x=lambda q: q + speed)
+    fast(29.0, 400)
+    check(left_() == 12, "14 km/h over is within the 10 mph allowed: no points however long")
+    fast(31.0, 298)
+    check(left_() == 12, "just under 5 real minutes over that costs nothing yet")
+    fast(20.0, 30)
+    fast(31.0, 5)
+    last_ = db.one("SELECT * FROM licence_points WHERE user_id=? ORDER BY id DESC LIMIT 1", (cu,))
+    check(left_() == 11 and last_["detail"] == "5 min, 13 mph over the limit" and last_["ticket"] == 200,
+          f"5 real minutes in total cost 1 point, with a ticket by speed ({last_['detail']})")
+    db.set_setting("licence_speed_min", "2"); db.set_setting("licence_speed_over_kmh", "10")
+    fast(20.0, 6)
+    fast(29.0, 122)
+    check(left_() == 10, "both settings count: 2 minutes at 14 km/h over with 10 allowed cost a point")
+    # loads, breaks and restarts: the licence watcher by itself
+    real_offence, booked_ = cdl.offence, []
+    cdl.offence = lambda uid_, code_, *a_, **k_: booked_.append(code_)
+    fr_ = dict(cw.prev)
+    def on_load(job, secs, w):
+        for _i in range(secs):
+            clock.t += 1
+            w.feed(dict(fr_), job, clock.t)
+    try:
+        w_ = cdl.Watcher(cu)
+        on_load(901, 90, w_)
+        on_load(902, 90, w_)
+        check(not booked_, f"the count starts again with every load: 90 and 90 seconds cost nothing with 2 minutes set {booked_}")
+        on_load(902, 35, w_)
+        check(booked_ == ["speeding_time"], f"2 minutes on one load do {booked_}")
+        on_load(903, 100, w_)
+        clock.t += 60
+        w_ = cdl.Watcher(cu)
+        on_load(903, 40, w_)
+        check(len(booked_) == 2, f"the same load after a restart carries on where it was {booked_}")
+        on_load(904, 90, w_)
+        clock.t += 590
+        on_load(904, 35, w_)
+        check(len(booked_) == 3, f"under 10 real minutes without speeding: the count goes on {booked_}")
+        on_load(905, 90, w_)
+        clock.t += 600
+        on_load(905, 90, w_)
+        check(len(booked_) == 3, f"10 real minutes without speeding start the count again {booked_}")
+        clock.t += 600
+        w_ = cdl.Watcher(cu)
+        on_load(905, 90, w_)
+        check(len(booked_) == 3, f"also when the program was closed in between {booked_}")
+    finally:
+        cdl.offence = real_offence
+    fast(29.0, 130)
+    check(left_() == 9, f"and every 2 minutes after that another point ({left_()} left)")
+    db.set_setting("licence_speed_min", "5"); db.set_setting("licence_speed_over_kmh", "16.09344")
     drive({"speed": 15.0}, 2, x=lambda q: q + 15)
     cv["fine_offence"], cv["fine_amount"] = "crash", 900
     drive({"speed": 14.0, "wear_chassis": 0.02, "fined": True}, 1)
