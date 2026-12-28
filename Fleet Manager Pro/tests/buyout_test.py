@@ -133,6 +133,8 @@ def main():
         db.ex("UPDATE cargo_storage SET silo_company='Grain Co' WHERE city_id='denver'")
         db.insert("cargo_lots", place=pl, good="wheat", tons=50, price=0, since=now, created_at=now)
         check(bm.valuation()["sites"] == 140_000, "its own sites have a line too, at what they sell for")
+        yard = db.insert("cargo_storage", game="ats", city_id="elko", city="Elko", silo_company="Mill Co", silo=1)
+        db.insert("cargo_orders", good="rye", tons=12, price=0, since=now, game="ats", city_id="denver", city="Denver", place=yard, from_place=pl, created_at=now)
         check(buyout.sync() is None, "the listing goes out again with it")
         price = bm.valuation()["price"]
         row = srv.store.db.execute("SELECT price FROM buyout_listing WHERE cid=?", (seller_cid,)).fetchone()
@@ -196,6 +198,8 @@ def main():
         check(abs(economy.balance() - (bal0 - price)) < 0.01, f"the price is paid once ({bal0:,.0f} -> {economy.balance():,.0f})")
         check(db.val("SELECT COUNT(*) FROM users") == users0 + 2, "its members join")
         got = {r["good"]: r for r in db.q("SELECT * FROM cargo_lots")}
+        rye = got.pop("rye")
+        check(rye["tons"] == 12 and db.val("SELECT city FROM cargo_storage WHERE id=?", (rye["place"],)) == "Denver", "a supply run's load is still where it came from")
         wheat, site = got.pop("wheat"), db.one("SELECT * FROM industry_sites")
         check(site and (site["kind"], site["paid"], site["day"]) == ("grain", 140_000, 3), "its grain farm joins, on the buyer's own clock")
         check(wheat["tons"] == 50 and wheat["price"] > 0 and db.val("SELECT silo FROM cargo_storage WHERE city_id='denver'") == 0, "what's in its yard comes along without renting storage")
@@ -208,7 +212,7 @@ def main():
         check({k: (p["dry"], p["cold"]) for k, p in st.items()} == {"Denver": (3, 0), "Lyon": (1, 0), "Reno": (0, 1)}, "in the cities it was in, with just enough storage rented for all of it")
         check(got["flour"]["place"] == got["lumber"]["place"] == st["Denver"]["id"] and got["meat"]["place"] == st["Reno"]["id"], "each lot in its own city")
         check((st["Reno"]["fuel"], st["Reno"]["fuel_company"], st["Denver"]["fuel"]) == (1, "Vortex", 0) and got["crude"]["place"] == st["Reno"]["id"], "its tanks too, with the company that rents them out")
-        check(any(f"{210000 / 0.45359237:,.0f} lb" in n["text"] and "Industries page" in n["text"] for n in db.q("SELECT text FROM notifications")), "and the buyer is told")
+        check(any(f"{222000 / 0.45359237:,.0f} lb" in n["text"] and "Industries page" in n["text"] for n in db.q("SELECT text FROM notifications")), "and the buyer is told")
         check(db.val("SELECT COUNT(*) FROM trucks") == trucks0 + 3, "its trucks join")
         boss2 = db.one("SELECT * FROM users WHERE username='boss-2'")
         check(boss2 and boss2["role"] == "driver", "its Owner arrives as a driver, renamed past the clash")

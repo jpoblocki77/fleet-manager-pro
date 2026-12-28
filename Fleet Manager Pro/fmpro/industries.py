@@ -20,7 +20,7 @@ import time
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from . import bank, cargomarket as cm, db, growth
-from .auth import login_required, user
+from .auth import can, login_required, user
 
 log = logging.getLogger("fmpro.finance")
 bp = Blueprint("industries", __name__)
@@ -273,7 +273,7 @@ def sell(uid, sid):
             return False, "The company doesn't have that site any more."
         k, at = SITES[x["kind"]], db.one("SELECT * FROM cargo_storage WHERE game=? AND city_id=?", (x["game"], x["city_id"]))
         if any(cm.used(store, at["id"]) + cm.coming(store, at["id"]) > cm.room(at, store) - t + cm.CRUMB for store, t in yard(x["kind"]).items()):
-            return False, "There's cargo in its yard, or waiting to leave it. Sell it or haul it off first."
+            return False, "There's cargo in its yard, or waiting to leave it. Sell it or haul it off first, and stop its supply runs."
         got, c = back(x), db.conn()
         with c:
             c.execute("DELETE FROM industry_sites WHERE id=?", (sid,))
@@ -319,6 +319,7 @@ def liquidate(now=None):
         for x in db.q("SELECT * FROM industry_sites"):
             cm._line(c, "site sale", back(x), f"Sold the {SITES[x['kind']]['name'].lower()} in {x['city']}", now or time.time())
         c.execute("DELETE FROM industry_sites")
+        c.execute("DELETE FROM supply_runs")
 
 
 def take_over(c, src, now):
@@ -371,7 +372,9 @@ def page():
         kinds.append(dict(k, price=price(key), goods=[dict(cm.GOODS[g], rate=rate(key, g), uses=[dict(cm.GOODS[i], day=t) for i, t in needs(key, g).items()]) for g in k["goods"]],
                           day=day, cost=running(key), pays=round(price(key) / (day - running(key))),
                           cities=[c for c in all_.values() if stands(c, key) and (c["game"], c["city_id"]) not in taken]))
-    return render_template("industries.html", on=enabled(), market_on=cm.enabled(), s=s, sites=sites, kinds=kinds, cash=growth.company_cash(), wt=cm._wt, shown=cm._shown, MOST=MOST, YARD_DAYS=YARD_DAYS,
+    from . import cargoroutes, crewloads, supplyruns
+    return render_template("industries.html", runs=supplyruns.rows(), routes=supplyruns.choices(cm.places()) if can("admin") and enabled() else [], AT_ONCE=supplyruns.MOST_AT_ONCE,
+                           drivers=cargoroutes.drivers() if can("admin") else [], crew=crewloads.choices() if can("admin") else [], on=enabled(), market_on=cm.enabled(), s=s, sites=sites, kinds=kinds, cash=growth.company_cash(), wt=cm._wt, shown=cm._shown, MOST=MOST, YARD_DAYS=YARD_DAYS,
                            SWITCH=SWITCH, IDLE=round(IDLE * 100), back=round(BACK * 100), games=len({c["game"] for c in all_.values()}))
 
 

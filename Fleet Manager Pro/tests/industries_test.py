@@ -244,6 +244,108 @@ def main():
         finally:
             cm.price = usual
 
+        print("Supply runs")
+        from fmpro import supplyruns as sr
+        usual, cm.price = cm.price, lambda k, d, s=None: float(cm.GOODS[k]["usual"])
+        one = lambda q, *a: db.one(q, a)  # noqa: E731
+        run = lambda: one("SELECT * FROM supply_runs ORDER BY id DESC LIMIT 1")  # noqa: E731
+        order = lambda: one("SELECT * FROM cargo_orders ORDER BY id DESC LIMIT 1")  # noqa: E731
+        count = lambda t: db.val(f"SELECT COUNT(*) FROM {t}", (), 0)  # noqa: E731
+        opened = lambda: db.q("SELECT * FROM contracts WHERE status='open'")  # noqa: E731
+
+        def at_(city, good):
+            return round(db.val("SELECT SUM(l.tons) FROM cargo_lots l JOIN cargo_storage p ON p.id=l.place WHERE p.city_id=? AND l.good=?", (city.split(":")[1], good), 0) or 0, 4)
+
+        def deliver(cid, tons, damage=0.0, who=boss):
+            now = time.time()
+            j = db.insert("jobs", user_id=who, game="ats", source="telemetry", status="delivered", cargo="Wheat", cargo_id="wheat", cargo_mass=tons * 1000, cargo_damage=damage, started_at=now, finished_at=now, contract_id=cid)
+            db.update("contracts", cid, status="completed", job_id=j)
+            cm.process()
+
+        try:
+            db.ex("DELETE FROM contracts"), db.ex("DELETE FROM notifications")
+            fa, fb = [k for k, x in al.items() if x["game"] == "ats" and ind.stands(x, "grain") and ind.stands(x, "mill")][:2]
+            assert ind.buy(boss, "grain", fa, "wheat")[0]
+            check(not sr.choices(cm.places()) and 'id="ind-runs"' not in page(), "nothing to set up with one city")
+            assert ind.buy(boss, "mill", fb)[0]
+            pick = sr.choices(cm.places())
+            route = f"wheat:ats:{fa.split(':')[1]}:{fb.split(':')[1]}"
+            check(pick and pick[0]["value"] == route and pick[0]["uses"] == "flour mill" and route in page(), "a farm's wheat to the mill in another city is offered")
+            check(not sr.add(boss, "wheat:ats:nowhere:here")[0] and not sr.add(boss, route, 9)[0], "only from the list, and not too many loads")
+            d, dpost = bt.client(c.application)
+            dpost("/login", {"username": "mia", "password": "preview12"})
+            dpost("/industries/runs/add", {"route": route, "loads": "1"})
+            check(not run() and "/industries/runs" not in page(d), "a driver can't set one up")
+            post("/industries/runs/add", {"route": route, "loads": "1"})
+            check(run() and not order() and "Waiting for a full trailer" in page(), "set up: it waits for a full trailer")
+            check(not any(x["value"] == route for x in sr.choices(cm.places())), "and isn't offered twice")
+            days(1)
+            check(not order() and at_(fa, "wheat") == 17.4, "17.4 t isn't a trailer yet")
+            days(1)
+            o, k = order(), opened()
+            check(o and o["tons"] == 20 and len(k) == 1 and (k[0]["source_city_id"], k[0]["destination_city_id"]) == (fa.split(":")[1], fb.split(":")[1]) and at_(fa, "wheat") == 14.8, "with 34.8 t there, a load of 20 t posts itself")
+            pa, pb = (one("SELECT * FROM cargo_storage WHERE city_id=?", x.split(":")[1]) for x in (fa, fb))
+            check(cm.coming("silo", pa["id"]) == 20 and cm.coming("silo", pb["id"]) == 20, "it keeps its room at both ends")
+            cm.process(), cm.process()
+            check(count("cargo_orders") == 1 and len(opened()) == 1, "one at a time")
+            check("supply run" in page(u="/cargo-market") and "open in Dispatch" in page(), "both pages show it")
+            t0 = led("cargo trading") + led("cargo stock")
+            deliver(k[0]["id"], 20, .1)
+            check(at_(fb, "wheat") == 18 and run()["trips"] == 1 and run()["moved"] == 18 and told("arrived damaged.") == 1, "delivered with 10% damage: 18 t are in the mill's yard, the rest is gone")
+            check(led("cargo trading") + led("cargo stock") == t0, "and no money moved")
+            days(1)
+            check(lot("flour") == 18 and at_(fb, "wheat") == 0, "the mill grinds it")
+            o = order()
+            check(o and o["run_id"] == run()["id"] and len(opened()) == 1, "and the next load is posted")
+            db.ex("UPDATE contracts SET status='cancelled' WHERE id=?", (opened()[0]["id"],))
+            days(1)
+            check(count("cargo_orders") == 1 and not opened() and "A load was called off" in page(), "called off in Dispatch, the run waits")
+            had = at_(fa, "wheat")
+            post("/cargo-market/back", {"order": o["id"]})
+            cm.process()
+            check(at_(fa, "wheat") + sum(x["tons"] for x in db.q("SELECT tons FROM cargo_orders")) == round(had + 20, 4) and len(opened()) == 1, "put back in the farm's yard, and it goes on")
+            post("/industries/runs/stop", {"run": run()["id"]})
+            check(not opened() and not order() and at_(fa, "wheat") == round(had + 20, 4), "stopped, its loads are taken out of Dispatch")
+            days(1)
+            check(not order(), "and no new ones come")
+            post("/industries/runs/start", {"run": run()["id"]})
+            k = opened()
+            check(len(k) == 1, "started again")
+            j = db.insert("jobs", user_id=boss, game="ats", source="telemetry", status="in_progress", cargo="Wheat", cargo_id="wheat", cargo_mass=15000, started_at=time.time(), contract_id=k[0]["id"])
+            db.update("contracts", k[0]["id"], status="assigned", assigned_user_id=boss, job_id=j)
+            ok, msg = sr.change(boss, run()["id"], "stop")
+            check(ok and "still on the road" in msg and count("cargo_orders") == 1, "a load on the road isn't called off")
+            had = at_(fa, "wheat")
+            db.update("jobs", j, status="delivered", finished_at=time.time()), db.update("contracts", k[0]["id"], status="completed")
+            cm.process()
+            check(at_(fb, "wheat") == 15 and at_(fa, "wheat") == round(had + 5, 4) and not order() and not opened(), "a smaller trailer brings 15 t, and the other 5 are in the yard again")
+            check(sr.change(boss, run()["id"], "remove")[0] and not run(), "removed")
+            db.ex("DELETE FROM jobs WHERE cargo_id='wheat'")
+            mid = db.val("SELECT id FROM users WHERE username='max'")
+            ok, msg = sr.add(boss, route, 3, mid)
+            days(4)
+            k = db.q("SELECT * FROM contracts WHERE status='assigned' AND assigned_user_id=?", (mid,))
+            check(ok and len(k) == 3 and count("cargo_orders") == 3, "three at once, all of them for Max")
+            check(cm.stock_value() > 0 and abs(cm.stock_value() - sum(x["tons"] * cm.GOODS[x["good"]]["usual"] * .94 for x in db.q("SELECT good, tons FROM cargo_lots UNION ALL SELECT good, tons FROM cargo_orders"))) < 1, "what's under way counts in the company's worth")
+            for x in k:
+                deliver(x["id"], 20, who=mid)
+            ind.stop(boss, db.val("SELECT id FROM industry_sites WHERE kind='mill'"), True)
+            for _ in range(14):
+                days(1)
+                for x in db.q("SELECT id FROM contracts WHERE status='assigned'"):
+                    deliver(x["id"], 20, who=mid)
+            full = 5 * 30.3
+            check(full <= at_(fb, "wheat") < full + 20 and "has enough for now" in page() or "No room in" in page(), f"with the mill stopped it brings five days of wheat ({at_(fb, 'wheat')} t), then waits")
+            m0 = count("supply_runs")
+            db.set_setting("industries_on", "0")
+            days(2)
+            check(m0 == 1 and page() and not opened(), "turned off, nothing is posted")
+            db.set_setting("industries_on", "1")
+            cm.liquidate(), ind.liquidate()
+            check(not count("supply_runs") and not cm.places() and not count("cargo_orders"), "a bankruptcy ends the runs")
+        finally:
+            cm.price = usual
+
         print("A pretend year, sold in the yard every other day")
         db.ex("DELETE FROM ledger WHERE category LIKE 'site%' OR category LIKE 'cargo%'")
         economy.post("adjustment", 9_000_000, "test money")

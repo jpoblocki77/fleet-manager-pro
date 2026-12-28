@@ -179,6 +179,10 @@ def init():
         for col, decl in ((k, "INTEGER NOT NULL DEFAULT 0"), (KEEPER[k], "TEXT NOT NULL DEFAULT ''")):
             if col not in have:
                 c.execute(f"ALTER TABLE cargo_storage ADD COLUMN {col} {decl}")
+    have = {r[1] for r in c.execute("PRAGMA table_info(cargo_orders)")}
+    for col in ("from_place", "run_id"):                 # out of the company's own storage, and the supply run it's for (supplyruns.py)
+        if col not in have:
+            c.execute(f"ALTER TABLE cargo_orders ADD COLUMN {col} INTEGER NOT NULL DEFAULT 0")
     c.execute("INSERT OR IGNORE INTO cargo_market(id, seed) VALUES (1, ?)", (secrets.token_hex(8),))
     c.commit()
 
@@ -336,8 +340,9 @@ def used(kind, place=None):
 
 
 def coming(kind, place, sale=None):
-    """Tons this place keeps room for: bought elsewhere and still to come (sale=0), or to be hauled off and sold (sale=1)."""
-    return round(sum(r["tons"] for r in db.q("SELECT good, tons, sale FROM cargo_orders WHERE place=?", (place,)) if GOODS[r["good"]]["kind"] == kind and sale in (None, r["sale"])), 6)
+    """Tons this place keeps room for: still to come from elsewhere (sale=0), or to be hauled off (sale=1). What goes from
+    one storage of the company's to another counts in both until it's there."""
+    return round(sum(r["tons"] for r in db.q("SELECT good, tons, sale FROM cargo_orders WHERE place=? UNION ALL SELECT good, tons, 1 FROM cargo_orders WHERE from_place=?", (place, place)) if GOODS[r["good"]]["kind"] == kind and sale in (None, r["sale"])), 6)
 
 
 def room(at, kind):
@@ -373,7 +378,7 @@ def stock_value():
 def back_price(order, s):
     """What a ton still waiting in its city sells back for: never more than was paid, so waiting is no way to trade.
     Cargo on its way out of storage is worth what it is in storage."""
-    if order.get("sale"):
+    if order.get("sale") or order.get("from_place"):
         return worth(order, s)
     p = min(order["price"], city_price(order["good"], f"{order['game']}:{order['city_id']}", s))
     return round(p * quality(order["good"], age(order)) * (1 - FEE), 2)
@@ -518,6 +523,27 @@ def send(uid, lot_id, tons, city, slack=0.0):
                   f"It's sold when it's delivered, at {to['city']}'s price that day.")
 
 
+def move(uid, src, dst, good, tons, run_id=0):
+    """Haul so many tons out of one storage of the company's into another one, the oldest first: one order, one trailer.
+    Called under the lock, with that much there and room for it. Returns the order's id."""
+    c, left, paid, since, warned = db.conn(), tons, 0.0, time.time(), 1
+    with c:
+        for r in c.execute("SELECT * FROM cargo_lots WHERE place=? AND good=? ORDER BY since, id", (src["id"], good)).fetchall():
+            take = min(left, r["tons"])
+            if take <= 0:
+                break
+            left, paid, since, warned = round(left - take, 6), paid + take * r["price"], min(since, r["since"]), min(warned, r["warned"])
+            if r["tons"] - take < 1e-6:
+                c.execute("DELETE FROM cargo_lots WHERE id=?", (r["id"],))
+            else:
+                c.execute("UPDATE cargo_lots SET tons=ROUND(tons-?, 6) WHERE id=?", (take, r["id"]))
+        n = round(tons - left, 6)
+        oid = c.execute("INSERT INTO cargo_orders(good, tons, price, since, game, city_id, city, region, company, place, warned, user_id, created_at, from_place, run_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (good, n, paid / n, since, src["game"], src["city_id"], src["city"], src["region"], src[KEEPER[GOODS[good]["kind"]]], dst["id"], warned, uid, time.time(), src["id"], run_id)).lastrowid
+    make_loads(uid, oid)
+    return oid
+
+
 # ------------------------------------------------------------------------------------------------ hauling
 def trailer_tons(key, game):
     """What a trailer of it carries: the average of what this company has hauled, a usual load when it never has."""
@@ -537,6 +563,8 @@ def _order_loads(oid):
 
 def _missing(o, loads):
     """How many more loads the order needs."""
+    if o["run_id"]:                                      # a supply run's order is one trailer
+        return 0 if loads else 1
     each = trailer_tons(o["good"], o["game"])
     left = o["tons"] - sum(x["moving"] or each for x in loads)
     return max(0, min(MOST_LOADS - len(loads), math.ceil(round(left / each, 6)))) if left > CRUMB else 0
@@ -608,7 +636,8 @@ def _arrive(o, job, s):
         n = o["tons"]
     bad = round(n * min(1.0, max(0.0, job["cargo_damage"] or 0)), 6)
     lost = _write_off(o, bad, "damaged", s, job["user_id"], f"Cargo Market: {_wt(bad, o['game'])} of {g['name'].lower()} damaged on load #{job['id']}") if bad >= CRUMB else 0
-    good = round(n - bad, 6) if lost else n
+    bad = bad if bad >= CRUMB else 0                     # what the company made itself had cost nothing, but it's gone all the same
+    good = round(n - bad, 6)
     if o["sale"]:
         return _sold(o, good, job, s, bad, lost)
     c = db.conn()
@@ -617,8 +646,15 @@ def _arrive(o, job, s):
             c.execute("INSERT INTO cargo_lots(place, good, tons, price, since, user_id, created_at) VALUES (?,?,?,?,?,?,?)", (at["id"], o["good"], good, o["price"], o["since"], job["user_id"], time.time()))
         c.execute("UPDATE cargo_orders SET tons=? WHERE id=?", (round(o["tons"] - good, 6), o["id"]))
     o["tons"] = round(o["tons"] - good, 6)
-    growth.notify_admins(f"{_wt(good, o['game'])} of {g['name'].lower()} from {o['city']} is in storage in {at['city']} (load #{job['id']})."
-                         + (f" {_wt(bad, o['game'])} arrived damaged: {_cur(lost)} lost." if lost else ""), "/cargo-market", "warning" if lost else "success")
+    if o["run_id"]:
+        db.ex("UPDATE supply_runs SET trips=trips+1, moved=ROUND(moved+?, 6) WHERE id=?", (good, o["run_id"]))
+        if o["tons"] >= CRUMB:                           # it didn't all fit on the trailer: the rest goes with the next load
+            _put_back(o)
+    growth.notify_admins(f"{_wt(good, o['game'])} of {g['name'].lower()} from {o['city']} is in storage in {at['city']} (load #{job['id']})." + _damaged(o, bad, lost), "/cargo-market", "warning" if bad else "success")
+
+
+def _damaged(o, bad, lost):
+    return f" {_wt(bad, o['game'])} arrived damaged{f': {_cur(lost)} lost' if lost else ''}." if bad else ""
 
 
 def _sold(o, n, job, s, bad, lost):
@@ -636,7 +672,7 @@ def _sold(o, n, job, s, bad, lost):
     o["tons"] = round(o["tons"] - n, 6)
     gain = got - cost
     growth.notify_admins((f"Sold {_wt(n, o['game'])} of {name} in {o['to_city']} for {_cur(got)}: {_cur(abs(gain))} {'made' if gain >= 0 else 'lost'} (load #{job['id']})." if n > 0 else f"Load #{job['id']} of {name} to {o['to_city']} was ruined.")
-                         + (f" {_wt(bad, o['game'])} arrived damaged: {_cur(lost)} lost." if lost else ""), "/cargo-market", "warning" if lost or gain < 0 else "success")
+                         + _damaged(o, bad, lost), "/cargo-market", "warning" if bad or gain < 0 else "success")
 
 
 def _follow(s):
@@ -661,7 +697,7 @@ def _follow(s):
         g, old = GOODS[o["good"]], age(o)
         if o["tons"] >= CRUMB and quality(o["good"], old) <= 0:
             lost = _write_off(o, o["tons"], "spoiled", s, None, f"Cargo Market: threw away {_wt(o['tons'], o['game'])} of {g['name'].lower()} in {o['city']}")
-            growth.notify_admins(f"The {g['name'].lower()} waiting in {o['city']} went bad and had to be thrown away: {_cur(lost)} lost.", "/cargo-market", "error")
+            growth.notify_admins(f"The {g['name'].lower()} waiting in {o['city']} went bad and had to be thrown away{f': {_cur(lost)} lost' if lost else ''}.", "/cargo-market", "error")
         elif o["tons"] >= CRUMB and g["fresh"] and old >= g["fresh"] and not o["warned"]:
             db.update("cargo_orders", o["id"], warned=1)
             growth.notify_admins(f"The {g['name'].lower()} waiting in {o['city']} is past its best: it loses {SPOIL:.0%} of its worth every day. Haul it soon.", "/cargo-market", "warning")
@@ -688,16 +724,17 @@ def sell_back(uid, oid):
         if not o:
             return False, "That cargo isn't waiting any more."
         if any(x["moving"] is not None for x in _order_loads(oid)):
-            return False, "A driver is on the way with some of it. " + ("Put the rest back once it's delivered." if o["sale"] else "Sell the rest once it's delivered.")
-        if o["sale"]:
+            return False, "A driver is on the way with some of it. " + ("Put the rest back once it's delivered." if o["sale"] or o["from_place"] else "Sell the rest once it's delivered.")
+        if o["sale"] or o["from_place"]:
             return True, _put_back(o)
         got, gain = _back(o, s, uid)
     return True, f"Sold {_wt(o['tons'])} of {GOODS[o['good']]['name'].lower()} back in {o['city']} for {_cur(got)}: {_cur(-gain)} lost."
 
 
 def _put_back(o):
-    """Cargo that was to be sold elsewhere is in storage again. Its room was kept."""
+    """Cargo that was to be hauled out of storage is there again. Its room was kept."""
     _drop_loads(o["id"], True)
+    o = dict(o, place=o["from_place"] or o["place"])
     same, c = db.one("SELECT id FROM cargo_lots WHERE place=? AND good=? AND price=? AND since=?", (o["place"], o["good"], o["price"], o["since"])), db.conn()
     with c:
         if same:
@@ -713,7 +750,7 @@ def _put_back(o):
 def _back(o, s, uid, now=None):
     now, p, c = now or time.time(), back_price(o, s), db.conn()
     got, cost = round(p * o["tons"], 2), round(o["price"] * o["tons"], 2)
-    text = f"Cargo Market: sold {_wt(o['tons'], o['game'])} of {GOODS[o['good']]['name'].lower()} {'' if o['sale'] else 'back '}in {o['city']}"
+    text = f"Cargo Market: sold {_wt(o['tons'], o['game'])} of {GOODS[o['good']]['name'].lower()} {'' if o['sale'] or o['from_place'] else 'back '}in {o['city']}"
     _drop_loads(o["id"], True)
     with c:
         c.execute("DELETE FROM cargo_loads WHERE order_id=?", (o["id"],))
@@ -743,6 +780,7 @@ def take_over(c, src, now, contracts_off=0):
     theirs, mine = src.execute("SELECT * FROM cargo_market WHERE id=1").fetchone(), c.execute("SELECT * FROM cargo_market WHERE id=1").fetchone()
     lots_ = [dict(r) for r in src.execute("SELECT * FROM cargo_lots") if r["good"] in GOODS and r["tons"] > 0]
     lots_ += [dict(r) for r in src.execute("SELECT * FROM cargo_orders") if r["good"] in GOODS and r["tons"] > 0]
+    lots_ = [dict(x, place=x.get("from_place") or x["place"]) for x in lots_]              # not hauled yet: still where it came from
     for r in src.execute("SELECT contract_id FROM cargo_loads").fetchall():
         c.execute("UPDATE contracts SET status='cancelled' WHERE id=? AND status IN ('open','assigned')", (r["contract_id"] + contracts_off,))
     if not theirs or not mine or not lots_:
@@ -814,7 +852,7 @@ def give_up(uid, kind, place=None):
 def process():
     """From the background loop and before every trade: the clock, the rent for the days that began, and spoiled cargo.
     Returns the state."""
-    from . import industries
+    from . import industries, supplyruns
     with bank.lock:
         s = _tick()
         days = s["day"] - s["rent_day"]
@@ -838,6 +876,7 @@ def process():
             elif g["fresh"] and old >= g["fresh"] and not lot["warned"]:
                 db.update("cargo_lots", lot["id"], warned=1)
                 growth.notify_admins(f"The {g['name'].lower()} in {KIND_NAMES[g['kind']].lower()} in {where(lot)} is past its best: it loses {SPOIL:.0%} of its worth every day. Sell it soon.", "/cargo-market", "warning")
+        supplyruns.process()
         return s
 
 

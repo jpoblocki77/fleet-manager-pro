@@ -637,6 +637,7 @@ GUIDES = {
         ("admin", "Sell what's in a yard on the Cargo Market page, or press Where to haul it to see which city pays most. Drivers and the crew can haul it."),
         "A factory turns cargo into something worth more, like wheat into flour. It uses what's in storage in its own city: what a farm there makes, or what you buy.",
         ("admin", "Press Buy on a factory's card to get five game days of what it needs. Stop it when you'd rather sell or haul that cargo."),
+        ("admin", "Set up a supply run to haul cargo from a farm in one city to a factory in another. Its loads post themselves in Dispatch, for everyone or for one driver."),
         "A full yard stops the site until some of its cargo is gone. It still costs part of its running costs.",
         "Sites work on the Owner's in-game clock, so nothing is made while the game is closed. Fruit and milk still spoil in real days.",
         ("admin", "A grain farm can grow something else, and some factories can make something else. Nothing is made for three game days after a switch."),
