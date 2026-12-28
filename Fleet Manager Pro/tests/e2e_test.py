@@ -10996,6 +10996,37 @@ def main():
     qtick(9016)
     qtick(9030)
     check(nviol(j2) == 1 and qt.pretrip_due is None, "no pre-trip 15 game-minutes into the load: fined once")
+    # two trucks of the same model: the report goes to the one being driven, whatever the Truck box says
+    from fmpro import compliance as _cv0, compliance_views as _cv
+    boss_ = db.val("SELECT id FROM users WHERE username='boss'")
+    ta_, tb_ = (db.insert("trucks", brand="Peterbilt", model="389 EXHD", plate=p_, game="ats", game_truck_id="vehicle.389ep", purchase_price=0,
+                          created_at=1) for p_ in ("AVBD24", "COWBOY"))
+    frame_ = {"truck_id": "vehicle.389ep", "license_plate": "COWBOY", "game": "ats", "game_time_abs": 85508, "odometer": 44836, "source_city": "Denver"}
+    live0_, now0_ = _cv._live_values, _cv._now_min
+    _cv._now_min = lambda u, g=None: 85508
+    dv_ = lambda **k: (post("/compliance/dvir", dict(dict({f"item_{k_}": "ok" for k_, _l, _h in _cv0.DVIR_ITEMS}, kind="pre", game="ats", signed="1",
+                                                     truck_id=str(ta_)), **k), follow_redirects=True).get_data(as_text=True),
+                       db.one("SELECT * FROM dvirs ORDER BY id DESC LIMIT 1"))
+    try:
+        _cv._live_values = lambda u: frame_
+        h_, d_ = dv_()
+        check(d_["truck_id"] == tb_ and "COWBOY, the truck you" in h_, "a pre-trip with the wrong truck picked is saved for the truck being driven, and says so")
+        check(_cv0.has_pretrip(boss_, tb_, 85502, "ats", grace=15), "so the load started 6 game-minutes earlier isn't fined")
+        h_, d_ = dv_(kind="post")
+        check(d_["truck_id"] == ta_, "a post-trip keeps the truck that was picked")
+        k0_ = _cv0.DVIR_ITEMS[0][0]
+        r_ = post("/compliance/dvir", dict({f"item_{k_}": "ok" for k_, _l, _h in _cv0.DVIR_ITEMS}, **{f"item_{k0_}": "defect"}, kind="pre", game="ats",
+                                           signed="1", truck_id=str(ta_)), follow_redirects=True).get_data(as_text=True)
+        d_ = db.one("SELECT * FROM dvirs ORDER BY id DESC LIMIT 1")
+        check(d_["truck_id"] == ta_ and "still needs its own pre-trip" in r_ and db.val("SELECT status FROM trucks WHERE id=?", (tb_,)) == "active",
+              "a defect stays with the truck it was reported on, and the driver is told")
+        _cv._live_values = lambda u: None
+        h_, d_ = dv_()
+        check(d_["truck_id"] == ta_ and "truck you" not in h_.split("Drive safe!")[1][:60], "with the game closed, the truck that was picked counts")
+    finally:
+        _cv._live_values, _cv._now_min = live0_, now0_
+        db.ex("DELETE FROM dvirs WHERE truck_id IN (?,?)", (ta_, tb_))
+        db.ex("DELETE FROM trucks WHERE id IN (?,?)", (ta_, tb_))
     db.set_setting("dvir_grace_min", "0")
     j3 = qjob(12000)
     check(nviol(j3) == 1 and qt.pretrip_due is None, "grace set to 0: the fine comes at pickup, as before")

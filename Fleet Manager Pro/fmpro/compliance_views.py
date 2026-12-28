@@ -24,6 +24,14 @@ def _live_values(uid):
     return e["frame"]["values"] if e else None
 
 
+def _live_truck(v):
+    """The company's own row for the truck the game says is being driven, or None."""
+    if not v or not v.get("truck_id"):
+        return None
+    return db.one("SELECT * FROM trucks WHERE game_truck_id=? AND plate=? AND status NOT IN ('sold','returned')",
+                  (v["truck_id"], v["license_plate"]))
+
+
 def _game(uid):
     """Which game's logbook: ?game=, else the game being driven, else the top-bar choice, else the default."""
     from .auth import game_scope
@@ -152,10 +160,7 @@ def page():
     elif tab == "dvir":
         truck = db.one("SELECT * FROM trucks WHERE assigned_user_id=? AND status NOT IN ('sold','returned') ORDER BY last_seen DESC", (uid,))
         live = _live_values(uid)
-        if live:
-            t2 = db.one("SELECT * FROM trucks WHERE game_truck_id=? AND plate=? AND status NOT IN ('sold','returned')",
-                        (live["truck_id"], live["license_plate"]))
-            truck = t2 or truck
+        truck = _live_truck(live) or truck
         ctx.update(items=compliance.DVIR_ITEMS, truck=truck, hints=compliance.telemetry_hints(live),
                    trucks=db.q("SELECT * FROM trucks WHERE status NOT IN ('sold','returned') ORDER BY brand"),
                    rows=db.q("""SELECT d.*, u.display_name, t.brand, t.model, t.plate FROM dvirs d
@@ -318,6 +323,17 @@ def dvir_submit():
     v = _live_values(uid)
     game = request.form.get("game") if request.form.get("game") in ("ats", "ets2") else _game(uid)
     gm = _now_min(uid, game)
+    # The load is checked against the truck in the game. A clean pre-trip saved under another truck (two of the same
+    # model look alike in the list) would get its driver fined, so it goes to the truck being driven.
+    driven = _live_truck(v) if kind == "pre" and v and v["game"] == game else None
+    note = ""
+    if driven and driven["id"] != tid:
+        name = f"{driven['brand']} {driven['model']} {driven['plate']}".strip()
+        if defects:                                      # a defect stays with the truck it was reported on
+            note = f" You're driving the {name}, which still needs its own pre-trip."
+        else:
+            tid = driven["id"]
+            note = f" It was saved for the {name}, the truck you're driving."
     did = db.insert("dvirs", user_id=uid, truck_id=tid, kind=kind, game=game, items=json.dumps(items), defects="; ".join(defects),
                     status="defects" if defects else "ok", odometer=(v or {}).get("odometer"),
                     game_min=gm, location=(v or {}).get("source_city", "") if kind == "pre" else (v or {}).get("destination_city", ""),
@@ -328,9 +344,9 @@ def dvir_submit():
             db.notify(m["id"], f"DVIR #{did}: {len(defects)} defect(s) reported — truck on maintenance hold.",
                       "/compliance?tab=dvir", "warning")
         flash(f"{'Pre' if kind == 'pre' else 'Post'}-trip report saved with {len(defects)} defect(s). "
-              "The truck is on a maintenance hold until a manager marks it repaired.", "error")
+              "The truck is on a maintenance hold until a manager marks it repaired." + note, "error")
     else:
-        flash(f"{'Pre' if kind == 'pre' else 'Post'}-trip report saved — no defects. Drive safe!", "success")
+        flash(f"{'Pre' if kind == 'pre' else 'Post'}-trip report saved — no defects. Drive safe!" + note, "success")
     return redirect(url_for("comp.page", tab="dvir"))
 
 
