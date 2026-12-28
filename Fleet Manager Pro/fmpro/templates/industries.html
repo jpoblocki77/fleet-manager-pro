@@ -4,12 +4,13 @@
 {% block head %}<style>
 .ind-facts{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0 0 12px}.ind-facts dt{color:var(--muted)}.ind-facts dd{margin:0;text-align:right}
 .ind-form{display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-top:12px}.ind-form .field{margin:0;flex:1 1 200px;min-width:0}
+.ind-use{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}
 #ind-sites .card,#ind-buy .card{display:flex;flex-direction:column}.ind-foot{margin-top:auto}
 </style>{% endblock %}
 {% macro city_options(rows) %}{% for r in rows|groupby('game') %}{% for s in r.list|groupby('region') %}<optgroup label="{{ s.grouper or 'Map mods' }}{% if games > 1 %} ({{ r.grouper|upper }}){% endif %}">{% for c in s.list %}<option value="{{ c.key }}">{{ c.city }}</option>{% endfor %}</optgroup>{% endfor %}{% endfor %}{% endmacro %}
 {% block content %}
 <div class="page-head"><div><h1>Industries</h1>
-  <p>Buy farms, sawmills and oil wells that make cargo. Sell it on the market, or haul it to a city that pays more.</p></div>
+  <p>Farms, sawmills and wells make cargo. Factories turn cargo into something worth more. Sell it on the market, or haul it to a city that pays more.</p></div>
   <div class="actions"><a class="btn primary" href="/cargo-market/routes">{{ icon('map') }}Best routes</a><a class="btn" href="/cargo-market">{{ icon('chart') }}Cargo Market</a></div></div>
 {% if not on %}<div class="flash info" id="ind-off" style="margin-bottom:16px">Industries is off in this company{% if not market_on %}, because it needs the Cargo Market{% endif %}. {% if sites %}The sites stand still and cost nothing. {% endif %}{% if can('owner') %}<a href="/settings?tab=economy#eco-customers">Turn it on in Settings, Economy</a>{% endif %}</div>{% endif %}
 
@@ -19,32 +20,40 @@
   {{ stat('Running costs so far', sites|sum(attribute='spent')|money, 'wages, power and upkeep') }}
 </div>
 <div class="grid g2" style="margin-bottom:16px" id="ind-sites">
-{% for x in sites %}<div class="card" data-site="{{ x.id }}"><div class="card-head"><h2>{{ x.k.icon }} {{ x.k.name }}, {{ x.label }}</h2><span class="right"><span class="badge {{ 'warn' if x.stopped or x.wait or not on else 'ok' }}">{{ 'Off' if not on else 'Yard full' if x.stopped else 'Switching' if x.wait else 'Working' }}</span></span></div>
-  <div class="row" style="justify-content:space-between;gap:8px"><b>{{ x.g.icon }} {{ x.g.name }}</b><span class="small">{{ wt(x.used) }} of {{ wt(x.room) }}{% if x.going %}, {{ wt(x.going) }} being hauled{% endif %}</span></div>
-  <div class="bar navy" style="margin:6px 0 12px"><i style="width:{{ [100, (x.used / x.room * 100)|round if x.room else 0]|min }}%"></i></div>
-  <dl class="ind-facts small"><dt>Makes</dt><dd>{{ wt(x.rate) }} a game day{% if x.wait %}, again in {{ x.wait }} game day{{ 's' if x.wait != 1 }}{% endif %}</dd>
-    <dt>Running costs</dt><dd>{{ x.cost|money }} a game day{% if x.stopped %}, {{ IDLE }}% of it while it stands still{% endif %}</dd>
+{% for x in sites %}<div class="card" data-site="{{ x.id }}"><div class="card-head"><h2>{{ x.k.icon }} {{ x.k.name }}, {{ x.label }}</h2><span class="right"><span class="badge {{ 'warn' if x.stopped or x.wait or x.off or x.lacks or not on else 'ok' }}">{{ 'Off' if not on else 'Stopped' if x.off else 'Switching' if x.wait else 'Needs ' ~ x.lacks[0].name|lower if x.lacks else 'Yard full' if x.stopped else 'Working' }}</span></span></div>
+  {% for u in x.uses %}<div class="ind-use" data-use="{{ u.key }}"><span>{{ u.icon }} <b>{{ u.name }}</b> <span class="small muted">{{ wt(u.have) if u.have else 'none' }} in {{ x.city }}{% if u.have %}, {{ 'lasts ' ~ u.lasts ~ ' game day' ~ ('s' if u.lasts != 1) if u.lasts else 'less than a day' }}{% endif %}{% if u.coming %}, {{ wt(u.coming) }} on the way{% endif %}</span></span>
+    {% if u.buy and can('admin') and on %}<form method="post" action="/cargo-market/buy">{{ csrf() }}<input type="hidden" name="good" value="{{ u.key }}"><input type="hidden" name="place" value="{{ x.place }}"><input type="hidden" name="tons" value="{{ shown(u.buy) }}"><input type="hidden" name="to" value="industries"><button class="btn sm" data-confirm="Buy {{ wt(u.buy) }} of {{ u.name|lower }} for about {{ u.cost|money }}?">Buy {{ wt(u.buy) }}, {{ u.cost|money }}</button></form>{% endif %}</div>{% endfor %}
+  <div class="row" style="justify-content:space-between;gap:4px 8px;flex-wrap:wrap"><span>{{ x.g.icon }} <b>{{ x.g.name }}</b> <span class="small muted">{{ wt(x.here) if x.here else 'none' }} in {{ x.city }}</span></span><span class="small">{{ x.store }}: {{ wt(x.used) }} of {{ wt(x.room) }}{% if x.going %}, {{ wt(x.going) }} being hauled{% endif %}</span></div>
+  <div class="bar navy" style="margin:6px 0 12px" title="Everything kept in {{ x.store|lower }} in {{ x.city }}"><i style="width:{{ [100, (x.used / x.room * 100)|round if x.room else 0]|min }}%"></i></div>
+  <dl class="ind-facts small"><dt>{{ 'Can make' if x.k.factory else 'Makes' }}</dt><dd>{{ wt(x.rate) }} a game day{% if x.wait %}, again in {{ x.wait }} game day{{ 's' if x.wait != 1 }}{% endif %}</dd>
+    {% if x.uses %}<dt>Uses for that</dt><dd>{% for u in x.uses %}{{ wt(u.day) }} of {{ u.name|lower }}{% if not loop.last %} and {% endif %}{% endfor %}</dd>{% endif %}
+    <dt>Running costs</dt><dd>{{ x.cost|money }} a game day{% if x.stopped or x.off or x.lacks %}, {{ IDLE }}% of it while it stands still{% endif %}</dd>
     <dt>Made so far</dt><dd>{{ wt(x.made) }}, worth {{ x.value|money }}</dd>
-    <dt>After running costs</dt><dd class="{{ 'pos' if x.profit >= 0 else 'neg' }}"><b>{{ x.profit|money }}</b></dd></dl>
-  {% if x.stopped %}<p class="small" style="margin:0 0 10px"><b>It stopped because its yard is full.</b> Sell or haul some of what's there.</p>{% endif %}
+    {% if x.k.factory %}<dt>Cargo used up</dt><dd>worth {{ x.inputs|money }}</dd>{% endif %}
+    <dt>{{ 'Added by the factory' if x.k.factory else 'After running costs' }}</dt><dd class="{{ 'pos' if x.profit >= 0 else 'neg' }}"><b>{{ x.profit|money }}</b></dd></dl>
+  {% if x.stopped and not x.off and not x.lacks %}<p class="small" style="margin:0 0 10px"><b>It stopped because its yard is full.</b> Sell or haul some of what's there.</p>{% endif %}
   <div class="ind-foot"><div class="row" style="gap:8px;flex-wrap:wrap">{% if x.here %}<a class="btn sm primary" href="/cargo-market?cargo={{ x.good }}#cm-stock">Sell {{ x.g.name|lower }}</a><a class="btn sm" href="/cargo-market/routes?cargo={{ x.good }}">Where to haul it</a>{% endif %}
-    {% if can('owner') %}<form method="post" action="/industries/sell">{{ csrf() }}<input type="hidden" name="site" value="{{ x.id }}"><button class="btn sm" data-confirm="Sell the {{ x.k.name|lower }} in {{ x.city }} for {{ x.back|money }}?">Sell the site, {{ x.back|money }}</button></form>{% endif %}</div>
+    {% if can('owner') %}<form method="post" action="/industries/sell">{{ csrf() }}<input type="hidden" name="site" value="{{ x.id }}"><button class="btn sm" data-confirm="Sell the {{ x.k.name|lower }} in {{ x.city }} for {{ x.back|money }}?">Sell the site, {{ x.back|money }}</button></form>{% endif %}
+    {% if x.k.factory and on and can('admin') %}<form method="post" action="/industries/stop">{{ csrf() }}<input type="hidden" name="site" value="{{ x.id }}"><input type="hidden" name="off" value="{{ 0 if x.off else 1 }}"><button class="btn sm">{{ 'Start it again' if x.off else 'Stop it' }}</button></form>{% endif %}</div>
   {% if can('admin') and on and x.goods|length > 1 %}<form method="post" action="/industries/switch" class="ind-form">{{ csrf() }}<input type="hidden" name="site" value="{{ x.id }}">
-    <div class="field"><label for="ind-sw{{ x.id }}">Grow something else</label><select id="ind-sw{{ x.id }}" name="good">{% for g in x.goods if g.key != x.good %}<option value="{{ g.key }}">{{ g.icon }} {{ g.name }}</option>{% endfor %}</select></div>
-    <button class="btn" data-confirm="Nothing comes in for {{ SWITCH }} game days after a switch. Go ahead?">Switch</button></form>{% endif %}</div></div>{% endfor %}
+    <div class="field"><label for="ind-sw{{ x.id }}">{{ 'Make' if x.k.factory else 'Grow' }} something else</label><select id="ind-sw{{ x.id }}" name="good">{% for g in x.goods if g.key != x.good %}<option value="{{ g.key }}">{{ g.icon }} {{ g.name }}</option>{% endfor %}</select></div>
+    <button class="btn" data-confirm="{{ 'Nothing is made' if x.k.factory else 'Nothing comes in' }} for {{ SWITCH }} game days after a switch. Go ahead?">Switch</button></form>{% endif %}</div></div>{% endfor %}
 </div>{% endif %}
 
 {% if on %}<div class="card-head" style="margin:4px 0 10px"><h2>{{ 'Buy another site' if sites else 'Buy a site' }}</h2><span class="right small muted">Company account {{ cash|money }}</span></div>
 {% if sites|length >= MOST %}<p class="muted">The company runs {{ MOST }} sites, which is the most it can.</p>{% else %}
-<div class="grid g3" style="margin-bottom:16px;align-items:stretch" id="ind-buy">
-{% for k in kinds %}<div class="card" data-kind="{{ k.key }}"><div class="card-head"><h2>{{ k.icon }} {{ k.name }}</h2><b class="right">{{ k.price|money }}</b></div>
+<div id="ind-buy">{% for title, what in (('Farms, sawmills and wells', kinds|rejectattr('factory')|list), ('Factories', kinds|selectattr('factory')|list)) %}<h3 style="margin:0 0 10px">{{ title }}</h3>
+<div class="grid g3" style="margin-bottom:18px;align-items:stretch">
+{% for k in what %}<div class="card" data-kind="{{ k.key }}"><div class="card-head"><h2>{{ k.icon }} {{ k.name }}</h2><b class="right">{{ k.price|money }}</b></div>
   <p class="small muted" style="margin:0 0 10px">{{ k.about }}</p>
-  <dl class="ind-facts small"><dt>Makes a game day</dt><dd>{% if k.goods|length == 1 %}{{ wt(k.goods[0].rate) }} of {{ k.goods[0].name|lower }}{% else %}{{ wt(k.goods|map(attribute='rate')|min) }} to {{ wt(k.goods|map(attribute='rate')|max) }}{% endif %}</dd>
-    <dt>Usually sells for</dt><dd>{{ k.day|money }}</dd><dt>Running costs</dt><dd>{{ k.cost|money }}</dd><dt>Pays for itself in</dt><dd>about {{ k.pays }} game days</dd></dl>
+  {% if k.factory %}{% for g in k.goods %}<div class="small" style="margin:0 0 8px">{{ g.icon }} <b>{{ g.name }}</b>, {{ wt(g.rate) }} a game day<div class="muted">from {% for u in g.uses %}{{ wt(u.day) }} of {{ u.name|lower }}{% if not loop.last %} and {% endif %}{% endfor %}</div></div>{% endfor %}
+    <dl class="ind-facts small"><dt>Usually adds</dt><dd>{{ k.day|money }} a game day</dd><dt>Running costs</dt><dd>{{ k.cost|money }}</dd><dt>Pays for itself in</dt><dd>about {{ k.pays }} game days</dd></dl>
+  {% else %}<dl class="ind-facts small"><dt>Makes a game day</dt><dd>{% if k.goods|length == 1 %}{{ wt(k.goods[0].rate) }} of {{ k.goods[0].name|lower }}{% else %}{{ wt(k.goods|map(attribute='rate')|min) }} to {{ wt(k.goods|map(attribute='rate')|max) }}{% endif %}</dd>
+    <dt>Usually sells for</dt><dd>{{ k.day|money }}</dd><dt>Running costs</dt><dd>{{ k.cost|money }}</dd><dt>Pays for itself in</dt><dd>about {{ k.pays }} game days</dd></dl>{% endif %}
   {% if can('owner') %}<form method="post" action="/industries/buy" class="ind-form ind-foot">{{ csrf() }}<input type="hidden" name="kind" value="{{ k.key }}">
-    {% if k.goods|length > 1 %}<div class="field"><label for="ind-good-{{ k.key }}">Grow</label><select id="ind-good-{{ k.key }}" name="good">{% for g in k.goods %}<option value="{{ g.key }}">{{ g.icon }} {{ g.name }}, {{ wt(g.rate) }}</option>{% endfor %}</select></div>{% endif %}
+    {% if k.goods|length > 1 %}<div class="field"><label for="ind-good-{{ k.key }}">{{ 'Make' if k.factory else 'Grow' }}</label><select id="ind-good-{{ k.key }}" name="good">{% for g in k.goods %}<option value="{{ g.key }}">{{ g.icon }} {{ g.name }}{% if not k.factory %}, {{ wt(g.rate) }}{% endif %}</option>{% endfor %}</select></div>{% endif %}
     <div class="field"><label for="ind-city-{{ k.key }}">City</label><select id="ind-city-{{ k.key }}" name="city" required><option value="">Pick a city</option>{{ city_options(k.cities) }}</select></div>
     <button class="btn primary"{% if cash < k.price %} disabled title="The company account doesn't have enough"{% else %} data-confirm="Buy a {{ k.name|lower }} for {{ k.price|money }}?"{% endif %}>Buy</button></form>{% endif %}</div>{% endfor %}
-</div>{% endif %}
-<p class="small muted">Sites work on the Owner's in-game clock, like the Cargo Market, so nothing is made while the game is closed. A yard holds about {{ YARD_DAYS }} game days of cargo without rent; when it's full, the site stops until some is sold or hauled off. Fruit and milk still spoil in real days. A site sells for {{ back }}% of what was paid.{% if not can('owner') %} Only the Owner can buy or sell one.{% endif %}</p>{% endif %}
+</div>{% endfor %}</div>{% endif %}
+<p class="small muted">Sites work on the Owner's in-game clock, like the Cargo Market, so nothing is made while the game is closed. A yard holds about {{ YARD_DAYS }} game days of cargo without rent; when it's full, the site stops until some is sold or hauled off. A factory uses the cargo in storage in its own city, the oldest first: what your farms there make, what you buy, or what's hauled in. Fruit and milk still spoil in real days. A site sells for {{ back }}% of what was paid.{% if not can('owner') %} Only the Owner can buy or sell one.{% endif %}</p>{% endif %}
 {% endblock %}

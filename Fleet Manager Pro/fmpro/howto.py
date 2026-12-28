@@ -632,12 +632,14 @@ GUIDES = {
         "Loads that start or end in bad weather earn hazard pay and XP, but are more likely to run late. The trip planner warns about them.",
     ],
     "industries": [
-        "The company's own farms, sawmills and oil wells make cargo every game day. It goes into each site's yard, which costs no rent.",
+        "The company's own farms, sawmills and oil wells make cargo every game day, and factories work it up. It goes into each site's yard, which costs no rent.",
         ("owner", "Pick a kind of site and a city, and press Buy. You can have one of each kind in a city, and ten sites in all."),
         ("admin", "Sell what's in a yard on the Cargo Market page, or press Where to haul it to see which city pays most. Drivers and the crew can haul it."),
+        "A factory turns cargo into something worth more, like wheat into flour. It uses what's in storage in its own city: what a farm there makes, or what you buy.",
+        ("admin", "Press Buy on a factory's card to get five game days of what it needs. Stop it when you'd rather sell or haul that cargo."),
         "A full yard stops the site until some of its cargo is gone. It still costs part of its running costs.",
         "Sites work on the Owner's in-game clock, so nothing is made while the game is closed. Fruit and milk still spoil in real days.",
-        ("admin", "A grain farm can grow something else. Nothing comes in for three game days after a switch."),
+        ("admin", "A grain farm can grow something else, and some factories can make something else. Nothing is made for three game days after a switch."),
         ("owner", "A site sells for 70% of what you paid. Empty its yard first."),
     ],
     "cargo_market": [

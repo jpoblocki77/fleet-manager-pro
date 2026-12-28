@@ -29,7 +29,7 @@
     {% if money.invested %}<tr><td>Investments</td><td class="num">{{ money.invested|money }}</td></tr>{% endif %}
     {% if money.rivals %}<tr><td>Shares in rivals</td><td class="num">{{ money.rivals|money }}</td></tr>{% endif %}
     {% if money.cargo %}<tr><td>Cargo in storage</td><td class="num">{{ money.cargo|money }}</td></tr>{% endif %}
-    {% if money.sites %}<tr><td>Farms, sawmills and wells</td><td class="num">{{ money.sites|money }}</td></tr>{% endif %}
+    {% if money.sites %}<tr><td>Farms, wells and factories</td><td class="num">{{ money.sites|money }}</td></tr>{% endif %}
     {% if money.invoices %}<tr><td>Unpaid invoices</td><td class="num">{{ money.invoices|money }}</td></tr>{% endif %}
     <tr><td><b>All together</b></td><td class="num"><b class="{{ 'neg' if money.position < 0 }}">{{ money.position|money }}</b></td></tr>
     <tr><td class="muted">You can file at</td><td class="num muted">{{ (-limit)|money }}</td></tr>

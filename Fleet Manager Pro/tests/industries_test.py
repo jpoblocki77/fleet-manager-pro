@@ -1,4 +1,4 @@
-"""Industries, step 1: farms, sawmills and wells that make cargo (industries.py): a throw-away company.
+"""Industries: farms, sawmills and wells that make cargo, and factories that work it up (industries.py): a throw-away company.
 
     python tests/industries_test.py
 """
@@ -89,7 +89,7 @@ def main():
         check(abs(lot("wheat") - rate) < 0.001, "and doesn't catch up")
         days(2)
         check(abs(lot("wheat") - 3 * rate) < 0.001 and db.val("SELECT COUNT(*) FROM cargo_lots") == 1, "two days at once, in the same heap")
-        room, sp = ind.yard("grain"), led("site costs")
+        room, sp = ind.yard("grain")["silo"], led("site costs")
         days(10)
         check(abs(lot("wheat") - room) < 0.01 and told("is full") == 1 and "Yard full" in page(), f"it stops at a full yard ({room} t) and says so once")
         days(1)
@@ -166,21 +166,106 @@ def main():
         check(ind.price("grain") == 100_000, "half price from Settings")
         db.set_setting("industries_price", "100")
 
+        print("Factories")
+        economy.post("adjustment", 5_000_000, "test money")
+        db.ex("DELETE FROM notifications")
+        usual, cm.price = cm.price, lambda k, d, s=None: float(cm.GOODS[k]["usual"])
+        have = lambda good: db.one("SELECT SUM(tons) t, SUM(tons*price) v, COUNT(*) n FROM cargo_lots WHERE good=?", (good,))  # noqa: E731
+        try:
+            fc = next(k for k, x in al.items() if x["game"] == "ats" and all(ind.stands(x, f) for f in ("mill", "foodplant", "press", "refinery")))
+            check(not ind.buy(boss, "refinery", none)[0] and not ind.buy(boss, "mill", fc, "cheese")[0], "only where the city keeps all its cargo, and only what it can make")
+            r = post("/industries/buy", {"kind": "mill", "city": fc})
+            m = db.one("SELECT * FROM industry_sites")
+            check(m and m["good"] == "flour" and "Needs wheat" in page(), "a flour mill, which needs wheat")
+            place = cm.places()[0]
+            check(cm.room(place, "silo") == ind.yard("mill")["silo"] and cm.room(place, "dry") == ind.yard("mill")["dry"], "its yard has room for wheat and for flour")
+            sp = led("site costs")
+            days(1)
+            check(lot("flour") == 0 and led("site costs") - sp == -480 and not told("ran out"), "without wheat it stands still, for 40% of its costs")
+            h = page(u="/cargo-market")
+            check(f'name="place" value="{place["id"]}"' in h, "wheat can be bought into its yard without renting storage")
+            r = post("/cargo-market/buy", {"good": "wheat", "place": place["id"], "tons": str(round(40 / .00045359237)), "to": "industries"})
+            check(r.headers["Location"].endswith("/industries") and abs(have("wheat")["t"] - 40) < .01, "bought from the factory's card, and back to it")
+            paid, t0 = have("wheat")["v"], cash()
+            days(1)
+            fl, w = have("flour"), have("wheat")
+            check(abs(fl["t"] - 30.3) < .001 and abs(w["t"] - 9.7) < .01, f"a day later {fl['t']:.1f} t of flour, out of as much wheat")
+            check(abs(fl["v"] + w["v"] - paid) < .05 and round(cash() - t0, 2) == -1200, "what the wheat had cost goes along to the flour; only the running costs are paid")
+            days(1)
+            check(abs(have("flour")["t"] - 40) < .01 and have("flour")["n"] == 1 and not have("wheat")["t"] and abs(have("flour")["v"] - paid) < .05, "the last of the wheat, in the same heap")
+            days(1)
+            check(told("ran out of wheat") == 1, "it says so when the wheat is gone")
+            days(1)
+            check(told("ran out of wheat") == 1, "once")
+            y, t0 = db.one("SELECT * FROM cargo_lots WHERE good='flour'"), led("cargo trading")
+            cm.sell(boss, y["id"], y["tons"])
+            check(abs(led("cargo trading") - t0 - (40 * 350 * .94 - paid)) < 1, "sold: the profit is what it brings less what the wheat cost")
+            check(ind.buy(boss, "grain", fc, "wheat")[0], "a wheat farm next door")
+            days(1)
+            check(abs(lot("flour") - 17.4) < .001 and not lot("wheat") and have("flour")["v"] == 0, "its wheat is ground the same day, and cost nothing")
+            check("Needs wheat" not in page(), "and the mill isn't shown as waiting for wheat")
+            days(3)
+            check(abs(lot("flour") - 4 * 17.4) < .001, "three days at once give as much as three days one by one")
+            r = post("/industries/stop", {"site": m["id"], "off": "1"})
+            days(1)
+            check(abs(lot("wheat") - 17.4) < .001 and "Start it again" in page() and not told("mill%full"), "stopped, it leaves the wheat alone")
+            post("/industries/stop", {"site": m["id"], "off": "0"})
+            days(1)
+            check(abs(lot("flour") - 4 * 17.4 - 30.3) < .001, "and it goes on where it was")
+            days(30)
+            check(abs(lot("flour") - ind.yard("mill")["dry"]) < .01 and told("mill%is full") == 1, "a full yard stops it")
+            check(not ind.sell(boss, m["id"])[0], "and it can't be sold like that")
+            d, dpost = bt.client(c.application)
+            dpost("/login", {"username": "mia", "password": "preview12"})
+            dpost("/industries/stop", {"site": m["id"], "off": "1"})
+            check(not db.val("SELECT off FROM industry_sites WHERE id=?", (m["id"],)) and "/industries/stop" not in page(d) and "/cargo-market/buy" not in page(d), "a driver can't stop it or buy for it")
+            for y in db.q("SELECT * FROM cargo_lots"):
+                cm.sell(boss, y["id"], y["tons"])
+            for y in db.q("SELECT * FROM industry_sites"):
+                assert ind.sell(boss, y["id"])[0]
+            check(not cm.places(), "sold, with nothing left behind")
+            assert ind.buy(boss, "foodplant", fc)[0]
+            pl = cm.places()[0]["id"]
+            cm.buy(boss, "flour", 20, pl)
+            days(1)
+            check(not lot("food") and abs(lot("flour") - 20) < .001 and "Needs vegetable oil" in page(), "a food plant needs both flour and vegetable oil")
+            cm.buy(boss, "vegoil", 5, pl)
+            days(1)
+            check(abs(lot("food") - 9) < .001 and abs(lot("flour") - 13.7) < .001 and abs(lot("vegoil") - 3.2) < .001, "then it makes packaged food")
+            sid = db.val("SELECT id FROM industry_sites")
+            check(ind.switch(boss, sid, "frozen")[0], "it can make frozen food instead")
+            cm.buy(boss, "meat", 19, pl)
+            days(4)
+            check(abs(lot("frozen") - 7.6) < .001 and abs(lot("meat") - 15.2) < .001, "after three days, with meat out of the same cold storage")
+            db.ex("UPDATE cargo_lots SET since=since-? WHERE good='meat'", (200 * 86400,))
+            days(1)
+            check(abs(lot("frozen") - 7.6) < .001, "what has gone bad isn't used")
+            cm.liquidate(), ind.liquidate()
+        finally:
+            cm.price = usual
+
         print("A pretend year, sold in the yard every other day")
         db.ex("DELETE FROM ledger WHERE category LIKE 'site%' OR category LIKE 'cargo%'")
         economy.post("adjustment", 9_000_000, "test money")
         for key, k_ in ind.SITES.items():
-            city = next(k for k, y in al.items() if y["stores"][k_["kind"]])
+            city = next(k for k, y in al.items() if ind.stands(y, key))
             assert ind.buy(boss, key, city)[0]
             sid, start, t0 = db.val("SELECT MAX(id) FROM industry_sites"), cash(), time.time()
             for _ in range(182):
+                if k_["factory"]:                        # two days of what it needs, at the market's price
+                    for g, t in ind.needs(key, k_["goods"][0]).items():
+                        s_ = cm.process()
+                        got = cm.buy(boss, g, min(2 * t, cm.offered(g, s_["day"], s_["seed"]) - cm.bought(g, s_["day"])), cm.places()[0]["id"], slack=.001)
+                        assert got[0], got
                 days(2)
-                for y in db.q("SELECT * FROM cargo_lots"):
+                for y in db.q("SELECT * FROM cargo_lots WHERE user_id IS NULL"):
                     cm.sell(boss, y["id"], y["tons"])
+            for y in db.q("SELECT * FROM cargo_lots"):
+                cm.sell(boss, y["id"], y["tons"])
             net = (cash() - start) / 364
             pay = ind.price(key) / net
             print(f"       {k_['name']}: {net:,.0f} a game day, pays for itself in {pay:.0f} game days ({time.time() - t0:.1f} s)")
-            check(60 < pay < 160, f"{k_['name']}: about 100 days")
+            check((45 < pay < 250) if k_["factory"] else (60 < pay < 160), f"{k_['name']}: about 100 days")
             assert ind.sell(boss, sid)[0]
     finally:
         try:

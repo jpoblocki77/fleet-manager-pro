@@ -356,10 +356,11 @@ def places():
     return db.q("SELECT * FROM cargo_storage ORDER BY city COLLATE NOCASE, id")
 
 
-def _place(pid, kind=None):
-    """The storage with that id; without one, the only one there is (of that kind). None when that isn't clear."""
+def _place(pid, kind=None, yards=False):
+    """The storage with that id; without one, the only one there is (of that kind; yards: the company's own count too).
+    None when that isn't clear."""
     if pid in (None, ""):
-        got = [p for p in places() if not kind or p[kind]]
+        got = [p for p in places() if not kind or (room(p, kind) if yards else p[kind])]
         return got[0] if len(got) == 1 else None
     return db.one("SELECT * FROM cargo_storage WHERE id=?", (int(pid),)) if str(pid).isdecimal() and len(str(pid)) < 13 else None
 
@@ -409,9 +410,9 @@ def buy(uid, key, tons, place=None, slack=0.0, city=None):
         left = round(offered(key, s["day"], s["seed"]) - bought(key, s["day"]), 6)
         if n > left + slack or left <= 0:
             return False, f"The market has only {_wt(left)} of {g['name'].lower()} left today." if left > 0 else f"No {g['name'].lower()} left today. Look again tomorrow, in the game."
-        at = _place(place, g["kind"])
+        at = _place(place, g["kind"], True)
         if not at:
-            return False, "Pick the city to store it in." if s[g["kind"]] else f"Rent {KIND_NAMES[g['kind']].lower()} first."
+            return False, "Pick the city to store it in." if any(room(p, g["kind"]) for p in places()) else f"Rent {KIND_NAMES[g['kind']].lower()} first."
         if src and (src["game"] != at["game"] or src["city_id"] == at["city_id"]):
             return False, f"{src['city']} and {at['city']} aren't in the same game." if src["game"] != at["game"] else f"The cargo is already in {at['city']}. Buy it on the market instead, no hauling needed."
         free = round(room(at, g["kind"]) - used(g["kind"], at["id"]) - coming(g["kind"], at["id"]), 6)
@@ -925,6 +926,7 @@ def page():
     for p in here:
         p["label"] = p["city"] + (f", {p['region']}" if p["region"] else "")
         p["rooms"] = [{"kind": k, "name": KIND_NAMES[k], "icon": KIND_ICONS[k], "who": p[KEEPER[k]], "units": p[k], "room": room(p, k), "yard": round(room(p, k) - p[k] * ROOM, 6), "used": used(k, p["id"]), "rent": RENT[k]} for k in RENT]
+        p["has"] = {r["kind"]: r["room"] for r in p["rooms"]}
         p["left"] = {k: round(room(p, k) - used(k, p["id"]) - coming(k, p["id"]), 6) for k in RENT}
         for r in p["rooms"]:
             r["coming"], r["going"] = coming(r["kind"], p["id"], 0), coming(r["kind"], p["id"], 1)
@@ -962,4 +964,4 @@ def act_view(what):
                 else send(uid, int(ref), _typed(f.get("tons")), f.get("city", ""), slack) if what == "send" else make_loads(uid, int(ref))[:2] if what == "loads" else sell_back(uid, int(ref)) if what == "back"
                 else rent(uid, f.get("kind", ""), f.get("city") or "?") if what == "rent" else give_up(uid, f.get("kind", ""), f.get("place") or "?"))
     flash(text, "success" if ok else "error")
-    return redirect(url_for("cargomarket.page"))
+    return redirect(url_for("industries.page" if f.get("to") == "industries" else "cargomarket.page"))
