@@ -89,6 +89,7 @@
     <tr><td>Freight revenue</td><td class="num">{{ r.jt.revenue|money(2) }}</td><td style="padding-left:24px">Damage-free loads</td><td class="num">{{ r.jt.clean }} of {{ r.jt.loads }}</td></tr>
     <tr><td>Fuel on loads</td><td class="num">{{ r.jt.fuel|money(2) }}</td><td style="padding-left:24px">On time</td><td class="num">{% if r.jt.timed %}{{ r.jt.on_time }} of {{ r.jt.timed }}{% else %}—{% endif %}</td></tr>
     <tr><td>Tolls</td><td class="num">{{ r.jt.tolls|money(2) }}</td><td style="padding-left:24px">Fines</td><td class="num">{{ r.jt.fines|money(2) }}</td></tr>
+    {% if r.crew %}<tr id="crew-line"><td>Crew loads (extra)</td><td class="num">{{ r.crew.loads }}</td><td style="padding-left:24px">Crew, after its costs</td><td class="num">{{ r.crew.net|money(2) }}</td></tr>{% endif %}
   </table>
 
   <footer>Made by Fleet Manager Pro on {{ r.made|dt('%b %d, %Y %H:%M') }}. Profit is income minus expenses, leaving out starting capital and loans taken.</footer>

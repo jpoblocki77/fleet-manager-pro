@@ -140,6 +140,7 @@ TABLES = {
     "crew": (SKIP, {}),                             # they stay behind, like the mechanics
     "crew_pool": (SKIP, {}),
     "crew_trips": (SKIP, {}),
+    "crew_wages": (SKIP, {}),
     "mechanic_pool": (SKIP, {}),
     "mechanics": (SKIP, {}),
     "medical_exams": (MERGE, {"user_id": U}),

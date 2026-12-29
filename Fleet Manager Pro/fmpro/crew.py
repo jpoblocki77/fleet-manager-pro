@@ -10,17 +10,17 @@ They aren't members (no login, no Logbook, no leaderboard) and not the drivers h
   runs up while the crew is off in Settings.
 
 * They find loads by themselves (crewtrips.py). Trouble on the road, courses, mood, quitting and rivals' offers are in
-  crewlife.py.
+  crewlife.py. How they're doing (the Fleet Map, results, the daily summary) is in crewreport.py.
 
 A truck that's sold, returned or given to a member is taken off its crew driver by tidy()."""
 import logging
 import random
 import time
 
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, url_for
 
-from . import bank, crewlife, crewtrips, db
-from .auth import game_sql, login_required, user
+from . import bank, crewlife, crewreport, crewtrips, db
+from .auth import can, game_scope, game_sql, login_required, user
 
 log = logging.getLogger("fmpro.crew")
 bp = Blueprint("crew", __name__)
@@ -46,6 +46,7 @@ STRENGTHS = {"long": "Long trips", "tank": "Tankers", "cold": "Cold cargo", "car
 def init():
     db.conn().executescript(SCHEMA)
     crewtrips.init()
+    crewreport.init()
     db.conn().commit()
 
 
@@ -206,6 +207,7 @@ def _pay(d, now, last=False):
     if weeks and not last:
         crewlife.week(d, weeks)
     if weeks:
+        crewreport.paid(d, amount, d["paid_to"], d["paid_to"] + weeks * WEEK)
         db.update("crew", d["id"], paid_to=d["paid_to"] + weeks * WEEK)
         economy.post("crew wages", -amount, f"{d['name']}, " + ("last days" if last else "1 week" if weeks == 1 else f"{weeks} weeks"))
     return amount
@@ -236,6 +238,7 @@ def process(now=None):
         for d in drivers():
             _pay(d, now)
     crewlife.process(now)
+    crewreport.daily(now)
 
 
 # ------------------------------------------------------------------------------------------------ page
@@ -257,10 +260,22 @@ def page():
         r["feel"], r["why"] = crewlife.feel(r)
         r["train"] = crewlife.price(r["skill"]) if r["skill"] < crewlife.TOP and not r["course"] else 0
     boss = user()["role"] in ("owner", "admin") and on()
-    everyone = drivers()
+    everyone, see = drivers(), can("dispatcher")
+    days = 30 if request.args.get("days") == "30" else 7
+    result = crewreport.total(time.time() - days * DAY, time.time() + 1) if see else None
     return render_template("crew.html", rows=rows, on=on(), pool=pool() if boss else [], trucks=free_trucks() if boss else [], homes=terminals.open_terminals(),
                            total=len(everyone), room=room(), wages=sum(d["wage"] for d in everyone), idle=sum(1 for d in everyone if not d["truck_id"]), made=sum(crewtrips.made(d["id"]) for d in everyone), trips=crewtrips.recent(ROWS), now=time.time(),
-                           SKILLS=SKILLS, STRENGTHS=STRENGTHS, PER_TERMINAL=PER_TERMINAL, MOST=MOST, WHAT=crewlife.WHAT, COURSE=crewlife.COURSE, LATE=crewlife.LATE)
+                           result=result, days=days, poor=crewreport.poor_trucks(game=game_scope()) if see and on() else [], SKILLS=SKILLS, STRENGTHS=STRENGTHS, PER_TERMINAL=PER_TERMINAL, MOST=MOST, WHAT=crewlife.WHAT, COURSE=crewlife.COURSE, LATE=crewlife.LATE)
+
+
+@bp.route("/crew/map")
+@login_required
+def map_view():
+    """The crew's trucks for the Fleet Map (every 30 seconds while it's open)."""
+    game = request.args.get("game")
+    if game not in ("ats", "ets2"):
+        game = game_scope() or db.setting("default_game", "ats")
+    return jsonify(crew=crewreport.on_map(game))
 
 
 @bp.route("/crew/<any(hire, truck, take, leave, train, raise, match):what>", methods=["POST"])

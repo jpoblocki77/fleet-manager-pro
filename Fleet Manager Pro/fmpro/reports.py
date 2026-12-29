@@ -208,12 +208,13 @@ def month_report(key):
     ps, pe, plabel = month_bounds(prev_month(key))
     plt, pjt = ledger_totals(ps, pe), job_totals(ps, pe)
     unit, per = _units()
+    from . import crewreport
     return {"key": key, "label": label, "start": start, "end": end, "lt": lt, "jt": jt, "unit": unit,
             "dist": jt["km"] / per, "prev": {"label": plabel, "lt": plt, "jt": pjt, "dist": pjt["km"] / per},
             "drivers": top(start, end, "drivers"), "trucks": top(start, end, "trucks"), "cargo": top(start, end, "cargo"),
             "lanes": top(start, end, "lanes"), "budgets": budget_status(start, end, lt),
             "targets": target_status(start, end, jt, lt), "current": key == month_key(),
-            "split": market_split(start, end)}
+            "split": market_split(start, end), "crew": crewreport.total(start, end)}
 
 
 def _rows(key):
@@ -235,6 +236,10 @@ def _rows(key):
                     ["Quick jobs (the game's trucks)", sp["quick"]["loads"], round(sp["quick"]["dist"], 1),
                      round(sp["quick"]["profit"], 2), round(sp["quick"]["per"], 2)]]
         summary = summary[:-2] + split + summary[-2:]           # before the income by category
+    if r["crew"]:
+        c = r["crew"]
+        summary = summary[:-2] + [[], ["Crew (not in the loads above)", ""], ["Crew loads", c["loads"]], ["Paid", c["pay"]], ["Fuel", c["fuel"]], ["Repairs and fines", c["trouble"]],
+                                  ["Wages for these days", c["wage"]], ["Left over", c["net"]]] + summary[-2:]
     summary += [[x["category"], round(x["total"], 2)] for x in lt["income"]]
     summary += [[], ["Expenses by category", ""]] + [[x["category"], round(-x["total"], 2)] for x in lt["expense"]]
     if r["budgets"]:
@@ -259,7 +264,9 @@ def _rows(key):
                           u.display_name driver FROM jobs j LEFT JOIN users u ON u.id=j.user_id WHERE j.status='delivered'
                           AND COALESCE(j.finished_at, j.started_at)>=? AND COALESCE(j.finished_at, j.started_at)<? ORDER BY t""",  # nosec B608
                       (r["start"], r["end"]))]
-    return [("Summary", summary), ("Ledger", ledger), ("Jobs", jobs)]
+    crew = [("Crew", [["Driver", "Loads", f"Distance ({unit})", "Paid", "Fuel", "Repairs and fines", "Wages", "Left over"]] + [
+        [d["name"], d["loads"], round(d["km"] / per, 1), round(d["pay"], 2), round(d["fuel"], 2), round(d["trouble"], 2), round(d["wage"], 2), d["net"]] for d in r["crew"]["drivers"]])] if r["crew"] else []
+    return [("Summary", summary), ("Ledger", ledger), ("Jobs", jobs)] + crew
 
 
 def to_csv(key):
@@ -386,6 +393,10 @@ def digest(days=7, now=None):
     lane = top(start, end, "lanes", 1)
     if lane and lane[0]["profit"]:
         lines.append(f"🛣️ Best lane: {lane[0]['name']} ({money_txt(lane[0]['profit'])})")
+    from . import crewreport
+    crew = crewreport.total(start, end, end)
+    if crew:
+        lines.append(f"👷 Crew: {crew['loads']} load{'s' if crew['loads'] != 1 else ''} more, {money_txt(crew['net'])} after fuel, trouble and wages")
     if jt["fines"]:
         lines.append(f"🚔 Fines: {money_txt(jt['fines'])}")
     lines += records(start, end)

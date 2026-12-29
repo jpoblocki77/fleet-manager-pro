@@ -109,6 +109,8 @@ def trucks(now=None, game=None):
     spent, planned, down, leases, hired = _upkeep("truck", since), _planned(), _down("truck", since, now), _leases("leases", "truck_id"), _hired_plates()
     garage = {r["id"]: (r["upkeep_per_week"] or 0) / max(1, r["n"]) for r in db.q(
         "SELECT g.id, g.upkeep_per_week, (SELECT COUNT(*) FROM trucks WHERE garage_id=g.id AND status='active') n FROM garages g")}
+    going = {r["truck_id"] for r in db.q("SELECT truck_id FROM crew_trips WHERE status='going'")}
+    crew = {r["truck_id"]: r["name"] for r in db.q("SELECT truck_id, name FROM crew WHERE left_at IS NULL AND truck_id IS NOT NULL")}
     out = []
     for t in maint_plans.fleet()["truck"].values():
         tgame = t["game"] or "ats"
@@ -134,7 +136,7 @@ def trucks(now=None, game=None):
              "revenue": p["revenue"], "running": running, "upkeep": upkeep, "lease_paid": leased, "fixed": fixed * days / 7,
              "profit": margin - upkeep - leased - fixed * days / 7, "year": year, "ahead": ahead, "fall": fall, "after": ahead - fall,
              "value": value, "lease": lease, "down": lost_days, "lost": max(0.0, margin) / max(1.0, days - lost_days) * lost_days,
-             "repair": value["repair"] if value else None, "driver": t["assigned_user_id"]}
+             "repair": value["repair"] if value else None, "driver": t["assigned_user_id"], "crew": crew.get(t["id"]), "going": t["id"] in going, "own": p["own_loads"]}
         r["verdict"], r["why"] = _judge_truck(r, t, signs.get(t["id"]), worn, part, (t["plate"] or "").replace(" ", "").upper() in hired)
         out.append(r)
     out.sort(key=lambda r: (RANK[r["verdict"]], r["after"]))
@@ -145,12 +147,14 @@ def _judge_truck(r, t, sign, worn, part, hired):
     from . import fleetplus, units
     if hired:
         return "hired", "One of the game's hired drivers uses it, and their loads aren't in your logbook. Insights shows what they earn."
+    if r["own"] and r["after"] < 0:
+        return "early", f"{r['own']} of its {r['loads']} loads {'was' if r['own'] == 1 else 'were'} your own cargo, which pays no freight. What the cargo made isn't in these figures, so there's no advice."
     must_fix = worn >= fleetplus.WEAR_DUE
     fix = f"Its {part} is {worn * 100:.0f}% worn; a roadside inspection takes it off the road from {fleetplus.WEAR_DUE * 100:.0f}%."
-    if not r["loads"] and r["days"] >= UNUSED_DAYS:
+    if not r["loads"] and r["days"] >= UNUSED_DAYS and not r["going"]:
         cost = r["year"]["fixed"] + r["year"]["lease"]
         text = f"No loads in the last {r['days']:.0f} days." + (f" Standing still costs {_money(cost)} a year." if cost >= 1 else "")
-        return "unused", text + (" Return it, or put it to work." if r["lease"] else " Sell it, or put it to work." if r["driver"] else " Give it a driver, or sell it.")
+        return "unused", text + (" Return it, or put it to work." if r["lease"] else f" {r['crew']} from the crew has it: see why they aren't driving, or sell it." if r["crew"] else " Sell it, or put it to work." if r["driver"] else " Give it a driver, or sell it.")
     if r["loads"] < MIN_LOADS or r["days"] < MIN_DAYS:
         if must_fix:
             return "repair", fix

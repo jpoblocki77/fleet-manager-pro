@@ -602,6 +602,9 @@ GUIDES = {
         ("admin", "Course sends a driver away for three days. They come back one level better, with a higher wage."),
         ("admin", "Look at how they feel under their name. Low pay, no truck and no days off make them unhappy; a raise helps. Someone who wants to leave says so a week before."),
         ("admin", "A rival may offer a good driver more money. You have four days to match it. Without that they may go, though a happy driver often stays."),
+        "The Fleet Map shows where each truck is on its trip, in blue. Reports has a Crew part with what every driver left that month.",
+        ("dispatcher", "How they're doing shows who makes money after fuel, trouble and wages, over 7 or 30 days, and names a truck that isn't worth keeping. The Profit Planner has the full sum."),
+        ("admin", "Every morning you get a short summary of the crew's last day. Turn it off in Settings, Recruitment."),
         ("admin", "Wages are paid every seven days from the day they were hired. Letting someone go pays the days since their last payday."),
     ],
     "shop": [

@@ -79,7 +79,7 @@
       <td class="num">{{ rate(gr.per_driver, 0) }}</td><td class="num">{{ rate(gr.per) }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}</div>
 
 <h2 class="section-title" id="truck-pnl">Profit and loss per truck</h2>
-<div class="card flush" style="margin-bottom:16px"><div class="card-head pad"><h2>Every cost, per truck</h2><span class="right small muted">{{ periods[period][0] }} · fuel (loaded and empty), tolls, fines, driver pay, repairs, lease</span></div>
+<div class="card flush" style="margin-bottom:16px"><div class="card-head pad"><h2>Every cost, per truck</h2><span class="right small muted">{{ periods[period][0] }} · fuel (loaded and empty), tolls, fines, driver pay, repairs, lease · the crew's loads and wages count too</span></div>
   <div class="table-wrap"><table><thead><tr><th>Truck</th><th class="num">Loads</th><th class="num">Distance</th><th class="num">Revenue</th><th class="num">Costs</th><th class="num">Profit</th>
     <th class="num">Cost / {{ unit }}</th><th class="num">Profit / {{ unit }}</th></tr></thead><tbody>
   {% for t in pnl if t.loads or t.cost %}<tr><td><a href="/fleet/truck/{{ t.id }}#truck-pnl">{{ t.brand }} {{ t.model }}</a> <span class="small faint">{{ t.plate }}</span>{% if t.status in ('sold', 'returned') %} <span class="badge">{{ t.status }}</span>{% endif %}</td>

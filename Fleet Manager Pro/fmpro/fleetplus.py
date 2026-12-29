@@ -80,24 +80,27 @@ def fleet_pnl(since=0, truck_id=None):
     empty = {r["t"]: r for r in db.q("""SELECT truck_id t, SUM(km) km, SUM(litres) l FROM empty_driving WHERE day >= ?
                                          GROUP BY truck_id""", (day0,))}
     lease = _lease_costs(since)
+    from . import crewreport
+    crew = crewreport.by_truck(since, time.time() + 1)        # the crew's loads aren't in the logbook
     price = _fuel_price()
     out = []
     for t in trucks:
         j = jobs.get(t["id"]) or {}
-        e = empty.get(t["id"]) or {}
-        costs = [("Fuel on loads", j.get("fuel") or 0), ("Fuel driving empty", (e.get("l") or 0) * price),
-                 ("Tolls", j.get("tolls") or 0), ("Fines", j.get("fines") or 0), ("Ferries and trains", j.get("ferry") or 0),
-                 ("Driver pay", j.get("pay") or 0), ("Repairs and services", upkeep.get(t["id"], 0)),
+        e, c = empty.get(t["id"]) or {}, crew.get(t["id"]) or {}
+        costs = [("Fuel on loads", (j.get("fuel") or 0) + c.get("fuel", 0)), ("Fuel driving empty", (e.get("l") or 0) * price),
+                 ("Tolls", j.get("tolls") or 0), ("Fines", (j.get("fines") or 0) + c.get("fines", 0)), ("Ferries and trains", j.get("ferry") or 0),
+                 ("Driver pay", (j.get("pay") or 0) + c.get("wage", 0)), ("Breakdowns on the road", c.get("repairs", 0)), ("Repairs and services", upkeep.get(t["id"], 0)),
                  ("Lease", lease.get(t["id"], 0))]
         costs = [(k, round(v, 2)) for k, v in costs]
-        revenue = round(j.get("revenue") or 0, 2)
+        revenue = round((j.get("revenue") or 0) + c.get("pay", 0), 2)
         if not truck_id and not revenue and not any(v for _k, v in costs) and t["status"] in ("sold", "returned"):
             continue
         cost = round(sum(v for _k, v in costs), 2)
-        km = (j.get("km") or 0) + (e.get("km") or 0)
+        loaded, bare = (j.get("km") or 0) + c.get("km", 0) - c.get("empty", 0), (e.get("km") or 0) + c.get("empty", 0)
+        km = loaded + bare
         per = (lambda v: v / km) if km > 0 else (lambda v: None)
-        out.append(dict(t, loads=j.get("n") or 0, km=round(km, 1), loaded_km=round(j.get("km") or 0, 1),
-                        empty_km=round(e.get("km") or 0, 1), revenue=revenue, costs=costs, cost=cost,
+        out.append(dict(t, loads=(j.get("n") or 0) + c.get("loads", 0), crew_loads=c.get("loads", 0), own_loads=c.get("own", 0), km=round(km, 1), loaded_km=round(loaded, 1),
+                        empty_km=round(bare, 1), revenue=revenue, costs=costs, cost=cost,
                         profit=round(revenue - cost, 2),
                         per_km={"revenue": per(revenue), "cost": per(cost), "profit": per(revenue - cost)},
                         payback=((revenue - cost) / t["purchase_price"]) if t["purchase_price"] else None))
@@ -188,13 +191,15 @@ def truck_outlook(truck_id):
 
 # ------------------------------------------------------------------------------------------- service reminders
 def _km_per_day(now):
-    """Kilometres per day per truck over the last 30 days (loads plus driving empty)."""
+    """Kilometres per day per truck over the last 30 days (loads, driving empty and the crew)."""
     out = {}
     for r in db.q(f"""SELECT j.truck_id t, SUM({KM}) km FROM jobs j WHERE j.status='delivered' AND j.truck_id IS NOT NULL
                       AND {WHEN} >= ? GROUP BY j.truck_id""", (now - 30 * DAY,)):  # nosec B608
         out[r["t"]] = (r["km"] or 0) / 30
     day0 = time.strftime("%Y-%m-%d", time.localtime(now - 30 * DAY))
     for r in db.q("SELECT truck_id t, SUM(km) km FROM empty_driving WHERE day >= ? GROUP BY truck_id", (day0,)):
+        out[r["t"]] = out.get(r["t"], 0) + (r["km"] or 0) / 30
+    for r in db.q("SELECT truck_id t, SUM(km) km FROM crew_trips WHERE status!='going' AND done_at>=? GROUP BY truck_id", (now - 30 * DAY,)):
         out[r["t"]] = out.get(r["t"], 0) + (r["km"] or 0) / 30
     return out
 

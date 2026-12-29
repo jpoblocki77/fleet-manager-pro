@@ -3,7 +3,7 @@
 {% block title %}Crew{% endblock %}
 {% macro skill(n) %}<span aria-hidden="true">{{ '★' * n }}{{ '☆' * (5 - n) }}</span> <span class="small muted">{{ SKILLS[n] }}</span>{% endmacro %}
 {% block content %}
-<div class="page-head"><div><h1>Crew</h1><p>Computer-run drivers for the trucks nobody drives. They work for the company and are paid every week. They aren't members, and they're separate from the drivers you hired in the game.</p></div></div>
+<div class="page-head"><div><h1>Crew</h1><p>Computer-run drivers for the trucks nobody drives. They work for the company and are paid every week. They aren't members, and they're separate from the drivers you hired in the game.</p></div>{% if on and rows %}<div class="actions"><a class="btn" href="/map">See them on the map</a></div>{% endif %}</div>
 {% if not on %}<div class="card" style="margin-bottom:16px" id="crew-off"><p style="margin:0">The crew is off. {% if can('admin') %}Turn it on in <a href="/settings?tab=recruitment">Settings, Recruitment</a>.{% else %}The Owner or a Manager can turn it on in Settings.{% endif %}{% if rows %} Nobody is paid while it's off.{% endif %}</p></div>{% endif %}
 {% if on or rows %}
 <div class="grid g4" style="gap:16px;margin-bottom:16px">
@@ -44,6 +44,14 @@
   {% elif can('admin') and on and idle and not homes %}<p class="small muted" style="padding:0 18px 14px;margin:8px 0 0">Crew drivers work from a terminal. <a href="/terminals">Open one</a> first.</p>{% endif %}
 </div>
 {% endif %}
+{% if result %}<div class="card flush" id="crew-results" style="margin-bottom:16px"><div class="card-head pad"><h2>How they're doing</h2>
+  <span class="right seg">{% for n in (7, 30) %}<a class="{{ 'on' if days == n }}" href="/crew?days={{ n }}#crew-results">{{ n }} days</a>{% endfor %}</span></div>
+  {% for t in poor %}<p class="crew-poor" style="margin:0;padding:0 18px 10px"><span class="badge bad">{{ t.advice }}</span> <a href="/fleet/truck/{{ t.id }}"><b>{{ t.name }}</b></a> <span class="small muted">{{ t.why }}</span></p>{% endfor %}
+  <div class="table-wrap"><table><thead><tr><th>Driver</th><th class="num">Left over</th><th class="num">Loads</th><th class="num">Paid</th><th class="num">Fuel</th><th class="num">Repairs and fines</th><th class="num">Wages</th></tr></thead><tbody>
+  {% for d in result.drivers %}<tr><td><b>{{ d.name }}</b>{% if not d.here %} <span class="badge">left</span>{% endif %}{% if d.own %}<div class="small muted">{{ d.own }} load{{ '' if d.own == 1 else 's' }} of your own cargo, which pays no freight</div>{% endif %}</td>
+    <td class="num"><b class="{{ 'neg' if d.net < 0 else 'pos' }}">{{ d.net|money }}</b></td><td class="num">{{ d.loads }}</td><td class="num">{{ d.pay|money }}</td><td class="num">{{ d.fuel|money }}</td><td class="num">{% if d.trouble %}{{ d.trouble|money }}{% else %}—{% endif %}</td><td class="num">{{ d.wage|money }}</td></tr>{% endfor %}
+  <tr><td><b>All together</b></td><td class="num"><b class="{{ 'neg' if result.net < 0 else 'pos' }}">{{ result.net|money }}</b></td><td class="num">{{ result.loads }}</td><td class="num">{{ result.pay|money }}</td><td class="num">{{ result.fuel|money }}</td><td class="num">{% if result.trouble %}{{ result.trouble|money }}{% else %}—{% endif %}</td><td class="num">{{ result.wage|money }}</td></tr></tbody></table></div>
+  <p class="small muted" style="padding:0 18px 14px;margin:8px 0 0">Wages are counted by the day, and contract bonuses aren't in here. A truck's insurance, lease and services are in the <a href="/profit-planner">Profit Planner</a>.</p></div>{% endif %}
 {% if trips %}<div class="card flush" id="crew-trips" style="margin-bottom:16px"><div class="card-head pad"><h2>Latest loads</h2></div>
   <div class="table-wrap"><table><thead><tr><th>Arrived</th><th>Driver</th><th>Load</th><th class="num">Distance</th><th class="num">Paid</th><th class="num">Fuel</th><th class="num">Repairs and fines</th></tr></thead><tbody>
   {% for t in trips %}<tr><td style="white-space:nowrap">{{ t.done_at|dt('%b %d, %H:%M') }}</td><td>{{ t.name }}</td><td>{{ t.cargo }}<div class="small muted">{{ t.src }} → {{ t.dst }}{% if t.status == 'dropped' %}, given back{% endif %}</div>{% if t.happened %}<div class="small neg">{{ WHAT[t.trouble] }}: {{ t.why }}{% if t.late and t.trouble != 'late' %}, and arrived late{% endif %}</div>{% endif %}</td>

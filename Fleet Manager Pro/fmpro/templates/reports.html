@@ -47,6 +47,14 @@
   </tbody></table>
   <p class="small muted">A quick job's truck is the game's: it costs nothing to keep, so its loads are shown apart from your own trucks'.</p>
   {% endif %}
+  {% if r.crew %}{% set c = r.crew %}
+  <h3 style="margin-top:12px">Crew</h3>
+  <table id="crew-month"><thead><tr><th></th><th class="num">Left over</th><th class="num">Loads</th><th class="num">Paid</th><th class="num">Costs</th></tr></thead><tbody>
+    {% for d in c.drivers %}<tr><td>{{ d.name }}</td><td class="num {{ 'neg' if d.net < 0 }}">{{ d.net|money }}</td><td class="num">{{ d.loads }}</td><td class="num">{{ d.pay|money }}</td><td class="num">{{ (d.fuel + d.trouble + d.wage)|money }}</td></tr>{% endfor %}
+    <tr><td><b>All together</b></td><td class="num {{ 'neg' if c.net < 0 }}"><b>{{ c.net|money }}</b></td><td class="num">{{ c.loads }}</td><td class="num">{{ c.pay|money }}</td><td class="num">{{ (c.fuel + c.trouble + c.wage)|money }}</td></tr>
+  </tbody></table>
+  <p class="small muted">Costs are fuel, trouble on the road and wages for the days of this month. The books show wages on payday. These loads aren't in the figures above, but their money is in the month's profit.{% if c.own %} Your own cargo pays no freight: {{ c.own }} of the loads.{% endif %}</p>
+  {% endif %}
   {% for title, rows in [('Top drivers', r.drivers), ('Top trucks', r.trucks), ('Best lanes', r.lanes)] %}{% if rows %}
   <h3 style="margin-top:12px">{{ title }}</h3><table><tbody>{% for x in rows %}<tr><td>{{ x.name }}</td><td class="num small muted">{{ x.loads }} loads</td><td class="num">{{ (x.profit or 0)|money }}</td></tr>{% endfor %}</tbody></table>
   {% endif %}{% endfor %}

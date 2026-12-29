@@ -30,6 +30,8 @@
         {% if plan_fuel.states|length > 1 %}{% set dear = plan_fuel.states|max(attribute='price') %}<p class="small" style="margin:4px 0 0">Cheapest: fill up in <b>{{ plan_fuel.cheapest.state }}</b>{% if plan_fuel.cheapest.near %}, around {{ plan_fuel.cheapest.near }}{% endif %}{% if dear.price > plan_fuel.cheapest.price %}: {{ U.price_val(dear.price - plan_fuel.cheapest.price, ('imperial' if gal else 'metric'))|money(2) }} a {{ 'gallon' if gal else 'litre' }} less than in {{ dear.state }}{% endif %}.</p>{% endif %}
         <div id="plan-tank-box">{% include "_plan_tank.html" %}</div></div>{% endif %}</div>{% endif %}
     <div class="card"><div class="card-head"><h2>On the road</h2><span class="right badge" id="count">0</span></div><div id="list" class="stack"></div></div>
+    <div class="card" id="crew-card" hidden><div class="card-head"><h2>Crew</h2><span class="right badge" id="crew-count">0</span></div><div id="crew-list" class="stack"></div>
+      <p class="small muted" style="margin:8px 0 0">Computer-run drivers, in blue. They're drawn on the straight line between their cities, not on the road. <a href="/crew">Open Crew</a></p></div>
     <div class="card"><h2>Map knowledge</h2><dl class="kv small"><dt>Road driven</dt><dd id="k-roads">—</dd><dt>Places visited</dt><dd id="k-places">—</dd></dl>
       <p class="small muted">Roads and exact city positions are learned as your drivers drive: the map fills in the more you haul.</p></div>
     <div class="card" id="explored"><div class="card-head"><h2>Explored</h2>
@@ -67,6 +69,26 @@ function terminalPins() {      // branch offices: a pin per terminal, sized by i
     labels: [{ x: p[0], z: p[1], r: Math.min(12, 5 + t.trucks), color: t.colour,
                text: "🏢 " + t.name + " · " + t.trucks + " truck" + (t.trucks === 1 ? "" : "s") + (t.net === null ? "" : " · " + FMP.money(t.net)) }] }; }).filter(Boolean);
 }
+let crewNow = [];
+function crewTrails() {        // the way each crew truck still has to go
+  return crewNow.filter(c => c.way).map(c => ({ color: "rgba(77,143,224,.55)", dash: true, points: [{ x: c.x, z: c.z }].concat(c.way) }));
+}
+function crewTick() {
+  FMP.get("/crew/map?game=" + GAME).then(d => {
+    crewNow = d.crew;
+    document.getElementById("crew-card").hidden = !crewNow.length;
+    document.getElementById("crew-count").textContent = crewNow.filter(c => c.state === "driving").length;
+    document.getElementById("crew-list").replaceChildren(...crewNow.map(c => {
+      const row = document.createElement("div");
+      row.innerHTML = `<b>${FMP.esc(c.name)}</b> <span class="small muted">${FMP.esc(c.truck)}</span>`
+        + (c.state === "driving" ? `<div class="small">${FMP.esc(c.cargo)}: ${FMP.esc(c.src)} → ${FMP.esc(c.dst)}</div><div class="bar" style="margin:4px 0"><i style="width:${Math.round(c.part * 100)}%"></i></div>` : "")
+        + `<div class="small muted">${FMP.esc(c.text)}</div>` + (c.trouble ? `<div class="small neg">${FMP.esc(c.trouble)}</div>` : "");
+      if (c.way) { row.style.cursor = "pointer"; row.onclick = () => map.focus(c.id); }
+      return row;
+    }));
+    tick();
+  }).catch(() => {});
+}
 const map = FMP.WorldMap(document.getElementById("map"));
 const bg = { lines: [], regions: [], cities: [], roads: [], places: [] };
 document.getElementById("fit").onclick = () => map.refit();
@@ -100,8 +122,9 @@ function learned() {
 function tick() {
   FMP.get("/api/live/all?game=" + GAME).then(d => {
     const trails = d.drivers.map(x => ({ color: x.user.color, points: x.trail.concat([{ x: x.x, z: x.z }]) }));
-    const markers = d.drivers.map(x => ({ id: x.user.id, x: x.x, z: x.z, heading: x.heading, color: x.user.color, label: x.user.display_name }));
-    map.set(trails.concat(planTrails(), terminalPins()), markers);
+    const markers = d.drivers.map(x => ({ id: x.user.id, x: x.x, z: x.z, heading: x.heading, color: x.user.color, label: x.user.display_name }))
+      .concat(crewNow.filter(c => c.way).map(c => ({ id: c.id, x: c.x, z: c.z, heading: c.heading, color: "#4d8fe0", label: c.name })));
+    map.set(trails.concat(crewTrails(), planTrails(), terminalPins()), markers);
     document.getElementById("count").textContent = d.drivers.length;
     document.getElementById("list").innerHTML = d.drivers.length ? d.drivers.map(x => `
       <div style="cursor:pointer" onclick="map.focus(${x.user.id})"><div class="who"><span class="avatar sm" style="background:${FMP.esc(x.user.color)}">${FMP.esc(x.user.display_name[0])}</span><b>${FMP.esc(x.user.display_name)}</b>
@@ -127,6 +150,7 @@ fuelBox.onchange = fuelLayer;
 fuelLayer();
 learned(); setInterval(learned, 30000);
 tick(); setInterval(tick, 2000);
+crewTick(); setInterval(crewTick, 30000);
 setInterval(tankTick, 30000);
 </script>
 {% endblock %}
