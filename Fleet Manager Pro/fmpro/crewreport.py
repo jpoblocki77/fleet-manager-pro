@@ -124,6 +124,10 @@ def _midnight(day):
     return dt.datetime.combine(day, dt.time()).timestamp()
 
 
+def _few(names, n=3):
+    return ", ".join(names[:n]) + (f", +{len(names) - n}" if len(names) > n else "")
+
+
 def summary(first, today, now):
     """What happened from the day `first` up to today, in a few sentences, or "" when there's no crew."""
     from .reports import money_txt
@@ -132,25 +136,25 @@ def summary(first, today, now):
     if not t:
         return ""
     days = (today - first).days
-    when = f"{first:%b} {first.day}" if days == 1 else f"last {days} days"
+    when = "yesterday" if days == 1 else f"last {days} days"
     n = t["loads"]
-    text = f"📋 Crew, {when}: " + (f"{n} load{'' if n == 1 else 's'} came in, {money_txt(t['net'])} left after fuel, trouble and wages." if n
-                                   else f"no loads came in, and wages came to {money_txt(t['wage'])}.")
+    text = (f"📋 Crew, {when}: {n} load{'' if n == 1 else 's'} came in, {money_txt(t['net'])} left after fuel, trouble and wages." if n
+            else f"📋 Crew, {when}: no loads came in, and {money_txt(t['wage'])} went to wages.")
     week = [r for r in results(end - WEEK, end, now) if r["here"]]
     best = [r for r in week if r["net"] > 0][:1]
     lost = [r for r in reversed(week) if r["net"] < 0 and not r["new"] and not r["own"]]
-    bits = [f"{r['name']} made the most ({money_txt(r['net'])})" for r in best]
-    if lost:
-        bits.append("these lost money: " + ", ".join(f"{r['name']} ({money_txt(r['net'])})" for r in lost[:3]) + (f" and {len(lost) - 3} more" if len(lost) > 3 else ""))
-    if bits:
-        text += " Over the last 7 days " + "; ".join(bits) + "."
+    top, down = "".join(f"{r['name']} ({money_txt(r['net'])})" for r in best), _few([f"{r['name']} ({money_txt(r['net'])})" for r in lost])
+    if top:                                                # whole sentences, so each can be translated (i18n.py)
+        text += f" Made the most in 7 days: {top}."
+    if down:
+        text += f" Lost money in 7 days: {down}."
     try:
         poor = poor_trucks(now)
     except Exception:  # noqa: BLE001  # the summary comes without them
         log.exception("crew: truck advice")
         poor = []
     if poor:
-        text += " Not worth keeping as they are: " + ", ".join(f"{p['name']} ({p['advice'].lower()})" for p in poor[:3]) + (f" and {len(poor) - 3} more" if len(poor) > 3 else "") + "."
+        text += f" Trucks not worth keeping as they are: {_few([p['name'] for p in poor])}."
     return text
 
 

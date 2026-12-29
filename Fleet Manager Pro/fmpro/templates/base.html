@@ -318,8 +318,8 @@
   <div id="search-res" class="search-res" role="listbox"></div>
   <div class="search-foot small muted">↑ ↓ to pick · Enter to open · Esc to close</div>
 </dialog>
-<script src="{{ url_for('static', filename='js/app.js') }}?v={{ VERSION }}"></script>
-<script src="{{ url_for('static', filename='js/search.js') }}?v={{ VERSION }}"></script>
+<script src="{{ url_for('static', filename='js/app.js') }}?v={{ VERSION }}&amp;l={{ LANG }}"></script>
+<script src="{{ url_for('static', filename='js/search.js') }}?v={{ VERSION }}&amp;l={{ LANG }}"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

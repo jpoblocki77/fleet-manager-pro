@@ -10,7 +10,7 @@ from flask import Blueprint, Response, abort, jsonify, request
 from . import db, units
 from flask import g
 
-from .i18n import tr_word
+from .i18n import tr, tr_word
 from .auth import can, current_units, farewell, game_scope, login_required, units_for, user
 from .telemetry import reader
 from .telemetry.layout import FIELDS, GAMES, MMF_SIZE, TRAILER_FIELDS
@@ -95,6 +95,9 @@ def _frame_payload(uid, full=True):
             try:                                          # expected profit is the driver's and the dispatchers'
                 from . import advisor
                 out["advice"] = advisor.advise(uid, f["values"], out["job"])
+                if out["advice"]:
+                    t = out["advice"]["on_time"]
+                    out["advice"] = dict(out["advice"], on_time=dict(t, text=tr(t["text"])))
             except Exception:
                 logging.getLogger("fmpro.advisor").exception("job advice failed")
     return out

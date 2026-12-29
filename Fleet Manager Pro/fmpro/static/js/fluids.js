@@ -35,7 +35,7 @@
       html += `<rect x="${Math.max(0, x + 0.6).toFixed(1)}" y="${(H - h).toFixed(1)}" width="${Math.max(1, bw - 1.2).toFixed(1)}" height="${h.toFixed(1)}" class="fl-bar ${tone(pct, warnPct, kind)}"><title>${esc(label)}</title></rect>`;
     }
     const wy = H - (H - PAD) * warnPct / 100;
-    html += `<line x1="0" x2="${W}" y1="${wy}" y2="${wy}" class="fl-warnline"/><text x="${W - 4}" y="${wy - 4}" text-anchor="end" class="fl-ylab warn">warning ${Math.round(warnPct)}%</text>`;
+    html += `<line x1="0" x2="${W}" y1="${wy}" y2="${wy}" class="fl-warnline"/><text x="${W - 4}" y="${wy - 4}" text-anchor="end" class="fl-ylab warn">${"warning"} ${Math.round(warnPct)}%</text>`;
     if (!samples.length) html += `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" class="fl-empty">${"No readings yet - the bars fill in while the game is running"}</text>`;
     svg.innerHTML = html;
   }
@@ -61,7 +61,7 @@
     const where = isFuel ? (prices.source === "game" ? " in " + prices.place : " (company price)") : "";
     const left = Math.max(0, room || 0);
     return [[isFuel ? "Diesel price" : "Price", esc(perUnit(price) + where)],
-      ["Fill it up", left < 0.5 ? "Full" : `${esc(FMP.liq(left, isFuel ? 0 : 1))} for <b>${esc(cents(left * price))}</b>`]];
+      ["Fill it up", left < 0.5 ? "Full" : FMP.fill("{0} for <b>{1}</b>", esc(FMP.liq(left, isFuel ? 0 : 1)), esc(cents(left * price)))]];
   }
 
   function render(d) {
@@ -90,9 +90,10 @@
     drawChart($("#fl-fuel-chart"), h, "f", "fc", last.fuel_warning_factor, "fuel", d.server_time, d.window_s, d.sample_s);
     drawChart($("#fl-ad-chart"), h, "a", "ac", last.adblue_warning_factor, "adblue", d.server_time, d.window_s, d.sample_s);
     const s = d.summary || {};
-    const span = ago(d.window_s), when = "in the last " + span.replace(/^1 /, "");
-    $("#fl-ax0").textContent = span + " ago";
-    $("#fl-ax1").textContent = ago(d.window_s / 2) + " ago";
+    const span = ago(d.window_s), w = d.window_s,
+      when = w >= 86400 && w < 86400 * 2 ? "in the last day" : w >= 3600 && w < 7200 ? "in the last hour" : FMP.fill("in the last {0}", span);
+    $("#fl-ax0").textContent = FMP.fill("{0} ago", span);
+    $("#fl-ax1").textContent = FMP.fill("{0} ago", ago(d.window_s / 2));
     $("#fl-range-title").textContent = $("#range").selectedOptions[0].textContent;
     $("#fl-step").textContent = "one bar every " + (d.sample_s < 60 ? Math.round(d.sample_s) + " seconds" : ago(d.sample_s)) + " · updates live";
     const stat = (label, value, sub) => `<div class="card stat"><div class="label">${label}</div><div class="value">${value}</div><div class="sub">${sub}</div></div>`;
@@ -116,8 +117,8 @@
         `<td class="num">${esc(FMP.liq(e.litres, isFuel ? 0 : 1))}</td><td class="num">${esc(perUnit(e.price))}</td><td class="num"><b>${esc(cents(e.cost))}</b></td>` +
         `<td class="num muted">${e.to_pct == null ? "—" : e.from_pct + "% → " + e.to_pct + "%"}</td></tr>`;
     }).join("");
-    $("#fl-log").innerHTML = `<table class="small"><thead><tr><th>When</th><th>Fluid</th><th>Where</th><th class="num">Added</th><th class="num">Price</th><th class="num">Cost</th>` +
-      `<th class="num">Level</th></tr></thead><tbody>${rows}</tbody></table>`;
+    $("#fl-log").innerHTML = `<table class="small"><thead><tr><th>${"When"}</th><th>${"Fluid"}</th><th>${"Where"}</th><th class="num">${"Added"}</th><th class="num">${"Price"}</th><th class="num">${"Cost"}</th>` +
+      `<th class="num">${"Level"}</th></tr></thead><tbody>${rows}</tbody></table>`;
   }
 
   let busy = false;

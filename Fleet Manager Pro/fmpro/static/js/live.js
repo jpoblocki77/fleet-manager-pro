@@ -42,8 +42,8 @@
     if (!a) { box.style.display = "none"; return; }
     const p = a.parts, perU = FMP.imp() ? " per mi" : " per km";
     const per = a.per_km == null ? "" : ` · ${FMP.money(FMP.rateVal(a.per_km))}${perU}`;
-    const cost = [["driver pay", p.pay], ["fuel", p.fuel], ["tolls", p.tolls], ["fines", p.fines], ["cargo damage", p.damage]]
-      .filter(([, x]) => x >= 0.5).map(([k, x]) => `${k} ${FMP.money(x)}`).join(" · ");
+    const cost = [["driver pay {0}", p.pay], ["fuel {0}", p.fuel], ["tolls {0}", p.tolls], ["fines {0}", p.fines], ["cargo damage {0}", p.damage]]
+      .filter(([, x]) => x >= 0.5).map(([k, x]) => FMP.fill(k, FMP.money(x))).join(" · ");
     const f = a.fuel;
     const ftext = f.state === "ok" ? FMP.fill("Enough fuel: {0} of range for {1}.", FMP.dist(f.range_km), FMP.dist(f.left_km))
       : f.state === "tight" ? FMP.fill("Just enough fuel ({0} of range for {1}): refuel to be safe.", FMP.dist(f.range_km), FMP.dist(f.left_km))
@@ -61,6 +61,7 @@
       ${stopTxt && f.state !== "ok" && f.state !== "none" ? `<div class="small">${stopTxt}</div>` : ""}`;
     box.style.display = "";
   }
+  const MARKET = { freight_market: "Freight market", cargo_market: "Cargo Market", quick_job: "Quick job", external_market: "External market", external_contracts: "External contracts" };
   const kv = (rows) => `<dl class="kv">${rows.filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
   const lamp = (label, on, color = "") => `<span class="lamp ${on ? "on " + color : ""}">${label}</span>`;
   const fixed = (n, d = 1) => Number(n).toFixed(d);
@@ -78,7 +79,7 @@
     sign.className = "sign" + (imp ? "" : " eu");
     sign.innerHTML = imp ? `<small>SPEED<br>LIMIT</small><b>${lim > 0 ? Math.round(lim / 5) * 5 : "—"}</b>` : `<b>${lim > 0 ? Math.round(lim) : "—"}</b>`;
     sign.style.outline = v.speeding ? "3px solid #e23552" : "";
-    $("#v-cruise").textContent = v.cruise_control ? Math.round(imp ? v.cruise_mph : v.cruise_kmh) : "off";
+    $("#v-cruise").textContent = v.cruise_control ? Math.round(imp ? v.cruise_mph : v.cruise_kmh) : " off";
     $("#v-clock").textContent = v.game_clock;
 
     // job
@@ -88,8 +89,8 @@
       $("#v-job").innerHTML = `<div style="font-size:18px;font-weight:700">${esc(v.cargo)} <span class="muted small">${FMP.mass(v.cargo_mass)}${v.unit_count > 1 ? " · " + v.unit_count + " units" : ""}</span></div>
         <div class="muted" style="margin-bottom:10px">${esc(v.source_company)}, ${esc(v.source_city)} → <b style="color:var(--text)">${esc(v.destination_company)}, ${esc(v.destination_city)}</b></div>` +
         kv([["Income", FMP.money(v.job_income)], ["Planned", FMP.dist(v.planned_distance_km)], ["Remaining", FMP.dist(v.navigation_km, 1)],
-          ["Nav ETA", FMP.mins(v.navigation_time / 60)], ["Deadline", v.job_delivery_time_abs ? FMP.mins(dl) : "none"],
-          ["Cargo damage", fixed(v.cargo_damage * 100, 1) + "%"], ["Market", esc(v.job_market.replace(/_/g, " "))],
+          ["Nav ETA", FMP.mins(v.navigation_time / 60)], ["Deadline", v.job_delivery_time_abs ? FMP.mins(dl) : " none"],
+          ["Cargo damage", fixed(v.cargo_damage * 100, 1) + "%"], ["Market", MARKET[v.job_market] || esc(v.job_market.replace(/_/g, " "))],
           j && ["Driven (logged)", FMP.dist(j.driven_km, 1)], j && ["Fuel used", FMP.liq(j.fuel_used)],
           j && ["Tolls / fines", FMP.money(j.tolls) + " / " + FMP.money(j.fines)], j && ["Top speed", Math.round(FMP.speed(j.max_speed)) + " " + FMP.speedU()],
           j && j.driving_s > 0 && ["Speeding", fixed(j.speeding_s / j.driving_s * 100, 1) + "% of time"],
@@ -103,9 +104,9 @@
     // truck
     $("#v-plate").textContent = `${v.license_plate} · ${v.license_plate_country}`;
     $("#v-truck").innerHTML = `<div style="font-size:18px;font-weight:700">${esc(v.truck_brand)} ${esc(v.truck_name)}</div><div class="muted small" style="margin-bottom:10px">${esc(v.truck_id)}</div>` +
-      kv([["Odometer", FMP.dist(v.odometer)], ["Gears", `${v.gear_count_forward} fwd / ${v.gear_count_reverse} rev`], ["Shifter", esc(v.shifter_type)],
+      kv([["Odometer", FMP.dist(v.odometer)], ["Gears", FMP.fill("{0} fwd / {1} rev", v.gear_count_forward, v.gear_count_reverse)], ["Shifter", esc(v.shifter_type)],
         ["Retarder", `${v.retarder_level} / ${v.retarder_step_count}`], ["Differential", fixed(v.gear_differential, 2)], ["Fuel tank", FMP.liq(v.fuel_capacity)],
-        ["Engine", v.engine_enabled ? "running" : "off"], ["Game", `${esc(v.game.toUpperCase())} · plugin rev ${Number(v.plugin_revision)}`], ["Source", esc(d.source) + (d.age > 2 ? ` (${d.age}s old)` : "")]]);
+        ["Engine", v.engine_enabled ? " running" : " off"], ["Game", `${esc(v.game.toUpperCase())} · plugin rev ${Number(v.plugin_revision)}`], ["Source", esc(d.source) + (d.age > 2 ? ` (${d.age}s old)` : "")]]);
     // fluids
     $("#v-fluids").innerHTML = pctBar("Fuel " + FMP.liq(v.fuel), v.fuel_pct / 100, v.fuel_warning ? "" : "navy") +
       pctBar("AdBlue " + FMP.liq(v.adblue), v.adblue_pct / 100, v.adblue_warning ? "" : "navy") +
@@ -131,15 +132,15 @@
       ["Next rest stop", v.next_rest_stop > 0 ? FMP.mins(v.next_rest_stop) : "—"], ["Heading", fixed(v.heading_deg, 0) + "°"],
       ["World X / Y / Z", `${fixed(v.x, 0)} / ${fixed(v.y, 0)} / ${fixed(v.z, 0)}`], ["Pitch / roll", `${fixed(v.pitch * 360, 1)}° / ${fixed(v.roll * 360, 1)}°`],
       ["Accel (x,y,z)", v.linear_acceleration.map((n) => fixed(n, 2)).join(", ") + " m/s²"], ["Time scale", fixed(v.time_scale, 1) + "×"],
-      ["Paused", v.paused ? "yes" : "no"], ["Multiplayer offset", v.multiplayer_time_offset]]);
+      ["Paused", v.paused ? " yes" : " no"], ["Multiplayer offset", v.multiplayer_time_offset]]);
     // trailers
     const trs = d.trailers || [];
     $("#v-trailers").innerHTML = trs.length ? trs.map((t) => `<div style="padding:8px 0;border-bottom:1px solid var(--line-soft)"><div class="between"><b>${esc(t.name || t.id)}</b>${t.attached ? '<span class="badge ok">attached</span>' : '<span class="badge">detached</span>'}</div>
-      <div class="small muted">${esc(t.brand)} · ${esc(t.body_type)} · ${esc(t.chain_type)} · ${esc(t.license_plate)} ${esc(t.license_plate_country)} · ${Number(t.wheel_count)} wheels</div>
-      <div class="small">Wear body ${fixed(t.wear_body * 100)}% · chassis ${fixed(t.wear_chassis * 100)}% · wheels ${fixed(t.wear_wheels * 100)}% · cargo ${fixed(t.cargo_damage * 100)}%</div></div>`).join("")
+      <div class="small muted">${esc(t.brand)} · ${esc(t.body_type)} · ${esc(t.chain_type)} · ${esc(t.license_plate)} ${esc(t.license_plate_country)} · ${FMP.fill("{0} wheels", Number(t.wheel_count))}</div>
+      <div class="small">${FMP.fill("Wear body {0}% · chassis {1}% · wheels {2}% · cargo {3}%", fixed(t.wear_body * 100), fixed(t.wear_chassis * 100), fixed(t.wear_wheels * 100), fixed(t.cargo_damage * 100))}</div></div>`).join("")
       : '<p class="muted">No trailer.</p>';
     const wc = v.truck_wheel_count;
-    $("#v-wheelcount").textContent = wc + " wheels";
+    $("#v-wheelcount").textContent = FMP.fill("{0} wheels", wc);
     const subs = d.substances || [];
     $("#v-wheels").innerHTML = Array.from({ length: wc }, (_, i) => `<div class="wheel"><b>#${i + 1} ${v.wheel_powered[i] ? "⚙" : ""}${v.wheel_steerable[i] ? "↻" : ""}</b>
       ${v.wheel_on_ground[i] ? "on ground" : "<span class='neg'>airborne</span>"}<br>${esc(subs[v.wheel_substance[i]] || "#" + v.wheel_substance[i])}<br>

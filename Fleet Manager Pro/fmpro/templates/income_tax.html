@@ -43,7 +43,7 @@
         <li><span>Left after retirement and tax</span><span data-k="left">{{ calc.left|money(2) }}</span></li>
         <li><b>Put aside each payday</b><b data-k="aside">{{ calc.aside|money(2) }}</b></li></ul>
       <p class="small muted">An estimate. The bill uses what {{ 'you were' if mine else 'they were' }} really paid.</p></div></form></div>
-<script src="{{ url_for('static', filename='js/yearly_tax.js') }}?v={{ VERSION }}"></script>
+<script src="{{ url_for('static', filename='js/yearly_tax.js') }}?v={{ VERSION }}&amp;l={{ LANG }}"></script>
 
 {% if t.past %}<div class="card" id="it-past"><h2>Paid</h2><ul class="feed">{% for p in t.past %}<li><span>Tax year ended {{ p.ended_at|dt('%b %d, %Y') }}<br><span class="small muted">{{ '%g'|format(p.rate) }}% of {{ p.gross|money(2) }}{% if p.retirement %} less {{ p.retirement|money(2) }} retirement{% endif %}{% if p.late %}, plus a {{ p.late|money(2) }} late fee{% endif %}</span></span><span style="margin-left:auto">{{ (p.tax + p.late)|money(2) }}</span></li>{% endfor %}</ul></div>{% endif %}
 {% endblock %}

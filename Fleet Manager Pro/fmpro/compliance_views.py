@@ -7,6 +7,7 @@ from flask import Blueprint, abort, flash, jsonify, redirect, render_template, r
 
 from . import compliance, db, economy, linked
 from .auth import can, login_required, user
+from .i18n import tr, tr_word
 from .telemetry.service import HUB
 
 bp = Blueprint("comp", __name__)
@@ -405,4 +406,4 @@ def api_hos():
     uid = int(a) if a.isdecimal() else user()["id"]
     game = _game(uid)
     c = compliance.clocks(uid, _now_min(uid, game), game)
-    return jsonify(clocks=c, holds=compliance.holds(uid, game), statuses=compliance.STATUSES)
+    return jsonify(clocks=c, holds=[tr(x) for x in compliance.holds(uid, game)], statuses={k: tr_word(x) for k, x in compliance.STATUSES.items()})

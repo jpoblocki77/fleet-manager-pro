@@ -36,5 +36,5 @@ const META = {{ groups|tojson }};
 const ORDER = {{ order|tojson }};
 const TRAILER_FIELDS = {{ trailer_fields|tojson }};
 </script>
-<script src="{{ url_for('static', filename='js/telemetry.js') }}?v={{ VERSION }}"></script>
+<script src="{{ url_for('static', filename='js/telemetry.js') }}?v={{ VERSION }}&amp;l={{ LANG }}"></script>
 {% endblock %}

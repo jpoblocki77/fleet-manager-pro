@@ -148,7 +148,7 @@ def _judge_truck(r, t, sign, worn, part, hired):
     if hired:
         return "hired", "One of the game's hired drivers uses it, and their loads aren't in your logbook. Insights shows what they earn."
     if r["own"] and r["after"] < 0:
-        return "early", f"{r['own']} of its {r['loads']} loads {'was' if r['own'] == 1 else 'were'} your own cargo, which pays no freight. What the cargo made isn't in these figures, so there's no advice."
+        return "early", f"Loads with your own cargo: {r['own']} of {r['loads']}. They pay no freight, and what the cargo made isn't in these figures, so there's no advice."
     must_fix = worn >= fleetplus.WEAR_DUE
     fix = f"Its {part} is {worn * 100:.0f}% worn; a roadside inspection takes it off the road from {fleetplus.WEAR_DUE * 100:.0f}%."
     if not r["loads"] and r["days"] >= UNUSED_DAYS and not r["going"]:

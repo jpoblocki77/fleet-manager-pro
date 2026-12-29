@@ -293,7 +293,7 @@ def _device(agent):
 # ------------------------------------------------------------------------------------------ files
 SW_JS = r"""// Fleet Manager Pro driver app (service worker) __VERSION__
 const SHELL = "fmp-shell-__VERSION__", PAGES = "fmp-pages", KEEP = __KEEP__;
-const SHELL_FILES = ["/offline", "/static/css/app.css?v=__VERSION__", "/static/js/app.js?v=__VERSION__",
+const SHELL_FILES = ["/offline", "/static/css/app.css?v=__VERSION__", "/static/js/app.js?v=__VERSION__&l=en",
   "/static/img/app-192.png", "/static/img/badge-96.png"];
 const NEVER = /^\/(api|login|logout|setup|pair|sw\.js|manifest\.webmanifest|agent|download|update|backup|move)(\/|$|\?)/;
 

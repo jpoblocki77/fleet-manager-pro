@@ -19,7 +19,7 @@
 </div>
 
 {% if news %}<div class="card" id="cm-news" style="margin-bottom:16px"><h2>Market news</h2><ul class="feed">{% for n in news %}
-  <li><span class="ic">{{ n.icon }}</span><span>{{ n.text }}. <b>{{ 'Price up' if n.up else 'Price down' }}</b></span><span class="small muted" style="margin-left:auto">{{ 'today' if not n.ago else 'yesterday' if n.ago == 1 else n.ago ~ ' game days ago' }}</span></li>{% endfor %}</ul></div>{% endif %}
+  <li><span class="ic">{{ n.icon }}</span><span>{{ n.text }}. <b>{{ 'Price up' if n.up else 'Price down' }}</b></span><span class="small muted" style="margin-left:auto">{{ 'today' if not n.ago else 'yesterday' if n.ago == 1 else (n.ago ~ ' game days ago')|tr }}</span></li>{% endfor %}</ul></div>{% endif %}
 
 {% macro city_options(rows, chosen='') %}{% for r in rows|groupby('game') %}{% for s in r.list|groupby('region') %}<optgroup label="{{ s.grouper or 'Map mods' }}{% if rows|map(attribute='game')|unique|list|length > 1 %} ({{ r.grouper|upper }}){% endif %}">{% for c in s.list %}<option value="{{ c.key }}" data-kinds="{{ c.kinds }}"{% if c.key == chosen %} selected{% endif %}>{{ c.city }}</option>{% endfor %}</optgroup>{% endfor %}{% endfor %}{% endmacro %}
 <div class="grid g2" style="margin-bottom:16px" id="cm-storage">
@@ -97,6 +97,6 @@
 
 {% if trades %}<div class="card flush" id="cm-trades"><div class="card-head pad"><h2>Latest trades</h2></div>
   <div class="table-wrap"><table><thead><tr><th>When</th><th></th><th>Cargo</th><th class="num">Weight</th><th class="num">Amount</th><th class="num">Profit</th></tr></thead><tbody>
-  {% for t in trades %}<tr><td class="small">{{ 'Today' if not t.ago else 'Yesterday' if t.ago == 1 else t.ago ~ ' game days ago' }}</td><td>{{ {'buy': 'Bought', 'sell': 'Sold', 'damaged': 'Damaged'}.get(t.kind, 'Spoiled') }}{% if t.who %} <span class="small muted">{{ t.who }}</span>{% endif %}</td><td>{{ t.g.icon }} {{ t.g.name }}{% if t.city %} <span class="small muted">{{ t.city }}</span>{% endif %}</td><td class="num" style="white-space:nowrap">{{ wt(t.tons) }}</td><td class="num">{{ t.amount|abs|money }}</td>
+  {% for t in trades %}<tr><td class="small">{{ 'Today' if not t.ago else 'Yesterday' if t.ago == 1 else (t.ago ~ ' game days ago')|tr }}</td><td>{{ {'buy': 'Bought', 'sell': 'Sold', 'damaged': 'Damaged'}.get(t.kind, 'Spoiled') }}{% if t.who %} <span class="small muted">{{ t.who }}</span>{% endif %}</td><td>{{ t.g.icon }} {{ t.g.name }}{% if t.city %} <span class="small muted">{{ t.city }}</span>{% endif %}</td><td class="num" style="white-space:nowrap">{{ wt(t.tons) }}</td><td class="num">{{ t.amount|abs|money }}</td>
     <td class="num {{ 'pos' if t.gain > 0 else 'neg' if t.gain < 0 }}">{% if t.kind != 'buy' %}{{ t.gain|money }}{% endif %}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
 {% endblock %}

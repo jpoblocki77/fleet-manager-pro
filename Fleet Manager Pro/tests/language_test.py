@@ -93,5 +93,26 @@ check(_value(", and $50 of the repair comes out of your bank account", catalog("
 check(_value(" for load #5", catalog("fr"), "fr") == " pour le chargement #5", "and keeps the space in front of it")
 check(tr("Bankruptcy #3: sold Volvo FH", "es") == "Quiebra #3: vendido Volvo FH", "a line in the books")
 
+print("Texts drawn by the browser scripts")
+from fmpro.i18n import _sub_literals  # noqa: E402
+js = os.path.join(os.path.dirname(db.__file__), "static", "js")
+for lang in ("de", "pl", "es", "fr"):
+    cat = catalog(lang)
+    live, fluids = (_sub_literals(open(os.path.join(js, f), encoding="utf-8").read(), cat, js=True) for f in ("live.js", "fluids.js"))
+    left = [w for w in ('"Planned"', '"Oil temp"', '"Driving left"', ">No trailer.<", '"% of time"', '" off"') if w in live]
+    left += [w for w in ('"Tank size"', ">Getting low<", '" at this speed"') if w in fluids]
+    check(not left, f"{lang}: the cockpit and the tanks are translated {left}")
+code = """if (d["Planned"] || k === "Planned") x = {"Planned": ["Planned", 1]};"""
+check(_sub_literals(code, catalog("de"), js=True) == code.replace('["Planned", 1]', '["Geplant", 1]'), "names used by the code itself stay")
+
+b.post("/login", data={})
+page = b.get("/login").get_data(as_text=True)
+db.ex("UPDATE users SET lang='fr' WHERE id=1")
+r = b.get("/static/js/app.js?v=1&l=pl")
+check("Last-Modified" not in r.headers and "ETag" not in r.headers, "a script in another language isn't answered with 'you have it already'")
+for f in ("base.html", "live.html", "fluids.html", "overlay.html", "codriver.html", "telemetry.html", "income_tax.html"):
+    t = open(os.path.join(os.path.dirname(db.__file__), "templates", f), encoding="utf-8").read()
+    check(t.count("js') }}?v=") == t.count("js') }}?v={{ VERSION }}&amp;l={{ LANG }}"), f"{f}: each language loads its own copy of the scripts")
+
 print("\nALL PASSED" if not FAILS else f"\n{len(FAILS)} FAILED: {FAILS}")
 sys.exit(1 if FAILS else 0)

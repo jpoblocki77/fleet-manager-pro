@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import buyout_test as bt  # noqa: E402
+from fmpro.i18n import tr  # noqa: E402
 from fmpro import auth, crew, crewlife, crewreport as cr, crewtrips as ct, db, economy, fleetplus, profitplan, reports, terminals  # noqa: E402
 
 FAILS = []
@@ -146,8 +147,8 @@ def main():
         trip(ann, noon + HOUR)
         check(cr.daily(noon + 6 * HOUR) == "" and cr.daily(noon + 18 * HOUR) == "", "not twice a day, and not at 6 in the morning")
         text = cr.daily(noon + 20 * HOUR)
-        check(told() == [text] and "1 load came in" in text and "ANN made the most" in text and "BOB (" in text and "CY (" not in text, "at 8: what came in, who made money and who lost it")
-        check("Not worth keeping" in text and "IDLE" in text.split("Not worth keeping")[1], "and the trucks not worth keeping")
+        check(told() == [text] and "1 load came in" in text and "Made the most in 7 days: ANN (" in text and "BOB (" in text and "CY (" not in text, "at 8: what came in, who made money and who lost it")
+        check("IDLE" in text.split("not worth keeping")[-1] != text, "and the trucks not worth keeping")
         check(cr.daily(noon + 21 * HOUR) == "" and len(told()) == 1, "once a day")
         text = cr.daily(noon + 20 * HOUR + 4 * DAY)
         check("last 4 days" in text and "no loads came in" in text and len(told()) == 2, "after days with the program closed: one summary for all of them")
@@ -155,6 +156,14 @@ def main():
         check(cr.daily(noon + 20 * HOUR + 5 * DAY) == "" and len(told()) == 2, "off in Settings: none")
         db.set_setting("crew_daily", "1")
         check(cr.daily(noon + 20 * HOUR + 6 * DAY).startswith("📋 Crew, ") and "last" not in told()[-1].split(":")[0], "on again: only the day before")
+        for lang in ("de", "pl", "es", "fr"):
+            for words in told() + [cr.summary(dt.date.today() - dt.timedelta(days=1), dt.date.today(), noon)]:
+                say = tr(words, lang)
+                check(not any(x in say for x in (" came ", "wages", "yesterday", "Made the", "Lost money", "worth", "days")), f"{lang}: {say[:150]}")
+            db.ex("UPDATE users SET lang=? WHERE id=?", (lang, boss))
+            say = [m["text"] for m in c.get("/crew/map?game=ats").get_json()["crew"]]
+            check(say and not any("Resting" in x or "Looking" in x or "Waiting" in x for x in say), f"{lang}: on the map: {say[:2]}")
+        db.ex("UPDATE users SET lang='en' WHERE id=?", (boss,))
         check('name="crew_daily"' in get("/settings?tab=recruitment"), "the switch is in Settings")
 
         print("Wages")

@@ -37738,5 +37738,755 @@
 ],
 "🪪 **{0}** passed the drivers test ({1}/100).": [
 "python"
+],
+"Computer-run drivers, in blue. They're drawn on the straight line between their cities, not on the road.": [
+"templates/map.html"
+],
+"Open Crew": [
+"templates/map.html"
+],
+"Costs are fuel, trouble on the road and wages for the days of this month. The books show wages on payday. These loads aren't in the figures above, but their money is in the month's profit.": [
+"templates/reports.html"
+],
+"Your own cargo pays no freight: {0} of the loads.": [
+"templates/reports.html"
+],
+"Crew loads (extra)": [
+"templates/statement.html"
+],
+"Crew, after its costs": [
+"templates/statement.html"
+],
+"Every morning you get a short summary of the crew's last day. Turn it off in Settings, Recruitment.": [
+"howto.py"
+],
+"How they're doing": [
+"templates/crew.html"
+],
+"How they're doing shows who makes money after fuel, trouble and wages, over 7 or 30 days, and names a truck that isn't worth keeping. The Profit Planner has the full sum.": [
+"howto.py"
+],
+"See them on the map": [
+"templates/crew.html"
+],
+"The Fleet Map shows where each truck is on its trip, in blue. Reports has a Crew part with what every driver left that month.": [
+"howto.py"
+],
+"Wages are counted by the day, and contract bonuses aren't in here. A truck's insurance, lease and services are in the": [
+"templates/crew.html"
+],
+"{0} load{1} of your own cargo, which pays no freight": [
+"templates/crew.html"
+],
+", {0} by the crew": [
+"templates/truck.html"
+],
+"{0} · fuel (loaded and empty), tolls, fines, driver pay, repairs, lease · the crew's loads and wages count too": [
+"templates/insights.html"
+],
+"§Crew: daily summary": [
+"templates/settings.html"
+],
+"§Every morning the Owner and Managers hear what the crew brought in, who made or lost money, and which of their trucks aren't worth keeping.": [
+"templates/settings.html"
+],
+"§Fuel, tolls, fines, breakdowns, ferries and driver pay": [
+"templates/profitplan.html"
+],
+"yesterday": [
+"crewreport.py"
+],
+"last {0} days": [
+"crewreport.py"
+],
+"📋 Crew, {0}: {1} load{2} came in, {3} left after fuel, trouble and wages.": [
+"crewreport.py"
+],
+"📋 Crew, {0}: no loads came in, and {1} went to wages.": [
+"crewreport.py"
+],
+"Made the most in 7 days: {0}.": [
+"crewreport.py"
+],
+"Lost money in 7 days: {0}.": [
+"crewreport.py"
+],
+"Trucks not worth keeping as they are: {0}.": [
+"crewreport.py"
+],
+"Arrives in under an hour": [
+"crewreport.py"
+],
+"Arrives in about {0} hour{1}": [
+"crewreport.py"
+],
+"On a course": [
+"crewreport.py"
+],
+"Waiting: the truck is worn out": [
+"crewreport.py"
+],
+"The truck is in the shop": [
+"crewreport.py"
+],
+"The truck has no home terminal": [
+"crewreport.py"
+],
+"The truck is off the road": [
+"crewreport.py"
+],
+"Found no load": [
+"crewreport.py"
+],
+"Resting in {0}": [
+"crewreport.py"
+],
+"Looking for a load in {0}": [
+"crewreport.py"
+],
+"Breakdowns on the road": [
+"fleetplus.py"
+],
+"🚪 {0} quit.": [
+"crewlife.py"
+],
+"Loads with your own cargo: {0} of {1}.": [
+"profitplan.py"
+],
+"They pay no freight, and what the cargo made isn't in these figures, so there's no advice.": [
+"profitplan.py"
+],
+"{0} from the crew has it: see why they aren't driving, or sell it.": [
+"profitplan.py"
+],
+"👷 Crew: {0} load{1} more, {2} after fuel, trouble and wages": [
+"reports.py"
+],
+"What does a turbocharger do?": [
+"nightschool.py"
+],
+"Why change a furnace filter?": [
+"nightschool.py"
+],
+"How do you find a stud in a wall?": [
+"nightschool.py"
+],
+"How do you lift a heavy box?": [
+"nightschool.py"
+],
+"What is a tax deduction?": [
+"nightschool.py"
+],
+"Your place in this company has ended.": [
+"relay.py"
+],
+"Your place in {0} has ended, so it has been taken off My companies on this PC. To come back, ask the company for a new join code.": [
+"relay.py"
+],
+"Ask the company for a new join code.": [
+"relay.py"
+],
+"{0}'s PC is offline (Fleet Manager Pro isn't open there). This page tries again every 15 seconds.": [
+"relay.py"
+],
+"§active leases": [
+"templates"
+],
+"§all drivers": [
+"templates"
+],
+"§another carrier": [
+"templates"
+],
+"§another company": [
+"templates"
+],
+"§another copy": [
+"templates"
+],
+"§ other copies": [
+"templates"
+],
+"§any cargo": [
+"templates"
+],
+"§any company": [
+"templates"
+],
+"§at fuel stops": [
+"templates"
+],
+"§based here": [
+"templates"
+],
+"§behind pace": [
+"templates"
+],
+"§bought today": [
+"templates"
+],
+"§bulk storage": [
+"templates"
+],
+"§by loads": [
+"templates"
+],
+"§by loads delivered": [
+"templates"
+],
+"§by revenue": [
+"templates"
+],
+"§by revenue earned": [
+"templates"
+],
+"§by speed": [
+"templates"
+],
+"§closed down": [
+"templates"
+],
+"§closed out instead": [
+"templates"
+],
+"§closed terminal": [
+"templates"
+],
+"§cold storage": [
+"templates"
+],
+"§company account": [
+"templates"
+],
+"§dry storage": [
+"templates"
+],
+"§due soon": [
+"templates"
+],
+"§food tank": [
+"templates"
+],
+"§found automatically": [
+"templates"
+],
+"§fuel tank": [
+"templates"
+],
+"§inspection due soon": [
+"templates"
+],
+"§inspection overdue": [
+"templates"
+],
+"§last 12 months": [
+"templates"
+],
+"§last 30 days": [
+"templates"
+],
+"§lease ended": [
+"templates"
+],
+"§likely late": [
+"templates"
+],
+"§made today": [
+"templates"
+],
+"§manual entry": [
+"templates"
+],
+"§most recent 50": [
+"templates"
+],
+"§no deadlines yet": [
+"templates"
+],
+"§no fuel logged": [
+"templates"
+],
+"§no plate": [
+"templates"
+],
+"§no terminal yet": [
+"templates"
+],
+"§none there yet": [
+"templates"
+],
+"§none yet": [
+"templates"
+],
+"§not adjusted": [
+"templates"
+],
+"§not connected": [
+"templates"
+],
+"§not paid automatically": [
+"templates"
+],
+"§not yet": [
+"templates"
+],
+"§paid automatically": [
+"templates"
+],
+"§paid off": [
+"templates"
+],
+"§parking slots used": [
+"templates"
+],
+"§plan failed": [
+"templates"
+],
+"§ran out": [
+"templates"
+],
+"§runs out": [
+"templates"
+],
+"§registration due soon": [
+"templates"
+],
+"§registration expired": [
+"templates"
+],
+"§repair now": [
+"templates"
+],
+"§repair soon": [
+"templates"
+],
+"§same cargo": [
+"templates"
+],
+"§selected period": [
+"templates"
+],
+"§shared link": [
+"templates"
+],
+"§something else": [
+"templates"
+],
+"§their own truck": [
+"templates"
+],
+"§they drive": [
+"templates"
+],
+"§they pay": [
+"templates"
+],
+"§they picked": [
+"templates"
+],
+"§they were": [
+"templates"
+],
+"§update ready": [
+"templates"
+],
+"§value less mortgage": [
+"templates"
+],
+"§walked away": [
+"templates"
+],
+"§was bought out": [
+"templates"
+],
+"§was due": [
+"templates"
+],
+"§equally": [
+"templates"
+],
+"§adjusted": [
+"templates"
+],
+"§overdue": [
+"templates"
+],
+"§bulk": [
+"templates"
+],
+"§finished": [
+"templates"
+],
+"§due": [
+"templates"
+],
+"§missed": [
+"templates"
+],
+"§declined": [
+"templates"
+],
+"§ year old": [
+"templates"
+],
+"§ years old": [
+"templates"
+],
+"{0} game days ago": [
+"templates"
+],
+"§7 days": [
+"templates"
+],
+"§30 days": [
+"templates"
+],
+"§90 days": [
+"templates"
+],
+"Opened {0} ({1})": [
+"terminals.py"
+],
+"Rent {0} ({1})": [
+"terminals.py"
+],
+"§Real-world geography in the game's map projection (1:20).": [
+"static/js"
+],
+"§Real-world geography in the game's map projection (1:19). ETS2 moves and enlarges the UK, so positions there are approximate until learned from driving.": [
+"static/js"
+],
+"§Nobody is driving {0} right now.": [
+"static/js"
+],
+"§ (real-world)": [
+"static/js"
+],
+"§No setting matches “": [
+"static/js"
+],
+"§No loads with fuel figures in this period.": [
+"static/js"
+],
+"§No notifications.": [
+"static/js"
+],
+"§certificate not trusted": [
+"static/js"
+],
+"§not here": [
+"static/js"
+],
+"§not ready": [
+"static/js"
+],
+"§unknown error": [
+"static/js"
+],
+"§late ": [
+"static/js"
+],
+"§Warning light on": [
+"static/js"
+],
+"§Getting low": [
+"static/js"
+],
+"§warning": [
+"static/js"
+],
+"§Fill it up": [
+"static/js"
+],
+"§{0} for <b>{1}</b>": [
+"static/js"
+],
+"§In the tank": [
+"static/js"
+],
+"§Tank size": [
+"static/js"
+],
+"§Range": [
+"static/js"
+],
+"§Average use": [
+"static/js"
+],
+"§Avg consumption": [
+"static/js"
+],
+"§Empty in": [
+"static/js"
+],
+"§ at this speed": [
+"static/js"
+],
+"§Truck": [
+"static/js"
+],
+"§Game": [
+"static/js"
+],
+"§one bar every ": [
+"static/js"
+],
+"§ seconds": [
+"static/js"
+],
+"§ fill-ups ": [
+"static/js"
+],
+"§ fill ": [
+"static/js"
+],
+"§ fills ": [
+"static/js"
+],
+"§in the last {0}": [
+"static/js/fluids.js"
+],
+"§{0} ago": [
+"static/js"
+],
+"§When": [
+"static/js"
+],
+"§Fluid": [
+"static/js"
+],
+"§Where": [
+"static/js"
+],
+"§Added": [
+"static/js"
+],
+"§Cost": [
+"static/js"
+],
+"§Level": [
+"static/js"
+],
+"§ per mi": [
+"static/js"
+],
+"§ per km": [
+"static/js"
+],
+"§driver pay {0}": [
+"static/js"
+],
+"§fuel {0}": [
+"static/js"
+],
+"§tolls {0}": [
+"static/js"
+],
+"§fines {0}": [
+"static/js"
+],
+"§cargo damage {0}": [
+"static/js"
+],
+"§on job": [
+"static/js"
+],
+"§special": [
+"static/js"
+],
+"§free roam": [
+"static/js"
+],
+"§Planned": [
+"static/js"
+],
+"§Remaining": [
+"static/js"
+],
+"§Nav ETA": [
+"static/js"
+],
+"§Deadline": [
+"static/js"
+],
+"§Cargo damage": [
+"static/js"
+],
+"§Market": [
+"static/js"
+],
+"§Driven (logged)": [
+"static/js"
+],
+"§Tolls / fines": [
+"static/js"
+],
+"§Top speed": [
+"static/js"
+],
+"§% of time": [
+"static/js"
+],
+"§Contract": [
+"static/js"
+],
+"§No job loaded. Pick one up from the freight market, cargo market or a contract.": [
+"static/js"
+],
+"§Gears": [
+"static/js"
+],
+"§{0} fwd / {1} rev": [
+"static/js"
+],
+"§Shifter": [
+"static/js"
+],
+"§Retarder": [
+"static/js"
+],
+"§Differential": [
+"static/js"
+],
+"§Fuel tank": [
+"static/js"
+],
+"§ running": [
+"static/js"
+],
+"§ off": [
+"static/js"
+],
+"§ none": [
+"static/js"
+],
+"§ yes": [
+"static/js"
+],
+"§ no": [
+"static/js"
+],
+"§Source": [
+"static/js"
+],
+"§Brake temp": [
+"static/js"
+],
+"§Oil temp": [
+"static/js"
+],
+"§Route distance": [
+"static/js"
+],
+"§Route time": [
+"static/js"
+],
+"§Next rest stop": [
+"static/js"
+],
+"§Heading": [
+"static/js"
+],
+"§World X / Y / Z": [
+"static/js"
+],
+"§Pitch / roll": [
+"static/js"
+],
+"§Accel (x,y,z)": [
+"static/js"
+],
+"§Time scale": [
+"static/js"
+],
+"§Paused": [
+"static/js"
+],
+"§Multiplayer offset": [
+"static/js"
+],
+"§attached": [
+"static/js"
+],
+"§detached": [
+"static/js"
+],
+"§{0} wheels": [
+"static/js"
+],
+"§Wear body {0}% · chassis {1}% · wheels {2}% · cargo {3}%": [
+"static/js"
+],
+"§No trailer.": [
+"static/js"
+],
+"§airborne": [
+"static/js"
+],
+"§No logbook yet.": [
+"static/js"
+],
+"§Driving left": [
+"static/js"
+],
+"§Window left": [
+"static/js"
+],
+"§Until break": [
+"static/js"
+],
+"§Cycle left": [
+"static/js"
+],
+"@other": [
+"static/js"
+],
+"§ plan?\n\nDown payment today: ": [
+"templates/leasing.html"
+],
+"§ weeks\nTotal over the lease: ": [
+"templates/leasing.html"
+],
+"§\nBuy it at the end for: ": [
+"templates/leasing.html"
+],
+"§\nThen ": [
+"static/js"
+],
+"§1 day": [
+"static/js"
+],
+"§1 hour": [
+"static/js"
+],
+"§ hours": [
+"static/js"
+],
+"§in the last day": [
+"static/js"
+],
+"§in the last hour": [
+"static/js"
+],
+"§ has applied to drive for you.": [
+"templates"
+],
+"§lift ": [
+"templates"
+],
+"§{0} of {1} cities": [
+"static/js"
+],
+"§Freight market": [
+"static/js"
+],
+"§Quick job": [
+"static/js"
+],
+"§External market": [
+"static/js"
+],
+"§External contracts": [
+"static/js"
 ]
 }

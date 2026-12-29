@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf %}
 {% block title %}Medical Card{% endblock %}
-{% macro state(x) %}{% if x.valid %}<span class="badge {{ 'warn' if x.ends <= 14 else 'ok' }}">{{ 'short card' if x.short else 'valid' }}</span>{% elif x.left >= 0 %}<span class="badge warn">needed soon</span>{% else %}<span class="badge bad">{{ 'expired' if x.card else 'no card' }}</span>{% endif %}{% endmacro %}
+{% macro state(x) %}{% if x.valid %}<span class="badge {{ 'warn' if x.ends <= 14 else 'ok' }}">{{ 'short card' if x.short else 'valid' }}</span>{% elif x.left >= 0 %}<span class="badge warn">needed soon</span>{% else %}<span class="badge bad">{{ 'expired'|trw if x.card else 'no card' }}</span>{% endif %}{% endmacro %}
 {% block content %}
 <div class="page-head"><div><h1>Medical Card</h1><p>Drivers need a medical exam that hasn't run out.</p></div>
   <div class="actions"><a class="btn" href="/bank">{{ icon('money') }} Bank</a></div></div>

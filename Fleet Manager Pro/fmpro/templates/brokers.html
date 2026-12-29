@@ -38,7 +38,7 @@
   <div class="card flush"><div class="card-head pad"><h2>History</h2></div>
     <div class="table-wrap"><table><thead><tr><th>Lane</th><th>Broker</th><th class="num">Extra</th><th></th></tr></thead><tbody>
     {% for o in past %}<tr><td>{{ o.from_city }} → {{ o.to_city }}</td><td class="small">{{ o.broker }}</td><td class="num">{{ o.premium|money }}</td>
-      <td><span class="badge {{ {'delivered': 'ok', 'walked': 'bad', 'lapsed': 'bad'}.get(o.status, '') }}">{{ {'delivered': 'delivered', 'walked': 'walked away', 'lapsed': 'missed', 'expired': 'expired', 'declined': 'declined'}.get(o.status, o.status) }}</span>{% if o.job_id %} <a class="small" href="/jobs/{{ o.job_id }}">#{{ o.job_id }}</a>{% endif %}</td></tr>
+      <td><span class="badge {{ {'delivered': 'ok', 'walked': 'bad', 'lapsed': 'bad'}.get(o.status, '') }}">{{ {'delivered': 'delivered', 'walked': 'walked away', 'lapsed': 'missed', 'expired': 'expired'|trw, 'declined': 'declined'}.get(o.status, o.status) }}</span>{% if o.job_id %} <a class="small" href="/jobs/{{ o.job_id }}">#{{ o.job_id }}</a>{% endif %}</td></tr>
     {% else %}<tr><td colspan="4" class="empty">Nothing yet.</td></tr>{% endfor %}</tbody></table></div></div>
 </div>
 <p class="small muted" style="margin-top:12px">A linked save game: the game pays only its own price for the load. The broker's extra is Fleet Manager Pro's money; it's kept on top of the save, and the Save game page's "Put it in the save" adds it to the in-game bank as a new numbered save.</p>

@@ -95,7 +95,9 @@ document.getElementById("fit").onclick = () => map.refit();
 document.getElementById("overview").onclick = () => map.overview();
 fetch("/static/map/" + GAME + ".json?v={{ VERSION }}").then(r => r.json()).then(d => {
   Object.assign(bg, { lines: d.lines, regions: d.regions, cities: d.cities });
-  document.getElementById("map-note").textContent = d.note;
+  document.getElementById("map-note").textContent = GAME === "ets2"
+    ? "Real-world geography in the game's map projection (1:19). ETS2 moves and enlarges the UK, so positions there are approximate until learned from driving."
+    : "Real-world geography in the game's map projection (1:20).";
   map.background(bg);
 }).catch(() => {});
 const exDriver = document.getElementById("ex-driver");
@@ -104,7 +106,7 @@ function learned() {
   FMP.get("/api/map?game=" + GAME + (exDriver.value ? "&driver=" + exDriver.value : "")).then(d => {
     const ex = d.explored, mine = new Set(ex.names.map(n => n.toLowerCase()));
     bg.roads = d.roads; bg.places = d.driver ? d.places.filter(p => mine.has(p.n.toLowerCase())) : d.places;
-    document.getElementById("ex-count").textContent = ex.visited + " of " + ex.total + " cities";
+    document.getElementById("ex-count").textContent = FMP.fill("{0} of {1} cities", ex.visited, ex.total);
     document.getElementById("ex-pct").textContent = "(" + ex.pct + "%)";
     document.getElementById("ex-bar").style.width = ex.pct + "%";
     document.getElementById("ex-never-n").textContent = ex.never.length;
@@ -131,7 +133,7 @@ function tick() {
       <span class="small muted">${Math.round(FMP.speed(x.speed_kmh))} ${FMP.speedU()}</span></div>
       <div class="small muted">${FMP.esc(x.truck)}${x.source === "agent" ? " · remote" : ""}</div>
       ${x.job ? `<div class="small">${FMP.esc(x.job.cargo)}: ${FMP.esc(x.job.source_city)} → ${FMP.esc(x.job.destination_city)}</div>` : '<div class="small faint">Free roam</div>'}</div>`).join("")
-      : '<p class="muted">Nobody is driving ' + GAME.toUpperCase() + ' right now.</p>';
+      : '<p class="muted">' + FMP.fill("Nobody is driving {0} right now.", GAME.toUpperCase()) + '</p>';
   }).catch(() => {});
 }
 const fuelBox = document.getElementById("fuel-layer");

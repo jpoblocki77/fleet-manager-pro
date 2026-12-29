@@ -20,6 +20,7 @@ import time
 from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, url_for
 
 from . import bank, crewlife, crewreport, crewtrips, db
+from .i18n import tr, tr_word
 from .auth import can, game_scope, game_sql, login_required, user
 
 log = logging.getLogger("fmpro.crew")
@@ -275,7 +276,11 @@ def map_view():
     game = request.args.get("game")
     if game not in ("ats", "ets2"):
         game = game_scope() or db.setting("default_game", "ats")
-    return jsonify(crew=crewreport.on_map(game))
+    rows = crewreport.on_map(game)
+    for r in rows:                                         # drawn by a script, so it's translated here
+        r["text"], r["cargo"] = tr(r["text"]), tr_word(r.get("cargo", ""))
+        r["trouble"] = ": ".join(tr_word(x) for x in r.get("trouble", "").split(": ", 1))
+    return jsonify(crew=rows)
 
 
 @bp.route("/crew/<any(hire, truck, take, leave, train, raise, match):what>", methods=["POST"])

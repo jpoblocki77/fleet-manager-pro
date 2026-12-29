@@ -104,6 +104,6 @@
   </section>
 </div>
 {% if 'alerts' in show %}<div class="toasts" id="ov-toasts" aria-live="polite"></div>{% endif %}
-<script src="{{ url_for('static', filename='js/app.js') }}?v={{ VERSION }}"></script>
-<script src="{{ url_for('static', filename='js/overlay.js') }}?v={{ VERSION }}"></script>
+<script src="{{ url_for('static', filename='js/app.js') }}?v={{ VERSION }}&amp;l={{ LANG }}"></script>
+<script src="{{ url_for('static', filename='js/overlay.js') }}?v={{ VERSION }}&amp;l={{ LANG }}"></script>
 </body></html>

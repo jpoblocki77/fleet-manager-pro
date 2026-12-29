@@ -18,7 +18,7 @@
 <div class="card flush" id="driver-records"><div class="card-head pad"><h2>Members</h2></div>
   <div class="table-wrap"><table><thead><tr><th>Member</th><th class="num">Certifications</th><th>Medical</th><th class="num">Courses</th><th>Needs attention</th><th></th></tr></thead><tbody>
   {% for u in rows %}<tr><td><a class="who" href="/drivers/{{ u.id }}/records">{{ avatar(u.display_name, u.color, 'sm') }}<span>{{ u.display_name }}</span></a></td><td class="num">{{ u.certs }}</td><td>{{ game(u.medical) if u.medical is not none else '—' }}</td><td class="num">{{ u.courses }}</td>
-    <td>{% for r in u.late %}<span class="badge {{ 'bad' if r.days < 0 else 'warn' }}">{{ r.what }} {{ 'expired' if r.days < 0 else 'expiring' }}</span> {% endfor %}</td><td class="num"><a class="btn sm" href="/drivers/{{ u.id }}/records">Open</a></td></tr>{% endfor %}</tbody></table></div></div>
+    <td>{% for r in u.late %}<span class="badge {{ 'bad' if r.days < 0 else 'warn' }}">{{ r.what }} {{ 'expired'|trw if r.days < 0 else 'expiring' }}</span> {% endfor %}</td><td class="num"><a class="btn sm" href="/drivers/{{ u.id }}/records">Open</a></td></tr>{% endfor %}</tbody></table></div></div>
 
 {% elif tab == 'expiring' %}
 <div class="card flush" id="driver-expiring"><div class="card-head pad"><h2>Expired, or expiring within 30 days</h2></div>

@@ -18,7 +18,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
-from fmpro.i18n import _EXPR, _LIT, _TOKEN, ATTRS, LANGS, attr_runs, fits, literal_is_text, norm  # noqa: E402
+from fmpro.i18n import _EXPR, _IN_HTML, _LIT, _TOKEN, ATTRS, LANGS, attr_runs, fits, literal_is_text, norm  # noqa: E402
 
 FM = os.path.join(ROOT, "fmpro")
 LANG_DIR = os.path.join(FM, "lang")
@@ -32,12 +32,16 @@ def _key(run):
 _CODEISH = re.compile(r"(^[.#\[/]|\.html$|\.js$|\.css$|^https?:|=>|[;{}]|\b(?:function|return|var|let|const)\b|^[\w-]+$(?<=[a-z0-9_-]))")
 
 
-def _ui_literal(s, before, after):
+# a short lowercase text with one of these is a list of CSS classes or tags, not a label ("active leases" is one)
+_CLASSES = re.compile(r"\b(btn|badge|card|sm|muted|small|pos|neg|grid|ghost|flush|px|flash|h2|h3|hidden|absolute|step|warn|navy)\b|-(?=\w+ )|\.\d")
+
+
+def _ui_literal(s, before, after, js=False):
     """Does a string literal in code read like text a person sees?"""
     t = s.strip()
     if len(t) < 2 or not re.search(r"[A-Za-z]{2}", t) or "\\n" in t or t.startswith("<") or '="' in t:
         return False                           # SVG icon paths, HTML snippets with attributes
-    if not literal_is_text(before, after):
+    if not literal_is_text(before, after, js):
         return False
     if re.search(r"%[-\d.]*[a-zA-Z]|\$\{|\|\||\n|=>", t):
         return False                           # format strings, JavaScript code
@@ -47,18 +51,23 @@ def _ui_literal(s, before, after):
         return False                           # 'ok', 'warn', 'selected', 'btn primary' (no capital) aren't text
     if re.search(r"^[.#\[/]|\.html|\.js\b|\.css\b|https?:|=>|\bfunction\b|\breturn\b|\bdocument\.|\bwindow\.", t):
         return False
-    if re.fullmatch(r"[a-z0-9 -]+", t) and len(t.split()) <= 3 and not re.search(r"\b(the|a|to|of|and|or|is|in|on|for|you|your|this|it)\b", t):
+    if re.fullmatch(r"[a-z0-9 ,-]+", t) and _CLASSES.search(t):
         return False                           # class lists like 'btn sm ghost'
     return True
 
 
-def _literals(code, where, out):
+def _literals(code, where, out, js=False):
     for m in _LIT.finditer(code):
         s = m.group("s")
         if "\\" in s and not re.search(r"\\[\\'\"]", s):
             continue
         s2 = s.replace("\\'", "'").replace('\\"', '"')
-        if _ui_literal(s2, code[max(0, m.start() - 12):m.start()], code[m.end():m.end() + 6]):
+        if js and re.search(r"<\w[^>]*>", s2):      # HTML in a script: the text between its tags (i18n._sub_literals)
+            for x in _IN_HTML.findall(s2):
+                if not re.search(r"[={}$]", x):
+                    out.setdefault("§" + x, []).append(where)
+            continue
+        if _ui_literal(s2, code[max(0, m.start() - 12):m.start()], code[m.end():m.end() + 6], js):
             out.setdefault("§" + s2, []).append(where)
 
 
@@ -82,7 +91,7 @@ def from_templates(out):
                 text(src[pos:m.start()])
             kind, tok = m.lastgroup, m.group(0)
             if kind in ("tag", "script", "exprhtml"):
-                _literals(tok, where, out)
+                _literals(tok, where, out, js=kind == "script")
             elif kind == "html":
                 for am in re.finditer(r"""\b(%s)=(["'])(.*?)\2""" % "|".join(re.escape(a) for a in ATTRS), tok, re.S):
                     for x in attr_runs(am.group(3)):
@@ -92,6 +101,10 @@ def from_templates(out):
                     _literals(e, where, out)
             pos = m.end()
         text(src[pos:])
+    jdir = os.path.join(FM, "static", "js")
+    for f in sorted(os.listdir(jdir)):
+        if f.endswith(".js"):
+            _literals(open(os.path.join(jdir, f), encoding="utf-8").read(), f"static/js/{f}", out, js=True)
 
 
 def _fstring_key(node):

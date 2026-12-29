@@ -265,27 +265,41 @@ _LIT = re.compile(r"""(?P<q>['"])(?P<s>(?:\\.|(?!(?P=q))[^\n])*?)(?P=q)""", re.S
 
 
 _CODE_BEFORE = re.compile(r"(==|!=|\bin|\bnot in|\bis|\[)\s*$")
+# in the browser scripts d["x"] is code too, but the first word of a list, ["Planned", ...], is text
+_JS_BEFORE = re.compile(r"(==|!=|\bin|[\w)\]]\[)\s*$")
+_JS_AFTER = re.compile(r"\s*(:|==|!=|\bin\b)")
 _CODE_AFTER = re.compile(r"\s*(:(?!=)|\]|==|!=|\bin\b)")
 
 
-def literal_is_text(before, after):
+def literal_is_text(before, after, js=False):
     """A literal compared against or used as a key ('x' == y, d['x'], {'x': ...}) is code: never translated."""
-    if re.search(r"[^?]\?\s*$", before):               # JavaScript's  x ? "this" : "that"
+    if re.search(r"[^?]\?\s*$|\+\s*$" if js else r"[^?]\?\s*$", before):     # JavaScript's  x ? "this" : "that"
         after = after.replace(":", "", 1)
+    if js:
+        return not _JS_BEFORE.search(before) and not _JS_AFTER.match(after)
     return not _CODE_BEFORE.search(before) and not _CODE_AFTER.match(after)
 
 
-def _sub_literals(code, cat):
+_IN_HTML = re.compile(r"(?<=>)[^<>]*[A-Za-z]{2}[^<>]*(?=<|$)")
+
+
+def _sub_literals(code, cat, js=False):
     """Swap string literals that the catalog marks with "§" (Jinja expressions, JavaScript)."""
     def one(m):
         s = m.group("s")
-        if "\\" in s and not re.search(r"\\[\\'\"]", s):
+        plain = s.replace("\\'", "'").replace('\\"', '"')
+        if js:
+            plain = plain.replace("\\n", "\n")
+        if "\\" in plain:
             return m.group(0)
-        tx = cat.get("§" + s.replace("\\'", "'").replace('\\"', '"'))
-        if tx is None or not literal_is_text(code[max(0, m.start() - 12):m.start()], code[m.end():m.end() + 6]):
+        tx = cat.get("§" + plain)
+        if tx is None and js and "<" in plain:     # '<p class="muted">No trailer.</p>': the text between its tags
+            tx = _IN_HTML.sub(lambda h: cat.get("§" + h.group(0), h.group(0)), plain)
+            tx = tx if tx != plain else None
+        if tx is None or not literal_is_text(code[max(0, m.start() - 12):m.start()], code[m.end():m.end() + 6], js):
             return m.group(0)
         q = m.group("q")
-        return q + tx.replace("\\", "\\\\").replace(q, "\\" + q) + q
+        return q + tx.replace("\\", "\\\\").replace(q, "\\" + q).replace("\n", "\\n") + q
     return _LIT.sub(one, code)
 
 
@@ -346,7 +360,7 @@ def translate_source(src, lang):
         if kind in ("tag", "exprhtml"):
             tok = _sub_literals(tok, cat)
         elif kind == "script":                     # values a script gets are data: never swapped by finalize()
-            tok = _EXPR.sub(lambda e: _keep(e.group(0)), _sub_literals(tok, cat))
+            tok = _EXPR.sub(lambda e: _keep(e.group(0)), _sub_literals(tok, cat, js=True))
         elif kind == "html":
             tok = _sub_attrs(tok, cat)
         out.append(tok)
@@ -433,10 +447,11 @@ def install(app):
                 cat = catalog(current())
                 resp.direct_passthrough = False
                 body = resp.get_data(as_text=True)
-                resp.set_data(_sub_literals(body, cat))
+                resp.set_data(_sub_literals(body, cat, js=True))
                 resp.headers["Cache-Control"] = "no-cache"
                 resp.headers["Vary"] = "Cookie"
-                resp.headers.pop("ETag", None)
+                resp.headers.pop("ETag", None)      # or the browser keeps the language it had before
+                resp.headers.pop("Last-Modified", None)
         except Exception:  # noqa: BLE001  # nosec B110  # the English script is better than none
             pass
         return resp
