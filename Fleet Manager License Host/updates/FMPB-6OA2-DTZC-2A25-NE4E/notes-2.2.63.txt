@@ -1,0 +1,9 @@
+- Crew trucks show on the Fleet Map in blue, with the way they still have to go. A list beside the map has each driver's load, when they arrive and any trouble on the road
+
+- New on the Crew page: "How they're doing" shows what each driver leaves after fuel, trouble and wages, over 7 or 30 days, and names the trucks that aren't worth keeping
+
+- Reports, the monthly statement, the CSV and Excel files and the weekly review have a Crew part. Crew loads still don't count in the Logbook or on the leaderboards
+
+- One message a day tells the Owner and Managers what the crew brought in and who made or lost money. You can turn it off in Settings > Recruitment
+
+- Fixed: the Profit Planner said "Not being used" about trucks the crew drives. A truck's profit now counts its crew loads and wages
