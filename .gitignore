@@ -44,3 +44,6 @@ __pycache__/
 # CLAUDE CODE LOCAL SETTINGS
 # ============================================================
 .claude/settings.local.json
+
+# The prompt codex is private: never in this public repository
+*Prompt Codex.md
