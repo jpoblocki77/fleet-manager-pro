@@ -1,0 +1,3 @@
+- Spanish, French, German and Polish now cover the pages that were still partly in English: the Crew pages and daily summary, the Live Cockpit, Fuel & AdBlue, the Fleet Map and many small labels
+
+- Fixed: after you switched language, parts of a page could stay in the old language. It now changes right away
