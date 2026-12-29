@@ -1,0 +1,15 @@
+- New Terminal upgrades: build a fuel island, driver lounge, truck wash, sales office and security gate at your terminals, in three levels each. It's off until the Owner turns it on in Settings > Recruitment, where the prices are too
+
+- They bring cheaper fuel in that city, more XP for members based there, fewer crew breakdowns, a bigger terminal bonus, and less stolen or damaged cargo. Upkeep is added to the terminal's rent each month
+
+- Each terminal's page shows what every building brought in. More levels raise its rank from Yard to Depot, Branch and Hub. A branch manager can ask for a building, and the Owner or a Manager approves it
+
+- Linked your game save? Your company balance may now be lower than you're used to. The next save used to hand many costs back, so the company never really paid them. Now they stay paid. Costs from before this update aren't charged again
+
+- Costs that now stay paid: terminal fees, rent, garages and transfers, repair shop wages, training and parts, tender penalties, rival buyouts, per diem, home time pay and driver bonuses
+
+- Money that now stays in: a tender's better rate, a driver's share of an accident repair, and the price when you sell your company to another player. The buyer now really pays it too
+
+- Drivers with their own linked save now keep their per diem, bonuses, profit share, paid time off and expense claims
+
+- These amounts reach the game's bank through the Fees Received and Fees paid saves, as before
