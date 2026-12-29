@@ -91,6 +91,8 @@ def process():
         return
     _busy = True
     try:
+        from . import supplydeals
+        supplydeals.post()
         for run in db.q("SELECT * FROM supply_runs WHERE off=0 ORDER BY id"):
             for _ in range(run["loads"]):
                 n, src, dst, why = _next(run)
@@ -102,8 +104,8 @@ def process():
         _busy = False
 
 
-def _give(run, oid):
-    """Give a new load to the run's own driver. When they can't take it, it stays open to everyone."""
+def _give(run, oid, what="supply run"):
+    """Give a new load to the driver of the run (or of the deal: supplydeals.py). When they can't take it, it stays open to everyone."""
     from . import contracts, crewloads
     who = run["driver"]
     if not who:
@@ -113,7 +115,7 @@ def _give(run, oid):
         no = contracts.refusal(who, run["game"])
         ok, text = (False, no) if no else contracts.assign(x["contract_id"], who, run["user_id"])
         if not ok:
-            log.info("supply run #%s: load #%s stays open: %s", run["id"], x["contract_id"], text)
+            log.info("%s #%s: load #%s stays open: %s", what, run["id"], x["contract_id"], text)
 
 
 # ------------------------------------------------------------------------------------------------ setting them up
@@ -160,8 +162,12 @@ def add(uid, value, loads=1, driver=""):
 
 def _call_off(run):
     """The loads nobody drives yet go back into storage. Returns how many are still on the road."""
+    return _put_all_back(_out(run))
+
+
+def _put_all_back(orders):
     left = 0
-    for o in _out(run):
+    for o in orders:
         if any(x["moving"] is not None for x in cm._order_loads(o["id"])):
             left += 1
         else:
@@ -192,21 +198,29 @@ def change(uid, rid, what):
 
 
 # ------------------------------------------------------------------------------------------------ page
+def _km(game, a, b):
+    from . import cargoroutes
+    try:
+        return cargoroutes._table(game).km(a, b)[0]
+    except Exception:  # noqa: BLE001  # a city the map doesn't know: no distance then
+        return None
+
+
+def _who(driver):
+    """The name of a run's or a deal's driver, None when its loads are open to everyone."""
+    from . import crewloads
+    crew = crewloads.picked(driver)
+    return (db.val("SELECT name FROM crew WHERE id=? AND left_at IS NULL", (crew,)) if crew else db.val("SELECT display_name FROM users WHERE id=? AND status!='removed'", (int(driver),))) if driver else None
+
+
 def rows():
     """The runs for the Industries page, each with what it's doing now."""
-    from . import cargoroutes, crewloads
     out = []
     for run in db.q("SELECT * FROM supply_runs ORDER BY id"):
         g = cm.GOODS[run["good"]]
         n, src, dst, why = _next(run)
         loads = [x for o in _out(run) for x in cm._order_loads(o["id"])]
-        try:
-            km = cargoroutes._table(run["game"]).km(run["from_id"], run["to_id"])[0]
-        except Exception:  # noqa: BLE001  # a city the map doesn't know: no distance then
-            km = None
-        crew = crewloads.picked(run["driver"])
-        who = (db.val("SELECT name FROM crew WHERE id=? AND left_at IS NULL", (crew,)) if crew else db.val("SELECT display_name FROM users WHERE id=? AND status!='removed'", (int(run["driver"]),))) if run["driver"] else None
-        out.append(dict(run, g=g, why=why, orders=loads, km=km, who=who, have=_stock(src["id"], run["good"]) if src else 0, full=min(cm.trailer_tons(run["good"], run["game"]), cm.room(src, g["kind"]) or 1e9) if src else 0))
+        out.append(dict(run, g=g, why=why, orders=loads, km=_km(run["game"], run["from_id"], run["to_id"]), who=_who(run["driver"]), have=_stock(src["id"], run["good"]) if src else 0, full=min(cm.trailer_tons(run["good"], run["game"]), cm.room(src, g["kind"]) or 1e9) if src else 0))
     return out
 
 

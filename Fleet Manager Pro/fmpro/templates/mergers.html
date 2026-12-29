@@ -16,7 +16,7 @@
 <div class="card flush" style="margin-bottom:16px"><div class="card-head pad"><h2>Rivals you can buy</h2></div>
   <div class="table-wrap"><table><thead><tr><th>Company</th><th>Home</th><th class="num">Trucks</th><th class="num">Share</th><th class="num">Value</th><th class="num">Asking</th><th>Due diligence</th><th></th></tr></thead><tbody>
   {% for r in rows %}<tr class="target" data-id="{{ r.id }}">
-    <td><b>{{ r.name }}</b> <span class="small muted">{{ r.game|upper }}</span></td><td>{{ r.home }}</td>
+    <td><b>{{ r.name }}</b> <span class="small muted">{{ r.game|upper }}</span>{% if r.sites %}<div class="small muted">{% for x in r.sites %}{{ x.k.icon }} {{ x.k.name }}, {{ x.city }}{% if not loop.last %}<br>{% endif %}{% endfor %}</div>{% endif %}</td><td>{{ r.home }}</td>
     <td class="num">{{ r.fleet }}</td><td class="num">{{ (r.share * 100)|round(1) }}%</td>
     <td class="num">{{ r.value|money }}</td><td class="num">{{ r.ask|money }}</td>
     <td>{% if r.dd %}{% if r.problems %}<ul class="small" style="margin:0;padding-left:16px">{% for p in r.problems %}<li>{{ p[1] }}: {{ p[2]|money }}</li>{% endfor %}</ul>{% else %}<span class="badge ok">Clean</span>{% endif %}

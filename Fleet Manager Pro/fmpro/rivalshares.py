@@ -186,7 +186,7 @@ def liquidate():
 # ------------------------------------------------------------------------------------------------ the takeover
 def takeover(uid, rid, now=None):
     """Take over a rival with NEED of its shares, for the lawyers' fee. Returns (ok, message)."""
-    from . import bankruptcy, economy, mergers, reports
+    from . import bankruptcy, economy, mergers, reports, rivalsites
     now = now or time.time()
     with bank.lock:
         r = db.one("SELECT * FROM rivals WHERE id=?", (rid,))
@@ -209,11 +209,12 @@ def takeover(uid, rid, now=None):
         used_up(r, "rival acquisition", f"Hostile takeover of {r['name']}: the shares bought for it")
         db.insert("rival_bids", rival_id=rid, kind="hostile", amount=fee, result="accepted", user_id=uid, created_at=now)
         n = mergers.trucks_join(r, now, f"From the hostile takeover of {r['name']}")
+        more = rivalsites.join(r, now)
         db.audit(uid, "hostile takeover", f"{r['name']} with {pct(have)} of its shares, lawyers {fee:.2f}, {n} trucks")
     economy.webhook("achievement", f"⚖️ {db.setting('company_name') or 'The company'} took over {r['name']} ({r['home']}) "
                                    f"against its will, {n} trucks included.")
     return True, (f"{r['name']} is yours. The lawyers cost {reports.money_txt(fee)}. {n} truck{'' if n == 1 else 's'} joined the "
-                  f"fleet and its share of {r['home']} is gone.")
+                  f"fleet and its share of {r['home']} is gone." + more)
 
 
 # ------------------------------------------------------------------------------------------------ page

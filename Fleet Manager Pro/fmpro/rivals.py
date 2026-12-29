@@ -47,6 +47,8 @@ FALLBACK = {"ats": ("California", "Nevada", "Arizona", "Oregon", "Washington", "
 def init():
     db.conn().executescript(SCHEMA)
     db.conn().commit()
+    from . import rivalsites
+    rivalsites.init()                                   # adds a column
 
 
 def on():
@@ -187,12 +189,13 @@ def week(now=None, rng=None):
     rng = rng or random.Random(f"fmp-rivals-week-{int(now // WEEK)}")  # nosec B311  # game randomness, not security
     key = week_key(now)
     moved = 0
-    from . import reports, rivalshares
+    from . import reports, rivalshares, rivalsites
     for r in db.q("SELECT * FROM rivals WHERE status IN ('active','broke') ORDER BY id"):
         if r["status"] == "broke":
             if now - (r["broke_at"] or now) >= GRACE_WEEKS * WEEK:
                 db.update("rivals", r["id"], status="closed", ended_at=now)
                 lost = rivalshares.closed(r)
+                rivalsites.gone(r["id"])
                 _tell_owner(f"{r['name']} has closed down. Its trucks were sold at auction."
                             + (f" Your shares in it are worth nothing: {reports.money_txt(lost)} lost." if lost else ""), "warn" if lost else "info")
             continue
@@ -202,6 +205,7 @@ def week(now=None, rng=None):
         if cash > TRUCK_PRICE * 1.5 and fleet < 60:
             fleet += 1
             cash -= TRUCK_PRICE
+        cash = rivalsites.week(r, cash, rng, now)
         ours = _our_loads(r["game"], r["home"], now - WEEK, now)
         theirs = fleet * share * LOADS_PER_TRUCK
         upd = {"share": round(share, 4), "cash": round(cash, 2), "fleet": fleet}
@@ -232,6 +236,8 @@ def process(now=None):
     for g in ("ats", "ets2"):
         seed(g, now)
     top_up(now)
+    from . import rivalsites
+    rivalsites.process(now)
     last = db.setting_f("rivals_last_week", 0.0)
     if not last:
         db.set_setting("rivals_last_week", str(now))
@@ -244,14 +250,15 @@ def process(now=None):
 
 # ------------------------------------------------------------------------------------------------ buyouts
 def buyout_price(r):
-    """A broke rival's price: its trucks at a fraction of new, less nothing (its debts die with it), at least 10,000."""
-    return round(max(10000.0, r["fleet"] * TRUCK_PRICE * BUYOUT_SHARE), -2)
+    """A broke rival's price: its trucks and its sites at a fraction of new, less nothing (its debts die with it), at least 10,000."""
+    from . import rivalsites
+    return round(max(10000.0, r["fleet"] * TRUCK_PRICE * BUYOUT_SHARE + rivalsites.value(r["id"], BUYOUT_SHARE)), -2)
 
 
 def buy(rid, uid, now=None):
     """The Owner buys a broke rival: the company pays, up to BUY_TRUCKS_MAX of its trucks join the fleet, and its
     region is the company's. The part it owns shares of isn't paid again. Returns (ok, message)."""
-    from . import economy, reports, rivalshares
+    from . import economy, reports, rivalshares, rivalsites
     now = now or time.time()
     r = db.one("SELECT * FROM rivals WHERE id=?", (rid,))
     if not r or r["status"] != "broke":
@@ -272,10 +279,11 @@ def buy(rid, uid, now=None):
     for i in range(n):
         db.insert("trucks", brand=r["name"], model=f"Ex-fleet #{i + 1}", game=r["game"], status="active",
                   purchase_price=round(price / n, 2), notes=f"From the buyout of {r['name']}", created_at=now)
+    more = rivalsites.join(r, now, BUYOUT_SHARE)
     db.audit(uid, "rival buyout", f"{r['name']} for {price:.2f}, {n} trucks")
     economy.webhook("achievement", f"🤝 {db.setting('company_name') or 'The company'} bought out {r['name']}, "
                                    f"{n} trucks included.")
-    return True, f"You bought {r['name']} for {reports.money_txt(price)}. {n} truck{'' if n == 1 else 's'} joined the fleet."
+    return True, f"You bought {r['name']} for {reports.money_txt(price)}. {n} truck{'' if n == 1 else 's'} joined the fleet." + more
 
 
 # ------------------------------------------------------------------------------------------------ page
@@ -286,7 +294,7 @@ def history(rid, weeks=12):
 @bp.route("/rivals")
 @login_required
 def page():
-    from . import rivalshares
+    from . import rivalshares, rivalsites
     games = {}
     scope = game_scope()     # ATS only / ETS2 only in the top bar shows just that game's rivals
     for g in ((scope,) if scope else ("ats", "ets2")):
@@ -294,6 +302,7 @@ def page():
                     (g,))
         for r in rows:
             r["history"] = history(r["id"])
+            r["sites"] = rivalsites.of(r["id"])
             r["price"] = rivalshares.rest(r, buyout_price(r)) if r["status"] == "broke" else None
             r["stock"] = rivalshares.view(r) if r["status"] in ("active", "broke") else None
             r["dominates"] = r["status"] == "active" and r["share"] >= DOMINATES

@@ -523,9 +523,9 @@ def send(uid, lot_id, tons, city, slack=0.0):
                   f"It's sold when it's delivered, at {to['city']}'s price that day.")
 
 
-def move(uid, src, dst, good, tons, run_id=0):
+def move(uid, src, dst, good, tons, run_id=0, deal=None):
     """Haul so many tons out of one storage of the company's into another one, the oldest first: one order, one trailer.
-    Called under the lock, with that much there and room for it. Returns the order's id."""
+    deal: {id, city_id, city, region, company} of the customer it goes to instead (supplydeals.py), so it's a sale. Called under the lock, with that much there and room for it. Returns the order's id."""
     c, left, paid, since, warned = db.conn(), tons, 0.0, time.time(), 1
     with c:
         for r in c.execute("SELECT * FROM cargo_lots WHERE place=? AND good=? ORDER BY since, id", (src["id"], good)).fetchall():
@@ -538,8 +538,9 @@ def move(uid, src, dst, good, tons, run_id=0):
             else:
                 c.execute("UPDATE cargo_lots SET tons=ROUND(tons-?, 6) WHERE id=?", (take, r["id"]))
         n = round(tons - left, 6)
-        oid = c.execute("INSERT INTO cargo_orders(good, tons, price, since, game, city_id, city, region, company, place, warned, user_id, created_at, from_place, run_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                        (good, n, paid / n, since, src["game"], src["city_id"], src["city"], src["region"], src[KEEPER[GOODS[good]["kind"]]], dst["id"], warned, uid, time.time(), src["id"], run_id)).lastrowid
+        oid = c.execute("INSERT INTO cargo_orders(good, tons, price, since, game, city_id, city, region, company, place, warned, user_id, created_at, from_place, run_id, sale, deal_id, to_id, to_city, to_region, to_company) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (good, n, paid / n, since, src["game"], src["city_id"], src["city"], src["region"], src[KEEPER[GOODS[good]["kind"]]], src["id"] if deal else dst["id"], warned, uid, time.time(), 0 if deal else src["id"], run_id,
+                         *((1, deal["id"], deal["city_id"], deal["city"], deal["region"], deal["company"]) if deal else (0, 0, "", "", "", "")))).lastrowid
     make_loads(uid, oid)
     return oid
 
@@ -563,7 +564,7 @@ def _order_loads(oid):
 
 def _missing(o, loads):
     """How many more loads the order needs."""
-    if o["run_id"]:                                      # a supply run's order is one trailer
+    if o["run_id"] or o["deal_id"]:                      # a supply run's or deal's order is one trailer
         return 0 if loads else 1
     each = trailer_tons(o["good"], o["game"])
     left = o["tons"] - sum(x["moving"] or each for x in loads)
@@ -574,7 +575,7 @@ def _post(o, n, uid):
     """Post n contracts for an order."""
     at, g = db.one("SELECT * FROM cargo_storage WHERE id=?", (o["place"],)), GOODS[o["good"]]
     to = (o["to_city"], o["to_id"], o["to_company"]) if o["sale"] else (at["city"], at["city_id"], at[KEEPER[g["kind"]]])
-    why = f"The company's own cargo, sold in {to[0]} when it's delivered." if o["sale"] else "The company's own cargo, for its storage."
+    why = f"The company's own cargo, for a supply deal in {to[0]}." if o["deal_id"] else f"The company's own cargo, sold in {to[0]} when it's delivered." if o["sale"] else "The company's own cargo, for its storage."
     cid = GAME_CARGO[o["good"]][o["game"]][0]
     name = next((c["name"] for c in _lists().get(o["game"], []) if c["id"] == cid), g["name"])
     note = f" The game has no {g['name'].lower()}, so in the game it's {name.lower()}." if (o["good"], o["game"]) in STAND_IN else ""
@@ -639,7 +640,10 @@ def _arrive(o, job, s):
     bad = bad if bad >= CRUMB else 0                     # what the company made itself had cost nothing, but it's gone all the same
     good = round(n - bad, 6)
     if o["sale"]:
-        return _sold(o, good, job, s, bad, lost)
+        _sold(o, good, job, s, bad, lost)
+        if o["deal_id"] and o["tons"] >= CRUMB:          # as below: the next load takes the rest
+            _put_back(o)
+        return
     c = db.conn()
     with c:
         if good > 0:
@@ -661,14 +665,21 @@ def _sold(o, n, job, s, bad, lost):
     """n tons of a sale arrived in good shape: they bring that city's price today."""
     name, now, c = GOODS[o["good"]]["name"].lower(), time.time(), db.conn()
     p = sale_price(o["good"], age(o), f"{o['game']}:{o['to_id']}", s)
-    got, cost = round(p * n, 2), round(o["price"] * n, 2)
-    text = f"Cargo Market: sold {_wt(n, o['game'])} of {name} in {o['to_city']} (load #{job['id']})"
+    from . import supplydeals
+    deal, want = supplydeals.takes(o)
+    want = min(n, want)                                  # at the deal's price; more than that, or a deal that's over, at the city's
+    part = round(deal["price"] * quality(o["good"], age(o)) * want, 2) if deal else 0.0
+    got, cost, cat = round(part + p * (n - want), 2), round(o["price"] * n, 2), "supply deals" if deal else "cargo trading"
+    p = round(got / n, 2) if deal and n > 0 else p
+    text = f"{'Supply deal' if deal else 'Cargo Market'}: sold {_wt(n, o['game'])} of {name} in {o['to_city']} (load #{job['id']})"
     with c:
+        if deal and n > 0:
+            supplydeals.delivered(c, deal, want, part)
         c.execute("UPDATE cargo_orders SET tons=? WHERE id=?", (round(o["tons"] - n, 6), o["id"]))
         if n > 0:
             _trade(c, "sell", o["good"], n, p, got, round(got - cost, 2), s["day"], o["to_city"], job["user_id"], now)
             _line(c, "cargo stock", cost, text, now)
-            _line(c, "cargo trading", got - cost, text, now)
+            _line(c, cat, got - cost, text, now)
     o["tons"] = round(o["tons"] - n, 6)
     gain = got - cost
     growth.notify_admins((f"Sold {_wt(n, o['game'])} of {name} in {o['to_city']} for {_cur(got)}: {_cur(abs(gain))} {'made' if gain >= 0 else 'lost'} (load #{job['id']})." if n > 0 else f"Load #{job['id']} of {name} to {o['to_city']} was ruined.")
@@ -852,7 +863,7 @@ def give_up(uid, kind, place=None):
 def process():
     """From the background loop and before every trade: the clock, the rent for the days that began, and spoiled cargo.
     Returns the state."""
-    from . import industries, supplyruns
+    from . import industries, supplydeals, supplyruns
     with bank.lock:
         s = _tick()
         days = s["day"] - s["rent_day"]
@@ -865,6 +876,7 @@ def process():
             s["rent_day"] = s["day"]
         _follow(s)
         industries.process(s)
+        supplydeals.process(s)
         at = {p["id"]: p for p in places()}
         where = lambda x: at[x["place"]]["city"] if x["place"] in at else "?"  # noqa: E731
         for lot in db.q("SELECT * FROM cargo_lots"):

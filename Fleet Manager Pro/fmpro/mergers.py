@@ -1,6 +1,6 @@
 """Mergers and acquisitions (2.2.07): buy a rival that is still trading, not only one that went broke.
 
-- Every active rival has a valuation (its trucks, its cash and a few weeks of its share of the market) and an asking
+- Every active rival has a valuation (its trucks, its cash, its sites (rivalsites.py) and a few weeks of its share of the market) and an asking
   price a little above it.
 - Due diligence costs a small fee and shows the rival's hidden problems (worn trucks, unpaid bills, a pending claim).
   The problems are fixed for each rival, so looking does not change them; skipping the look does not make them go
@@ -67,10 +67,10 @@ def _rng(r, what):
 
 
 def valuation(r):
-    from . import rivals
+    from . import rivals, rivalsites
     trucks = r["fleet"] * rivals.TRUCK_PRICE * TRUCK_BOOK
     earning = r["fleet"] * rivals.WEEK_REV * r["share"] * WEEKS_OF_SHARE
-    return round(max(10000.0, trucks + max(0.0, r["cash"]) + earning), -2)
+    return round(max(10000.0, trucks + max(0.0, r["cash"]) + earning + rivalsites.value(r["id"])), -2)
 
 
 def asking(r):
@@ -146,7 +146,7 @@ def trucks_join(r, now, note):
 
 def bid(rid, uid, amount, now=None):
     """A friendly bid for the whole company. Returns (ok, message)."""
-    from . import economy, reports, rivalshares
+    from . import economy, reports, rivalshares, rivalsites
     now = now or time.time()
     r = db.one("SELECT * FROM rivals WHERE id=?", (rid,))
     if not r or r["status"] != "active":
@@ -182,13 +182,14 @@ def bid(rid, uid, amount, now=None):
     for code, text, cost in problems(r):
         economy.post("acquisition hidden costs", -cost, f"{r['name']}: {text}")
     n = trucks_join(r, now, f"From the acquisition of {r['name']}")
+    more = rivalsites.join(r, now)
     economy.post("acquisition integration", -integration_cost(r), f"Bringing {n} trucks from {r['name']} into the fleet")
     db.audit(uid, "rival acquisition", f"{r['name']} for {pay:.2f} (friendly), {n} trucks")
     economy.webhook("achievement", f"🤝 {db.setting('company_name') or 'The company'} "
                                    f"acquired {r['name']} ({r['home']}), "
                                    f"{n} trucks included.")
     return True, (f"{r['name']} is yours for {reports.money_txt(pay)}. {n} truck{'' if n == 1 else 's'} joined the "
-                  f"fleet and its share of {r['home']} is gone.")
+                  f"fleet and its share of {r['home']} is gone." + more)
 
 
 # ------------------------------------------------------------------------------------------------ distress sales
@@ -273,13 +274,13 @@ def process(now=None):
 @bp.route("/mergers")
 @login_required(role="admin")
 def page():
-    from . import economy, rivalshares
+    from . import economy, rivalshares, rivalsites
     rows = []
     gw, ga = game_sql()      # ATS only / ETS2 only in the top bar shows just that game's rivals
     rg, _ = game_sql("r.game")
     for r in db.q("SELECT * FROM rivals WHERE status='active'" + gw + " ORDER BY game, share DESC", ga):  # nosec B608  # game_sql() is a fixed fragment
         seen = dd_done(r["id"])
-        rows.append(dict(r, value=valuation(r), ask=asking(r), own=rivalshares.part(r["id"]), pct=rivalshares.pct(rivalshares.holding(r["id"])[0]), pay=rivalshares.rest(r, asking(r)), dd=seen, dd_fee=dd_fee(r),
+        rows.append(dict(r, sites=rivalsites.of(r["id"]), value=valuation(r), ask=asking(r), own=rivalshares.part(r["id"]), pct=rivalshares.pct(rivalshares.holding(r["id"])[0]), pay=rivalshares.rest(r, asking(r)), dd=seen, dd_fee=dd_fee(r),
                          problems=problems(r) if seen else None, hidden=hidden_cost(r) if seen else None,
                          integration=integration_cost(r), cooling=cooling(r["id"]),
                          trucks=min(ACQ_TRUCKS_MAX, max(1, r["fleet"]))))

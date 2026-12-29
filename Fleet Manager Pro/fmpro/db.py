@@ -465,11 +465,12 @@ def init(path):
     fuelcontracts.init()
     perks.init()
     investments.init()
-    from . import cargomarket, crew, industries, rivalshares, supplyruns
+    from . import cargomarket, crew, industries, rivalshares, supplydeals, supplyruns
     crew.init()
     cargomarket.init()
     industries.init()
     supplyruns.init()
+    supplydeals.init()
     rivalshares.init()
     from . import roles
     roles.init()

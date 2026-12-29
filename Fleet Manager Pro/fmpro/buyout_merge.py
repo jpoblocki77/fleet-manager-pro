@@ -44,6 +44,8 @@ TABLES = {
     "cargo_loads": (SKIP, {}),
     "cargo_orders": (SKIP, {}),
     "supply_runs": (SKIP, {}),                      # between cities whose storage may not come along: the buyer sets up their own
+    "supply_deals": (SKIP, {}),                     # the seller's own customers, on the seller's own clock
+    "rival_sites": (SKIP, {}),                      # with the rivals
     "industry_sites": (SKIP, {}),                   # industries.take_over, for the same reason
     "cargo_storage": (SKIP, {}),                    # with the lots: cargomarket.take_over
     "cargo_trades": (SKIP, {}),

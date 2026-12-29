@@ -99,7 +99,8 @@ GUIDES = {
         "Pick a start city and a destination, then press Check this lane.",
         "You'll see what that lane has really paid your company, what it costs and how long it takes, from your own loads.",
         "Best next legs suggests where to head after you arrive; Most profitable lanes shows your best routes overall.",
-        "A new lane gets its distance from the game's road distances in your save; a distance you type is used first.",
+        "A new lane gets its distance from the game's road distances in your save, or from the map; a distance you type is used first.",
+        "The city lists have every city on your map, also the ones a map mod adds, once you've scanned for map mods.",
     ],
     "medical_card": [
         "Your card shows how long your medical exam is good for. Press Book exam to take one: it's paid straight away and you get the result at once.",
@@ -557,6 +558,7 @@ GUIDES = {
         ("owner", "A rival that runs out of money goes broke. Buy it out within a few weeks and its trucks join your fleet."),
         ("admin", "Buy shares in a rival when you think it will grow, and sell them when they're worth more. Each share you buy makes the next one a little dearer."),
         ("owner", "With 60% of a rival's shares you can take it over against its will. You only pay the lawyers then; its trucks join your fleet."),
+        "With Industries on, rivals own farms and factories too. Buy or take over a rival and its sites are yours. One you have no place for is sold.",
         "A rival that goes broke and closes takes its shares with it: they're worth nothing then.",
     ],
     "terminal": [
@@ -638,6 +640,8 @@ GUIDES = {
         "A factory turns cargo into something worth more, like wheat into flour. It uses what's in storage in its own city: what a farm there makes, or what you buy.",
         ("admin", "Press Buy on a factory's card to get five game days of what it needs. Stop it when you'd rather sell or haul that cargo."),
         ("admin", "Set up a supply run to haul cargo from a farm in one city to a factory in another. Its loads post themselves in Dispatch, for everyone or for one driver."),
+        ("admin", "Sign a supply deal to sell cargo every week at a fixed price. A week is seven game days. Its loads post themselves in Dispatch from the storage you pick."),
+        "A week that ends short costs a quarter of what's missing, and after two short weeks the customer ends the deal. An offer a rival wants too is gone after a few game days.",
         "A full yard stops the site until some of its cargo is gone. It still costs part of its running costs.",
         "Sites work on the Owner's in-game clock, so nothing is made while the game is closed. Fruit and milk still spoil in real days.",
         "Farms follow the seasons: 14 game days each, with the best harvest in autumn and the least in winter. Wells, sawmills and factories work the same all year.",

@@ -321,6 +321,16 @@ def _part(c, x, day, s, now):
 
 
 # ------------------------------------------------------------------------------------------------ buying and selling
+def place(c, at, kind, good, paid, day, uid, now):
+    """A new site of the company's in a city of cargomarket.cities(), inside a transaction."""
+    c.execute("INSERT OR IGNORE INTO cargo_storage(game, city_id, city, region) VALUES (?,?,?,?)", (at["game"], at["city_id"], at["city"], at["region"]))
+    for store in yard(kind):
+        who = cm.KEEPER[store]
+        c.execute(f"UPDATE cargo_storage SET {who}=? WHERE game=? AND city_id=? AND {who}=''", (at["stores"][store], at["game"], at["city_id"]))  # nosec B608  # fixed names
+    c.execute("INSERT INTO industry_sites(kind, good, game, city_id, city, region, paid, day, full, user_id, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+              (kind, good, at["game"], at["city_id"], at["city"], at["region"], paid, day, EMPTY if kind in RECIPES else 0, uid, now))
+
+
 def buy(uid, kind, city, good=None):
     """Returns (ok, message)."""
     k, at = SITES.get(kind), cm.cities().get(city)
@@ -343,12 +353,7 @@ def buy(uid, kind, city, good=None):
             return False, f"The company account doesn't have {cm._cur(cost)}."
         c = db.conn()
         with c:
-            c.execute("INSERT OR IGNORE INTO cargo_storage(game, city_id, city, region) VALUES (?,?,?,?)", (at["game"], at["city_id"], at["city"], at["region"]))
-            for store in yard(kind):
-                who = cm.KEEPER[store]
-                c.execute(f"UPDATE cargo_storage SET {who}=? WHERE game=? AND city_id=? AND {who}=''", (at["stores"][store], at["game"], at["city_id"]))  # nosec B608  # fixed names
-            c.execute("INSERT INTO industry_sites(kind, good, game, city_id, city, region, paid, day, full, user_id, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                      (kind, good, at["game"], at["city_id"], at["city"], at["region"], cost, s["day"], EMPTY if k["factory"] else 0, uid, now))
+            place(c, at, kind, good, cost, s["day"], uid, now)
             cm._line(c, "site purchase", -cost, f"Bought a {k['name'].lower()} in {at['label']}", now)
         db.audit(uid, "industries", f"bought a {k['name'].lower()} in {at['label']}")
     g = cm.GOODS[good]
@@ -370,7 +375,7 @@ def sell(uid, sid):
             return False, "The company doesn't have that site any more."
         k, at = SITES[x["kind"]], db.one("SELECT * FROM cargo_storage WHERE game=? AND city_id=?", (x["game"], x["city_id"]))
         if any(cm.used(store, at["id"]) + cm.coming(store, at["id"]) > cm.room(at, store) - t + cm.CRUMB for store, t in yard(x["kind"], x["size"], x["store"]).items()):
-            return False, "There's cargo in its yard, or waiting to leave it. Sell it or haul it off first, and stop its supply runs."
+            return False, "There's cargo in its yard, or waiting to leave it. Sell it or haul it off first, and stop its supply runs and deals."
         got, c = back(x), db.conn()
         with c:
             c.execute("DELETE FROM industry_sites WHERE id=?", (sid,))
@@ -484,6 +489,7 @@ def liquidate(now=None):
             cm._line(c, "site sale", back(x), f"Sold the {SITES[x['kind']]['name'].lower()} in {x['city']}", now or time.time())
         c.execute("DELETE FROM industry_sites")
         c.execute("DELETE FROM supply_runs")
+        c.execute("DELETE FROM supply_deals WHERE status='active'")
 
 
 def take_over(c, src, now):
@@ -541,8 +547,8 @@ def page():
                           cities=[c for c in all_.values() if stands(c, key) and (c["game"], c["city_id"]) not in taken]))
     now, left = season(s["day"])
     year = [dict(name=n, icon=i, now=q == now, left=left if q == now else 0, farms=[(SITES[k], round(SEASONAL[k][q] * 100 - 100)) for k in SEASONAL]) for q, (n, i) in enumerate(SEASONS)] if seasons() else []
-    from . import cargoroutes, crewloads, supplyruns
-    return render_template("industries.html", runs=supplyruns.rows(), routes=supplyruns.choices(cm.places()) if can("admin") and enabled() else [], AT_ONCE=supplyruns.MOST_AT_ONCE,
+    from . import cargoroutes, crewloads, supplydeals, supplyruns
+    return render_template("industries.html", runs=supplyruns.rows(), deals=supplydeals.rows(s), offers=supplydeals.offers(s) if enabled() else [], DEAL=supplydeals, FEE=round(cm.FEE * 100), routes=supplyruns.choices(cm.places()) if can("admin") and enabled() else [], AT_ONCE=supplyruns.MOST_AT_ONCE,
                            drivers=cargoroutes.drivers() if can("admin") else [], crew=crewloads.choices() if can("admin") else [], on=enabled(), year=year, SEASON=SEASON, breakdowns=breakdowns(), WORN=WORN, REPAIR_DAYS=REPAIR_DAYS, market_on=cm.enabled(), s=s, sites=sites, kinds=kinds, cash=growth.company_cash(), wt=cm._wt, shown=cm._shown, MOST=MOST, YARD_DAYS=YARD_DAYS,
                            SWITCH=SWITCH, IDLE=round(IDLE * 100), back=round(BACK * 100), games=len({c["game"] for c in all_.values()}))
 
