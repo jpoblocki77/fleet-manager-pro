@@ -1,10 +1,19 @@
 - New Industries page (Trading > Industries): buy farms, sawmills and oil wells that make cargo every game day, and factories that turn it into something worth more. Farms follow the seasons, sites wear and break down, and you can upgrade them. It's off until the Owner turns it on in Settings > Economy, and it needs the Cargo Market
+
 - Supply runs: haul cargo from your farm in one city to your factory in another. The loads post themselves in Dispatch for your drivers or the crew
+
 - Supply deals: promise a customer cargo every week at a fixed price. Rivals own farms and factories now too, and you get them when you take a rival over
+
 - The Route Planner lists every city on your map, map mods included
+
 - Drive for several companies with join codes? Do things once: pre-trips, post-trips, roadside inspections, Hours of Service, CDL and points, medical card, certifications, training, night school and XP now count in all of them. Fines, tickets and pay stay separate. An Owner can turn each part off in Settings > Compliance, and every PC needs 2.2.62 or newer
+
 - The in-game overlay plays a sound with each alert, with a different one for notices, warnings and serious alerts. Set the volume or turn it off under Setup > Overlays
+
 - Certifications are easier to find: they have their own box on a driver's profile, and clicking a name on Driver Records opens that driver's records
+
 - A link to our website with the FAQ and guides is in the menu and on the sign-in page
+
 - New languages: Spanish and French. German and Polish now cover every page, messages and notifications too. Pick yours in the box at the top of any page, the sign-in page too
+
 - The guides and the FAQ cover all of this
