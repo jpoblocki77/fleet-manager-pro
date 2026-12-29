@@ -190,13 +190,18 @@ def planner():
     except ValueError:
         typed = 0
     typed_km = max(0.0, min(typed, 20000)) * per_km
+    known, listed = _known_cities()
+    a_, b_ = _lane_ends(known, src, dst)               # loads go by the city's name, the lists by its label
+    src_label, dst_label, (src, dst) = src, dst, (a_[0], b_[0])
     agg = (f"COUNT(*) loads, AVG(j.revenue) revenue, AVG({COST}) cost, AVG(j.profit) profit, AVG({KM}) km, "
            f"SUM(j.revenue) total_rev, SUM({KM}) total_km, SUM(j.profit) total_profit, "
            f"AVG(NULLIF(j.driving_s,0)) driving_s, AVG(j.cargo_damage) damage, {ON_TIME} on_time, {TIMED} timed, "
            f"AVG(j.tolls) tolls, AVG(j.fines) fines, SUM(j.tolls) total_tolls")
     frm, args = _delivered()
-    cities = [r["c"] for r in db.q(f"SELECT DISTINCT c FROM (SELECT j.source_city c {frm} UNION SELECT j.destination_city {frm}) "  # nosec B608
+    been = [r["c"] for r in db.q(f"SELECT DISTINCT c FROM (SELECT j.source_city c {frm} UNION SELECT j.destination_city {frm}) "  # nosec B608
                                    f"WHERE c!='' ORDER BY c", args + args)]
+    names = {name.lower() for k in known.values() for name, _label in k.values()}
+    cities = sorted(set(listed) | {c for c in been if c.lower() not in names}, key=str.lower)
     cargos = [r["cargo"] for r in db.q(f"SELECT DISTINCT j.cargo {frm} AND j.cargo!='' ORDER BY j.cargo", args)]  # nosec B608
 
     def lane(a, b, c=""):
@@ -220,8 +225,10 @@ def planner():
             from . import nextload, savegame
             from .auth import game_scope
             games = [game_scope()] if game_scope() else ["ats", "ets2"]
-            km = next((d for d in (nextload.road_km(g, src, dst) for g in games) if d), 0)
-            how = "the game's road distance in your save"
+            km, how = _lane_km(a_, b_)
+            if not km:
+                km = next((d for d in (nextload.road_km(g, src, dst) for g in games) if d), 0)
+                how = "the game's road distance in your save"
             if not km:
                 km = next((d for d in (savegame._game_km(g, src, dst, nextload._names(g)[3]) for g in games) if d), 0)
                 how = "the map (straight line, plus a typical detour)"
@@ -246,9 +253,55 @@ def planner():
     best = [_per_load(r, per_km) for r in db.q(
         f"SELECT j.source_city src, j.destination_city dst, {agg} {f3} GROUP BY j.source_city, j.destination_city "  # nosec B608
         f"HAVING SUM({KM}) > 0 ORDER BY SUM(j.profit) / SUM({KM}) DESC LIMIT 15", a3)]
-    return render_template("planner.html", src=src, dst=dst, cargo=cargo, distance=request.args.get("distance", ""),
+    return render_template("planner.html", src=src_label, dst=dst_label, src_name=src, dst_name=dst, mod_cities=sum(" (map mod)" in label for label in listed), cargo=cargo, distance=request.args.get("distance", ""),
                            cities=cities, cargos=cargos, result=result, best=best, company=company, unit=unit,
                            per_km=per_km)
+
+
+def _known_cities():
+    """({game: {city id: (name, label)}}, the labels for the planner's lists): the game's own cities and the ones the
+    map-mod scan found, in the games this company drives. Those that aren't on the scanned save's map aren't listed."""
+    from . import cargomarket, distance
+    from .auth import game_scope
+    out, listed = {}, []
+    for g in [game_scope()] if game_scope() else cargomarket.games():
+        out[g] = distance.cities(g)
+        here = {r["city_id"] for r in db.q("SELECT city_id FROM map_cities WHERE game=?", (g,))}
+        listed += [label for cid, (_name, label) in out[g].items() if not here or cid in here]
+    return out, listed
+
+
+def _lane_ends(known, *typed):
+    """(city name, {game: city id}) for each end of a lane, from what was picked or typed. A game counts only when it
+    has both. A city nobody knows stays as it was typed."""
+    from . import distance
+    ends = []
+    for text in typed:
+        got = {}
+        for g in known if text else ():
+            try:
+                got[g] = distance.find(g, text, known[g])
+            except distance.Unknown:
+                pass
+        ends.append(got)
+    both = [g for g in known if all(g in e for e in ends)]
+    return [(next((known[g][e[g]][0] for g in both or e if e[g] in known[g]), text), {g: e[g] for g in both}) for text, e in zip(typed, ends)]
+
+
+def _lane_km(a, b):
+    """(km, where that's from) between two ends of _lane_ends(), as on the Distance page."""
+    from . import cargoroutes
+    for g in a[1]:
+        try:
+            if any(x[1][g] not in cargoroutes._table(g).known and not x[1][g].startswith("name:") for x in (a, b)):
+                cargoroutes._tables.pop(g, None)         # scanned since those were worked out
+            km, how = cargoroutes._table(g).km(a[1][g], b[1][g])
+        except Exception:  # noqa: BLE001  # no distance then
+            log.exception("planner: no distance")
+            continue
+        if km:
+            return km, {"game": "the game's road distance in your save", "past": "an earlier load on this route"}.get(how, "the map (straight line, plus a typical detour)")
+    return 0, ""
 
 
 def _per_load(r, per_km):

@@ -2365,6 +2365,26 @@ def main():
         check("This lane" in page and "The way back" in page, "route planner shows a known lane")
     page = c.get("/planner", query_string={"from": "Nowhere", "to": "Elsewhere", "distance": "300"}).get_data(as_text=True)
     check("Estimate for one load" in page or "No history" in page, "route planner estimates a new lane")
+    _onmap = db.q("SELECT * FROM map_cities")
+    db.ex("DELETE FROM map_cities")
+    for _cid, _name, _reg in (("mod_alma", "Alma Testmod", "Quebec"), ("mod_roberval", "Roberval Testmod", "")):
+        db.ex("INSERT INTO map_depots (game, company_id, city_id, company, city, region, found_at) VALUES ('ats','modco',?,'Mod Co',?,?,1)", (_cid, _name, _reg))
+    page = c.get("/planner").get_data(as_text=True)
+    check('value="Alma Testmod (map mod), Quebec"' in page and 'value="Roberval Testmod (map mod)"' in page and "2 cities from your map mod scan" in page, "its city lists have the cities the map-mod scan found")
+    check('value="Denver, Colorado"' in page or 'value="Berlin, Germany"' in page, "and the game's own")
+    page = c.get("/planner", query_string={"from": "Alma Testmod (map mod), Quebec", "to": "Roberval Testmod", "distance": "300"}).get_data(as_text=True)
+    check("No loads from Alma Testmod yet" in page and 'value="Alma Testmod (map mod), Quebec"' in page, "a scanned city goes by its name in the loads")
+    db.ex("INSERT INTO map_cities (game, city_id) VALUES ('ats','mod_alma')")
+    page = c.get("/planner").get_data(as_text=True)
+    check("Roberval Testmod" not in page and "1 city from your map mod scan" in page, "a city that isn't on the scanned map is left out")
+    db.ex("DELETE FROM map_depots WHERE company_id='modco'"), db.ex("DELETE FROM map_cities WHERE city_id='mod_alma'")
+    for _r in _onmap:
+        db.insert("map_cities", **_r)
+    if lane:
+        from fmpro import distance as _dis
+        for _lab in [v[1] for g in ("ats", "ets2") for v in _dis.cities(g).values() if v[0] == lane["s"]][:1]:
+            page = c.get("/planner", query_string={"from": _lab, "to": lane["d"]}).get_data(as_text=True)
+            check("Nobody in the company has run this yet" not in page.split("The way back")[0], "a city picked by its label finds its loads")
     check(c.get("/system").status_code == 200, "system page renders")
     before = {b["name"] for b in insights.list_backups()}
     post("/system/backup", {})

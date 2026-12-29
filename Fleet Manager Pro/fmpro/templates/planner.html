@@ -33,6 +33,7 @@
     <div class="field"><label>Distance in {{ unit }} (if new)</label><input name="distance" type="number" min="0" step="1" value="{{ distance }}" placeholder="from the job offer"></div>
   </div>
   <div class="row" style="justify-content:flex-end;gap:8px"><a class="btn ghost" href="/planner">Clear</a><button class="btn primary">{{ icon('map') }}Check this lane</button></div>
+  <p class="small muted" id="planner-mods" style="margin:10px 0 0">{% if mod_cities %}The lists include {{ mod_cities }} {{ 'city' if mod_cities == 1 else 'cities' }} from your map mod scan.{% else %}Do you drive a map mod? <a href="/company-finder">Scan for its cities</a> and they show up here.{% endif %}</p>
   <datalist id="cities">{% for c in cities %}<option value="{{ c }}">{% endfor %}</datalist>
   <datalist id="cargos">{% for c in cargos %}<option value="{{ c }}">{% endfor %}</datalist>
 </form>
@@ -58,13 +59,13 @@
   <div class="grid g{{ 3 if cargo else 2 }}" style="margin-bottom:16px">
     {% if cargo %}{{ lanebox('This lane, ' ~ cargo, result.exact, 'same cargo') }}{% endif %}
     {{ lanebox('This lane', result.same, 'any cargo') }}
-    {{ lanebox('The way back', result.back, dst ~ ' → ' ~ src) }}
+    {{ lanebox('The way back', result.back, dst_name ~ ' → ' ~ src_name) }}
   </div>
   <div class="grid g2" style="margin-bottom:16px">
-    <div class="card flush"><div class="card-head pad"><h2>Best next legs from {{ src }}</h2><span class="right small muted">profit per {{ unit }}</span></div>
+    <div class="card flush"><div class="card-head pad"><h2>Best next legs from {{ src_name }}</h2><span class="right small muted">profit per {{ unit }}</span></div>
       <div class="table-wrap"><table><thead><tr><th>To</th><th class="num">Loads</th><th class="num">Avg profit</th><th class="num">Per {{ unit }}</th></tr></thead><tbody>
       {% for o in result.onward %}<tr><td><a href="/planner?from={{ src|urlencode }}&to={{ o.dst|urlencode }}">{{ o.dst }}</a></td><td class="num">{{ o.loads }}</td><td class="num">{{ o.profit|money }}</td><td class="num">{{ per(o.profit_per_km) }}</td></tr>
-      {% else %}<tr><td colspan="4" class="empty">No loads from {{ src }} yet.</td></tr>{% endfor %}</tbody></table></div></div>
+      {% else %}<tr><td colspan="4" class="empty">No loads from {{ src_name }} yet.</td></tr>{% endfor %}</tbody></table></div></div>
     <div class="card flush"><div class="card-head pad"><h2>Recent loads on this lane</h2></div>
       <div class="table-wrap"><table><thead><tr><th>Job</th><th>Driver</th><th>Cargo</th><th class="num">Pay</th><th class="num">Profit</th></tr></thead><tbody>
       {% for j in result.jobs %}<tr><td><a href="/jobs/{{ j.id }}">#{{ j.id }}</a> <span class="small faint">{{ j.finished_at|ago if j.finished_at }}</span></td><td>{{ j.display_name }}</td><td>{{ j.cargo }}</td><td class="num">{{ j.revenue|money }}</td><td class="num {{ 'pos' if j.profit > 0 else 'neg' }}">{{ j.profit|money }}</td></tr>
