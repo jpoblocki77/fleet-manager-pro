@@ -640,8 +640,11 @@ GUIDES = {
         ("admin", "Set up a supply run to haul cargo from a farm in one city to a factory in another. Its loads post themselves in Dispatch, for everyone or for one driver."),
         "A full yard stops the site until some of its cargo is gone. It still costs part of its running costs.",
         "Sites work on the Owner's in-game clock, so nothing is made while the game is closed. Fruit and milk still spoil in real days.",
+        "Farms follow the seasons: 14 game days each, with the best harvest in autumn and the least in winter. Wells, sawmills and factories work the same all year.",
+        ("admin", "Sites wear as they work. Press Service to bring one back to 100%, and Repair after a breakdown. Or turn on automatic repairs, and the company account pays by itself."),
+        ("owner", "Open Upgrades on a site's card to make it bigger, give it more yard, or fit sturdier equipment."),
         ("admin", "A grain farm can grow something else, and some factories can make something else. Nothing is made for three game days after a switch."),
-        ("owner", "A site sells for 70% of what you paid. Empty its yard first."),
+        ("owner", "A site sells for 70% of what you paid, upgrades included. Empty its yard first."),
     ],
     "cargo_market": [
         "The company buys cargo here, keeps it in storage and sells it later. Everyone can look; Managers and the Owner trade.",

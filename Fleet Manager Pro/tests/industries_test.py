@@ -46,6 +46,7 @@ def main():
         tab = page(u="/settings?tab=economy")
         check('name="industries_on"' in tab and 'name="industries_price"' in tab, "both settings are on the Economy tab")
         db.set_setting("industries_on", "1")
+        db.set_setting("industries_seasons", "0"), db.set_setting("industries_breakdowns", "0")        # their own part below
         check('href="/industries"' in page(u="/") and 'id="ind-buy"' in page() and page().count("data-kind=") == len(ind.SITES), "turned on: in the menu, with every kind of site")
         db.set_setting("cargo_market_on", "0")
         check(not ind.enabled() and "needs the Cargo Market" in page(), "it needs the Cargo Market")
@@ -346,18 +347,120 @@ def main():
         finally:
             cm.price = usual
 
-        print("A pretend year, sold in the yard every other day")
+        print("Seasons")
+        site = lambda: db.one("SELECT * FROM industry_sites ORDER BY id DESC LIMIT 1")  # noqa: E731
+        empty = lambda: db.ex("DELETE FROM cargo_lots")  # noqa: E731
+        check(all(abs(sum(v) - 4) < 1e-9 for v in ind.SEASONAL.values()), "a year evens out")
+        db.set_setting("industries_seasons", "1")
+        while cm.process()["day"] % 56:
+            days(1)
+        assert ind.buy(boss, "grain", gc, "wheat")[0]
+        r, got = ind.rate("grain", "wheat"), []
+        for q in range(4):
+            days(3)
+            check(f"{ind.SEASONS[q][0]}</b><div class=\"small\">now, 11 more days" in page(), f"{ind.SEASONS[q][0].lower()} is marked on the page")
+            empty(), days(2)
+            got.append(round(lot("wheat") / r / 2, 3))
+            days(9), empty()
+        check(got == [.8, 1.1, 1.5, .6], f"the harvest follows the seasons: {got}")
+        days(12), empty(), days(4)
+        check(abs(lot("wheat") - r * (.8 + 3 * 1.1)) < .001, "and a season that changes on the way counts by the day")
+
+        print("Wear, breakdowns and repairs")
+        db.set_setting("industries_seasons", "0"), db.set_setting("industries_breakdowns", "1")
+        usual_breaks, ind.BREAKS, ind.BREAKS_WORN = (ind.BREAKS, ind.BREAKS_WORN), 0, 0
+        try:
+            sid = site()["id"]
+            check(site()["cond"] == 1 and "doesn't need" in ind.service(boss, sid)[1], "as new, nothing to service")
+            empty(), days(3)
+            check(abs(site()["cond"] - .97) < 1e-6, "three days of work take 3% off")
+            days(20)
+            check(site()["cond"] > .93, "a full yard doesn't wear it")
+            db.update("industry_sites", sid, cond=.505), empty(), days(1)
+            check(told("is worn") == 1 and "breaks down more often" in page(), "below 50% the managers are told")
+            days(1)
+            check(told("is worn") == 1, "once")
+            b0, cost = cash(), ind.service_cost(site())
+            d, dpost = bt.client(c.application)
+            dpost("/login", {"username": "mia", "password": "preview12"})
+            for u in ("service", "repair", "auto", "upgrade"):
+                dpost(f"/industries/{u}", {"site": sid, "on": "1", "what": "size"})
+                check(cash() == b0 and not site()["auto"] and f"/industries/{u}" not in page(d), f"a driver can't {u}")
+            post("/industries/service", {"site": sid})
+            check(site()["cond"] == 1 and cash() == round(b0 - cost, 2) and 3500 < cost < 3800, f"a service for ${cost:,.0f} makes it as new")
+            ind.BREAKS = 1
+            empty(), days(1)
+            made = lot("wheat")
+            check(site()["broken"] == 1 and abs(made - r) < .001 and told("broke down") == 1 and "Repair it" in page() and "Broken down" in page(), "it breaks down in the evening")
+            sp = led("site costs")
+            days(5)
+            check(lot("wheat") == made and told("broke down") == 1 and abs(led("site costs") - sp + 5 * 720) < .01, "and stands still, at 40% of its running costs")
+            check(not ind.repair(boss, 99999)[0], "no repair for a site that isn't there")
+            ind.BREAKS, b0 = 0, cash()
+            post("/industries/repair", {"site": sid})
+            check(cash() == b0 - 3060 and not site()["broken"] and "Being repaired" in page() and not ind.repair(boss, sid)[0], "repaired for $3,060")
+            days(2)
+            check(lot("wheat") == made, "that takes two game days")
+            days(1)
+            check(abs(lot("wheat") - made - r) < .001, "then it works again")
+            ind.BREAKS = 1
+            empty(), days(1)
+            b0 = cash()
+            post("/industries/auto", {"site": sid, "on": "1"})
+            check(site()["auto"] and not site()["broken"] and cash() == b0 - 3060, "automatic repairs start with the one that's due")
+            fix = led("site repairs")
+            empty(), days(9)                             # two days off, then break, two off, ...
+            check(led("site repairs") == fix - 3 * 3060 and abs(lot("wheat") - 3 * r) < .001 and told("being repaired for") >= 1, "nine days at once: three days of work and three repairs")
+            ind.BREAKS = 0
+            days(2), db.update("industry_sites", sid, cond=.605), empty()
+            fix = led("site repairs")
+            days(1)
+            check(site()["cond"] == 1 and led("site repairs") < fix, "and it's serviced below 60%")
+            db.set_setting("industries_breakdowns", "0")
+            db.update("industry_sites", sid, broken=1), empty(), days(1)
+            check(abs(lot("wheat") - r) < .001 and "Condition" not in page() and "Broken down" not in page(), "turned off, nothing is broken")
+            db.set_setting("industries_breakdowns", "1")
+            db.update("industry_sites", sid, broken=0, auto=0)
+
+            print("Upgrades")
+            b0, w0 = cash(), ind.value()
+            post("/industries/upgrade", {"site": sid, "what": "size"})
+            check(site()["size"] == 1 and cash() == b0 - 40_000 and led("site upgrade") == -40_000 and ind.value() == w0 + 28_000, "bigger for $40,000, and the company's worth goes up with it")
+            empty(), days(1)
+            sp = led("site costs")
+            check(abs(lot("wheat") - r * 1.25) < .11, f"it makes {lot('wheat')} t instead of {r}")
+            days(1)
+            check(abs(led("site costs") - sp + 2250) < .01, "for 25% more running costs")
+            check(ind.upgrade(boss, sid, "size")[0] and not ind.upgrade(boss, sid, "size")[0] and not ind.upgrade(boss, sid, "paid")[0], "twice at most, and only what's for sale")
+            before = cm.room(cm.places()[0], "silo")
+            assert ind.upgrade(boss, sid, "store")[0]
+            check(abs(cm.room(cm.places()[0], "silo") / before - 8 / 5) < .001, "a bigger yard holds eight days")
+            assert ind.upgrade(boss, sid, "care")[0]
+            db.update("industry_sites", sid, cond=1), empty(), days(4)
+            check(abs(site()["cond"] - .98) < 1e-6, "sturdier equipment wears half as fast")
+            empty(), cm.tidy()
+            b0, w0 = cash(), ind.back(site())
+            check(ind.sell(boss, sid)[0] and cash() == round(b0 + w0, 2), "sold, upgrades included")
+            ind.buy(boss, "mill", fb), ind.upgrade(boss, site()["id"], "size")
+            check(abs(ind.needs("mill", "flour", 1)["wheat"] / ind.needs("mill", "flour")["wheat"] - 1.25) < .01 and cm._wt(ind.needs("mill", "flour", 1)["wheat"]) in page(), "a bigger mill needs more wheat")
+            db.ex("DELETE FROM industry_sites"), cm.tidy()
+        finally:
+            ind.BREAKS, ind.BREAKS_WORN = usual_breaks
+
+        print("A pretend year, sold in the yard every other day, with seasons, breakdowns and automatic repairs")
+        db.set_setting("industries_seasons", "1")
         db.ex("DELETE FROM ledger WHERE category LIKE 'site%' OR category LIKE 'cargo%'")
         economy.post("adjustment", 9_000_000, "test money")
         for key, k_ in ind.SITES.items():
             city = next(k for k, y in al.items() if ind.stands(y, key))
             assert ind.buy(boss, key, city)[0]
             sid, start, t0 = db.val("SELECT MAX(id) FROM industry_sites"), cash(), time.time()
+            db.update("industry_sites", sid, auto=1)
             for _ in range(182):
                 if k_["factory"]:                        # two days of what it needs, at the market's price
                     for g, t in ind.needs(key, k_["goods"][0]).items():
                         s_ = cm.process()
-                        got = cm.buy(boss, g, min(2 * t, cm.offered(g, s_["day"], s_["seed"]) - cm.bought(g, s_["day"])), cm.places()[0]["id"], slack=.001)
+                        got = cm.buy(boss, g, min(max(1, 2 * t - lot(g)), cm.offered(g, s_["day"], s_["seed"]) - cm.bought(g, s_["day"])), cm.places()[0]["id"], slack=.001)
                         assert got[0], got
                 days(2)
                 for y in db.q("SELECT * FROM cargo_lots WHERE user_id IS NULL"):
@@ -366,7 +469,8 @@ def main():
                 cm.sell(boss, y["id"], y["tons"])
             net = (cash() - start) / 364
             pay = ind.price(key) / net
-            print(f"       {k_['name']}: {net:,.0f} a game day, pays for itself in {pay:.0f} game days ({time.time() - t0:.1f} s)")
+            fixes, runs = (db.val("SELECT SUM(amount) FROM ledger WHERE category=? AND description LIKE ?", (cat, f"{k_['name']} in %"), 0) for cat in ("site repairs", "site costs"))
+            print(f"       repairs {fixes / runs:.1%} of running costs, {k_['name']}: {net:,.0f} a game day, pays for itself in {pay:.0f} game days ({time.time() - t0:.1f} s)")
             check((45 < pay < 250) if k_["factory"] else (60 < pay < 160), f"{k_['name']}: about 100 days")
             assert ind.sell(boss, sid)[0]
     finally:

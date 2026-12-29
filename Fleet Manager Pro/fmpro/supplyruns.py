@@ -4,7 +4,7 @@
   game: a mill's yard, or any storage of that kind. In one city nothing has to be hauled (industries.py).
 * As soon as there's a full trailer of it, and the other end wants it, a load is posted in Dispatch, for a member, a crew
   driver or everyone. No more than so many (loads) wait or roll at once.
-* A factory wants it while it has less than YARD_DAYS of it; other storage as long as there's room.
+* A factory wants it while it has less than its yard is meant to hold (yard_days); other storage as long as there's room.
 * The load is an ordinary order of the Cargo Market (cargomarket.move, cargo_orders.run_id): it keeps its room at both
   ends, its cost and its age. A load called off in Dispatch holds the run up until a manager posts it again or puts it back.
 * Stopped or removed, the loads nobody drives yet go back into storage.
@@ -51,7 +51,7 @@ def users(at, good):
     """The company's factories in a place that work this cargo up: [(site, tons a game day)]."""
     out = []
     for x in db.q("SELECT * FROM industry_sites WHERE game=? AND city_id=? ORDER BY id", (at["game"], at["city_id"])):
-        day = industries.needs(x["kind"], x["good"]).get(good) if x["kind"] in industries.SITES else None
+        day = industries.needs(x["kind"], x["good"], x["size"]).get(good) if x["kind"] in industries.SITES else None
         if day:
             out.append((x, day))
     return out
@@ -73,9 +73,9 @@ def _next(run):
         return 0, src, dst, "busy"
     # a full trailer, or all that fits where one is more than the yard holds
     n = min(cm.trailer_tons(run["good"], run["game"]), cm.room(src, kind), cm.room(dst, kind))
-    day = sum(d for _, d in users(dst, run["good"]))
+    day = sum(d * industries.yard_days(x["store"]) for x, d in users(dst, run["good"]))
     way = db.val("SELECT SUM(tons) FROM cargo_orders WHERE place=? AND good=? AND sale=0", (dst["id"], run["good"]), 0) or 0
-    if day and _stock(dst["id"], run["good"]) + way >= industries.YARD_DAYS * day - cm.CRUMB:
+    if day and _stock(dst["id"], run["good"]) + way >= day - cm.CRUMB:
         return 0, src, dst, "enough"
     if _free(dst, kind) < n - cm.CRUMB:
         return 0, src, dst, "room"

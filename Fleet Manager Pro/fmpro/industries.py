@@ -11,10 +11,16 @@
   farm next door brought in, or what was bought. What that had cost goes along to the goods made of it, so the profit
   when they're sold is right. Without it the factory stands still, and a manager can stop one.
 * A site sells for BACK of what was paid. That's also what it counts for in the company's worth.
+* Seasons: a farm brings in more in one season than in another, a year of four seasons of SEASON game days evens it out.
+* Wear: every day of work takes WEAR off a site's condition, and the worse it is, the sooner the site breaks down. Then it
+  stands still until a repair is paid for, and REPAIR_DAYS longer. A service brings it back to new. A site with auto on
+  does both by itself.
+* Upgrades (UPGRADES) are bought per site and level: they count in what was paid for it.
 * Turned off, the sites stand still and cost nothing. They can still be sold.
 """
 import logging
 import math
+import random
 import time
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
@@ -54,6 +60,21 @@ FACTORIES = {
 SITES.update(FACTORIES)
 SITES = {k: dict(zip(("name", "icon", "goods", "value", "price", "about"), v), key=k, factory=k in RECIPES) for k, v in SITES.items()}
 
+SEASON = 14                              # game days
+SEASONS = (("Spring", "🌱"), ("Summer", "☀️"), ("Autumn", "🍂"), ("Winter", "❄️"))
+SEASONAL = {"grain": (.8, 1.1, 1.5, .6), "dairy": (1.1, 1.0, 1.0, .9), "orchard": (.6, 1.3, 1.6, .5)}     # each comes to 4 in a year
+WEAR, WORN, AUTO_AT = 0.01, 0.5, 0.6     # condition lost in a working day; managers are warned below WORN; auto has it serviced below AUTO_AT
+BREAKS, BREAKS_WORN = 0.005, 0.04        # chance to break down in a working day when it's as new, and how much is added when it's worn out
+SERVICE, REPAIR, REPAIR_DAYS = 4, 1.7, 2     # days of running costs: from worn out to new, and a repair; game days a repair takes
+UPKEEP = 0.055                           # what services and repairs usually come to, of the running costs (measured in tests/industries_test.py)
+# upgrades: column of industry_sites -> name, icon, the most levels, a level's price as a share of the site's, what it does
+UPGRADES = {
+    "size": ("Bigger site", "📈", 2, .20, "Makes 25% more. A factory also uses 25% more, and running costs go up with it."),
+    "store": ("Bigger yard", "📦", 2, .06, "The yard holds 3 more game days of cargo."),
+    "care": ("Sturdier equipment", "🔧", 1, .05, "Wears half as fast and breaks down half as often."),
+}
+SIZE_STEP, STORE_STEP = .25, 3
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS industry_sites (
     id INTEGER PRIMARY KEY, kind TEXT NOT NULL, good TEXT NOT NULL, game TEXT NOT NULL, city_id TEXT NOT NULL, city TEXT NOT NULL,
@@ -66,9 +87,11 @@ def init():
     c = db.conn()
     c.executescript(SCHEMA)
     have = {r["name"] for r in c.execute("PRAGMA table_info(industry_sites)")}
-    for col, what in (("inputs", "REAL"), ("off", "INTEGER")):           # not there before the factories
+    for col, what in (("inputs", "REAL NOT NULL DEFAULT 0"), ("off", "INTEGER NOT NULL DEFAULT 0"),                      # the factories
+                      ("cond", "REAL NOT NULL DEFAULT 1"), ("broken", "INTEGER NOT NULL DEFAULT 0"), ("fixed", "INTEGER NOT NULL DEFAULT 0"), ("auto", "INTEGER NOT NULL DEFAULT 0"),
+                      ("size", "INTEGER NOT NULL DEFAULT 0"), ("store", "INTEGER NOT NULL DEFAULT 0"), ("care", "INTEGER NOT NULL DEFAULT 0")):
         if col not in have:
-            c.execute(f"ALTER TABLE industry_sites ADD COLUMN {col} {what} NOT NULL DEFAULT 0")
+            c.execute(f"ALTER TABLE industry_sites ADD COLUMN {col} {what}")
     c.commit()
 
 
@@ -76,34 +99,69 @@ def enabled():
     return db.setting("industries_on", "0") == "1" and cm.enabled()
 
 
-def rate(kind, good):
-    """Tons a game day."""
+def seasons():
+    return db.setting("industries_seasons", "1") == "1"
+
+
+def breakdowns():
+    return db.setting("industries_breakdowns", "1") == "1"
+
+
+def season(day):
+    """(which of SEASONS a game day is in, game days until the next one)."""
+    return day // SEASON % 4, SEASON - day % SEASON
+
+
+def yields(kind, day):
+    """What a farm brings in on a game day, as a share of its usual."""
+    return SEASONAL[kind][season(day)[0]] if kind in SEASONAL and seasons() else 1.0
+
+
+def rate(kind, good, size=0):
+    """Tons a game day, usually. size: how often the site was made bigger."""
     v, p = SITES[kind]["value"], cm.GOODS[good]["usual"]
     if kind in RECIPES:
         p = p * (1 - cm.FEE) - sum(t * cm.GOODS[g]["usual"] for g, t in RECIPES[kind][good].items())
-    return round(v / p, 1)
+    return round(v / p * (1 + SIZE_STEP * size), 1)
 
 
-def needs(kind, good):
+def needs(kind, good, size=0):
     """{cargo: tons a game day} a factory uses while it makes this; nothing for a farm or a well."""
-    return {g: round(rate(kind, good) * t, 2) for g, t in RECIPES.get(kind, {}).get(good, {}).items()}
+    return {g: round(rate(kind, good, size) * t, 2) for g, t in RECIPES.get(kind, {}).get(good, {}).items()}
 
 
-def yard(kind):
+def yard_days(store=0):
+    return YARD_DAYS + STORE_STEP * store
+
+
+def yard(kind, size=0, store=0):
     """{kind of storage: tons} its yard holds: enough for whichever cargo it could make, and for what goes into it."""
     out = {}
-    for side in ([{g: rate(kind, g)} for g in SITES[kind]["goods"]], [needs(kind, g) for g in SITES[kind]["goods"]]):
+    days = yard_days(store)
+    for side in ([{g: rate(kind, g, size)} for g in SITES[kind]["goods"]], [needs(kind, g, size) for g in SITES[kind]["goods"]]):
         most = {}
         for day in side:
             for store in {cm.GOODS[g]["kind"] for g in day}:
                 most[store] = max(most.get(store, 0), sum(t for g, t in day.items() if cm.GOODS[g]["kind"] == store))
         for store, t in most.items():
-            out[store] = round(out.get(store, 0) + YARD_DAYS * t, 1)
+            out[store] = round(out.get(store, 0) + days * t, 1)
     return out
 
 
-def running(kind):
-    return SITES[kind]["value"] * (FACTORY_COSTS if kind in RECIPES else COSTS)
+def running(kind, size=0):
+    return SITES[kind]["value"] * (FACTORY_COSTS if kind in RECIPES else COSTS) * (1 + SIZE_STEP * size)
+
+
+def service_cost(x):
+    return round(running(x["kind"], x["size"]) * SERVICE * (1 - x["cond"]), 2)
+
+
+def repair_cost(x):
+    return round(running(x["kind"], x["size"]) * REPAIR, 2)
+
+
+def upgrade_price(x, what):
+    return round(price(x["kind"]) * UPGRADES[what][3], -2)
 
 
 def stands(at, kind):
@@ -125,8 +183,8 @@ def value():
 
 def yard_room(game, city_id, kind, c=None):
     """Tons of a kind of storage that belong to the company's own sites in a city."""
-    rows = (c or db.conn()).execute("SELECT kind FROM industry_sites WHERE game=? AND city_id=?", (game, city_id)).fetchall()
-    return round(sum(yard(r["kind"]).get(kind, 0) for r in rows if r["kind"] in SITES), 6)
+    rows = (c or db.conn()).execute("SELECT kind, size, store FROM industry_sites WHERE game=? AND city_id=?", (game, city_id)).fetchall()
+    return round(sum(yard(r["kind"], r["size"], r["store"]).get(kind, 0) for r in rows if r["kind"] in SITES), 6)
 
 
 # ------------------------------------------------------------------------------------------------ what they make
@@ -141,7 +199,7 @@ def process(s):
     if not rows:
         return
     on, c, now, tell = enabled(), db.conn(), time.time(), []
-    sites = [dict(x, was=x["full"], cost=0.0, start=x["day"]) for x in rows if on and x["kind"] in SITES and x["day"] < s["day"]]
+    sites = [dict(x, was=x["full"], cost=0.0, fixes=0.0, start=x["day"], had=x["cond"], news="") for x in rows if on and x["kind"] in SITES and x["day"] < s["day"]]
     with c:
         for x in rows:
             c.execute("UPDATE industry_sites SET day=? WHERE id=?", (s["day"], x["id"]))
@@ -154,13 +212,21 @@ def process(s):
                     _work(c, x, d, s, now)
         for x in sites:
             days, k = s["day"] - x["start"], SITES[x["kind"]]
-            c.execute("UPDATE industry_sites SET full=?, made=ROUND(?, 6), value=ROUND(?, 2), inputs=ROUND(?, 2), spent=ROUND(?, 2) WHERE id=?",
-                      (x["full"], x["made"], x["value"], x["inputs"], x["spent"] + x["cost"], x["id"]))
+            c.execute("UPDATE industry_sites SET full=?, made=ROUND(?, 6), value=ROUND(?, 2), inputs=ROUND(?, 2), spent=ROUND(?, 2), cond=ROUND(?, 5), broken=?, fixed=? WHERE id=?",
+                      (x["full"], x["made"], x["value"], x["inputs"], x["spent"] + x["cost"] + x["fixes"], x["cond"], x["broken"], x["fixed"], x["id"]))
             cm._line(c, "site costs", -round(x["cost"], 2), f"{k['name']} in {x['city']}: {days} game day{'' if days == 1 else 's'}", now)
-            if x["full"] and x["full"] != x["was"]:
+            if x["fixes"]:
+                cm._line(c, "site repairs", -round(x["fixes"], 2), f"{k['name']} in {x['city']}: {x['did']}", now)
+            if x["news"] or (x["cond"] < WORN <= x["had"] and not x["broken"] and breakdowns()) or x["full"] and x["full"] != x["was"]:
                 tell.append(x)
     for x in tell:
         name = f"{SITES[x['kind']]['name'].lower()} in {x['city']}"
+        if x["news"]:
+            growth.notify_admins(f"The {name} broke down. " + x["news"], "/industries", "warning")
+        elif x["cond"] < WORN <= x["had"]:
+            growth.notify_admins(f"The {name} is worn: its condition is below {WORN:.0%}, so it breaks down more often. A service costs {cm._cur(service_cost(x))}.", "/industries", "warning")
+        if not x["full"] or x["full"] == x["was"]:
+            continue
         if x["full"] == FULL:
             text = f"The yard of the {name} is full, so it stopped. Sell or haul some of its {cm.GOODS[x['good']]['name'].lower()}."
         else:
@@ -179,11 +245,41 @@ def _have(c, place, good):
 
 
 def _work(c, x, day, s, now):
-    """One site up to a game day, inside process()'s transaction. Changes x along."""
+    """One site up to a game day, inside process()'s transaction: in pieces, when it breaks down on the way. Changes x along."""
+    while x["day"] < day:
+        end, hit = _breaks(x, day, s)
+        n = _part(c, x, end, s, now)
+        if not breakdowns():
+            continue
+        x["cond"] = max(0.0, x["cond"] - WEAR * n * (.5 if x["care"] else 1))
+        if hit and n:
+            cost = repair_cost(x)
+            if x["auto"]:
+                x["fixed"], x["fixes"], x["did"] = end + REPAIR_DAYS, x["fixes"] + cost, "repair"
+                x["news"] = f"It's being repaired for {cm._cur(cost)}, and works again after {REPAIR_DAYS} game days."
+            else:
+                x["broken"], x["news"] = 1, f"It stands still until you have it repaired for {cm._cur(cost)}."
+        if x["auto"] and x["cond"] <= AUTO_AT:
+            x["fixes"], x["cond"], x["did"] = x["fixes"] + service_cost(x), 1.0, "repair and service" if x["fixes"] else "service"
+
+
+def _breaks(x, day, s):
+    """(the day to work up to, whether it breaks down that evening). The same day comes out however often it's asked."""
+    if breakdowns() and not x["broken"] and not x["off"]:
+        chance = (BREAKS + BREAKS_WORN * (1 - x["cond"])) * (.5 if x["care"] else 1)
+        for d in range(max(x["day"], x["ready"], x["fixed"]) + 1, day + 1):
+            if random.Random(f"{s['seed']}/{x['id']}/{d}").random() < chance:  # nosec B311  # a game's luck
+                return d, True
+    return day, False
+
+
+def _part(c, x, day, s, now):
+    """Work up to a game day. Returns how many days' work that was."""
     k, g, days = SITES[x["kind"]], cm.GOODS[x["good"]], day - x["day"]
     at = db.one("SELECT * FROM cargo_storage WHERE game=? AND city_id=?", (x["game"], x["city_id"]))
-    each, recipe = rate(x["kind"], x["good"]), RECIPES.get(x["kind"], {}).get(x["good"], {})
-    can_ = 0.0 if x["off"] else round(each * max(0, days - max(0, min(x["ready"], day) - x["day"])), 6)
+    each, recipe = rate(x["kind"], x["good"], x["size"]), RECIPES.get(x["kind"], {}).get(x["good"], {})
+    still = x["off"] or x["broken"] and breakdowns()
+    can_ = 0.0 if still else round(each * sum(yields(x["kind"], d) for d in range(max(x["day"], x["ready"], x["fixed"]) + 1, day + 1)), 6)
     x["day"] = day
     # what goes in makes room for what comes out, when both are kept in the same storage
     free, same = cm.room(at, g["kind"]) - cm.used(g["kind"], at["id"]) - cm.coming(g["kind"], at["id"]), sum(t for i, t in recipe.items() if cm.GOODS[i]["kind"] == g["kind"])
@@ -193,12 +289,12 @@ def _work(c, x, day, s, now):
     n = round(max(0.0, min([can_, fits, *stock.values()])), 6)
     if n < cm.CRUMB:
         n = 0.0
-    x["cost"] += running(x["kind"]) * (IDLE * days + (1 - IDLE) * n / each)
+    x["cost"] += running(x["kind"], x["size"]) * (IDLE * days + (1 - IDLE) * n / each)
     x["lacks"] = [i for i in recipe if stock[i] < cm.CRUMB]
     if can_:
         x["full"] = EMPTY if x["lacks"] and not n else FULL if n < can_ - cm.CRUMB and fits <= n + cm.CRUMB else 0
     if not n:
-        return
+        return 0.0
     paid = 0.0                                           # what the cargo that went in had cost: the goods made of it cost that now
     for i, t in recipe.items():
         left = round(n * t, 6)
@@ -221,6 +317,7 @@ def _work(c, x, day, s, now):
         c.execute("INSERT INTO cargo_lots(place, good, tons, price, since, user_id, created_at) VALUES (?,?,?,?,?,NULL,?)", (at["id"], x["good"], n, paid / n, now, now))
     x["made"] += n
     x["value"] += n * cm.price(x["good"], day, s["seed"]) * (1 - cm.FEE)
+    return min(days, n / each)
 
 
 # ------------------------------------------------------------------------------------------------ buying and selling
@@ -258,7 +355,7 @@ def buy(uid, kind, city, good=None):
     if k["factory"]:
         return True, (f"The {k['name'].lower()} in {at['city']} is yours for {cm._cur(cost)}. It makes {cm._wt(rate(kind, good))} of {g['name'].lower()} a game day out of "
                       + " and ".join(f"{cm._wt(t)} of {cm.GOODS[i]['name'].lower()}" for i, t in needs(kind, good).items()) + ", once that is in storage there.")
-    return True, f"The {k['name'].lower()} in {at['city']} is yours for {cm._cur(cost)}. It makes {cm._wt(rate(kind, good))} of {g['name'].lower()} a game day, from tomorrow."
+    return True, f"The {k['name'].lower()} in {at['city']} is yours for {cm._cur(cost)}. It {'usually ' if kind in SEASONAL and seasons() else ''}makes {cm._wt(rate(kind, good))} of {g['name'].lower()} a game day, from tomorrow."
 
 
 def _site(sid):
@@ -272,7 +369,7 @@ def sell(uid, sid):
         if not x:
             return False, "The company doesn't have that site any more."
         k, at = SITES[x["kind"]], db.one("SELECT * FROM cargo_storage WHERE game=? AND city_id=?", (x["game"], x["city_id"]))
-        if any(cm.used(store, at["id"]) + cm.coming(store, at["id"]) > cm.room(at, store) - t + cm.CRUMB for store, t in yard(x["kind"]).items()):
+        if any(cm.used(store, at["id"]) + cm.coming(store, at["id"]) > cm.room(at, store) - t + cm.CRUMB for store, t in yard(x["kind"], x["size"], x["store"]).items()):
             return False, "There's cargo in its yard, or waiting to leave it. Sell it or haul it off first, and stop its supply runs."
         got, c = back(x), db.conn()
         with c:
@@ -312,6 +409,73 @@ def stop(uid, sid, off):
     return True, f"The {name} {'is stopped. It leaves the cargo in storage alone and still costs part of its running costs' if off else 'works again'}."
 
 
+def _pay(uid, sid, plan):
+    """Do something to a site that costs money. plan(site) -> (cost, category, what for, changes, message) or (None, why not)."""
+    with bank.lock:
+        s, x = cm.process(), _site(sid)
+        if not x:
+            return False, "The company doesn't have that site any more."
+        if not enabled():
+            return False, "Industries is turned off in this company."
+        name, got = f"{SITES[x['kind']]['name'].lower()} in {x['city']}", plan(x, s)
+        if got[0] is None:
+            return False, got[1]
+        cost, cat, what, changes, text = got
+        if growth.company_cash() < cost:
+            return False, f"The company account doesn't have {cm._cur(cost)}."
+        c = db.conn()
+        with c:
+            c.execute(f"UPDATE industry_sites SET {', '.join(f'{k}=?' for k in changes)} WHERE id=?", (*changes.values(), sid))  # nosec B608  # fixed names
+            cm._line(c, cat, -cost, f"{SITES[x['kind']]['name']} in {x['city']}: {what}", time.time())
+        db.audit(uid, "industries", f"{what}, {name}")
+    return True, text.replace("NAME", name)
+
+
+def repair(uid, sid):
+    def plan(x, s):
+        if not x["broken"]:
+            return None, "That site isn't broken down."
+        cost = repair_cost(x)
+        return cost, "site repairs", "repair", {"broken": 0, "fixed": s["day"] + REPAIR_DAYS, "spent": round(x["spent"] + cost, 2)}, f"The NAME is being repaired for {cm._cur(cost)}. It works again after {REPAIR_DAYS} game days."
+    return _pay(uid, sid, plan)
+
+
+def service(uid, sid):
+    def plan(x, s):
+        if x["cond"] > .95:
+            return None, "That site doesn't need a service yet."
+        cost = service_cost(x)
+        return cost, "site repairs", "service", {"cond": 1.0, "spent": round(x["spent"] + cost, 2)}, f"The NAME is serviced for {cm._cur(cost)}. It's as good as new."
+    return _pay(uid, sid, plan)
+
+
+def upgrade(uid, sid, what):
+    def plan(x, s):
+        if what not in UPGRADES:
+            return None, "Pick an upgrade."
+        name, _, most, _, _ = UPGRADES[what]
+        if x[what] >= most:
+            return None, "That site has that upgrade already."
+        cost = upgrade_price(x, what)
+        return cost, "site upgrade", name.lower(), {what: x[what] + 1, "paid": x["paid"] + cost}, f"{name} for the NAME: done, for {cm._cur(cost)}."
+    return _pay(uid, sid, plan)
+
+
+def look_after(uid, sid, on):
+    """Have a site repaired and serviced by itself, or not any more. A site that's broken down is repaired right away."""
+    with bank.lock:
+        cm.process()
+        x = _site(sid)
+        if not x:
+            return False, "The company doesn't have that site any more."
+        name, more = f"{SITES[x['kind']]['name'].lower()} in {x['city']}", ""
+        db.update("industry_sites", sid, auto=int(on))
+        db.audit(uid, "industries", f"automatic repairs {'on' if on else 'off'}, {name}")
+        if on and x["broken"]:
+            more = " " + repair(uid, sid)[1]
+    return True, (f"The {name} is repaired and serviced by itself from now on. The company account pays." if on else f"The {name} isn't repaired or serviced by itself any more.") + more
+
+
 def liquidate(now=None):
     """Bankruptcy: every site is sold. The cargo is gone already (cargomarket.liquidate)."""
     c = db.conn()
@@ -333,19 +497,20 @@ def take_over(c, src, now):
         c.execute("INSERT OR IGNORE INTO cargo_storage(game, city_id, city, region) VALUES (?,?,?,?)", (p["game"], p["city_id"], p["city"], p["region"]))
         for who in {cm.KEEPER[store] for store in yard(x["kind"])}:
             c.execute(f"UPDATE cargo_storage SET {who}=? WHERE game=? AND city_id=? AND {who}=''", (p[who], p["game"], p["city_id"]))  # nosec B608  # fixed names
-        c.execute("INSERT INTO industry_sites(kind, good, game, city_id, city, region, paid, day, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
-                  (x["kind"], x["good"], x["game"], x["city_id"], x["city"], x["region"], back(x), int(mine["minute"] // cm.gametime.DAY), now))
+        c.execute("INSERT INTO industry_sites(kind, good, game, city_id, city, region, paid, day, created_at, cond, broken, size, store, care) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                  (x["kind"], x["good"], x["game"], x["city_id"], x["city"], x["region"], back(x), int(mine["minute"] // cm.gametime.DAY), now,
+                   *(x[k] if k in x.keys() else new for k, new in (("cond", 1), ("broken", 0), ("size", 0), ("store", 0), ("care", 0)))))     # a copy from before they were there
         n += 1
     return n
 
 
 # ------------------------------------------------------------------------------------------------ page
-def _use(s, at, good, day, have):
-    """One cargo a factory needs, for its card: how long it lasts, and how much to buy for YARD_DAYS, if that's to be had."""
+def _use(s, at, good, day, have, keep):
+    """One cargo a factory needs, for its card: how long it lasts, and how much to buy to keep so many days of it, if that's to be had."""
     g = cm.GOODS[good]
     way = round(db.val("SELECT SUM(tons) FROM cargo_orders WHERE place=? AND good=? AND sale=0", (at["id"], good), 0) or 0, 6)
     free = cm.room(at, g["kind"]) - cm.used(g["kind"], at["id"]) - cm.coming(g["kind"], at["id"])
-    n = round(min(YARD_DAYS * day - have - way, free, cm.offered(good, s["day"], s["seed"]) - cm.bought(good, s["day"])), 6)
+    n = round(min(keep * day - have - way, free, cm.offered(good, s["day"], s["seed"]) - cm.bought(good, s["day"])), 6)
     n = n if n >= 1 else 0
     return dict(g, day=day, have=have, lasts=int(have / day + 1e-6), coming=way, buy=n, cost=round(n * cm.order_price(cm.price(good, s["day"], s["seed"]), n), 2) if n else 0)
 
@@ -360,21 +525,25 @@ def page():
         at = db.one("SELECT * FROM cargo_storage WHERE game=? AND city_id=?", (x["game"], x["city_id"]))
         room, used, going = cm.room(at, g["kind"]), cm.used(g["kind"], at["id"]), cm.coming(g["kind"], at["id"])
         tons = lambda good: round(sum(r["tons"] for r in _have(db.conn(), at["id"], good)), 6)  # noqa: E731, B023  # used at once
-        uses = [_use(s, at, i, t, tons(i)) for i, t in needs(x["kind"], x["good"]).items()]
-        sites.append(dict(x, k=k, g=g, label=x["city"] + (f", {x['region']}" if x["region"] else ""), rate=rate(x["kind"], x["good"]), room=room, used=used, going=going, uses=uses, place=at["id"],
+        uses = [_use(s, at, i, t, tons(i), yard_days(x["store"])) for i, t in needs(x["kind"], x["good"], x["size"]).items()]
+        ups = [dict(zip(("name", "icon", "most", "share", "about"), u), key=key, level=x[key], price=upgrade_price(x, key)) for key, u in UPGRADES.items() if key != "care" or breakdowns()]
+        sites.append(dict(x, k=k, g=g, label=x["city"] + (f", {x['region']}" if x["region"] else ""), rate=round(rate(x["kind"], x["good"], x["size"]) * yields(x["kind"], s["day"]), 1), room=room, used=used, going=going, uses=uses, place=at["id"],
                           here=tons(x["good"]), wait=max(0, x["ready"] - s["day"]), stopped=room - used - going < cm.CRUMB, lacks=[u for u in uses if u["have"] < cm.CRUMB] if x["full"] == EMPTY else [],
                           store=cm.KIND_NAMES[g["kind"]],
-                          back=back(x), cost=running(x["kind"]), profit=round(x["value"] - x["inputs"] - x["spent"], 2), goods=[cm.GOODS[i] for i in k["goods"]]))
+                          back=back(x), cost=running(x["kind"], x["size"]), ups=ups, yields=yields(x["kind"], s["day"]), broken=x["broken"] and breakdowns(), repairing=max(0, x["fixed"] - s["day"]) if breakdowns() else 0,
+                          repair=repair_cost(x), service=service_cost(x) if x["cond"] <= .95 else 0, profit=round(x["value"] - x["inputs"] - x["spent"], 2), goods=[cm.GOODS[i] for i in k["goods"]]))
     kinds = []
     for key, k in SITES.items():
         taken = {(x["game"], x["city_id"]) for x in sites if x["kind"] == key}
         day = k["value"] * (1 if k["factory"] else 1 - cm.FEE)
         kinds.append(dict(k, price=price(key), goods=[dict(cm.GOODS[g], rate=rate(key, g), uses=[dict(cm.GOODS[i], day=t) for i, t in needs(key, g).items()]) for g in k["goods"]],
-                          day=day, cost=running(key), pays=round(price(key) / (day - running(key))),
+                          day=day, cost=running(key), pays=round(price(key) / (day - running(key) * (1 + UPKEEP * breakdowns()))),
                           cities=[c for c in all_.values() if stands(c, key) and (c["game"], c["city_id"]) not in taken]))
+    now, left = season(s["day"])
+    year = [dict(name=n, icon=i, now=q == now, left=left if q == now else 0, farms=[(SITES[k], round(SEASONAL[k][q] * 100 - 100)) for k in SEASONAL]) for q, (n, i) in enumerate(SEASONS)] if seasons() else []
     from . import cargoroutes, crewloads, supplyruns
     return render_template("industries.html", runs=supplyruns.rows(), routes=supplyruns.choices(cm.places()) if can("admin") and enabled() else [], AT_ONCE=supplyruns.MOST_AT_ONCE,
-                           drivers=cargoroutes.drivers() if can("admin") else [], crew=crewloads.choices() if can("admin") else [], on=enabled(), market_on=cm.enabled(), s=s, sites=sites, kinds=kinds, cash=growth.company_cash(), wt=cm._wt, shown=cm._shown, MOST=MOST, YARD_DAYS=YARD_DAYS,
+                           drivers=cargoroutes.drivers() if can("admin") else [], crew=crewloads.choices() if can("admin") else [], on=enabled(), year=year, SEASON=SEASON, breakdowns=breakdowns(), WORN=WORN, REPAIR_DAYS=REPAIR_DAYS, market_on=cm.enabled(), s=s, sites=sites, kinds=kinds, cash=growth.company_cash(), wt=cm._wt, shown=cm._shown, MOST=MOST, YARD_DAYS=YARD_DAYS,
                            SWITCH=SWITCH, IDLE=round(IDLE * 100), back=round(BACK * 100), games=len({c["game"] for c in all_.values()}))
 
 
@@ -395,6 +564,24 @@ def sell_view():
 @login_required(role="admin")
 def stop_view():
     return _done(*stop(user()["id"], _ref(), request.form.get("off") == "1"))
+
+
+@bp.route("/industries/<any(repair, service):what>", methods=["POST"])
+@login_required(role="admin")
+def care_view(what):
+    return _done(*(repair if what == "repair" else service)(user()["id"], _ref()))
+
+
+@bp.route("/industries/auto", methods=["POST"])
+@login_required(role="admin")
+def auto_view():
+    return _done(*look_after(user()["id"], _ref(), request.form.get("on") == "1"))
+
+
+@bp.route("/industries/upgrade", methods=["POST"])
+@login_required(role="owner")
+def upgrade_view():
+    return _done(*upgrade(user()["id"], _ref(), request.form.get("what", "")))
 
 
 @bp.route("/industries/switch", methods=["POST"])
