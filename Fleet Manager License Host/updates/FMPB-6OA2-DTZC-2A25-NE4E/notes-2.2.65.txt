@@ -1,0 +1,7 @@
+- Work orders now sync between companies connected with a join code. If both have the truck (matched by plate), a work order you make, start, finish or cancel in one shows in the other
+
+- Only the company that presses Done pays. The other sees it as done at no charge, and its service countdown restarts too
+
+- A driver's connection only covers trucks they drive in that company. Trailers aren't shared yet. Both companies need this version
+
+- You can turn it off in Settings > Compliance > Drivers in more than one company
