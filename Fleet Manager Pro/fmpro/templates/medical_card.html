@@ -5,9 +5,11 @@
 {% block content %}
 <div class="page-head"><div><h1>Medical Card</h1><p>Drivers need a medical exam that hasn't run out.</p></div>
   <div class="actions"><a class="btn" href="/bank">{{ icon('money') }} Bank</a></div></div>
+{% if linked_to and on %}<div class="flash info" id="linked-to" style="margin-bottom:16px">One card for all your companies: an exam you pay for here is good there too:
+  {% for c in linked_to %}<b>{{ c.company }}</b>{% if c.waiting %} <span class="small">{% if c.note == 'refused' %}(waiting: it needs a newer Fleet Manager Pro){% elif c.note == 'offline' %}(waiting: its PC is offline){% else %}(on its way){% endif %}</span>{% endif %}{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
 {% if not on %}<div class="flash info" id="mc-off" style="margin-bottom:16px">Medical cards are off in this company: nobody needs one.{% if can('owner') %} <a href="/settings?tab=compliance">Turn them on in Settings, Compliance</a>{% endif %}</div>
 {% else %}<div class="card" id="mc-card" style="margin-bottom:16px"><div class="card-head"><h2>Your card</h2><span class="right">{{ state(i) }}</span></div>
-  <div style="font-size:22px;font-weight:750">{% if i.valid %}{{ 'Good for ' ~ i.ends ~ ' more game day' ~ ('' if i.ends == 1 else 's') if i.ends else 'Runs out today in the game' }}{% elif i.left >= 0 %}Needed by {{ i.deadline|dt('%b %d, %Y') }}{% elif i.card %}Ran out {{ -i.ends }} game day{{ '' if i.ends == -1 else 's' }} ago{% else %}No card{% endif %}</div>
+  <div style="font-size:22px;font-weight:750">{% if i.valid %}{{ 'Good for ' ~ i.ends ~ (' more game day' if i.ends == 1 else ' more game days') if i.ends else 'Runs out today in the game' }}{% elif i.left >= 0 %}Needed by {{ i.deadline|dt('%b %d, %Y') }}{% elif i.card %}Ran out {{ -i.ends }} game day{{ '' if i.ends == -1 else 's' }} ago{% else %}No card{% endif %}</div>
   {% if i.blocked %}<p class="neg">You can't claim contracts, and loads you start are held for a manager until you have a card.</p>{% endif %}
   {% if i.short %}<p class="small">This is a short card. Come back for a follow-up at half price.</p>{% endif %}
   {% if i.can_book %}<form method="post" action="/medical-card/book" style="margin-top:12px">{{ csrf() }}<button class="btn primary">{{ 'Book the follow-up' if i.short else 'Book exam' }}</button></form>
@@ -16,7 +18,7 @@
   <p class="small muted" style="margin:4px 0 0">Game days pass on your own in-game clock, sleep included. Time with the game closed doesn't count.</p></div>{% endif %}
 {% if exams %}<div class="card flush" id="mc-exams" style="margin-bottom:16px"><div class="card-head pad"><h2>Your exams</h2></div>
   <div class="table-wrap"><table><thead><tr><th>Exam</th><th>Result</th><th>Left</th></tr></thead><tbody>
-  {% for e in exams %}<tr><td>{{ e.exam_date|dt('%b %d, %Y') }}</td><td>{{ e.result or '—' }}</td><td>{{ e.days ~ ' game day' ~ ('' if e.days == 1 else 's') if e.days >= 0 else 'Ran out' }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+  {% for e in exams %}<tr><td>{{ e.exam_date|dt('%b %d, %Y') }}</td><td>{{ e.result or '—' }}{% if e.link_from %}<div class="small faint">Done in {{ e.link_from }}</div>{% endif %}</td><td>{{ e.days ~ (' game day' if e.days == 1 else ' game days') if e.days >= 0 else 'Ran out' }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
 {% if on and team %}<div class="card flush" id="mc-team"><div class="card-head pad"><h2>The team's cards</h2></div>
   <div class="table-wrap"><table><thead><tr><th>Driver</th><th>Card</th><th>Left</th></tr></thead><tbody>
   {% for t in team %}<tr><td><a href="/drivers/{{ t.id }}/records">{{ t.display_name }}</a></td><td>{{ state(t.i) }}</td><td>{% if t.i.valid %}{{ t.i.ends }} game day{{ '' if t.i.ends == 1 else 's' }}{% elif t.i.left >= 0 %}Needed by {{ t.i.deadline|dt('%b %d, %Y') }}{% else %}None{% endif %}</td></tr>{% endfor %}</tbody></table></div>

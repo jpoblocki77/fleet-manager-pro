@@ -45,6 +45,7 @@ GUIDES = {
         "In-game overlay: tick the values you want, choose alerts and where it sits, press Save, then Open the overlay.",
         "In the game, press the hide/show key (Ctrl + I unless you changed it). Clicks go straight through it.",
         "Run the game in windowed or borderless mode; exclusive full screen hides every other window.",
+        "Each alert plays a sound: a chime for a notice, two beeps for a warning, an alarm for something serious. Set the volume or turn it off under Alerts.",
         "Stream overlay: pick a layout and panels, then Copy the link into an OBS Browser source. Keep that link private.",
     ],
     "map": [
@@ -106,6 +107,7 @@ GUIDES = {
         "Your card shows how long your medical exam is good for. Press Book exam to take one: it's paid straight away and you get the result at once.",
         "Most exams give a full card, good for a year of game time (365 game days). A short card lasts 182, with a follow-up at half price after 30.",
         "Silver and Gold medical insurance, picked on the Household page, pay part of the exam.",
+        "Drive for several companies with join codes? An exam you pay for in one is good in all of them.",
         "A full card can be renewed in its last 30 game days without losing any. You're reminded 14 and 3 game days before it runs out.",
         "Game days pass on your own in-game clock, sleep included. Time with the game closed doesn't count.",
         ("admin", "The team's cards shows who needs one. An exam you add on Driver Records counts too."),
@@ -195,6 +197,7 @@ GUIDES = {
         "Take the drivers test to get your licence: two in-game hours, in your own truck, with the game running.",
         "A licence has 12 points. Accidents, red lights, fines and every few real minutes of driving too far over the speed limit cost points and a ticket. The speeding minutes start again with every load, and after 10 real minutes without speeding.",
         "One point comes back every real day. At zero your licence is suspended: wait, or pay the fine, then retake the test.",
+        "Drive for several companies with join codes? You have one licence and one points total for all of them. Each company still charges its own ticket.",
         ("admin", "Turn licences on in Settings, Compliance tab. Issue, suspend or clear a driver's licence in the table here."),
     ],
     "compliance": [
@@ -202,6 +205,7 @@ GUIDES = {
         "Use Change duty status when you stop or start work; driving is recorded by itself from telemetry.",
         "Simulate rest gives you a break, a sleeper berth or a full restart without waiting in the game.",
         "Fill in a DVIR (inspection report) before and after trips, and mark defects Repaired once they are fixed.",
+        "Connected to other companies with a join code? Reports, roadside inspections, rests and driving hours go to all of them, so you do each one once.",
         "Rules and limits are set in Settings, Compliance tab (US or EU rules per game).",
     ],
     "fleet": [

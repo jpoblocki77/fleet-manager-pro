@@ -9,6 +9,7 @@
   // ---------- theme ----------
   const root = document.documentElement;
   try { const t = localStorage.getItem("fmp-theme"); if (t) root.dataset.theme = t; } catch (e) {}
+  FMP.fill = (text, ...vals) => text.replace(/\{(\d)\}/g, (_, i) => vals[i]);   // whole sentences, so they can be translated
   FMP.toggleTheme = () => {
     root.dataset.theme = root.dataset.theme === "light" ? "dark" : "light";
     try { localStorage.setItem("fmp-theme", root.dataset.theme); } catch (e) {}
@@ -123,8 +124,8 @@
     b.hidden = !a;
     if (!a) return;
     $("#app-banner-hide input[name=upto]").value = a.upto;
-    $("#app-banner-text").innerHTML = a.n === 1 ? `<b>${esc(a.name)}</b> has applied to drive for you.`
-      : `<b>${Number(a.n)} drivers</b> have applied to drive for you. Newest: ${esc(a.name)}.`;
+    $("#app-banner-text").innerHTML = a.n === 1 ? FMP.fill("<b>{0}</b> has applied to drive for you.", esc(a.name))
+      : FMP.fill("<b>{0} drivers</b> have applied to drive for you. Newest: {1}.", Number(a.n), esc(a.name));
   }
   const hideApps = $("#app-banner-hide");
   if (hideApps) hideApps.addEventListener("submit", (e) => {
@@ -226,7 +227,7 @@
         const v = d.values;
         txt.textContent = `${Math.round(FMP.speed(v.speed_kmh))} ${FMP.speedU()} · ${v.truck_brand} ${v.truck_name}` +
           (v.on_job ? ` · ${v.cargo} → ${v.destination_city}` : " · free roam") + (demo ? " · DEMO" : "");
-      } else txt.textContent = d.status;
+      } else txt.textContent = d.status_text || d.status;
     }).catch(() => {});
   }
   document.addEventListener("DOMContentLoaded", () => {

@@ -16,7 +16,7 @@ import time
 
 from flask import Blueprint, flash, redirect, render_template, url_for
 
-from . import bank, db, drivers, economy, gametime
+from . import bank, db, drivers, economy, gametime, linked
 from .auth import can, login_required, user
 
 log = logging.getLogger("fmpro.medcard")
@@ -133,7 +133,7 @@ def book(uid):
         good = SHORT_DAYS if short else FULL_DAYS + (0 if i["short"] else rest)                     # renewed early: no days lost
         if short and i["valid"]:
             good = max(good, rest + 1)                                                               # never a worse card than before
-        drivers.add_medical(uid, now, now + good * DAY, CLINIC, SHORT if short else FULL)
+        drivers.add_medical(uid, now, now + good * DAY, CLINIC, SHORT if short else FULL, share=True)
         good = card(uid)["days"]
         db.audit(uid, "medical exam", ("short card" if short else "full card") + f", {i['pays']:.2f}")
     if short:
@@ -179,7 +179,7 @@ def page():
     if can("admin"):
         team = [dict(m, i=info(m["id"])) for m in db.q("SELECT id, display_name FROM users WHERE status='active' AND "
                                                        "username!='former-drivers' ORDER BY display_name COLLATE NOCASE")]
-    return render_template("medical_card.html", on=enabled(), i=info(me["id"]), team=team, balance=bank.balance(me["id"]),
+    return render_template("medical_card.html", on=enabled(), linked_to=linked.status(me["id"], "medical"), i=info(me["id"]), team=team, balance=bank.balance(me["id"]),
                            hold=db.setting("medcard_block", "0") == "1", full=FULL_DAYS, short=SHORT_DAYS,
                            exams=drivers.get_medicals(me["id"])[:10])
 

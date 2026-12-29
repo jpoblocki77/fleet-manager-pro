@@ -9,7 +9,7 @@
 </div>
 
 <div class="grid g3" style="margin-bottom:16px">
-  {{ stat('Waiting to be paid', s.total|money, (s.open|length) ~ ' open invoice' ~ ('' if s.open|length == 1 else 's')) }}
+  {{ stat('Waiting to be paid', s.total|money, (s.open|length) ~ (' open invoice' if s.open|length == 1 else ' open invoices')) }}
   {{ stat('Past due', s.overdue|money, 'not paid on the due date') }}
   {{ stat('Get paid now', '%g'|format(fpct) ~ '%', 'factoring fee on an open invoice') }}
 </div>

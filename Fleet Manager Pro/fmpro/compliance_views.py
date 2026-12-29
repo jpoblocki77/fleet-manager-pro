@@ -5,7 +5,7 @@ import time
 
 from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, url_for
 
-from . import compliance, db, economy
+from . import compliance, db, economy, linked
 from .auth import can, login_required, user
 from .telemetry.service import HUB
 
@@ -136,7 +136,7 @@ def page():
     tab = request.args.get("tab", "logbook")
     game = _game(uid)
     now_min = _now_min(uid, game)
-    ctx = {"tab": tab, "who": who, "drivers": db.q("SELECT id, display_name FROM users WHERE status!='removed' ORDER BY display_name"),
+    ctx = {"tab": tab, "who": who, "linked_to": linked.status(uid, {"logbook": "hos"}.get(tab, "dvir")) if tab in ("logbook", "dvir", "inspections") and uid == user()["id"] else None, "drivers": db.q("SELECT id, display_name FROM users WHERE status!='removed' ORDER BY display_name"),
            "game": game, "now_min": now_min, "STATUSES": compliance.STATUSES, "RULESETS": compliance.RULESETS,
            "live": bool(_live_values(uid)), "on": switches()}
     if tab == "logbook":
@@ -228,6 +228,8 @@ def set_status():
         else:
             compliance.set_status(uid, st, gm, request.form.get("note", "")[:120], game)
             HUB.tracker(uid).hos.status = None      # let the live tracker pick the new row up
+            raw = v["game_time_abs"] if v and v["game"] == game and v.get("game_time_abs") else gm - compliance.log_offset(uid, game)
+            linked.share(uid, "hos", linked.new_id(), None, game, raw, act="status", status=st)
             flash(f"Duty status: {compliance.STATUSES[st]}.", "success")
     return redirect(url_for("comp.page", tab="logbook", game=request.form.get("game") or None))
 
@@ -247,6 +249,7 @@ def simulate():
     elif gm is None:
         flash("No game time yet — drive with telemetry first so the logbook knows the in-game clock.", "error")
     else:
+        before = compliance.log_offset(uid, game)
         length = compliance.simulate_rest(uid, kind, gm, game)
         what = {"break": f"{length}-minute break", "sleeper": f"{length // 60}-hour sleeper berth"}.get(
             kind, f"{length // 60}-hour restart")
@@ -257,6 +260,12 @@ def simulate():
                  "sleeper": " Your driving and on-duty window clocks are reset, and so is the break clock."}.get(
                   kind, " The break clock is reset."), "success")
         _rest_into_game(uid, game, kind, length, v)
+        line = db.one("SELECT id, status, link_uuid FROM hos_logs WHERE user_id=? AND COALESCE(game,'ats')=? AND sim_rest>0 "
+                      "ORDER BY id DESC LIMIT 1", (uid, game))
+        if line:                                        # their other companies get the same rest, at the same game minute
+            saved = db.val("SELECT target FROM rest_saves WHERE log_id=? AND status IN ('pending','preparing')", (line["id"],))
+            raw = v["game_time_abs"] if v and v["game"] == game and v.get("game_time_abs") else gm - before
+            linked.share(uid, "hos", line["link_uuid"], None, game, raw, act="rest", status=line["status"], length=length, target=saved)
     return redirect(url_for("comp.page", tab="logbook", game=request.form.get("game") or None))
 
 
@@ -334,15 +343,14 @@ def dvir_submit():
         else:
             tid = driven["id"]
             note = f" It was saved for the {name}, the truck you're driving."
-    did = db.insert("dvirs", user_id=uid, truck_id=tid, kind=kind, game=game, items=json.dumps(items), defects="; ".join(defects),
-                    status="defects" if defects else "ok", odometer=(v or {}).get("odometer"),
-                    game_min=gm, location=(v or {}).get("source_city", "") if kind == "pre" else (v or {}).get("destination_city", ""),
-                    created_at=time.time())
+    uuid, live = linked.new_id(), v if v and v["game"] == game else None
+    compliance.save_dvir(uid, kind, game, items, tid, gm, (v or {}).get("odometer"),
+                         (v or {}).get("source_city" if kind == "pre" else "destination_city", ""), (uuid, None))
+    simulated = live and getattr(HUB.trackers.get(uid), "demo", False)
+    names = [] if simulated else linked.share(uid, "dvir", uuid, tid, game, (live or {}).get("game_time_abs"), trip=kind, items=items)
+    if names:
+        note += f" It's also on its way to {', '.join(names)}."
     if defects and tid:
-        db.update("trucks", tid, status="maintenance")
-        for m in db.q("SELECT id FROM users WHERE role IN ('admin','owner')"):
-            db.notify(m["id"], f"DVIR #{did}: {len(defects)} defect(s) reported — truck on maintenance hold.",
-                      "/compliance?tab=dvir", "warning")
         flash(f"{'Pre' if kind == 'pre' else 'Post'}-trip report saved with {len(defects)} defect(s). "
               "The truck is on a maintenance hold until a manager marks it repaired." + note, "error")
     else:

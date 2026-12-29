@@ -36,7 +36,7 @@
     }
     const wy = H - (H - PAD) * warnPct / 100;
     html += `<line x1="0" x2="${W}" y1="${wy}" y2="${wy}" class="fl-warnline"/><text x="${W - 4}" y="${wy - 4}" text-anchor="end" class="fl-ylab warn">warning ${Math.round(warnPct)}%</text>`;
-    if (!samples.length) html += `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" class="fl-empty">No readings yet - the bars fill in while the game is running</text>`;
+    if (!samples.length) html += `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" class="fl-empty">${"No readings yet - the bars fill in while the game is running"}</text>`;
     svg.innerHTML = html;
   }
 
@@ -107,7 +107,7 @@
   function renderLog(log, when) {
     $("#fl-log-when").textContent = log.length ? log.length + (log.length === 1 ? " fill " : " fills ") + when : "";
     if (!log.length) {
-      $("#fl-log").innerHTML = `<p class="muted" style="margin:6px 2px">No refuels or AdBlue top-ups ${esc(when)}. Fill up in the game and each one is listed here.</p>`;
+      $("#fl-log").innerHTML = `<p class="muted" style="margin:6px 2px">${FMP.fill("No refuels or AdBlue top-ups {0}. Fill up in the game and each one is listed here.", esc(when))}</p>`;
       return;
     }
     const rows = log.map((e) => {

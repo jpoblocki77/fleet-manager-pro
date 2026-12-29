@@ -10,6 +10,7 @@
 <body data-units="{{ current_units() }}" data-currency="{{ S.currency }}">
 <div class="auth-wrap">
   <div class="auth {% block authclass %}{% endblock %}">
+    {% include "_lang_pick.html" %}
     <div class="brand">{{ logo(44) }}<span class="brand-name">{{ S.company_name or APP_NAME }}<small>Fleet Manager Pro · {{ VERSION }}</small></span></div>
     {% block content %}{% endblock %}
     <a class="discord-side" id="discord-join" style="margin:16px 0 0" href="{{ DISCORD_URL }}" target="_blank" rel="noopener">Join the Fleet Manager Pro Discord: help, news and other VTCs</a>

@@ -22,7 +22,7 @@
 
 <div class="grid g4" style="margin-bottom:16px">
   {{ stat('Balance now', cal.balance|money(2), 'the company account') }}
-  {{ stat('Payments due', cal.money_out|money(2), 'in the next ' ~ dict(ranges)[days]) }}
+  {{ stat('Payments due', cal.money_out|money(2), 'in the next ' ~ (dict(ranges)[days]|tr)) }}
   {{ stat('Invoices coming in', cal.money_in|money(2), 'customers paying on terms') }}
   {{ stat('Lowest balance', cal.low|money(2), cal.low_at|dt('%b %d')) }}
 </div>{% endif %}

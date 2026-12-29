@@ -37,7 +37,7 @@ IDLE_EVERY = 10 * 60
 _lock = threading.Lock()
 _work = threading.Lock()             # one upload or import at a time
 # what a sold or sale-pending copy still lets you do
-LOCK_OPEN = {"servermsg.seen", "auth.login", "auth.logout", "auth.agree", "auth.activate", "auth.setup", "insights.backup_now",
+LOCK_OPEN = {"auth.set_language", "servermsg.seen", "auth.login", "auth.logout", "auth.agree", "auth.activate", "auth.setup", "insights.backup_now",
              "insights.auto_backup", "insights.backup_delete", "insights.offsite_save", "insights.offsite_decrypt",
              "i18n.set_lang"}
 

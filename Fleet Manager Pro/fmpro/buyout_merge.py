@@ -86,6 +86,10 @@ TABLES = {
     "handbook_reminders": (SKIP, {}),
     "handbook_signs": (SKIP, {}),
     "handbook_versions": (SKIP, {}),
+    "link_reports": (SKIP, {}),                     # still on its way over the seller's own join-code links
+    "link_seen": (SKIP, {}),
+    "link_state": (SKIP, {}),
+    "link_xp": (SKIP, {}),
     "hos_logs": (MERGE, {"user_id": U, "truck_id": T}),
     "hos_violations": (MERGE, {"user_id": U}),
     "homes": (MERGE, {"user_id": U}),

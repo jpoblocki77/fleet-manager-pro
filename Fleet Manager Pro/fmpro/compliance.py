@@ -5,6 +5,7 @@ sleeping in-game fast-forwards the clock and counts as rest.
 """
 import logging
 import json
+import re
 import secrets
 import time
 
@@ -156,6 +157,94 @@ def log_min(uid, game, game_min):
     return game_min + log_offset(uid, game) if game_min else game_min
 
 
+# ---- one logbook for every company a driver joined with a code (linked.py). Companies swap minutes on the GAME's clock:
+# each company's own logbook clock can be further on, by the simulated rests in it.
+def _rests(uid, game):
+    return db.q("SELECT start_min, sim_rest FROM hos_logs WHERE user_id=? AND COALESCE(game,'ats')=? AND sim_rest > 0 "
+                "AND COALESCE(end_min, start_min) > start_min ORDER BY start_min, id", (uid, game))
+
+
+def to_log(uid, game, raw, end=False):
+    """A game minute, also one from before later rests, on this driver's logbook clock. end: it's where a line ends, so a
+    rest that starts right there comes after it."""
+    off = 0
+    for s in _rests(uid, game):
+        at = s["start_min"] - off
+        if raw < at or (end and raw == at):
+            break
+        off += s["sim_rest"]
+    return raw + off
+
+
+def raw_lines(uid, game, days=9):
+    """This driver's own logbook of the last days for their other companies: [status, from, to, simulated rest, its id] in
+    game minutes. Without the line still being written, off-duty time (a gap counts as that) and the simulator's driving."""
+    last = last_game_min(uid, game)
+    if last is None:
+        return []
+    out, off = [], 0
+    rows = db.q("SELECT * FROM hos_logs WHERE user_id=? AND COALESCE(game,'ats')=? AND COALESCE(end_min, start_min) > start_min "
+                "ORDER BY start_min, id", (uid, game))
+    for r in rows:
+        sim, a = r["sim_rest"] or 0, r["start_min"] - off
+        if sim:
+            off += sim
+        if r["end_min"] < last - days * 1440 or (r["link_uuid"] or "") == "demo" or (r is rows[-1] and not sim):
+            continue
+        if sim or r["status"] != "off":
+            out.append([r["status"], a, a + r["end_min"] - r["start_min"], sim, (r["link_uuid"] or "") if sim else ""])
+    return out
+
+
+def add_rest(uid, game, status, raw, length, sim, uuid, company, target=None):
+    """A rest simulated in another company goes into this logbook at the same moment. target: the game minute its rest save
+    loads at, when one was made, so the game's jump isn't counted as a second rest."""
+    if db.val("SELECT 1 FROM hos_logs WHERE user_id=? AND link_uuid=?", (uid, uuid)):
+        return
+    rules = RULESETS[ruleset_for(game)]
+    for need in (rules["restart"], rules["reset"], rules["break_len"]):
+        if length >= need * .65:                                 # this company's rules may ask for a longer one
+            sim, length = sim + max(0, need - length), max(length, need)
+            break
+    gm = to_log(uid, game, raw)
+    last = last_game_min(uid, game)
+    if last is not None and gm < last <= gm + 15:
+        gm = last                                               # a line written in the moments before the news came
+    for r in db.q("SELECT * FROM hos_logs WHERE user_id=? AND COALESCE(game,'ats')=? AND COALESCE(end_min, start_min) > ?", (uid, game, gm)):
+        if r["start_min"] >= gm:                                # late news: what came after the rest moves on
+            db.update("hos_logs", r["id"], start_min=r["start_min"] + length, end_min=r["end_min"] + length)
+        else:
+            db.update("hos_logs", r["id"], end_min=gm)
+            db.insert("hos_logs", user_id=uid, status=r["status"], start_min=gm + length, end_min=r["end_min"] + length, truck_id=r["truck_id"],
+                      auto=r["auto"], note=r["note"], created_at=r["created_at"], game=game)
+    log_id = db.insert("hos_logs", user_id=uid, status=status, start_min=gm, end_min=gm + length, auto=0, sim_rest=sim, game=game,
+                       note=f"Simulated rest ({company})"[:200], created_at=time.time(), link_uuid=uuid, link_from=company)
+    if target:
+        db.ex("UPDATE rest_saves SET status='replaced' WHERE user_id=? AND game=? AND status='pending'", (uid, game))
+        db.insert("rest_saves", user_id=uid, game=game, log_id=log_id, target=target, slot="", source=company, status="pending",
+                  created_at=time.time())
+    logbook_changed()
+
+
+def fill_gaps(uid, game, lines, company):
+    """Driving this company missed (its PC was off): put it where this logbook has nothing. Returns the minutes added."""
+    added = 0
+    for status, a, b, sim, uuid in lines:
+        if sim:
+            add_rest(uid, game, status, a, b - a, sim, uuid, company)
+            continue
+        a, b = to_log(uid, game, a), to_log(uid, game, b, end=True)
+        have = db.q("SELECT start_min, end_min FROM hos_logs WHERE user_id=? AND COALESCE(game,'ats')=? AND start_min < ? "
+                    "AND COALESCE(end_min, start_min) > ? ORDER BY start_min", (uid, game, b, a))
+        for h in have + [{"start_min": b, "end_min": b}]:
+            if h["start_min"] - a >= 3:
+                db.insert("hos_logs", user_id=uid, status=status, start_min=a, end_min=h["start_min"], auto=1, game=game,
+                          note=f"From {company}"[:200], created_at=time.time(), link_from=company)
+                added += h["start_min"] - a
+            a = max(a, h["end_min"])
+    return added
+
+
 def logbook_changed():
     EPOCH[0] += 1
 
@@ -267,7 +356,7 @@ class HosTracker:
         loc = v.get("destination_city") if status == "driving" and v.get("on_job") else ""
         self.row = db.insert("hos_logs", user_id=self.uid, status=status, start_min=start, end_min=start,
                              truck_id=truck_id, location=loc or "", auto=auto, created_at=time.time(), game=self.game,
-                             note=note)
+                             note=note, link_uuid="demo" if getattr(self, "demo", False) else None)
         self.status = status
 
     def _rest_loaded(self, game, raw):
@@ -365,7 +454,7 @@ def simulate_rest(uid, kind, game_min, game="ats"):
     if open_row and (open_row["end_min"] or 0) < game_min:
         db.update("hos_logs", open_row["id"], end_min=game_min)  # the open line ends where the rest starts
     db.insert("hos_logs", user_id=uid, status="sleeper" if kind == "sleeper" else "off", start_min=game_min, end_min=game_min + length, auto=0,
-              note=f"Simulated {label}", sim_rest=length, created_at=time.time(), game=game)
+              note=f"Simulated {label}", sim_rest=length, created_at=time.time(), game=game, link_uuid=secrets.token_hex(16))
     logbook_changed()
     return length
 
@@ -407,6 +496,44 @@ def open_defects(truck_id):
     return db.q("SELECT * FROM dvirs WHERE truck_id=? AND status='defects' ORDER BY created_at DESC", (truck_id,))
 
 
+def save_dvir(uid, kind, game, items, truck_id, gm, odometer=None, location="", link=None, at=None):
+    """Save a signed pre/post-trip report. link: (id shared by every company, the company it was done in or None).
+    Returns (report id, its defects); defects put the truck on hold and tell the managers."""
+    defects = [label + (f": {items[key]['note']}" if items[key]["note"] else "") for key, label, _h in DVIR_ITEMS
+               if items[key]["state"] == "defect"]
+    did = db.insert("dvirs", user_id=uid, truck_id=truck_id, kind=kind, game=game, items=json.dumps(items),
+                    defects="; ".join(defects), status="defects" if defects else "ok", odometer=odometer, game_min=gm,
+                    location=location, created_at=at or time.time(), link_uuid=link and link[0], link_from=link and link[1])
+    if defects and truck_id:
+        db.update("trucks", truck_id, status="maintenance")
+        for m in db.q("SELECT id FROM users WHERE role IN ('admin','owner')"):
+            db.notify(m["id"], f"DVIR #{did}: {len(defects)} defect(s) reported — truck on maintenance hold.",
+                      "/compliance?tab=dvir", "warning")
+    return did, defects
+
+
+def forgive_pretrip(uid, game):
+    """A report done in time in another company can arrive after this one fined its driver for not having it: take the
+    fine back, with the points it cost. The same rule decides as when the load started."""
+    for v in db.q("SELECT * FROM hos_violations WHERE user_id=? AND rule='DVIR-PRE' AND COALESCE(game,'ats')=? AND created_at>?",
+                  (uid, game, time.time() - 7 * 86400)):
+        m = re.search(r"job(\d+)$", v["period_key"] or "")
+        j = db.one("SELECT id, truck_id FROM jobs WHERE id=?", (int(m[1]),)) if m else None
+        if not j or v["game_min"] is None or not has_pretrip(uid, j["truck_id"], v["game_min"], game, grace=max(5, pretrip_grace())):
+            continue
+        db.ex("DELETE FROM hos_violations WHERE id=?", (v["id"],))
+        for r in db.q("SELECT * FROM ledger WHERE job_id=? AND amount<0 AND description LIKE '%DVIR-PRE:%'", (j["id"],)):
+            economy.post(r["category"], -r["amount"], "Refunded: the pre-trip was done in another company", account=r["account"],
+                         user_id=r["user_id"], job_id=j["id"])
+            if r["account"] == "driver" and r["category"] == "compliance fine":
+                db.ex("UPDATE jobs SET driver_fines = MAX(0, COALESCE(driver_fines, 0) + ?) WHERE id=?", (r["amount"], j["id"]))
+        db.ex("UPDATE jobs SET fines = MAX(0, fines - ?) WHERE id=?", (v["fine"] or 0, j["id"]))
+        db.ex("DELETE FROM job_events WHERE job_id=? AND kind='violation' AND detail LIKE 'DVIR-PRE:%'", (j["id"],))
+        cdl.unfine(uid, j["id"], "DVIR-PRE:")
+        db.notify(uid, "Your pre-trip report arrived from another company, so the fine for not having one was taken back.",
+                  "/compliance?tab=dvir", "success")
+
+
 def pretrip_grace():
     """Game-minutes after a load starts in which a pre-trip report still counts. Quick jobs start with the truck
     already on the road, so there is no chance to inspect it before the load (Settings > Compliance, default 15)."""
@@ -432,9 +559,9 @@ def plan_inspection():
     return _rng.uniform(0.2, 0.8)
 
 
-def inspect(uid, v, job_id=None, truck_id=None, level=None, trailer_id=None):
+def inspect(uid, v, job_id=None, truck_id=None, level=None, trailer_id=None, share=True):
     """Roadside inspection at the current position. trailer_id: the company trailer hooked up, if it is one of the
-    company's own. Returns the inspection row id."""
+    company's own. share: the driver's other companies get it too (linked.py). Returns the inspection row id."""
     game = v.get("game", "ats")
     level = level or _rng.choices([1, 2, 3], weights=[20, 30, 50])[0]
     findings = []
@@ -500,6 +627,32 @@ def inspect(uid, v, job_id=None, truck_id=None, level=None, trailer_id=None):
         if v.get("cargo_damage", 0) > 0.05:
             add("SECURE", f"Load securement: cargo damaged {v['cargo_damage'] * 100:.0f}%", "warning", 0)
 
+    where = v.get("destination_city") and f"en route to {v['destination_city']}" or ""
+    from . import linked
+    uuid = linked.new_id()
+    iid = settle_inspection(uid, game, gm, level, findings, job_id, truck_id, where, (v.get("x"), v.get("z")), (uuid, None))
+    if share:
+        linked.share(uid, "roadside", uuid, truck_id, game, v.get("game_time_abs"), level=level, findings=findings, where=where,
+                     job={"start": v.get("job_starting_time") if job_id else 0, "to": v.get("destination_city") or ""})
+    return iid
+
+
+def own_fines(findings, uid, job_id, game):
+    """Another company's findings with this company's own prices. A missing pre-trip it already fined isn't fined again."""
+    from . import annualinsp, registration
+    oos, hos = db.setting_f("oos_fine", 1500), db.setting_f("hos_fine", 500)
+    price = {"HOS-OOS": oos, "DEFECT": oos, "EQUIP-OOS": oos, "BRAKES": oos, "HOS-BREAK": hos, "DVIR": db.setting_f("dvir_fine", 250),
+             "ANNUAL": annualinsp.fine(), "TRL-ANNUAL": annualinsp.fine(), "REG": registration.reg_fine(),
+             "TRL-REG": registration.reg_fine("trailer")}
+    out = [dict(f, fine=price.get(f["code"], f["fine"]) if f["fine"] else 0) for f in findings]
+    if job_id and db.val("SELECT id FROM hos_violations WHERE user_id=? AND rule='DVIR-PRE' AND period_key IN (?, ?)",
+                         (uid, f"job{job_id}", f"{game}:job{job_id}")):
+        out = [dict(f, fine=0, severity="warning") if f["code"] == "DVIR" else f for f in out]
+    return out
+
+
+def settle_inspection(uid, game, gm, level, findings, job_id, truck_id, where, at_xy=(None, None), link=None, at=None):
+    """Book a roadside inspection: the record, the fine, the reputation, the hold and the points. Returns its row id."""
     result = "oos" if any(f["severity"] == "oos" for f in findings) else \
         "violation" if any(f["severity"] == "violation" for f in findings) else \
         "warning" if findings else "passed"
@@ -507,9 +660,9 @@ def inspect(uid, v, job_id=None, truck_id=None, level=None, trailer_id=None):
     if fine:
         from . import training
         fine = training.cut_fine(uid, fine)        # defensive driving: 25% off
-    where = v.get("destination_city") and f"en route to {v['destination_city']}" or ""
     iid = db.insert("inspections", user_id=uid, truck_id=truck_id, job_id=job_id, level=level, result=result,
-                    findings=json.dumps(findings), fine=fine, game_min=gm, location=where, created_at=time.time())
+                    findings=json.dumps(findings), fine=fine, game_min=gm, location=where, created_at=at or time.time(),
+                    link_uuid=link and link[0], link_from=link and link[1])
     if fine:
         bank.fine(uid, "inspection fine", fine, f"Roadside inspection #{iid}", job_id)
     try:
@@ -519,7 +672,7 @@ def inspect(uid, v, job_id=None, truck_id=None, level=None, trailer_id=None):
         logging.getLogger(__name__).exception("reputation update failed for inspection #%s", iid)
     if job_id:
         db.insert("job_events", job_id=job_id, user_id=uid, kind="inspection", amount=fine,
-                  detail=f"Level {level} roadside inspection: {result.upper()}", x=v.get("x"), z=v.get("z"),
+                  detail=f"Level {level} roadside inspection: {result.upper()}", x=at_xy[0], z=at_xy[1],
                   created_at=time.time())
         if fine:
             db.ex("UPDATE jobs SET fines = fines + ? WHERE id=?", (fine, job_id))
@@ -532,7 +685,8 @@ def inspect(uid, v, job_id=None, truck_id=None, level=None, trailer_id=None):
     economy.webhook("event", f"🚔 {economy.user_name(uid)} — Level {level} roadside inspection: **{text}**"
                              + (f" (fines {db.setting('currency', '$')}{fine:,.0f})" if fine else ""))
     if fine:
-        cdl.company_fine(uid, "oos" if result == "oos" else "compliance", f"Roadside inspection #{iid}", job_id, game, fine)
+        cdl.company_fine(uid, "oos" if result == "oos" else "compliance", f"Roadside inspection #{iid}", job_id, game, fine,
+                         key=link[0] if link else "", at=at)
     return iid
 
 

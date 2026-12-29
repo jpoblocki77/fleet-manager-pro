@@ -18,7 +18,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
-from fmpro.i18n import _EXPR, _LIT, _TOKEN, ATTRS, LANGS, fits, literal_is_text, norm  # noqa: E402
+from fmpro.i18n import _EXPR, _LIT, _TOKEN, ATTRS, LANGS, attr_runs, fits, literal_is_text, norm  # noqa: E402
 
 FM = os.path.join(ROOT, "fmpro")
 LANG_DIR = os.path.join(FM, "lang")
@@ -85,7 +85,9 @@ def from_templates(out):
                 _literals(tok, where, out)
             elif kind == "html":
                 for am in re.finditer(r"""\b(%s)=(["'])(.*?)\2""" % "|".join(re.escape(a) for a in ATTRS), tok, re.S):
-                    text(am.group(3))
+                    for x in attr_runs(am.group(3)):
+                        if not x.startswith("{%"):
+                            text(x)
                 for e in _EXPR.findall(tok):
                     _literals(e, where, out)
             pos = m.end()

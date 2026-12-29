@@ -11,7 +11,7 @@
 </div>
 <div class="grid g4" style="margin-bottom:16px">
   {{ stat('Trucks, last ' ~ window ~ ' days', profit|money, 'after upkeep, leases, insurance and garages') }}
-  {{ stat('Trucks, next 12 months', ahead|money if judged else '—', judged ~ ' truck' ~ ('' if judged == 1 else 's') ~ ' with enough to go on') }}
+  {{ stat('Trucks, next 12 months', ahead|money if judged else '—', judged ~ (' truck with enough to go on' if judged == 1 else ' trucks with enough to go on')) }}
   {{ stat('Upkeep, next 12 months', upkeep|money, 'trucks and trailers') }}
   {{ stat('Lost to downtime', lost|money, '%.1f days, at what each truck usually makes'|format(down)) }}
 </div>

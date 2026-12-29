@@ -123,7 +123,7 @@ def check(uid):
     from . import economy
     n = xp()
     if n:
-        economy.add_xp(uid, n, "welcome checklist")
+        economy.add_xp(uid, n, "welcome checklist", key="welcome")
     db.notify(uid, "🎉 Welcome checklist done" + (f": +{n:,} XP" if n else "") + ". You're all set!", "/", "welcome")
     return True
 

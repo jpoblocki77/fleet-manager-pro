@@ -73,7 +73,7 @@ app's **What's new** window and at http://fleetmanager.servehttp.com:8080/whats-
 
 ### Everywhere else
 
-* **German and Polish**: each person picks their language; the Owner sets the company's default.
+* **German, Polish, Spanish and French**: each person picks their language in the box at the top of the page; the Owner sets the company's default.
 * **Phone app**: install it from the Phone App page; notifications go to the phone, encrypted.
 * **Off-site backups**: each daily backup can also go, encrypted, to a USB drive or a cloud-synced folder.
 * **Discord**: commands through your own Discord bot, and a Join our Discord link in the menu.

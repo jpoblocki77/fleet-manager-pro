@@ -68,7 +68,10 @@ def user():
 
 def start_session(uid, keep=True):
     """keep: stay signed in on this device for 90 days (renewed on every visit); otherwise until the browser closes."""
+    lang = session.get("lang")                  # picked on the sign-in page: it's this member's from now on
     session.clear()
+    if lang:
+        db.update("users", uid, lang=lang)
     session["uid"] = uid
     session["pv"] = db.val("SELECT password_hash FROM users WHERE id=?", (uid,))[-16:]
     session.permanent = keep
@@ -225,7 +228,9 @@ def install(app):
             abort(400, "This address isn't recognised as this Fleet Manager Pro server.")
         if ep == "static":
             return
-        if ep == "auth.eula":                      # the licence agreement can always be read
+        if ep == "auth.eula" or (ep == "auth.set_language" and not (agreed() and db.setting("initialized") == "1")
+                                  and hmac.compare_digest(request.form.get("csrf", ""), session.get("csrf", "-"))):
+            # the licence agreement can always be read, in any language
             return
         if not agreed() and ep not in ("auth.agree", "auth.activate"):
             if request.path.startswith("/api/"):
@@ -240,7 +245,7 @@ def install(app):
             request.max_content_length = MAX_FILE
         if ep == "insights.offsite_decrypt":         # an off-site copy is the whole database too
             request.max_content_length = 1024 * 1024 * 1024
-        if request.method == "POST" and ep not in ("api.agent_frame",):
+        if request.method == "POST" and ep not in ("api.agent_frame", "relay.linked_in", "relay.linked_ack"):   # these prove the agent token
             sent = request.form.get("csrf") or request.headers.get("X-CSRF", "")
             if not sent or not hmac.compare_digest(sent, session.get("csrf", "")):
                 abort(400, "Security token missing or expired — reload the page and try again.")
@@ -492,8 +497,10 @@ def login():
 
 @bp.route("/logout", methods=["POST"])
 def logout():
-    uid = session.get("uid")
+    uid, lang = session.get("uid"), (user() or {}).get("lang")
     session.clear()
+    if lang:
+        session["lang"] = lang                 # the sign-in page stays in their language
     log.info("logout (user id=%s)", uid)
     return redirect(url_for("auth.login"))
 
@@ -508,6 +515,20 @@ def set_game():
     db.update("users", user()["id"], game_pref=pref)
     if request.headers.get("X-CSRF"):
         return {"ok": True, "game": pref, "units": units_for(pref)}
+    return redirect(safe_next(request.form.get("next", ""), url_for("pages.dashboard")))
+
+
+@bp.route("/account/language", methods=["POST"])
+def set_language():
+    """The language dropdown at the top of every page. Signed out (sign-in, setup), this browser remembers it."""
+    from .i18n import LANGS
+    lang = request.form.get("lang", "")
+    if lang not in LANGS:
+        abort(400)
+    if user():
+        db.update("users", user()["id"], lang=lang)
+    else:
+        session["lang"] = lang
     return redirect(safe_next(request.form.get("next", ""), url_for("pages.dashboard")))
 
 

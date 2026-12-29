@@ -10,6 +10,7 @@ from flask import Blueprint, Response, abort, jsonify, request
 from . import db, units
 from flask import g
 
+from .i18n import tr_word
 from .auth import can, current_units, farewell, game_scope, login_required, units_for, user
 from .telemetry import reader
 from .telemetry.layout import FIELDS, GAMES, MMF_SIZE, TRAILER_FIELDS
@@ -82,6 +83,7 @@ def _frame_payload(uid, full=True):
     out = {"user_id": uid, "online": bool(e), "status": HUB.local_status if uid == local_user() else
            ("streaming" if e else "offline"), "units": current_units(),
            "currency": db.setting("currency", "$"), "server_time": time.time()}
+    out["status_text"] = tr_word(out["status"])
     if e:
         f = e["frame"]
         out.update(source=e["source"], age=round(time.time() - e["t"], 2), values=f["values"])

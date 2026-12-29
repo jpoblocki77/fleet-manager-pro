@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="{{ HTML_LANG }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Overlay · Fleet Manager Pro</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/overlay.css') }}?v={{ VERSION }}">
 </head>
 <body class="ov {{ 'solid' if solid }} ov-{{ layout }}" data-units="{{ current_units() }}" data-currency="{{ S.currency }}"
-      data-key="{{ key }}" data-show="{{ show|join(',') }}" style="--ov-scale: {{ scale }}">
+      data-key="{{ key }}"{{ ' data-sound="1"'|safe if sound }} data-show="{{ show|join(',') }}" style="--ov-scale: {{ scale }}">
 <div class="rig" id="rig">
   {% if 'brand' in show %}
   <section class="pod pod-brand" data-part="brand">

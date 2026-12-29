@@ -272,7 +272,8 @@ DEFAULT_SETTINGS = {
     "starting_balance": str(STARTING_CAPITAL), "initialized": "0",
     # compliance (ELD / Hours of Service, DVIR, roadside inspections)
     "hos_enabled": "1", "hos_rules_ats": "us70", "hos_rules_ets2": "eu",
-    "hos_fine": "500", "dvir_required": "1", "dvir_fine": "250", "dvir_grace_min": "15",
+    "hos_fine": "500", "dvir_required": "1", "dvir_fine": "250", "dvir_grace_min": "15", "inspect_link_accept": "1",
+    "licence_link_accept": "1", "hos_link_accept": "1", "medical_link_accept": "1", "records_link_accept": "1", "xp_link_accept": "1",
     "inspections_enabled": "1", "inspection_chance_pct": "15", "oos_fine": "1500",
     # driver's licences (cdl.py): off until the Owner or a Manager turns them on
     "licence_enabled": "0", "licence_block": "1", "licence_tickets": "1", "licence_fine": "5000",
@@ -512,6 +513,8 @@ def init(path):
     from . import drivers, gametime                      # after registration and annualinsp: it takes their dates over
     drivers.init()                                       # its medical exams get a column
     gametime.init()
+    from . import linked
+    linked.init()                                       # last: it adds columns to the tables made above
     from . import discord_login                          # 2.2.03: Sign in with Discord (users.discord_id)
     discord_login.init()
     from . import settings_tools                         # 2.2.10: the settings change history

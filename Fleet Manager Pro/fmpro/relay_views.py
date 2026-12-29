@@ -1,8 +1,10 @@
 """Pages for connecting drivers with a join code (2.2.16): the Owner's card on Connect a driver, and Join a company
 on the driver's own copy. The tunnel itself is in relay.py."""
+import hmac
+
 from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, url_for
 
-from . import db, licensing, relay
+from . import db, licensing, linked, relay
 from .auth import login_required, user
 
 bp = Blueprint("relay", __name__)
@@ -79,6 +81,50 @@ def hello():
     if not r:
         abort(403)
     return jsonify(company=db.setting("company_name") or "", token=r[0]["agent_token"] or "")
+
+
+def _agent():
+    """The driver a tunnelled request belongs to, proven with their agent token too: a web page open on the driver's PC
+    can reach the company window's address, but doesn't know the token."""
+    uid = request.environ.get("fmpro.relay_user")
+    if uid is None:
+        abort(404)
+    sent = request.headers.get("X-Agent-Token", "")
+    have = db.val("SELECT agent_token FROM users WHERE id=? AND status IN ('active','on_leave')", (uid,)) or ""
+    if not have or not hmac.compare_digest(sent.encode(), have.encode()):
+        abort(401)
+    return uid
+
+
+@bp.route("/relay/linked", methods=["POST"])
+def linked_in():
+    """An inspection the driver did in another company (linked.py)."""
+    uid = _agent()
+    got = linked.take(uid, request.get_json(silent=True))
+    if got == "bad":
+        abort(400)
+    return jsonify(result=got), 409 if got == "wait" else 200
+
+
+@bp.route("/relay/linked")
+def linked_out():
+    """Inspections done in this company, for the driver's own PC to keep and pass on."""
+    uid = _agent()
+    return jsonify(items=linked.collect([l["link_id"] for l in relay.links_for(uid)]))
+
+
+@bp.route("/relay/linked/state")
+def linked_state():
+    """This driver's licence and medical card here, for when their companies are first linked."""
+    return jsonify(linked.state(_agent()))
+
+
+@bp.route("/relay/linked/ack", methods=["POST"])
+def linked_ack():
+    uid = _agent()
+    ids = (request.get_json(silent=True) or {}).get("uuids")
+    linked.collected([l["link_id"] for l in relay.links_for(uid)], ids if isinstance(ids, list) else [])
+    return jsonify(ok=True)
 
 
 @bp.route("/relay/join", methods=["GET", "POST"])

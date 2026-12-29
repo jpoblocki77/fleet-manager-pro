@@ -11,7 +11,7 @@
 {% macro badge(lic) -%}<span class="badge {{ {'valid': 'ok', 'suspended': 'bad'}.get(lic.status, '') }}">{{ {'valid': 'Valid', 'suspended': 'Suspended'}.get(lic.status, 'No licence') }}</span>{%- endmacro %}
 {% macro rows(list) -%}
 <div class="table-wrap"><table><thead><tr><th>When</th><th>Offence</th><th class="num">Points</th><th class="num">Paid</th><th>Load</th></tr></thead><tbody>
-{% for r in list %}<tr><td class="small">{{ r.created_at|ago }}</td><td>{{ r.text }}{% if r.detail %}<div class="small faint">{{ r.detail }}</div>{% endif %}</td>
+{% for r in list %}<tr><td class="small">{{ r.created_at|ago }}</td><td>{{ r.text }}{% if r.link_from %} <span class="small faint">from {{ r.link_from }}</span>{% endif %}{% if r.detail %}<div class="small faint">{{ r.detail }}</div>{% endif %}</td>
 <td class="num">{{ r.points or '—' }}</td><td class="num">{{ r.ticket|money if r.ticket else '—' }}</td><td>{% if r.job_id %}<a href="/jobs/{{ r.job_id }}">#{{ r.job_id }}</a>{% else %}—{% endif %}</td></tr>{% endfor %}
 </tbody></table></div>{%- endmacro %}
 {% block content %}
@@ -21,6 +21,8 @@
 <div class="card" style="margin-bottom:16px"><b>Driver's licences are turned off.</b> <span class="muted">Nobody needs a licence and no points are counted.</span>{% if can('admin') %} Turn them on in <a href="/settings?tab=compliance">Settings, Compliance</a>.{% endif %}</div>
 {% else %}
 
+{% if linked_to and on %}<div class="flash info" id="linked-to" style="margin-bottom:16px">One licence and one points total for all your companies. This one is shared with:
+  {% for c in linked_to %}<b>{{ c.company }}</b>{% if c.waiting %} <span class="small">{% if c.note == 'refused' %}(waiting: it needs a newer Fleet Manager Pro){% elif c.note == 'offline' %}(waiting: its PC is offline){% else %}(on its way){% endif %}</span>{% endif %}{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
 {% if test %}<div class="card" style="margin-bottom:16px"><div id="cdl-panel">{% include "cdl_panel.html" %}</div>
   <form method="post" action="/cdl/test/cancel" style="margin-top:12px">{{ csrf() }}<button class="btn" data-confirm="Cancel the drivers test? It doesn't count as a failure.">Cancel the test</button></form></div>{% endif %}
 

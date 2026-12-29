@@ -110,7 +110,9 @@ def enroll(uid, course, by=None, now=None):
     if cost and growth.company_cash() < cost:
         return False, f"The company account doesn't have {cur}{cost:,.0f} for the course."
     start = max(now, left or now)
-    db.insert("training", user_id=uid, course=course, cost=cost, taken_at=now, expires_at=start + days * DAY, by_user=by)
+    rid = db.insert("training", user_id=uid, course=course, cost=cost, taken_at=now, expires_at=start + days * DAY, by_user=by)
+    from . import linked
+    linked.share_record(uid, "training", rid)            # the certificate is the driver's: good in their other companies too
     growth.post("training", -cost, f"{name} course: {who['display_name']}", now)
     db.notify(uid, f"The company put you through {name}. The certificate is good for {days // 365} "
                    f"year{'s' if days >= 730 else ''}.", "/training", "success")

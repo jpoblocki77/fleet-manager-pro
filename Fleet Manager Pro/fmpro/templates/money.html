@@ -12,7 +12,7 @@
 {% macro bills(x, own) %}<div class="card flush"><div class="card-head pad"><h2>Next bills</h2>{% if x.bills %}<span class="right small muted">{{ x.total|money(2) }} in {{ DAYS }} days</span>{% endif %}</div>
   {% if x.bills %}<div class="table-wrap"><table><tbody>
   {{ lines(x.bills, own, x.payoff, {'back': 'money'}) }}</tbody></table></div>
-  <p class="small muted" style="padding:0 18px 14px;margin:8px 0 0">{% if x.more %}{{ x.more }} more after these. {% endif %}<a href="/bills">See all {{ 'your' if own else 'the' }} bills</a></p>
+  <p class="small muted" style="padding:0 18px 14px;margin:8px 0 0">{% if x.more %}{{ x.more }} more after these. {% endif %}<a href="/bills">{{ 'See all your bills' if own else 'See all the bills' }}</a></p>
   {% else %}<p class="empty">Nothing to pay in the next {{ DAYS }} days.</p>{% endif %}</div>{% endmacro %}
 {% block content %}
 <div class="page-head"><div><h1>Money</h1><p>{% if co %}What the company has and what you have, what came in and went out, and the next bills.{% else %}What you have, what came in and went out, and your next bills.{% endif %}</p></div></div>

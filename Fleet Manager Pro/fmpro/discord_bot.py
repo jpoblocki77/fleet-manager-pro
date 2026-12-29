@@ -240,7 +240,7 @@ def _t(text):
 
 
 def localized(commands=None):
-    """The commands with German and Polish descriptions and choices: Discord shows them to members whose own
+    """The commands with German, Polish, Spanish and French descriptions and choices: Discord shows them to members whose own
     Discord is set to that language (everyone else sees English)."""
     def walk(x):
         if isinstance(x, list):
@@ -250,7 +250,7 @@ def localized(commands=None):
         x = {k: walk(v) for k, v in x.items()}
         for field in ("description", "name") if "value" in x else ("description",):
             if isinstance(x.get(field), str):
-                loc = {lang: tx[:100] for lang in ("de", "pl") if (tx := _in(x[field], lang)) != x[field]}
+                loc = {lang: tx[:100] for lang in ("de", "pl", "es-ES", "fr") if (tx := _in(x[field], lang[:2])) != x[field]}
                 if loc:
                     x[field + "_localizations"] = loc
         return x

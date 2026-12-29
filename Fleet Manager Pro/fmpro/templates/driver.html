@@ -33,6 +33,10 @@
     </div>
   </div>
   <div class="stack">
+    {% if is_self or can('admin') %}<div class="card" id="profile-certs"><div class="card-head"><h2>Certifications</h2></div>
+      {% for r in certs %}<div class="between small" style="padding:4px 0"><b>{{ r.kind }}</b><span class="badge {{ 'bad' if r.expires_at and r.expires_at < now_ts else 'ok' }}">{% if not r.expires_at %}no expiry{% elif r.expires_at < now_ts %}expired{% else %}until {{ r.expires_at|dt('%b %d, %Y') }}{% endif %}</span></div>
+      {% else %}<p class="small muted">None yet.</p>{% endfor %}
+      <a class="btn sm" style="margin-top:8px" href="/drivers/{{ p.id }}/records">Certifications, medicals, training →</a></div>{% endif %}
     <div class="card"><div class="card-head"><h2>Achievements</h2><a class="right small" href="/achievements?user={{ p.id }}">All →</a></div>
       <div class="row" style="gap:6px;font-size:24px">{% for a in ach %}<span title="{{ a.name }} — {{ a|ach_desc }}">{{ a.icon }}</span>{% else %}<span class="muted small">None yet.</span>{% endfor %}</div></div>
     {% if current_user() and current_user().id == p.id and S.referral_on != '0' %}{% set refs = referral.referred(p.id) %}
@@ -48,7 +52,7 @@
       {% else %}<p class="small muted">No kudos yet.</p>{% endfor %}
       {% if not is_self %}<form method="post" action="/kudos" class="row" style="gap:8px;margin-top:8px">{{ csrf() }}<input type="hidden" name="to" value="{{ p.id }}">
         <input name="note" maxlength="140" placeholder="Thanks for… (optional)" aria-label="Kudos note"><button class="btn sm">👏 Kudos</button></form>{% endif %}</div>
-    <div class="card"><div class="card-head"><h2>Records</h2>{% if is_self or can('admin') %}<a class="right small" href="/drivers/{{ p.id }}/records">Certifications, medicals, training →</a>{% endif %}</div><dl class="kv"><dt>Longest job</dt><dd>{{ st.longest|dist }}</dd><dt>Fuel burnt</dt><dd>{{ st.fuel|liquid }}</dd><dt>Fines paid</dt><dd>{{ st.fines|money }}</dd><dt>Clean run now</dt><dd id="streak-now">{{ streak[0] }} load{{ "" if streak[0] == 1 else "s" }}</dd><dt title="Loads in a row with under 1% cargo damage and no fines">Best clean run</dt><dd id="streak-best">{{ streak[1] }} load{{ "" if streak[1] == 1 else "s" }}</dd>
+    <div class="card"><div class="card-head"><h2>Records</h2></div><dl class="kv"><dt>Longest job</dt><dd>{{ st.longest|dist }}</dd><dt>Fuel burnt</dt><dd>{{ st.fuel|liquid }}</dd><dt>Fines paid</dt><dd>{{ st.fines|money }}</dd><dt>Clean run now</dt><dd id="streak-now">{{ streak[0] }} load{{ "" if streak[0] == 1 else "s" }}</dd><dt title="Loads in a row with under 1% cargo damage and no fines">Best clean run</dt><dd id="streak-best">{{ streak[1] }} load{{ "" if streak[1] == 1 else "s" }}</dd>
       {% if p.discord %}<dt>Discord</dt><dd>{{ p.discord }}</dd>{% endif %}{% if p.truckersmp_id %}<dt>TruckersMP</dt><dd>{{ p.truckersmp_id }}</dd>{% endif %}{% if p.steam_id %}<dt>Steam</dt><dd>{{ p.steam_id }}</dd>{% endif %}
       {% set imp = current_units() == 'imperial' %}{% set rate_km = member_pay_rate(p.id) %}
       <dt>Pay rate</dt><dd>{{ U.rate_val(rate_km, ('imperial' if imp else 'metric'))|money(2) }}/{{ 'mi' if imp else 'km' }}</dd></dl></div>
@@ -86,7 +90,7 @@
         <div class="field"><label>Note</label><input name="note" maxlength="200" placeholder="Optional"></div>
         {% if pto.on() and pto.eligible(p.id) %}{% set ptob = pto.balance(p.id) %}<p class="small" id="pto-balance">Paid days off: <b>{{ ptob }}</b> · next one after {{ pto.next_in(p.id) }} more driving hours</p>
         {% if ptob %}<label class="small"><input type="checkbox" name="use_pto" value="1"> Use paid days ({{ pto.day_pay()|money(2) }} each)</label>{% endif %}{% endif %}
-        <button class="btn sm">Book time off</button><span class="hint small muted"> Dispatch won't give {{ 'you' if is_self else 'them' }} loads on these days.</span></form>{% endif %}</div>{% endif %}
+        <button class="btn sm">Book time off</button><span class="hint small muted"> {% if is_self %}Dispatch won't give you loads on these days.{% else %}Dispatch won't give them loads on these days.{% endif %}</span></form>{% endif %}</div>{% endif %}
     {% if mentor or mentees or mentor_choices %}<div class="card" id="mentor"><h2>Mentoring</h2>
       {% if mentor %}<p class="small">{{ 'Your' if is_self else 'Their' }} mentor: <a href="/drivers/{{ mentor.id }}"><b>{{ mentor.display_name }}</b></a></p>{% endif %}
       {% if mentor_choices and can('admin') and not is_self %}<form method="post" action="/drivers/{{ p.id }}/mentor" class="row" style="gap:8px">{{ csrf() }}
@@ -192,8 +196,8 @@
       <p class="small muted">Leaving is for good. Your account is deleted, with your messages, notifications, achievements, hours-of-service logs, inspections and event sign-ups. Your deliveries and pay stay in the company's books as "Former driver". If you send your game from your own PC, that connection stops and its window closes by itself. The owner is told you left.</p>
       <div class="field"><label>Your password, to confirm</label><input name="password" type="password" required autocomplete="current-password"></div>
       <button class="btn danger" data-confirm="Leave the company for good? Your account will be deleted and this can't be undone.">Leave the company</button></form>{% endif %}
-    {% if me.role == 'owner' %}<form class="card" id="delete-records" method="post" action="/drivers/{{ p.id }}/delete-records">{{ csrf() }}<h2>Delete {{ 'your' if is_self else p.display_name ~ "'s" }} records</h2>
-      <p class="small muted">Deletes only {{ 'your' if is_self else p.display_name ~ "'s" }} loads, expenses, fuel fill-ups, money lines, hours-of-service logs, inspections, accident reports and XP. Nobody else's records are touched. The account, messages and settings stay. A load being driven right now is kept. The company balance stays the same: one adjustment line makes up the difference. This can't be undone.</p>
+    {% if me.role == 'owner' %}<form class="card" id="delete-records" method="post" action="/drivers/{{ p.id }}/delete-records">{{ csrf() }}<h2>{% if is_self %}Delete your records{% else %}Delete {{ p.display_name }}'s records{% endif %}</h2>
+      <p class="small muted">{% if is_self %}Deletes only your own records:{% else %}Deletes only {{ p.display_name }}'s records:{% endif %} loads, expenses, fuel fill-ups, money lines, hours-of-service logs, inspections, accident reports and XP. Nobody else's records are touched. The account, messages and settings stay. A load being driven right now is kept. The company balance stays the same: one adjustment line makes up the difference. This can't be undone.</p>
       <div class="field"><label>To confirm, type <b>{{ p.display_name }}</b></label><input name="confirm" required autocomplete="off" maxlength="80"></div>
       <button class="btn danger" data-confirm="Delete {{ p.display_name }}'s loads, expenses and other records for good? This can't be undone.">Delete {{ p.display_name }}'s records</button></form>{% endif %}
     {% if can('admin') and not is_self and p.role != 'owner' %}{% if p.role != 'admin' or me.role == 'owner' %}<form class="card" method="post" action="/drivers/{{ p.id }}/fire">{{ csrf() }}<h2>Fire {{ ROLE_LABELS[p.role]|lower if p.role != 'driver' else 'driver' }}</h2>

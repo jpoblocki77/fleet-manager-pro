@@ -96,7 +96,7 @@ def main():
     leaks = []
     for url in gets:
         r = anon.get(url)
-        ok = r.status_code in (401, 403) or (url == "/relay/hello" and r.status_code == 404) or (r.status_code == 302 and ("/login" in r.headers["Location"] or url in public))
+        ok = r.status_code in (401, 403) or (url in ("/relay/hello", "/relay/linked", "/relay/linked/ack", "/relay/linked/state") and r.status_code == 404) or (r.status_code == 302 and ("/login" in r.headers["Location"] or url in public))
         if url in public and r.status_code == 200:
             ok = True
         if not ok:
@@ -108,13 +108,21 @@ def main():
     open_posts = []
     for url in posts:
         if url in ("/login", "/apply", "/setup", "/setup/restore", "/setup/import-copy", "/agree", "/activate", "/api/agent/frame", "/logout", "/forgot",
-                   "/forgot/this-pc"):
+                   "/forgot/this-pc", "/account/language"):         # the language box on the sign-in page: checked below
             continue
         anon.get("/login")
         r = anon.post(url, {})
+        if url in ("/relay/linked", "/relay/linked/ack") and r.status_code == 404:      # answered inside a join-code link only
+            continue
         if not (r.status_code in (401, 403) or (r.status_code == 302 and "/login" in r.headers.get("Location", ""))):
             open_posts.append(f"{url}->{r.status_code}")
     check(not open_posts, f"all {len(posts)} form actions need a login ({open_posts or 'none open'})")
+    langs = db.q("SELECT id, lang FROM users ORDER BY id")
+    r = anon.post("/account/language", {"lang": "de", "next": "https://evil.example/"})
+    check(r.status_code == 302 and "evil.example" not in r.headers["Location"], "the sign-in page's language box never sends anyone to another site")
+    check(db.q("SELECT id, lang FROM users ORDER BY id") == langs and anon.post("/account/language", {"lang": "../x"}).status_code == 400,
+          "and signed out it changes no member's language, and takes only the languages there are")
+    anon.post("/account/language", {"lang": "en"})
     # Restore a move file is on the first screen (no one exists yet to sign in), so it must refuse once a company exists
     import io
     import zipfile
@@ -141,7 +149,7 @@ def main():
     slowest = 0.0
     for text in ("loads · " * 700, "{0} " * 1500, ("1 matched to your save game: " + "$" * 50 + " (bank $") * 40,
                  "No driver called “" + "“x" * 3000, "a" * 20000):
-        for lang in ("de", "pl"):
+        for lang in ("de", "pl", "es", "fr"):
             t0 = time.perf_counter()
             i18n.tr(text, lang)
             slowest = max(slowest, time.perf_counter() - t0)

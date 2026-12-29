@@ -117,6 +117,7 @@ class JobTracker:
                         gametime.advance(self.game_age, self.user_id, v)
                 except Exception:  # noqa: BLE001  # nor may a registration's clock
                     jlog.exception("driver #%s: game time count failed", self.user_id)
+                self.hos.demo = self.demo
                 self.hos.feed(v, self.truck_id, self.job_id)
                 try:
                     from .. import fuelalerts
@@ -564,7 +565,8 @@ class JobTracker:
                 and a["driven_km"] >= self.inspect_at * v["planned_distance_km"]):
             self.inspect_at = None
             from .. import trailer_wear
-            compliance.inspect(self.user_id, v, self.job_id, self.truck_id, trailer_id=trailer_wear.hooked(self.trailer))
+            compliance.inspect(self.user_id, v, self.job_id, self.truck_id, trailer_id=trailer_wear.hooked(self.trailer),
+                               share=not getattr(self, "demo", False))
         # route trail point every ~500 m or 60 s
         x, z = v["x"], v["z"]
         if (self.last_pt is None or math.hypot(x - self.last_pt[0], z - self.last_pt[1]) > 500

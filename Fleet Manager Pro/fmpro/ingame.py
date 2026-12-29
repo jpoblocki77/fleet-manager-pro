@@ -114,6 +114,43 @@ def pick_banner(warnings):
     return min(live, key=lambda w: rank[w["level"]]) if live else None
 
 
+# ---- alert sounds: one per level, made by tools/make_alert_sounds.py
+SOUND_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "sounds")
+_sound_lock = threading.Lock()
+
+
+def worst(levels):
+    """The level to sound for a batch of new alerts: the most serious one, or None."""
+    return next((lv for lv in ("bad", "warn", "info") if lv in levels), None)
+
+
+def sound_bytes(level, volume):
+    """That level's sound as a WAV file in memory, at `volume` percent (Windows has no volume of its own for this)."""
+    import array
+    import io
+    import wave
+    with wave.open(os.path.join(SOUND_DIR, f"alert-{level}.wav"), "rb") as w:
+        params, pcm = w.getparams(), array.array("h", w.readframes(w.getnframes()))
+    k = max(0, min(100, volume)) / 100
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setparams(params)
+        w.writeframes(array.array("h", (int(x * k) for x in pcm)).tobytes())
+    return out.getvalue()
+
+
+def play(level, volume):
+    """Sound an alert without holding up the drawing. Two at once play one after the other."""
+    def run():
+        try:
+            import winsound
+            with _sound_lock:
+                winsound.PlaySound(sound_bytes(level, volume), winsound.SND_MEMORY | winsound.SND_NODEFAULT)
+        except Exception as e:  # noqa: BLE001 - no sound card, or not Windows: the alert still shows
+            log.warning("overlay: alert sound not played: %s", e)
+    threading.Thread(target=run, daemon=True, name="overlay-sound").start()
+
+
 class Overlay:
     def __init__(self, port, key):
         import tkinter as tk
@@ -232,15 +269,21 @@ class Overlay:
             self.cfg = d["config"]
         cfg = self.cfg or {"opacity": 90, "scale": 100, "corner": "tr", "only_driving": True}
         hud = d.get("hud") or {}
+        new = []                                          # levels of the alerts that are new this time
         while self.pending:
             a = self.pending.pop(0)
+            new.append(a.get("level", "info"))
             self.toast(a["text"], a.get("level", "info"), 20 if a.get("level") in ("warn", "bad") else 9)
         self.banner = pick_banner(d.get("warnings"))
         codes = set()
         for w in d.get("warnings") or []:
             codes.add(w["code"])
+            if w["code"] not in self.seen_warn:
+                new.append(w.get("level", "warn"))
             if w["code"] not in self.seen_warn and not (self.banner and w["code"] == self.banner["code"]):
                 self.toast(w["text"], w.get("level", "warn"), 12)
+        if new and self.visible and cfg.get("sounds"):    # hidden with the hotkey: quiet too
+            play(worst(new) or "info", cfg.get("volume", 70))
         self.seen_warn = codes                            # a warning shows again only after it has cleared
         status = (hud.get("hos") or {}).get("status")
         if status and self.last_status and status != self.last_status:

@@ -76,6 +76,8 @@ CRASH_WINDOW = 15                   # seconds: the damage, the fine and a second
 def init():
     db.conn().executescript(SCHEMA)
     have = {r[1] for r in db.conn().execute("PRAGMA table_info(licences)")}
+    if "reset_at" not in have:                      # when the points last started again at 12: older offences don't count after it
+        db.conn().execute("ALTER TABLE licences ADD COLUMN reset_at REAL NOT NULL DEFAULT 0")
     for col in ("speed_job", "speed_at"):           # the load the speeding time (speed_s) is from, and when it was last added to
         if col not in have:
             db.conn().execute(f"ALTER TABLE licences ADD COLUMN {col} INTEGER NOT NULL DEFAULT 0")
@@ -196,10 +198,164 @@ def price(code, over_kmh=0):
     return (b[0] if pts is None else pts), (b[1] if ticket is None else ticket)
 
 
-def offence(uid, code, detail="", job_id=None, game="ats", over_kmh=0, now=None, fined=0):
+# ---- one licence for every company a driver joined with a code (linked.py). Each company sees the same driving, so the
+# same offence is booked in each of them: it costs its points once. licence_points.link_refs says who booked it:
+# {company: that company's id for it}.
+SAME = {"crash": 60, "speed": 60, "speeding_time": 600, "fine": 1800}       # seconds apart that can be one offence
+_TESTING = {}                       # driver -> until when: they're taking the drivers test in another company
+
+
+def _family(code, detail):
+    if code in ("accident", "serious", "crash"):
+        return "crash", ""
+    if code in ("speeding", "speeding_camera"):
+        return "speed", ""
+    if code in ("oos", "compliance"):
+        return "fine", (detail or "").split(":")[0]
+    return code, ""
+
+
+def _refs(r):
+    try:
+        return json.loads(r["link_refs"] or "{}")
+    except ValueError:
+        return {}
+
+
+def _same(uid, code, detail, at, src, key=""):
+    """The row for this offence that another company booked and `src` hasn't yet, or None."""
+    fam = _family(code, detail)
+    if key:
+        r = db.one("SELECT * FROM licence_points WHERE user_id=? AND link_key=?", (uid, key))
+        return r if r and src not in _refs(r) else None
+    span = SAME.get(fam[0], 60)
+    near = [r for r in db.q("SELECT * FROM licence_points WHERE user_id=? AND created_at BETWEEN ? AND ? AND link_refs!='' "
+                            "AND COALESCE(link_key,'')=''", (uid, at - span, at + span))
+            if _family(r["code"], r["detail"]) == fam and src not in _refs(r)]
+    return min(near, key=lambda r: abs(r["created_at"] - at)) if near else None
+
+
+def _add_points(uid, r, pts, at):
+    """Take points off the licence row `r` (from refresh). Points from before it was last cleared don't count."""
+    if not pts or at < (r["reset_at"] or 0):
+        return r["used"]
+    used = min(MAX_POINTS, r["used"] + pts)
+    _save(uid, used=used, tick_at=r["tick_at"] or at, clear_told=0)
+    if r["status"] == "valid" and used >= MAX_POINTS:
+        _suspend(uid, at, "ran out of points")
+    return used
+
+
+def _join(uid, row, src, ref, pts, at):
+    """Another company booked the offence in `row` too: no second points, or only what it was dearer there."""
+    db.ex("UPDATE licence_points SET link_refs=?, points=MAX(points, ?) WHERE id=?",
+          (json.dumps(dict(_refs(row), **{src: ref})), pts, row["id"]))
+    if pts > row["points"]:
+        _add_points(uid, refresh(uid), pts - row["points"], at)
+
+
+def _drop(uid, row, src):
+    """`src` took its fine back: once no company holds the offence any more, its points come back too."""
+    refs = _refs(row)
+    refs.pop(src, None)
+    if refs:
+        db.ex("UPDATE licence_points SET link_refs=? WHERE id=?", (json.dumps(refs), row["id"]))
+        return
+    db.ex("DELETE FROM licence_points WHERE id=?", (row["id"],))
+    lic = refresh(uid)
+    if not lic or not row["points"] or row["created_at"] < (lic["reset_at"] or 0):
+        return
+    used = max(0, lic["used"] - row["points"])
+    _save(uid, used=used, tick_at=lic["tick_at"] if used else None)
+    if lic["status"] == "suspended" and used < MAX_POINTS and abs((lic["suspended_at"] or 0) - row["created_at"]) < 5:
+        _save(uid, status="valid", suspended_at=None)
+
+
+def _restart(uid, at, **cols):
+    """All points back as of `at`: only offences since then still count (news can arrive late)."""
+    used = min(MAX_POINTS, int(db.val("SELECT SUM(points) FROM licence_points WHERE user_id=? AND created_at>?", (uid, at)) or 0))
+    first = db.val("SELECT MIN(created_at) FROM licence_points WHERE user_id=? AND created_at>? AND points>0", (uid, at))
+    _save(uid, used=used, tick_at=first if used else None, reset_at=at, **cols)
+
+
+def linked_act(uid, p):
+    """Something happened to this driver's licence in another of their companies. p: a checked message (linked.py)."""
+    act, at, src, name = p["act"], p["at"], p["src"], p["company"]
+    if act == "test":
+        _TESTING[uid] = time.time() + 3 * 3600 if p["on"] else 0
+        return
+    with _lock:
+        r = refresh(uid)
+        if not r:
+            return
+        if act == "points":
+            if r["status"] == "none":
+                return
+            row = _same(uid, p["code"], p["detail"], at, src, p["key"])
+            if row:
+                _join(uid, row, src, p["uuid"], p["points"], at)
+                return
+            db.insert("licence_points", user_id=uid, code=p["code"], points=p["points"], detail=p["detail"], ticket=0, game=p["game"],
+                      created_at=at, link_from=name, link_key=p["key"], link_refs=json.dumps({src: p["uuid"]}))
+            used, n = _add_points(uid, r, p["points"], at), p["points"]
+            if at >= (r["reset_at"] or 0):
+                db.notify(uid, f"{OFFENCES[p['code']][2]} ({name}): {n} licence point{'s' if n != 1 else ''}. {MAX_POINTS - used} of {MAX_POINTS} left.",
+                          "/cdl", "error")
+        elif act == "undo":
+            for row in db.q("SELECT * FROM licence_points WHERE user_id=? AND link_refs LIKE ?", (uid, f"%{p['ref']}%")):
+                if _refs(row).get(src) == p["ref"]:
+                    _drop(uid, row, src)
+        elif at > (r["reset_at"] or 0):
+            if act == "issue":
+                _restart(uid, at, status="valid", speed_s=0, issued_at=at, suspended_at=None, how=f"{p['how']} ({name})"[:80], clear_told=0)
+                db.notify(uid, f"Your licence from {name} counts here too.", "/cdl", "success")
+            elif act == "clear":
+                _restart(uid, at)
+                db.notify(uid, f"Your licence points were cleared in {name}, so they're cleared here too.", "/cdl", "success")
+            elif act == "suspend" and r["status"] == "valid":
+                _save(uid, used=MAX_POINTS, tick_at=at, clear_told=0)
+                _suspend(uid, at, f"had it taken away in {name}")
+
+
+def linked_state(uid, own=False):
+    """This driver's licence as another company may take it over when they're first linked. own: the copy is the driver's
+    own, where they are the Owner: a licence they gave themselves doesn't count elsewhere, one they passed the test for does."""
+    if not enabled():
+        return None
+    r = refresh(uid)
+    if not r:
+        return None
+    ok = r["status"] != "valid" or not own or (r["how"] or "").startswith("Passed the drivers test")
+    return {"status": r["status"] if ok else "none", "used": r["used"], "tick_at": r["tick_at"], "how": r["how"] or ""}
+
+
+def linked_merge(uid, s, name):
+    """First contact between two companies that each had a licence for this driver: the stricter of the two holds."""
+    rank = ("none", "valid", "suspended").index
+    with _lock:
+        r = refresh(uid)
+        if not r:
+            return
+        if s["used"] > r["used"]:
+            _save(uid, used=s["used"], tick_at=s["tick_at"] or time.time(), clear_told=0)
+        if rank(s["status"]) > rank(r["status"]):
+            now = time.time()
+            if s["status"] == "suspended":
+                _suspend(uid, now, f"lost it in {name}")
+            else:
+                _save(uid, status="valid", issued_at=now, suspended_at=None, how=f"{s['how']} ({name})"[:80])
+                db.notify(uid, f"Your licence from {name} counts here too.", "/cdl", "success")
+
+
+def _share(uid, act, **data):
+    from . import linked
+    linked.share(uid, "licence", linked.new_id(), None, data.pop("game", "ats"), None, act=act, **data)
+
+
+def offence(uid, code, detail="", job_id=None, game="ats", over_kmh=0, now=None, fined=0, key=""):
     """Book an offence: points on the licence and a ticket the driver pays. Returns the points it cost (0 for a driver
     without a licence: there is nothing to take points from, but the ticket still comes). `fined`: the fine the driver
-    has already paid for it, so there is no ticket on top."""
+    has already paid for it, so there is no ticket on top. `key`: the same in every company for one and the same event."""
     if not enabled():
         return 0
     now = now or time.time()
@@ -217,12 +373,29 @@ def offence(uid, code, detail="", job_id=None, game="ats", over_kmh=0, now=None,
             pts = 0
         if not pts and not ticket and not fined:
             return 0
-        db.insert("licence_points", user_id=uid, code=code, points=pts, detail=(detail or "")[:160], ticket=ticket or fined,
-                  job_id=job_id, game=game if game in ("ats", "ets2") else "ats", created_at=now)
+        from . import linked
+        src = linked.source() if linked.is_linked(uid) else ""
+        twin = _same(uid, code, detail, now, src, key) if src and pts else None
+        ref, detail = linked.new_id(), (detail or "")[:160]
+        if twin:                                    # another company booked it first: its points are off already
+            _join(uid, twin, src, ref, pts, now)
+            db.ex("UPDATE licence_points SET ticket=?, job_id=? WHERE id=?", (ticket or fined, job_id, twin["id"]))
+        else:
+            db.insert("licence_points", user_id=uid, code=code, points=pts, detail=detail, ticket=ticket or fined,
+                      job_id=job_id, game=game if game in ("ats", "ets2") else "ats", created_at=now, link_key=key,
+                      link_refs=json.dumps({src: ref}) if src else "")
         if ticket:
             economy.post("traffic ticket", -ticket, (f"{text} ({detail})" if detail else text)[:200], account="driver",
                          user_id=uid, job_id=job_id)
         paid = f" Ticket: {cur}{ticket:,.0f}." if ticket else f" Fine: {cur}{fined:,.0f}." if fined else ""
+        if src and pts and not twin:
+            _share(uid, "points", game=game, at=now, ref=ref, code=code, points=pts, detail=detail, key=key)
+        if twin:
+            if paid:
+                db.notify(uid, f"{text}.{paid}", "/cdl", "error")
+            return 0
+        if now < (r["reset_at"] or 0):
+            pts = 0                                 # it happened before the points were last cleared
         used = min(MAX_POINTS, r["used"] + pts)
         if pts:
             _save(uid, used=used, tick_at=r["tick_at"] or now, clear_told=0)
@@ -238,6 +411,19 @@ def offence(uid, code, detail="", job_id=None, game="ats", over_kmh=0, now=None,
     return pts
 
 
+def unfine(uid, job_id, starts):
+    """A company fine turned out to be wrong: give back the points it cost, and the licence if it was lost over them."""
+    with _lock:
+        for r in db.q("SELECT * FROM licence_points WHERE user_id=? AND job_id=? AND substr(detail, 1, ?)=?",
+                      (uid, job_id, len(starts), starts)):
+            from . import linked
+            src = linked.source()
+            ref = _refs(r).get(src)
+            if ref:
+                _share(uid, "undo", ref=ref)
+            _drop(uid, r, src)
+
+
 def _suspend(uid, now, why):
     _save(uid, status="suspended", suspended_at=now, speed_s=0)
     name = economy.user_name(uid)
@@ -250,18 +436,21 @@ def _suspend(uid, now, why):
     log.info("driver #%s: licence suspended (%s)", uid, why)
 
 
-def issue(uid, how, now=None):
-    """A fresh licence with all its points."""
+def issue(uid, how, now=None, share=True):
+    """A fresh licence with all its points. share: it counts in the driver's other companies too (not one an Owner gave
+    themselves; nor do clearing or suspending their own)."""
     now = now or time.time()
     with _lock:
         if not refresh(uid, now):
             return False
-        _save(uid, status="valid", used=0, tick_at=None, speed_s=0, issued_at=now, suspended_at=None, how=how[:80], clear_told=0)
+        _save(uid, status="valid", used=0, tick_at=None, speed_s=0, issued_at=now, suspended_at=None, how=how[:80], clear_told=0, reset_at=now)
+        if share:
+            _share(uid, "issue", at=now, how=how[:80])
     log.info("driver #%s: licence issued (%s)", uid, how)
     return True
 
 
-def suspend(uid, why, now=None):
+def suspend(uid, why, now=None, share=True):
     """A manager takes the licence away: all points gone."""
     now = now or time.time()
     with _lock:
@@ -269,15 +458,20 @@ def suspend(uid, why, now=None):
             return False
         _save(uid, used=MAX_POINTS, tick_at=now, clear_told=0)
         _suspend(uid, now, why)
+        if share:
+            _share(uid, "suspend", at=now)
     return True
 
 
-def clear_points(uid):
+def clear_points(uid, share=True):
     with _lock:
         r = refresh(uid)
         if not r or not r["used"]:
             return False
-        _save(uid, used=0, tick_at=None)
+        now = time.time()
+        _save(uid, used=0, tick_at=None, reset_at=now)
+        if share:
+            _share(uid, "clear", at=now)
     return True
 
 
@@ -292,7 +486,9 @@ def pay_fine(uid):
         if economy.balance("driver", uid) < cost:
             return False, f"You need {cur}{cost:,.0f} in your bank account to pay the fine; you have {cur}{economy.balance('driver', uid):,.0f}."
         economy.post("licence fine", -cost, f"Licence fine: {r['used']} point(s) cleared", account="driver", user_id=uid)
-        _save(uid, used=0, tick_at=None)
+        now = time.time()
+        _save(uid, used=0, tick_at=None, reset_at=now)
+        _share(uid, "clear", at=now)
         db.audit(uid, "licence fine paid", f"{cost:.0f}, {r['used']} point(s) cleared")
     if r["status"] == "suspended":
         return True, f"Fine paid: {cur}{cost:,.0f}. Your points are cleared. Now retake the drivers test to get your licence back."
@@ -338,6 +534,7 @@ def start_test(uid, v, demo=False):
         if lic["retest_at"]:
             return False, "You failed the test a short while ago. You have to wait before you can try again."
         db.insert("licence_tests", user_id=uid, game=v["game"], state=json.dumps(cdl_test.new(v)), started_at=time.time())
+    _share(uid, "test", on=1)
     db.notify(uid, "Drivers test started: pre-trip check. Follow the steps on the CDL page.", "/cdl", "info")
     return True, "The drivers test has started. Begin with the pre-trip check."
 
@@ -348,6 +545,7 @@ def cancel_test(uid):
         return False
     db.ex("UPDATE licence_tests SET status='cancelled', reason='Cancelled', finished_at=? WHERE id=? AND status='active'",
           (time.time(), r["id"]))
+    _share(uid, "test", on=0)
     return True
 
 
@@ -362,6 +560,7 @@ def _finish(uid, tid, st, now):
             return                                  # cancelled on the page a moment ago
         db.ex("UPDATE licence_tests SET status=?, score=?, reason=?, state=?, finished_at=? WHERE id=?",
               (st["stage"], st["score"], st["reason"], json.dumps(st), now, tid))
+        _share(uid, "test", on=0)
         if passed:
             issue(uid, f"Passed the drivers test ({st['score']}/100)", now)
     name = economy.user_name(uid)
@@ -452,7 +651,7 @@ class Watcher:
             return
         if hit and hit[0] == "serious" and self.bills:
             household.crash(self.uid, hit[1], job_id, now=now)
-        if not self.on:
+        if not self.on or _TESTING.get(self.uid, 0) > now:      # a drivers test in another company: marked there
             return
         if hit:
             offence(self.uid, *hit, job_id, v["game"], now=now)
@@ -522,7 +721,7 @@ class Watcher:
     def fine(self, v, job_id, now, demo=False):
         """The game fined the driver."""
         self._refresh(now)
-        if not self.on or demo:
+        if not self.on or demo or _TESTING.get(self.uid, 0) > now:
             return
         code = v["fine_offence"] if v["fine_offence"] in OFFENCES else "other"
         fined = float(v["fine_amount"]) if bank.driver_pays(self.uid) else 0
@@ -551,11 +750,11 @@ class Watcher:
             db.ex("UPDATE licence_points SET ticket=0 WHERE id=?", (r["id"],))
 
 
-def company_fine(uid, code, detail, job_id, game, amount=0):
+def company_fine(uid, code, detail, job_id, game, amount=0, key="", at=None):
     """A fine from the logbook or a roadside inspection, already charged: points, no ticket. Never breaks the caller."""
     if uid in SIMULATED:
         return
     try:
-        offence(uid, code, detail, job_id, game, fined=amount if bank.driver_pays(uid) else 0)
+        offence(uid, code, detail, job_id, game, now=at, fined=amount if bank.driver_pays(uid) else 0, key=key)
     except Exception:  # noqa: BLE001
         log.exception("driver #%s: points for %s could not be booked", uid, code)

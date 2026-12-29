@@ -377,6 +377,8 @@ def hand_in(uid, answers, tries):
             db.update("night_courses", c["id"], tries=c["tries"] + 1, retake=1)
             return False, f"You got {got} of {ASKED}, and it takes {PASS}. Read the notes again, then take it again for {_cur(_price(RETAKE))}."
         db.update("night_courses", c["id"], tries=c["tries"] + 1, status="passed", closed_at=time.time())
+        from . import linked
+        linked.share_record(uid, "night_courses", c["id"])
         db.audit(uid, "night school", f"#{c['id']} passed: {k['name']}, {got} of {ASKED}")
     return True, f"You passed with {got} of {ASKED}! From now on: {k['perk']}."
 

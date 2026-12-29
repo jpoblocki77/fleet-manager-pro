@@ -45,17 +45,17 @@
     const cost = [["driver pay", p.pay], ["fuel", p.fuel], ["tolls", p.tolls], ["fines", p.fines], ["cargo damage", p.damage]]
       .filter(([, x]) => x >= 0.5).map(([k, x]) => `${k} ${FMP.money(x)}`).join(" · ");
     const f = a.fuel;
-    const ftext = f.state === "ok" ? `Enough fuel: ${FMP.dist(f.range_km)} of range for ${FMP.dist(f.left_km)}.`
-      : f.state === "tight" ? `Just enough fuel (${FMP.dist(f.range_km)} of range for ${FMP.dist(f.left_km)}): refuel to be safe.`
-      : `Not enough fuel: about ${FMP.liq(f.short_l)} more needed to get there.`;
+    const ftext = f.state === "ok" ? FMP.fill("Enough fuel: {0} of range for {1}.", FMP.dist(f.range_km), FMP.dist(f.left_km))
+      : f.state === "tight" ? FMP.fill("Just enough fuel ({0} of range for {1}): refuel to be safe.", FMP.dist(f.range_km), FMP.dist(f.left_km))
+      : FMP.fill("Not enough fuel: about {0} more needed to get there.", FMP.liq(f.short_l));
     const unitP = (x) => FMP.cur + FMP.priceVal(x).toFixed(2) + (FMP.imp() ? "/gal" : "/L");
     const s0 = a.stops && a.stops[0];
-    const stopTxt = s0 ? `Cheapest diesel on the way: <b>${esc(s0.place)}</b> (${esc(s0.city)}) ${unitP(s0.price)}` +
-      (a.full_tank_saving ? `, about ${FMP.money(a.full_tank_saving)} less for a full tank than ${unitP(a.fuel_price)} here.` : ".") : "";
-    box.innerHTML = `<div class="between"><b>Job advisor</b><span class="small muted">expected profit</span></div>
+    const stopTxt = s0 ? FMP.fill("Cheapest diesel on the way: <b>{0}</b> ({1}) {2}", esc(s0.place), esc(s0.city), unitP(s0.price)) +
+      (a.full_tank_saving ? FMP.fill(", about {0} less for a full tank than {1} here.", FMP.money(a.full_tank_saving), unitP(a.fuel_price)) : ".") : "";
+    box.innerHTML = `<div class="between"><b>${"Job advisor"}</b><span class="small muted">${"expected profit"}</span></div>
       <div style="font-size:22px;font-weight:750" class="${tone[a.verdict]}">${FMP.money(a.profit)}<span class="small muted" style="font-weight:400">${per}</span></div>
-      <div class="small muted">offer ${FMP.money(p.offer)}${p.bonus ? " + bonus " + FMP.money(p.bonus) : ""}${cost ? " − " + cost : ""}</div>
-      ${a.lane ? `<div class="small muted">This lane: ${a.lane.loads} load${a.lane.loads === 1 ? "" : "s"} before, ${FMP.money(a.lane.avg_profit)} average profit.</div>` : ""}
+      <div class="small muted">${FMP.fill("offer {0}", FMP.money(p.offer))}${p.bonus ? " + bonus " + FMP.money(p.bonus) : ""}${cost ? " − " + cost : ""}</div>
+      ${a.lane ? `<div class="small muted">${FMP.fill(a.lane.loads === 1 ? "This lane: 1 load before, {1} average profit." : "This lane: {0} loads before, {1} average profit.", a.lane.loads, FMP.money(a.lane.avg_profit))}</div>` : ""}
       <div class="small ${tone[a.on_time.state]}" style="margin-top:6px">⏱ ${esc(a.on_time.text)}</div>
       ${f.state === "none" ? "" : `<div class="small ${tone[f.state]}">⛽ ${ftext}</div>`}
       ${stopTxt && f.state !== "ok" && f.state !== "none" ? `<div class="small">${stopTxt}</div>` : ""}`;

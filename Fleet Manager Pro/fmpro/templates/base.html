@@ -160,6 +160,7 @@
         ('/seasons', ep.startswith('seasons.'), 'medal', 'Seasons', S.seasons_on != '0', ''),
         ('/polls', ep.startswith('polls.'), 'chart', 'Company Polls', true, ''),
         (DISCORD_URL, false, 'chat', 'Join our Discord', true, ''),
+        (WEBSITE_URL, false, 'help', 'Website: FAQ and Guides', true, ''),
       ]),
       ('Setup', [
         ('/overlay/setup', ep == 'pages.overlay_setup', 'live', 'Overlays', true, ''),
@@ -181,6 +182,7 @@
       {% endif %}{% endfor %}
     </nav>
     <a class="discord-side" href="{{ DISCORD_URL }}" target="_blank" rel="noopener">{{ icon('chat') }}<span>Join our Discord</span></a>
+    <a class="site-side" id="website-link" href="{{ WEBSITE_URL }}" target="_blank" rel="noopener" title="Opens the Fleet Manager Pro website: answers to common questions, and a guide to every feature">{{ icon('help') }}<span>FAQ and guides on our website</span></a>
     <div class="side-foot">{{ APP_NAME }} {{ VERSION }}<br><span class="copyright">{{ COPYRIGHT }}</span> · <a href="/licence-agreement">Licence agreement</a></div>
   </aside>
   <div class="side-scrim" aria-hidden="true"></div>
@@ -199,6 +201,7 @@
           <option value="both" {{ 'selected' if gp == 'both' }}>Both games · {{ 'mi, mph' if S.units == 'imperial' else 'km, km/h' }}</option>
         </select>
       </label>
+      {% include "_lang_pick.html" %}
       {% if UPDATE and UPDATE.available %}{% if can('admin') %}<a class="update-chip" href="/updates" title="Fleet Manager Pro {{ UPDATE.version }} is available - open Updates">{{ icon('download') }}<span>Update available</span></a>
       {% else %}<span class="update-chip" title="Fleet Manager Pro {{ UPDATE.version }} is available - ask your Owner or a Manager to install it">{{ icon('download') }}<span>Update available</span></span>{% endif %}{% endif %}
       <a class="discord-chip" id="discord-chip" href="{{ DISCORD_URL }}" target="_blank" rel="noopener" title="Join the Fleet Manager Pro Discord: help, news and other VTCs">{{ icon('chat') }}<span>Join our Discord</span></a>

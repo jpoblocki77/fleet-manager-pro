@@ -52,6 +52,8 @@
 {% elif tab == 'inspections' and not on.inspections_enabled %}<div class="flash info">Roadside inspections are turned off: no new inspections happen during loads. Past ones are below.</div>
 {% endif %}
 
+{% if linked_to and (on.hos_enabled if tab == 'logbook' else on.dvir_required if tab == 'dvir' else on.inspections_enabled) %}<div class="flash info" id="linked-to">{% if tab == 'logbook' %}Your hours, rests and duty changes also count in your other companies:{% elif tab == 'dvir' %}Your pre-trip and post-trip reports also go to your other companies, so you do them once:{% else %}A roadside inspection counts in your other companies too, with the same result and their own fines:{% endif %}
+  {% for c in linked_to %}<b>{{ c.company }}</b>{% if c.waiting %} <span class="small">{% if c.note == 'refused' %}(waiting: it needs a newer Fleet Manager Pro){% elif c.note == 'offline' %}(waiting: its PC is offline){% else %}(on its way){% endif %}</span>{% endif %}{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
 {% if tab == 'logbook' %}
   {% if not clocks %}
   <div class="card empty">No log yet for {{ who.display_name }}. Duty status is recorded automatically while driving with telemetry.</div>
@@ -162,7 +164,7 @@
 <div class="card flush" style="margin-top:16px"><div class="card-head" style="padding:16px 18px 0"><h2>Reports</h2></div>
 <div class="table-wrap"><table><thead><tr><th>#</th><th>When</th><th>Driver</th><th>Type</th><th>Truck</th><th>Result</th><th>Defects</th><th></th></tr></thead><tbody>
 {% for r in rows %}<tr><td class="muted">{{ r.id }}</td><td class="small">{{ r.game_min|gametime if r.game_min else r.created_at|dt }}<div class="faint">{{ r.created_at|ago }}</div></td>
-  <td>{{ r.display_name }}</td><td>{{ 'Pre-trip' if r.kind == 'pre' else 'Post-trip' }}</td><td>{{ r.brand or '—' }} {{ r.model or '' }} <span class="small faint">{{ r.plate or '' }}</span></td>
+  <td>{{ r.display_name }}</td><td>{{ 'Pre-trip' if r.kind == 'pre' else 'Post-trip' }}{% if r.link_from %}<div class="small faint">Done in {{ r.link_from }}</div>{% endif %}</td><td>{{ r.brand or '—' }} {{ r.model or '' }} <span class="small faint">{{ r.plate or '' }}</span></td>
   <td>{{ status(r.status) }}</td><td class="small">{{ r.defects or '—' }}</td>
   <td>{% if r.status == 'defects' and can('admin') %}<form method="post" action="/compliance/dvir/{{ r.id }}/repair" class="row">{{ csrf() }}<span class="small" title="Price per defect is set in Settings &gt; Economy">{{ dvir_price(r.defects)|money }}</span><button class="btn sm primary">Repaired</button></form>{% endif %}</td></tr>
 {% else %}<tr><td colspan="8" class="empty">No inspection reports yet.</td></tr>{% endfor %}</tbody></table></div></div>

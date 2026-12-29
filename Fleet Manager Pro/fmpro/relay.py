@@ -248,7 +248,11 @@ def serve_one(app, d, item, seen):
             it.close()
     if len(body) > MAX_RESPONSE:
         status, rh, body = "502 Too large", [("Content-Type", "text/plain")], b"That page is too large to send this way."
-    return seal(h2c, {"n": nonce, "s": int(str(status).split()[0]), "h": [[k, v] for k, v in rh], "b": _b64(body)})
+    from . import linked
+    with app.app_context():
+        held = linked.held(item["link"])
+    out = [[k, v] for k, v in rh] + ([["X-FMP-Linked", "1"]] if held else [])       # an inspection waits for this driver
+    return seal(h2c, {"n": nonce, "s": int(str(status).split()[0]), "h": out, "b": _b64(body)})
 
 
 def host_loop(app, stop):
@@ -478,6 +482,10 @@ class _Window(BaseHTTPRequestHandler):
             kl = k.lower()
             if kl in HOP or kl == "strict-transport-security":
                 continue
+            if kl == "x-fmp-linked":
+                from . import linked
+                linked.poke(e["link_id"])
+                continue
             if kl == "set-cookie":
                 v = re.sub(r";\s*Secure", "", v, flags=re.I)
             hs.append((k, v))
@@ -579,3 +587,5 @@ def start(app):
     """At start-up: the Owner's side (it waits quietly while switched off) and every joined company's window."""
     start_host(app)
     start_driver(app)
+    from . import linked
+    linked.start(app)

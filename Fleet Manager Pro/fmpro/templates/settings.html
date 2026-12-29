@@ -317,6 +317,14 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
     <div class="field"><label>Chance per load (%)</label><input name="inspection_chance_pct" type="number" min="0" max="100" step="1" value="{{ S.inspection_chance_pct }}"></div>
     <div class="field"><label>Out-of-service fine</label><input name="oos_fine" type="number" min="0" step="100" value="{{ S.oos_fine }}"></div>
   </div>
+  <h2 style="margin-top:8px">Drivers in more than one company</h2>
+  <p class="hint">For drivers connected with a join code. What they do in one company counts in the others, so they only do it once.</p>
+  {{ check('inspect_link_accept', 'Accept inspections done in another company', "Pre-trips, post-trips and roadside inspections, with defects, and fines at your own prices. Off: drivers do their own reports here.") }}
+  {{ check('licence_link_accept', 'One licence and one points total', "An offence costs its points once, whichever companies see it. Tests passed and points cleared or paid off count here too. Tickets are still charged in each company.") }}
+  {{ check('hos_link_accept', 'One Hours of Service logbook', "Rests, duty changes and driving this company missed are copied into the logbook here. Your own rules still apply.") }}
+  {{ check('medical_link_accept', 'Accept medical cards from another company', "An exam booked and paid for in one company is good here too.") }}
+  {{ check('records_link_accept', 'Accept certifications, training and night school', "Certifications and training a manager gave them, training courses a company paid for, and night school courses they passed.") }}
+  {{ check('xp_link_accept', 'One XP total, level and rank', "A load or achievement counts once, for the most XP any of the companies gives for it.") }}
   <h2 style="margin-top:8px">Medical cards</h2>
   {{ check('medcard_on', 'Drivers need a medical card', 'They book an exam on the Medical Card page. A card lasts a year of game time. When you turn this on, everyone gets 14 real days to book. Exams already on Driver Records count.') }}
   {{ check('medcard_block', 'Hold back drivers without a medical card', "They can't claim contracts, and loads they start are held until a manager approves the pay. Off: they're only reminded.") }}

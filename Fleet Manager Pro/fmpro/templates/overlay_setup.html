@@ -41,6 +41,9 @@
       <h3>Alerts</h3>
       <label class="check"><input type="checkbox" name="alerts" value="1" {{ 'checked' if cfg.alerts }}> Logbook events (violations, inspections, DVIR defects, low fuel)</label>
       <label class="check"><input type="checkbox" name="hos_warnings" value="1" {{ 'checked' if cfg.hos_warnings }}> Hours of Service warnings (break due, drive time running out, rest stops)</label>
+      <label class="check"><input type="checkbox" name="sounds" value="1" {{ 'checked' if cfg.sounds }}> Play a sound with each alert</label>
+      <label>Sound volume <b class="rv" data-for="volume">{{ cfg.volume }}%</b><input type="range" name="volume" min="5" max="100" step="5" value="{{ cfg.volume }}"></label>
+      <div class="row" style="gap:6px"><button type="button" class="btn sm" data-sound="info">▶ Notice</button><button type="button" class="btn sm" data-sound="warn">▶ Warning</button><button type="button" class="btn sm" data-sound="bad">▶ Serious</button></div>
       <h3 style="margin-top:14px">Where and how</h3>
       <label>Position<select name="corner">{% for k, l in corners.items() %}<option value="{{ k }}" {{ 'selected' if k == cfg.corner }}>{{ l }}</option>{% endfor %}</select></label>
       <label>Hide / show key<select name="hotkey">{% for k, l in hotkeys.items() %}<option value="{{ k }}" {{ 'selected' if k == cfg.hotkey }}>{{ l }}</option>{% endfor %}</select></label>
@@ -71,6 +74,7 @@
     <label for="ov-scale">Size <b id="ov-scale-v">100%</b></label>
     <input type="range" id="ov-scale" min="50" max="200" step="10" value="100">
     <label class="check"><input type="checkbox" id="ov-solid"> Solid background (for a second screen; leave off for OBS)</label>
+    <label class="check"><input type="checkbox" id="ov-sound"> Alert sounds (at the volume set above; leave off if your stream already hears the in-game overlay)</label>
     <p class="hint">The panels use your company colour from Settings, Company tab.</p>
   </div>
 
@@ -131,7 +135,7 @@
     $("#ov-w").textContent = w; $("#ov-h").textContent = h;
   }
 
-  function query(withKey) {
+  function query(withKey, sound) {
     const layout = ($('input[name="layout"]:checked') || {}).value || "bar";
     const parts = $$('input[name="part"]:checked').map((i) => i.value);
     const q = new URLSearchParams();
@@ -140,18 +144,19 @@
     if (parts.length) q.set("show", parts.join(","));
     const scale = Number($("#ov-scale").value) / 100;
     if (scale !== 1) q.set("scale", scale.toFixed(1));
+    if (sound && $("#ov-sound").checked) q.set("sound", "1");
     if ($("#ov-solid").checked) q.append("solid", "");
     return { layout, scale, qs: q.toString().replace(/solid=(&|$)/, "solid$1") };
   }
 
   function update() {
-    const pub = query(true), own = query(false);
+    const pub = query(true, true), own = query(false, true), quiet = query(false, false);
     $("#ov-url").value = base + "?" + pub.qs;
     $("#ov-open").href = "/overlay?" + own.qs;
     $("#ov-scale-v").textContent = Math.round(pub.scale * 100) + "%";
     fit();
     clearTimeout(timer);
-    timer = setTimeout(() => { $("#ov-frame").src = "/overlay?" + own.qs; }, 250);
+    timer = setTimeout(() => { $("#ov-frame").src = "/overlay?" + quiet.qs; }, 250);
   }
 
   $$('input[name="layout"]').forEach((i) => i.addEventListener("change", () => {
@@ -162,6 +167,11 @@
   $$(".ov-setup input").forEach((i) => i.addEventListener(i.type === "range" ? "input" : "change", update));
   $$(".ingame-card input[type=range]").forEach((i) => i.addEventListener("input", () => {
     $(`.rv[data-for="${i.name}"]`).textContent = i.value + "%";
+  }));
+  $$("[data-sound]").forEach((b) => b.addEventListener("click", () => {
+    const a = new Audio(`/static/sounds/alert-${b.dataset.sound}.wav`);
+    a.volume = Number($('.ingame-card input[name="volume"]').value) / 100;
+    a.play().catch(() => {});
   }));
   window.addEventListener("resize", fit);
   $("#ov-frame").addEventListener("load", () => { fit(); setTimeout(fit, 1200); });

@@ -4004,7 +4004,7 @@ def main():
     from fmpro import economy as _ec_dr
     bal0, kled = _ec_dr.balance(), db.val("SELECT COUNT(*) FROM ledger WHERE user_id=?", (drb,))
     wp = c.get(f"/drivers/{dra}").get_data(as_text=True)
-    check(f"/drivers/{dra}/delete-records" in wp and "Delete Wendy Wipe&#39;s records" in wp, "owner sees Delete their records on a profile")
+    check(f"/drivers/{dra}/delete-records" in wp and "Delete Wendy Wipe's records" in wp.replace("&#39;", "'"), "owner sees Delete their records on a profile")
     post(f"/drivers/{dra}/delete-records", {"confirm": "Kevin Keep"})
     check(db.val("SELECT COUNT(*) FROM jobs WHERE user_id=?", (dra,)) == 2, "deleting records needs that player's own name typed")
     r = post(f"/drivers/{dra}/delete-records", {"confirm": "wendy wipe"})
@@ -14377,7 +14377,7 @@ def main():
     check(js_.status_code == 200 and js_.headers.get("Cache-Control") == "no-cache" and "Cookie" in js_.headers.get("Vary", ""),
           "the browser scripts come per language and aren't cached across languages")
     bad_ = []
-    for lang_ in ("de", "pl"):
+    for lang_ in ("de", "pl", "es", "fr"):
         db.ex("UPDATE users SET lang=? WHERE id=?", (lang_, owner_id))
         for rule_ in app.url_map.iter_rules():
             if "GET" not in rule_.methods or rule_.arguments or rule_.endpoint in ("static", "auth.logout") or "/api/" in rule_.rule \
@@ -14390,7 +14390,7 @@ def main():
                 st_ = repr(e_)[:80]
             if not isinstance(st_, int) or st_ >= 500:
                 bad_.append((lang_, rule_.rule, st_))
-    check(not bad_, f"every page draws in German and Polish {bad_[:5]}")
+    check(not bad_, f"every page draws in German, Polish, Spanish and French {bad_[:5]}")
     db.ex("UPDATE users SET lang='' WHERE id=?", (owner_id,))
     db.set_setting("language", "pl")
     pg_ = c.get("/").get_data(as_text=True)

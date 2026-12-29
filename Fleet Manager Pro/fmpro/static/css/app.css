@@ -63,9 +63,12 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
   background: color-mix(in srgb, var(--panel) 85%, transparent); backdrop-filter: blur(8px); position: sticky; top: 0; z-index: 20; }
 .top .spacer { flex: 1; }
 .tele-chip { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); background: var(--panel-2);
-  border: 1px solid var(--line); padding: 5px 10px; border-radius: 999px; max-width: 46vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  border: 1px solid var(--line); padding: 5px 10px; border-radius: 999px; min-width: 92px; max-width: 46vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .game-pick { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
 .game-pick select { width: auto; padding: 5px 8px; font-size: 12.5px; font-weight: 600; border-color: var(--line); }
+.lang-pick { display: inline-flex; margin: 0; }
+.lang-pick select { width: auto; padding: 5px 8px; font-size: 12.5px; font-weight: 600; border-color: var(--line); }
+.auth > .lang-pick { display: flex; justify-content: flex-end; margin: 0 0 10px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
 .dot.on { background: var(--ok); box-shadow: 0 0 0 3px rgba(47,182,124,.2); }
 .dot.demo { background: var(--warn); }
@@ -480,6 +483,10 @@ td.empty { padding: 28px 12px; text-align: center; color: var(--muted); }
 /* the sidebar's Community link to the Discord stands out too */
 .nav-grp a[href^="https://discord.gg/"] { font-size: 16px; font-weight: 700; color: #7983f5; }
 .discord-side:hover { background: #4752c4; text-decoration: none; }
+.site-side { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 8px 12px 0; padding: 9px 12px; border-radius: 12px;
+  border: 1px solid var(--line-soft); font-weight: 600; font-size: 14px; line-height: 1.3; text-align: center; text-decoration: none; }
+.site-side svg { width: 18px; height: 18px; flex: none; }
+.site-side:hover { border-color: var(--crimson); text-decoration: none; }
 
 /* ---------- 1.4.7: Connect a Tablet ---------- */
 .qr-card { display: flex; flex-direction: column; align-items: center; }
@@ -504,6 +511,7 @@ ol.steps ul { margin: 6px 0 0; padding-left: 18px; } ol.steps ul li { margin: 4p
   .game-pick { flex: 0 1 112px; min-width: 52px; }       /* gives way so the sign-out button stays on screen */
   .game-pick select { width: 100%; text-overflow: ellipsis; }
   .discord-chip { padding: 7px 10px; }
+  .top .lang-pick { flex: 0 1 60px; min-width: 48px; } .top .lang-pick select { width: 100%; padding: 5px 4px; }
   .top .spacer { display: none; } .top .game-pick { margin-right: auto; }
   .who .small { display: none; }
   .content { padding: 14px 12px 32px; }

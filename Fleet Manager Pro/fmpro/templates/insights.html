@@ -157,7 +157,7 @@
     <div class="table-wrap"><table><thead><tr><th>Truck</th><th class="num">Empty</th><th class="num">Share</th><th class="num">Fuel</th><th class="num">Repairs</th></tr></thead><tbody>
     {% for t in empty.trucks %}<tr><td><a href="/fleet/truck/{{ t.id }}">{{ t.brand }} {{ t.model }}</a> <span class="small faint">{{ t.plate }}</span></td>
       <td class="num">{{ t.empty_km|dist }}<br><span class="small faint">{{ t.legs }} drive{{ 's' if t.legs != 1 }}</span></td><td class="num">{{ '%.0f'|format(t.share) }}%</td>
-      <td class="num neg" title="{{ 'fuel from ' ~ t.how if t.how }}">{{ (-t.fuel)|money if t.fuel else '—' }}</td><td class="num neg">{{ (-t.repairs)|money if t.repairs else '—' }}</td></tr>
+      <td class="num neg" title="{% if t.how %}{{ ('fuel from ' ~ t.how)|tr }}{% endif %}">{{ (-t.fuel)|money if t.fuel else '—' }}</td><td class="num neg">{{ (-t.repairs)|money if t.repairs else '—' }}</td></tr>
     {% else %}<tr><td colspan="5" class="empty">No empty driving between loads in this period.</td></tr>{% endfor %}</tbody></table></div></div>
   <div class="card flush"><div class="card-head pad"><h2>Drop-offs that strand you</h2><span class="right small muted">how far to the next load</span></div>
     <div class="table-wrap"><table><thead><tr><th>Delivered to</th><th class="num">Times</th><th class="num">Average</th><th class="num">Longest</th></tr></thead><tbody>

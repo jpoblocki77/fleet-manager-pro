@@ -18,6 +18,7 @@ class _Sessions(SecureCookieSessionInterface):
 
 APP_NAME = "Fleet Manager Pro"
 COPYRIGHT = "© 2026 Jeff Poblocki. All rights reserved."
+WEBSITE_URL = "http://fleetmanager.servehttp.com:8080/"   # the Fleet Manager Pro website: FAQ, guides, download
 DISCORD_URL = "https://discord.gg/uZF8HbfyUD"   # the Fleet Manager Pro Discord: help, news and other players
 # FROZEN: running as the buyer's Fleet Manager Pro.exe. Our .exe is built with Nuitka, which never sets sys.frozen
 # and points sys.executable at a phantom python.exe (8.3 short path) in the .exe's folder - it marks compiled
@@ -93,7 +94,7 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
 
     app = Flask(__name__)
     from . import i18n
-    i18n.install(app)                       # English, German, Polish: per member, with a company default
+    i18n.install(app)                       # English, German, Polish, Spanish, French: per member, with a company default
     app.url_map.converters["int"] = _RecordId
     from . import howto
     howto.install(app)                      # the "How to use this page" panel at the top of each page
@@ -388,7 +389,7 @@ def _filters(app):
     def dt(ts, fmt="%b %d, %Y %H:%M"):
         if not ts:
             return "—"
-        return _dt.datetime.fromtimestamp(float(ts)).strftime(fmt)
+        return i18n.date_words(_dt.datetime.fromtimestamp(float(ts)).strftime(fmt))
 
     @_live("ago")
     def ago(ts):
@@ -418,7 +419,7 @@ def _filters(app):
             return "—"
         m = int(minutes)
         dow = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][(m // 1440) % 7]
-        return f"{dow} {(m % 1440) // 60:02d}:{m % 60:02d}"
+        return f"{i18n.date_words(dow)} {(m % 1440) // 60:02d}:{m % 60:02d}"
 
     @app.template_filter("dur")
     def dur(sec):
@@ -434,7 +435,7 @@ def _filters(app):
     def globals_():
         from . import recruit, tlsfront, updater, whatsnew
         from .telemetry.service import HUB
-        return {"NEW_APPS": recruit.waiting(auth.user()), "APP_NAME": APP_NAME, "COPYRIGHT": COPYRIGHT, "DISCORD_URL": DISCORD_URL, "STARTING_CAPITAL": db.STARTING_CAPITAL, "VERSION": VERSION, "progress": economy.progress,
+        return {"NEW_APPS": recruit.waiting(auth.user()), "APP_NAME": APP_NAME, "COPYRIGHT": COPYRIGHT, "DISCORD_URL": DISCORD_URL, "WEBSITE_URL": WEBSITE_URL, "STARTING_CAPITAL": db.STARTING_CAPITAL, "VERSION": VERSION, "progress": economy.progress,
                 "lan_pin": tlsfront.fingerprint(app.config["DATA_DIR"]),
                 "S": db.all_settings(), "now": time.time(), "AGENT_CMD": AGENT_CMD,
                 "UPDATE": updater.state(), "TRACKER": HUB.tracker_problem(), "WHATS_NEW": whatsnew.for_user(auth.user()),

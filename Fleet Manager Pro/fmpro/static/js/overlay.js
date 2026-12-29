@@ -78,7 +78,7 @@
     const plan = v.planned_distance_km || 0, left = v.navigation_km || 0;
     const done = plan > 0 ? Math.max(0, Math.min(100, (1 - left / plan) * 100)) : 0;
     width("ov-rail", done); $("ov-truck").style.left = done + "%";
-    set("ov-left", left > 0 ? `${FMP.dist(left)} to go · about ${FMP.mins(v.navigation_time / 60)} driving` : "Arriving");
+    set("ov-left", left > 0 ? FMP.fill("{0} to go · about {1} driving", FMP.dist(left), FMP.mins(v.navigation_time / 60)) : "Arriving");
   }
 
   function deadline(v) {
@@ -142,7 +142,18 @@
     while (box.children.length > 3) box.firstChild.remove();
     setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 400); }, (secs || 9) * 1000);
   }
+  // one sound per round for the most serious new alert, each level with its own (only when the link asks: sound=1)
+  let volume = 0.7;
+  function ding(levels) {
+    const lv = ["bad", "warn", "info"].find((l) => levels.includes(l));
+    if (!lv || !body.dataset.sound || !$("ov-toasts")) return;
+    const a = new Audio(`/static/sounds/alert-${lv}.wav`);
+    a.volume = volume;
+    a.play().catch(() => {});                                     // a browser tab stays silent until it's clicked once
+  }
   function alerts(d) {
+    if (d.config && d.config.volume) volume = Math.min(1, d.config.volume / 100);
+    ding((d.alerts || []).concat((d.warnings || []).filter((w) => !seenWarn.has(w.code))).map((a) => a.level || "info"));
     (d.alerts || []).forEach((a) => toast(a.text, a.level));
     const now = new Set((d.warnings || []).map((w) => w.code));
     (d.warnings || []).forEach((w) => { if (!seenWarn.has(w.code)) toast(w.text, w.level, 12); });

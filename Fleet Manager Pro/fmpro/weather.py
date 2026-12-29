@@ -126,7 +126,7 @@ def on_delivery(job):
         economy.post("hazard pay", amt, f"{worst['label']} in {worst['region'] or 'the area'}, job #{job['id']}",
                      job_id=job["id"])
     if xp and job.get("user_id"):
-        economy.add_xp(job["user_id"], xp, f"{worst['label']} delivery")
+        economy.add_xp(job["user_id"], xp, f"{worst['label']} delivery", key=economy.load_key(job, "weather"))
     return amt if amt > 0 else 0.0
 
 

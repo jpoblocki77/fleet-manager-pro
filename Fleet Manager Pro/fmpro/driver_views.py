@@ -93,7 +93,7 @@ def add_cert(uid):
         return _done(uid, "Pick a certification.", False)
     if not issued or expires is False or (expires and expires < issued):
         return _done(uid, "Enter a valid date, with the expiry after the issue date.", False)
-    drivers.add_cert(uid, kind, issued, expires, _text("notes"))
+    drivers.add_cert(uid, kind, issued, expires, _text("notes"), share=uid != auth.user()["id"])
     return _done(uid, "Certification added.")
 
 
@@ -101,7 +101,7 @@ def add_cert(uid):
 @login_required(role="admin")
 def delete_record(uid, kind, rid):
     _driver(uid)
-    drivers.delete_record(kind, rid, uid)
+    drivers.delete_record(kind, rid, uid, share=uid != auth.user()["id"])
     return _done(uid, "Record deleted.")
 
 
@@ -112,7 +112,8 @@ def add_medical(uid):
     exam, days = _date("exam_date"), request.form.get("days", "").strip()
     if not exam or not (days.isascii() and days.isdigit()) or not 1 <= int(days[:6]) <= 3650:
         return _done(uid, "Enter the exam's date, and for how many game days it's good (1 to 3650).", False)
-    drivers.add_medical(uid, exam, time.time() + int(days) * 86400, _text("examiner", 80), _text("result", 80), _text("notes"))
+    drivers.add_medical(uid, exam, time.time() + int(days) * 86400, _text("examiner", 80), _text("result", 80), _text("notes"),
+                        share=uid != auth.user()["id"])
     return _done(uid, "Medical exam added.")
 
 
@@ -126,5 +127,5 @@ def add_training(uid):
     score = request.form.get("score", type=float)
     if score is not None and not (math.isfinite(score) and 0 <= score <= 100):
         return _done(uid, "A score is 0 to 100.", False)
-    drivers.add_training(uid, course, when, score, _text("notes"))
+    drivers.add_training(uid, course, when, score, _text("notes"), share=uid != auth.user()["id"])
     return _done(uid, "Training added.")

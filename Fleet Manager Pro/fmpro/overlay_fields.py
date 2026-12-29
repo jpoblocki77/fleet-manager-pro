@@ -59,7 +59,8 @@ CORNERS = {"tl": "Top left", "tc": "Top middle", "tr": "Top right", "ml": "Middl
 HOTKEYS = {"ctrl+i": "Ctrl + I", "ctrl+shift+f": "Ctrl + Shift + F", "ctrl+alt+o": "Ctrl + Alt + O",
            "f10": "F10", "f11": "F11", "ctrl+f12": "Ctrl + F12"}
 DEFAULTS = {"fields": DEFAULT_FIELDS, "corner": "tr", "opacity": 90, "scale": 100, "hotkey": "ctrl+i",
-            "alerts": True, "hos_warnings": True, "only_driving": True, "autostart": False}
+            "alerts": True, "hos_warnings": True, "only_driving": True, "autostart": False,
+            "sounds": True, "volume": 70}
 
 
 def config(uid):
@@ -77,12 +78,12 @@ def clean(d):
     out["fields"] = list(dict.fromkeys(f)) if f is not None else list(DEFAULT_FIELDS)
     out["corner"] = d.get("corner") if d.get("corner") in CORNERS else DEFAULTS["corner"]
     out["hotkey"] = d.get("hotkey") if d.get("hotkey") in HOTKEYS else DEFAULTS["hotkey"]
-    for k, lo, hi in (("opacity", 30, 100), ("scale", 60, 200)):
+    for k, lo, hi in (("opacity", 30, 100), ("scale", 60, 200), ("volume", 5, 100)):
         try:
             out[k] = int(min(hi, max(lo, int(d.get(k, DEFAULTS[k])))))
         except (TypeError, ValueError):
             out[k] = DEFAULTS[k]
-    for k in ("alerts", "hos_warnings", "only_driving", "autostart"):
+    for k in ("alerts", "hos_warnings", "only_driving", "autostart", "sounds"):
         out[k] = bool(d.get(k, DEFAULTS[k]))
     return out
 

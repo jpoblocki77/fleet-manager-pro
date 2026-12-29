@@ -1,4 +1,4 @@
-"""Languages: English, German and Polish, chosen per member (My Profile) with a company default (Settings > Company).
+"""Languages: English, German, Polish, Spanish and French, chosen per member (the dropdown at the top, or My Profile) with a company default (Settings > Company).
 
 The pages stay written in English. A page is translated once per language when it's first loaded: the template's text
 (between HTML tags and Jinja tags), a few attributes (placeholder, title, alt, aria-label, data-confirm) and marked
@@ -18,8 +18,8 @@ import threading
 from flask.templating import Environment
 from markupsafe import Markup
 
-LANGS = {"en": "English", "de": "Deutsch", "pl": "Polski"}
-HTML_LANG = {"en": "en", "de": "de", "pl": "pl"}
+LANGS = {"en": "English", "de": "Deutsch", "pl": "Polski", "es": "Español", "fr": "Français"}
+HTML_LANG = {"en": "en", "de": "de", "pl": "pl", "es": "es", "fr": "fr"}
 PATTERN_MAX = 500      # longer text skips the sentences-with-values search: no UI sentence is that long, and the search
                        # slows down sharply on long text built to look like one ("loads · loads · ...")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -58,11 +58,14 @@ def fits(key, tx):
 class _Shape:
     """A key with values in it ("{0} loads · {1} {2}"), matched by finding its fixed pieces in order: one pass over
     the text, so no text can make it slow (a regex with several .*? backtracks through every way of splitting)."""
-    __slots__ = ("lits", "slots", "kept")
+    __slots__ = ("lits", "slots", "kept", "short", "label", "count")
 
     def __init__(self, key, tx):
         parts = re.split(r"(\{\d+\})", key)
         self.lits, self.slots, self.kept = parts[0::2], parts[1::2], set(_placeholders(tx))
+        self.short = len(_own_words(key)) <= 2           # little text of its own: only plain values fit
+        self.label = key.endswith(": {0}")               # "Night school: {0}": a name after a colon may be a bit longer
+        self.count = bool(_COUNT.fullmatch(key))         # "{0} days": a number, not "Last 30 days"
 
     def match(self, text):
         """{"{0}": value, ...} or None. Values are as short as they can be, left to right (adjacent values: the
@@ -86,10 +89,34 @@ class _Shape:
             if (slot in vals and vals[slot] != val) or (slot not in self.kept and not _ENDING.fullmatch(val)):
                 return None
             vals[slot] = val
+        if self.count and not all(re.fullmatch(r"[\d.,]+", v) for v in vals.values()):
+            return None
+        if self.short and not all(len(v.split()) <= 7 if self.label else _plain_value(v) for v in vals.values()):
+            return None
         return vals
 
 
+_MONTH = re.compile(r"(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{4}")
+_COUNT = re.compile(r"(?:in )?\{0\} (?:game )?(?:minute|hour|day|week|month|year)s?(?: ago)?")
 _ENDING = re.compile(r"[^\W\d_]{0,3}")
+
+
+_SMALL = set("a an and as at by for from in is it its of on or per the to until vs with".split())
+
+
+def _own_words(key):
+    return set(re.findall(r"[^\W\d_]+", re.sub(r"\{\d+\}", " ", key).lower())) - _SMALL
+
+
+def _too_general(key):
+    """"{0} in {1}" would match half the sentences there are: fine as a template's own text, never as a pattern."""
+    return not _own_words(key)
+
+
+def _plain_value(val):
+    """"Buy {0}" is for a name or an amount, not for the rest of a sentence ("Buy a house: pay cash or ...")."""
+    words = val.split()
+    return len(words) <= 5 and not (words and words[0] in _SMALL) and not val.endswith("?")
 
 
 def _patterns(lang):
@@ -97,7 +124,7 @@ def _patterns(lang):
     if lang not in _pats:
         idx = {}
         for k, v in catalog(lang).items():
-            if "{0}" not in k or k.startswith("§") or not fits(k, v):
+            if "{0}" not in k or k.startswith("§") or not fits(k, v) or _too_general(k):
                 continue
             first = (re.match(r"[^\W\d_]+", k) or [""])[0]
             idx.setdefault(first, []).append((len(re.sub(r"\{\d+\}", "", k)), _Shape(k, v), v))
@@ -118,6 +145,8 @@ def tr(text, lang=None):
     lang = lang or current()
     if lang == "en":
         return text
+    if "\n" in text.strip():                          # a summary: line by line
+        return "\n".join(tr(line, lang) for line in text.split("\n"))
     cat = catalog(lang)
     key = norm(text)
     hit = cat.get(key)
@@ -125,13 +154,49 @@ def tr(text, lang=None):
         return hit
     if len(key) < 6 or len(key) > PATTERN_MAX or not re.search(r"[A-Za-z]{2}", key):
         return text                              # long text (a member's post, a bio) is never a sentence with values
+    if _MONTH.fullmatch(key):
+        return date_words(key, lang)
     first = (re.match(r"[^\W\d_]+", key) or [""])[0]
     idx = _patterns(lang)
     for shape, v in [*idx.get(first, ()), *(idx.get("", ()) if first else ())]:   # and keys that start with a value
         vals = shape.match(key)
         if vals is not None:
-            return re.sub(r"\{\d+\}", lambda x: cat.get(norm(vals.get(x.group(0), "")), vals.get(x.group(0), "")), v)
+            return re.sub(r"\{\d+\}", lambda x: _value(vals.get(x.group(0), ""), cat, lang), v)
+    return _pieces(key, lang) if len(key) > 25 else text
+
+
+_DATE = re.compile(r"\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|"
+                   r"Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|January|February|March|April|June|July|August|"
+                   r"September|October|November|December|at)\b")
+
+
+def date_words(text, lang=None):
+    """The names of months and days in a date the app wrote ("Dec 05, 2026")."""
+    cat = catalog(lang or current())
+    return _DATE.sub(lambda m: cat.get("@" + m.group(0), m.group(0)), text) if cat else text
+
+
+def _pieces(text, lang):
+    """Text put together from whole sentences: translated only when every one of them can be, never half."""
+    for cut in (r"(?<=[.!?]) (?=[A-Z])", r"(?<=;) "):
+        parts = re.split(cut, text)
+        if len(parts) > 1:
+            done = [tr(p, lang) for p in parts]
+            if all(d != p or not re.search(r"[A-Za-z]{2}", p) for d, p in zip(done, parts)):
+                return " ".join(done)
     return text
+
+
+def _value(val, cat, lang):
+    """A value inside a sentence: a word the app knows, a count ("19 days" in "19 days ago"), or a part of the sentence
+    with values of its own (", and $50 of the repair comes out of your bank account"). The spaces round it stay."""
+    key = norm(val)
+    hit = cat.get(key)
+    if hit is None and (re.match(r"(in )?\d[\d.,]* [a-z]", key) or _MONTH.fullmatch(key) or len(key.split()) > 2):
+        hit = tr(key, lang)
+    if not hit or hit == key:
+        return val
+    return val[:len(val) - len(val.lstrip())] + hit + val[len(val.rstrip()):]
 
 
 def tr_word(text, lang=None):
@@ -169,7 +234,11 @@ def _pick():
     from . import db
     from .auth import user
     u = user()
-    lang = (u.get("lang") if u else "") or ""
+    if u:
+        lang = u.get("lang") or ""
+    else:                                       # signed out: what this browser picked on the sign-in page
+        from flask import session
+        lang = session.get("lang") or ""
     if lang not in LANGS:
         lang = db.setting("language", "en") or "en"
     return lang if lang in LANGS else "en"
@@ -192,7 +261,7 @@ _TOKEN = re.compile(r"""
   | (?P<html><[A-Za-z/!](?:[^>"'{]|"[^"]*"|'[^']*'|\{\{.*?\}\}|\{%.*?%\}|\{(?![{%]))*>)
 """, re.S | re.X)
 _EXPR = re.compile(r"\{\{.*?\}\}", re.S)
-_LIT = re.compile(r"""(?P<q>['"])(?P<s>(?:\\.|(?!(?P=q)).)*?)(?P=q)""", re.S)
+_LIT = re.compile(r"""(?P<q>['"])(?P<s>(?:\\.|(?!(?P=q))[^\n])*?)(?P=q)""", re.S)
 
 
 _CODE_BEFORE = re.compile(r"(==|!=|\bin|\bnot in|\bis|\[)\s*$")
@@ -201,6 +270,8 @@ _CODE_AFTER = re.compile(r"\s*(:(?!=)|\]|==|!=|\bin\b)")
 
 def literal_is_text(before, after):
     """A literal compared against or used as a key ('x' == y, d['x'], {'x': ...}) is code: never translated."""
+    if re.search(r"[^?]\?\s*$", before):               # JavaScript's  x ? "this" : "that"
+        after = after.replace(":", "", 1)
     return not _CODE_BEFORE.search(before) and not _CODE_AFTER.match(after)
 
 
@@ -244,6 +315,11 @@ def _keep(expr):
     return "{{%s (%s)|e %s}}" % (m.group(1), m.group(2).strip(), m.group(3)) if m and m.group(2).strip() else expr
 
 
+def attr_runs(val):
+    """An attribute's value split at its {% %} tags: each piece of text between them is a key of its own."""
+    return [x for x in re.split(r"(\{%.*?%\})", val, flags=re.S) if x]
+
+
 def _sub_attrs(tag, cat):
     """A tag: its text attributes (title, placeholder...) translated; every other attribute's values kept as they are."""
     def one(m):
@@ -251,7 +327,8 @@ def _sub_attrs(tag, cat):
             return _sub_literals(m.group("expr"), cat)
         name, q, val = m.group("name"), m.group("q"), m.group("val")
         if name in ATTRS:
-            return f"{name}={q}{_sub_text(val, cat)}{q}"
+            return f"{name}={q}" + "".join(_sub_literals(x, cat) if x.startswith("{%") else _sub_text(x, cat)
+                                           for x in attr_runs(val)) + q
         return f"{name}={q}" + _EXPR.sub(lambda e: _keep(_sub_literals(e.group(0), cat)), val) + q
     return _ATTR.sub(one, tag)
 

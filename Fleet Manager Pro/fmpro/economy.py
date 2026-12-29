@@ -39,7 +39,12 @@ def progress(xp):
             "rank": rank_for(lv)}
 
 
-def add_xp(user_id, amount, reason=""):
+def add_xp(user_id, amount, reason="", key=None):
+    """key: what the XP is for when the driver's other companies give it too (a load, an achievement), so it counts once."""
+    if not amount:
+        return
+    from . import linked
+    amount = linked.earned(user_id, int(amount), key)
     if not amount:
         return
     before = db.val("SELECT xp FROM users WHERE id=?", (user_id,), 0)
@@ -47,6 +52,13 @@ def add_xp(user_id, amount, reason=""):
     lb, la = level_for(before), level_for(before + amount)
     if la > lb:
         db.notify(user_id, f"Level up! You reached level {la} ({rank_for(la)['name']}).", "/profile", "success")
+
+
+def load_key(job, what="load"):
+    """The same for this load in every company that saw it driven. None for one logged by hand or made by the simulator."""
+    if not job.get("game_time_start") or "demo" in (job.get("flags") or ""):
+        return None
+    return "|".join(str(x) for x in (what, job.get("game") or "ats", job["game_time_start"], job.get("source_city"), job.get("destination_city")))
 
 
 # ------------------------------------------------------------------ money
@@ -184,7 +196,7 @@ def settle_job(job_id):
     xp = job_xp(job)
     db.update("jobs", job_id, fuel_cost=fuel_cost, driver_pay=driver_pay, profit=round(profit, 2),
               score=score, xp=xp)
-    add_xp(job["user_id"], xp, f"job #{job_id}")
+    add_xp(job["user_id"], xp, f"job #{job_id}", key=load_key(job))
     check_achievements(job["user_id"])
     try:
         from . import streaks
@@ -429,7 +441,7 @@ def check_achievements(uid):
         if _metric(uid, metric) >= need:
             db.ex("INSERT OR IGNORE INTO user_achievements(user_id, code, earned_at) VALUES (?,?,?)",
                   (uid, code, time.time()))
-            add_xp(uid, 250, f"achievement {code}")
+            add_xp(uid, 250, f"achievement {code}", key=f"achievement {code}")
             db.notify(uid, f"Achievement unlocked: {icon} {name} (+250 XP)", "/achievements", "success")
             earned.append(f"{icon} {name}")
     if earned:

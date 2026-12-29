@@ -52,17 +52,28 @@ def _now():
 
 
 # ------------------------------------------------------------------------------------------------ certifications
-def add_cert(user_id, kind, issued_at, expires_at, notes=""):
+def add_cert(user_id, kind, issued_at, expires_at, notes="", share=False):
     """Add a certification record."""
     if kind not in CERT_KINDS:
         raise ValueError(f"Invalid cert kind: {kind}")
-    return db.insert("certifications", user_id=user_id, kind=kind,
-                     issued_at=issued_at, expires_at=expires_at, notes=notes or "", created_at=_now())
+    rid = db.insert("certifications", user_id=user_id, kind=kind,
+                    issued_at=issued_at, expires_at=expires_at, notes=notes or "", created_at=_now())
+    if share:
+        _share(user_id, "certifications", rid)
+    return rid
 
 
-def delete_record(kind, record_id, user_id):
-    """Delete one of a member's records: kind is cert, medical or training."""
+def _share(user_id, table, rid):
+    from . import linked
+    linked.share_record(user_id, table, rid)
+
+
+def delete_record(kind, record_id, user_id, share=False):
+    """Delete one of a member's records: kind is cert, medical or training. share: also from the companies it was sent to."""
     table = {"cert": "certifications", "medical": "medical_exams", "training": "training_records"}[kind]
+    if share:
+        from . import linked
+        linked.share_gone(user_id, table, record_id)
     db.ex(f"DELETE FROM {table} WHERE id=? AND user_id=?", (record_id, user_id))  # nosec B608  # fixed table names
 
 
@@ -84,12 +95,17 @@ def expiring_certs(days=30):
 
 
 # ------------------------------------------------------------------------------------------------ medical exams
-def add_medical(user_id, exam_date, expiry_date, examiner="", result="", notes=""):
-    """Add a medical exam record. The days from now to expiry_date are counted in game time (gametime.py)."""
-    age = db.val("SELECT game_age FROM users WHERE id=?", (user_id,)) or 0
+def add_medical(user_id, exam_date, expiry_date, examiner="", result="", notes="", link=None, share=False):
+    """Add a medical exam record. link: (its id in every company, the company it was done in); share: send it to the driver's
+    other companies (linked.py). The days from now to expiry_date are counted in game time (gametime.py)."""
+    from . import linked
+    age, link = db.val("SELECT game_age FROM users WHERE id=?", (user_id,)) or 0, link or (linked.new_id(), None)
+    if share:
+        linked.share(user_id, "medical", link[0], None, "ats", None, left=round((expiry_date - _now()) / 60), exam_date=exam_date,
+                     examiner=examiner or "", result=result or "")
     return db.insert("medical_exams", user_id=user_id, exam_date=exam_date, expires_age=age + round((expiry_date - _now()) / 60),
                      expiry_date=expiry_date, examiner=examiner or "", result=result or "",
-                     notes=notes or "", created_at=_now())
+                     notes=notes or "", created_at=_now(), link_uuid=link[0], link_from=link[1])
 
 
 def get_medicals(user_id):
@@ -127,10 +143,13 @@ def expiring(days=30):
 
 
 # ------------------------------------------------------------------------------------------------ training
-def add_training(user_id, course, completed_at, score=None, notes=""):
+def add_training(user_id, course, completed_at, score=None, notes="", share=False):
     """Add a training record."""
-    return db.insert("training_records", user_id=user_id, course=course,
-                     completed_at=completed_at, score=score, notes=notes or "", created_at=_now())
+    rid = db.insert("training_records", user_id=user_id, course=course,
+                    completed_at=completed_at, score=score, notes=notes or "", created_at=_now())
+    if share:
+        _share(user_id, "training_records", rid)
+    return rid
 
 
 def get_training(user_id):

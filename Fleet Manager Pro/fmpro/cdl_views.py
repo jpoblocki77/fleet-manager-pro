@@ -1,7 +1,7 @@
 """CDL & Points page: the driver's own licence, points and tickets, the running drivers test, and for managers everyone's."""
 from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, url_for
 
-from . import cdl, cdl_test, db
+from . import cdl, cdl_test, db, linked
 from .auth import can, login_required, role_level, user
 from .telemetry.service import HUB
 
@@ -45,7 +45,7 @@ def page():
                  "status!='active' ORDER BY id DESC LIMIT 10", (me["id"],))
     from . import economy
     return render_template(
-        "cdl.html", on=cdl.enabled(), lic=info, test=test, history=_history(me["id"]), tests=tests, team=team, shown=shown,
+        "cdl.html", on=cdl.enabled(), linked_to=linked.status(me["id"], "licence"), lic=info, test=test, history=_history(me["id"]), tests=tests, team=team, shown=shown,
         shown_history=_history(shown["id"]) if shown else [], offences=cdl.OFFENCES, bands=cdl.SPEED_BANDS,
         max_points=cdl.MAX_POINTS, fine=cdl.fine_cost(), speed_over=cdl.speed_over(), speed_min=cdl.speed_minutes(), wallet=economy.balance("driver", me["id"]),
         fines=db.setting("drivers_pay_fines", "1") == "1", tickets=db.setting("licence_tickets", "1") == "1", live=bool(HUB.get(me["id"])), T=cdl_test)
@@ -94,7 +94,7 @@ def issue_all():
     n = 0
     for m in _members():
         if (_may_manage(m) or m["id"] == user()["id"] and user()["role"] == "owner") and cdl.info(m["id"])["status"] == "none":
-            if cdl.issue(m["id"], "Issued to current drivers"):
+            if cdl.issue(m["id"], "Issued to current drivers", share=m["id"] != user()["id"]):
                 n += 1
                 if m["id"] != user()["id"]:
                     db.notify(m["id"], "You were given a driver's licence with all its points.", "/cdl", "success")
@@ -110,14 +110,14 @@ def manage(uid):
         abort(403)
     action, who, me = request.form.get("action"), target["display_name"], user()
     if action == "issue":
-        ok = cdl.issue(uid, f"Issued by {me['display_name']}")
+        ok = cdl.issue(uid, f"Issued by {me['display_name']}", share=uid != me["id"])
         text, news = f"{who} has a licence with all its points.", "You were given a driver's licence with all its points."
         cdl.cancel_test(uid)
     elif action == "suspend":
-        ok = cdl.suspend(uid, f"had it taken away by {me['display_name']}")
+        ok = cdl.suspend(uid, f"had it taken away by {me['display_name']}", share=uid != me["id"])
         text, news = f"{who}'s licence is suspended.", ""
     elif action == "clear":
-        ok = cdl.clear_points(uid)
+        ok = cdl.clear_points(uid, share=uid != me["id"])
         text, news = f"{who}'s points are cleared.", "A manager cleared the points on your licence."
     else:
         abort(400)

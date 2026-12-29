@@ -496,7 +496,7 @@ def overlay():
         from flask import g
         from .auth import units_for
         g.units_override = units_for(db.val("SELECT game_pref FROM users WHERE agent_token=?", (token,)) or "both")
-    return render_template("overlay.html", solid="solid" in request.args, key=token, **overlay_options(request.args))
+    return render_template("overlay.html", solid="solid" in request.args, key=token, sound=request.args.get("sound") == "1", **overlay_options(request.args))
 
 
 OVERLAY_PARTS = {"brand": "Company & driver", "speed": "Speed & limit", "gear": "Gear & RPM", "trip": "Job & trip progress",
@@ -554,7 +554,7 @@ def overlay_ingame():
             "fields": f.getlist("field"), "corner": f.get("corner"), "hotkey": f.get("hotkey"),
             "opacity": f.get("opacity"), "scale": f.get("scale"), "alerts": f.get("alerts") == "1",
             "hos_warnings": f.get("hos_warnings") == "1", "only_driving": f.get("only_driving") == "1",
-            "autostart": f.get("autostart") == "1"})
+            "autostart": f.get("autostart") == "1", "sounds": f.get("sounds") == "1", "volume": f.get("volume")})
         flash("In-game overlay settings saved. An open overlay picks them up within a second.", "success")
         return redirect(url_for("pages.overlay_setup") + "#ingame")
     local = local_user()
@@ -1659,6 +1659,7 @@ def drivers():
 @bp.route("/drivers/<int:uid>")
 @login_required
 def driver_profile(uid):
+    from . import drivers as driver_records
     from . import mygarage, vacations
     from . import terminals
     p = db.one("""SELECT u.*, d.name division, tm.name terminal, tm.city terminal_city, g.city garage, g.game garage_game
@@ -1688,7 +1689,7 @@ def driver_profile(uid):
             agent_line, agent_where = agent_command(info, info["public"], p["agent_token"]), "internet"
         elif info["local"]:
             agent_line, agent_where = agent_command(info, info["local"][0], p["agent_token"]), "home"
-    return render_template("driver.html", p=p, st=st, fav=fav, cities=cities, recent=recent, ach=ach,
+    return render_template("driver.html", certs=driver_records.get_certs(uid), now_ts=time.time(), p=p, st=st, fav=fav, cities=cities, recent=recent, ach=ach,
                            prog=economy.progress(p["xp"]), wallet=bank.balance(uid) if private else None,
                            pending=bank.pending(uid) if private else 0, can_token=can_token,
                            agent_line=agent_line, agent_where=agent_where,
@@ -2622,7 +2623,7 @@ def unit_settings_view(units):
 SETTING_FIELDS = {
     "company_name": ("str", 64), "company_tag": ("str", 8), "company_motto": ("str", 120),
     "company_color": ("color", 7), "theme_navy": ("color", 7), "theme_accent": ("color", 7), "currency": ("str", 4), "units": ("choice", ("imperial", "metric")),
-    "default_game": ("choice", ("ats", "ets2")), "language": ("choice", ("en", "de", "pl")), "fuel_price": ("num", (0, 100)), "adblue_price": ("num", (0, 100)), "fuel_price_game": ("bool", None),
+    "default_game": ("choice", ("ats", "ets2")), "language": ("choice", ("en", "de", "pl", "es", "fr")), "fuel_price": ("num", (0, 100)), "adblue_price": ("num", (0, 100)), "fuel_price_game": ("bool", None),
     "driver_pay_per_km": ("num", (0, 100)), "driver_commission_pct": ("num", (0, 100)),
     "xp_per_km": ("num", (0, 100)), "xp_per_tonne": ("num", (0, 100)), "speeding_tolerance_kmh": ("num", (0, 50)),
     "nl_short_km": ("num", (0, 10000)),
@@ -2638,7 +2639,8 @@ SETTING_FIELDS = {
     "weekly_recap": ("bool", None), "weekly_recap_day": ("choice", ("0", "1", "2", "3", "4", "5", "6")),
     "recruitment_open": ("bool", None), "recruitment_text": ("str", 1000),
     "hos_enabled": ("bool", None), "hos_rules_ats": ("choice", ("us70", "us60")), "hos_rules_ets2": ("choice", ("eu",)),
-    "hos_fine": ("num", (0, 1e6)), "dvir_required": ("bool", None), "dvir_fine": ("num", (0, 1e6)), "dvir_grace_min": ("num", (0, 1440)),
+    "hos_fine": ("num", (0, 1e6)), "dvir_required": ("bool", None), "dvir_fine": ("num", (0, 1e6)), "dvir_grace_min": ("num", (0, 1440)), "inspect_link_accept": ("bool", None), "licence_link_accept": ("bool", None),
+    "hos_link_accept": ("bool", None), "medical_link_accept": ("bool", None), "records_link_accept": ("bool", None), "xp_link_accept": ("bool", None),
     "fluid_alerts": ("bool", None), "inspections_enabled": ("bool", None), "inspection_chance_pct": ("num", (0, 100)), "oos_fine": ("num", (0, 1e6)),
     "licence_enabled": ("bool", None), "licence_block": ("bool", None), "licence_tickets": ("bool", None),
     "medcard_on": ("bool", None), "medcard_block": ("bool", None), "medcard_company": ("bool", None), "medcard_cost": ("num", (0, 10000)),
