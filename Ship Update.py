@@ -9,7 +9,9 @@ Fleet Manager Pro is free, so there is one build: the public copy. This
      size and SHA-256 fingerprint into the website's index.html, and rebuilds Website.zip,
   4. packs  Build Output\updates-for-cloud-<version>-<date>.zip  - everything the cloud server needs,
   5. publishes the release notes (release_notes.py): the notes on GitHub, and a GitHub release with the Setup and the
-     zip, which also posts the notes to Discord. With --beta only the notes file goes on GitHub.
+     zip, which also posts the notes to Discord. With --beta only the notes file goes on GitHub,
+  6. renames the release folder this is in to the new version (rename_folder.py). Start this from outside that folder, or
+     Windows won't let it be renamed.
 Website.zip is rebuilt with --beta too, from the website's pages as they are.
 Then upload that zip's updates\ folder to the server's License Host folder (and the website, for the new download),
 and send the new Setup to Microsoft (microsoft.com/wdsi/filesubmission) so Defender stops flagging it.
@@ -41,6 +43,7 @@ import zipfile
 DEV = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, DEV)
 import release_notes  # noqa: E402  # next to this file
+import rename_folder  # noqa: E402
 
 BUILD_OUTPUT = os.path.join(os.path.dirname(DEV), "Build Output")
 BUILD_SCRIPT = os.path.join(DEV, "Build Public Copy.py")
@@ -347,6 +350,23 @@ def publish_notes(ver, beta):
                               main_folder=os.path.dirname(os.path.dirname(DEV)))
 
 
+def rename_release_folder(ver):
+    """The last step of both ship routines: the release folder gets the new version's name, and the paths used after
+    this follow it. The version is already shipped, so a folder that can't be renamed is only reported."""
+    try:
+        old, new = rename_folder.rename(ver, DEV)
+    except (rename_folder.Problem, OSError, subprocess.SubprocessError) as e:
+        print(f"    NOT renamed: {e}")
+        return
+    if old == new:
+        print("    nothing to rename")
+        return
+    for k, v in list(globals().items()):
+        if isinstance(v, str) and v.startswith(old + os.sep):
+            globals()[k] = new + v[len(old):]
+    print(f"    now {new}")
+
+
 def notes_only(a, ver):
     """--notes-only: publish the notes of the version that was already shipped, without building anything."""
     what = "beta notes on GitHub" if a.beta else "GitHub release and Discord post"
@@ -437,6 +457,10 @@ def ship_beta(a, ver):
         notes_done = not e
         if e:
             failed.append(("release notes", e))
+
+    if not err:
+        print("\n[6] Release folder")
+        rename_release_folder(ver)
 
     print("\n" + "=" * 60)
     print(f"  Fleet Manager Pro {ver} beta: " + ("published to the beta channel." if not err else "NOT published."))
@@ -597,6 +621,10 @@ def main():
         notes_done = not e
         if e:
             failed.append(("release notes", e))
+
+    if "--public" in done:
+        print("\n[6] Release folder")
+        rename_release_folder(ver)
 
     print("\n" + "=" * 60)
     print(f"  Fleet Manager Pro {ver}: {len(done)} of {len(todo)} channels published.")

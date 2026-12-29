@@ -74,7 +74,7 @@ git(MAIN, "add", "-A")
 git(MAIN, "commit", "-q", "-m", "start")
 git(MAIN, "push", "-q", "origin", "HEAD:main")
 git(TMP, "clone", "-q", GITHUB, DEV)
-for f in ("Ship Update.py", "release_notes.py"):
+for f in ("Ship Update.py", "release_notes.py", "rename_folder.py"):
     shutil.copy(os.path.join(ROOT, f), DEV)
 put(DEV, "Fleet Manager License Host/host_key.json", "SECRET")            # private files that must never leave this PC
 put(DEV, "Buyer Builds (PRIVATE).csv", "SECRET")
@@ -268,6 +268,64 @@ try:
     rn.push_files(DEV, [LOG], "race")
     check(on_github("other.txt") == "theirs\n" and "Fix: two" in on_github(LOG), "both changes are kept")
     rn._git = real_git
+
+    print("The release folder's name")
+    RC1, RC2 = "Fleet Manager Pro RC 1.0.0-beta", "Fleet Manager Pro RC 1.2.0-beta"
+    git(MAIN, "fetch", "-q")
+    git(MAIN, "reset", "-q", "--hard", "origin/main")
+    os.rename(os.path.join(MAIN, "RC"), os.path.join(MAIN, RC1))
+    DEV = os.path.join(MAIN, RC1, "Development")
+    put(MAIN, f"{RC1}/Notes.txt", "one\n")
+    put(MAIN, f"{RC1}/License Host (PRIVATE - never share)/key.txt", "SECRET")
+    put(MAIN, ".gitignore", f"RC/\n{RC1}/License Host (PRIVATE - never share)/\n")
+    git(MAIN, "add", ".gitignore", f"{RC1}/Notes.txt")
+    git(MAIN, "update-index", "--add", "--cacheinfo", f"160000,{git(DEV, 'rev-parse', 'HEAD')},{RC1}/Development")
+    git(MAIN, "commit", "-q", "-m", "release folder")
+    git(MAIN, "push", "-q", "origin", "HEAD:main")
+    put(MAIN, f"{RC1}/Notes.txt", "changed, not committed\n")
+    spec = importlib.util.spec_from_file_location("ship_update2", os.path.join(DEV, "Ship Update.py"))
+    ship = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ship)
+    ship.run, ship.channel_tag, rename = fake_run, (lambda t: {"--beta": BETA, "--public": PUBLIC}[t]), ship.rename_folder
+    put(DEV, VER, "1.2.0\n")
+    out, code = go("--beta", "--yes", "--notes", "Name: new")
+    check(code == 0 and "NOT renamed" in out and ".gitignore" in out and os.path.isdir(DEV), "a .gitignore that would let the private folder into git stops the rename, and the beta still ships")
+    put(MAIN, ".gitignore", "RC/\n" + rename.IGNORE + "\n")
+    git(MAIN, "commit", "-q", "-m", "ignore", "--", ".gitignore")
+    git(MAIN, "push", "-q", "origin", "HEAD:main")
+    held = open(os.path.join(DEV, VER))
+    try:
+        rename.rename("1.2.0", DEV, tries=1)
+        check(os.name != "nt", "a folder in use isn't renamed")
+    except rename.Problem as e:
+        check("still using" in str(e) and os.path.isdir(DEV), "a folder in use isn't renamed, and it says what to do")
+    held.close()
+    home = os.getcwd()
+    os.chdir(DEV)
+    out, code = go("--beta", "--yes", "--notes", "Name: new")
+    os.chdir(home)
+    NEW = os.path.join(MAIN, RC2)
+    check(code == 0 and f"now {NEW}" in out and os.path.isdir(NEW) and not os.path.exists(os.path.dirname(DEV)), "shipping a beta renames the folder to its version")
+    check(ship.BUILD_OUTPUT == os.path.join(NEW, "Build Output"), "and what comes after uses the new name")
+    files = git(MAIN, "ls-files", "-s")
+    check(RC1 not in files and f"{RC2}/Notes.txt" in files and "160000" in files, "git follows the new name, the Development link too")
+    check(git(MAIN, "show", f"HEAD:{RC2}/Notes.txt") == "one" and "Notes.txt" in git(MAIN, "diff", "--name-only"), "a change that wasn't committed stays that way")
+    check("key.txt" not in git(MAIN, "status", "--short", "-uall") + files, "and the private folder stays out of git")
+    check(rename.rename("1.2.0", os.path.join(NEW, "Development")) == (NEW, NEW), "the same version again changes nothing")
+    os.mkdir(os.path.join(MAIN, "Fleet Manager Pro RC 1.3.0-beta"))
+    try:
+        rename.rename("1.3.0", os.path.join(NEW, "Development"))
+        check(False, "a folder that's already there is never overwritten")
+    except rename.Problem:
+        check(os.path.isdir(NEW), "a folder that's already there is never overwritten")
+    os.rmdir(os.path.join(MAIN, "Fleet Manager Pro RC 1.3.0-beta"))
+    put(os.path.join(NEW, "Development"), VER, "1.3.0\n")
+    git(MAIN, "push", "-q", "origin", "HEAD:main")
+    rn2, real = ship.release_notes, ship.release_notes.ready
+    rn2.ready = lambda *a, **k: []
+    out, code = go("--yes", "--no-publish-notes", "--notes", "Public: too")
+    rn2.ready = real
+    check(code == 0 and os.path.isdir(os.path.join(MAIN, "Fleet Manager Pro RC 1.3.0-beta")) and "RC 1.3.0-beta" in out.split("=====")[-1], "a public version renames it too, and its last lines give the new path")
     everything = git(GITHUB, "log", "--all", "--name-only", "--format=")
     check("host_key" not in everything and "PRIVATE" not in everything, "no private file was ever sent")
 finally:

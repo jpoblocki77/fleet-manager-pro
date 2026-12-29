@@ -1,13 +1,15 @@
 @echo off
 setlocal EnableExtensions
 title Fleet Manager Pro - Ship Update
-cd /d "%~dp0"
+rem Work from outside the release folder: it gets renamed at the end, and Windows won't rename a folder in use.
+set "DEV=%~dp0"
+cd /d "%~dp0..\.."
 
 echo ============================================================
 echo   Fleet Manager Pro - ship this version to EVERYONE
 echo ============================================================
 echo.
-for /f "usebackq delims=" %%V in ("Fleet Manager Pro\VERSION") do set "VER=%%V"
+for /f "usebackq delims=" %%V in ("%DEV%Fleet Manager Pro\VERSION") do set "VER=%%V"
 echo  Version to ship:  %VER%
 echo.
 echo  This builds Fleet Manager Pro once, publishes it as an update for
@@ -41,10 +43,14 @@ endlocal
 goto :askline
 :asked
 echo.
-python "Ship Update.py" --notes-file "%NOTESFILE%"
-set "RC=%ERRORLEVEL%"
-del "%NOTESFILE%" >nul 2>nul
-if "%RC%"=="0" start "" explorer "%~dp0..\Build Output"
+rem One block, so it's read before the folder, and this file with it, is renamed.
+(
+    python "%DEV%Ship Update.py" --notes-file "%NOTESFILE%" && for /d %%D in ("Fleet Manager Pro RC *") do if exist "%%~fD\Build Output" start "" explorer "%%~fD\Build Output"
+    del "%NOTESFILE%" >nul 2>nul
+    echo.
+    pause
+    exit /b
+)
 
 :end
 echo.
