@@ -12156,5 +12156,12 @@
 "§Freight market": "Mercado de fletes",
 "§Quick job": "Trabajo rápido",
 "§External market": "Mercado externo",
-"§External contracts": "Contratos externos"
+"§External contracts": "Contratos externos",
+"From {0}": "De {0}",
+"Done and paid for in {0}": "Hecho y pagado en {0}",
+"Share work orders on trucks both companies have": "Compartir órdenes de trabajo de los camiones que tienen ambas empresas",
+"Matched by plate, for trucks the driver uses here. The company that finishes the work pays, and it counts as done in the other at no charge. Trailers aren't shared.": "Se emparejan por matrícula, para camiones que el conductor usa aquí. Paga la empresa que termina el trabajo, y en la otra cuenta como hecho sin coste. Los remolques no se comparten.",
+"If a driver's companies are connected with a join code and both have the truck, its work orders show in both. The company that presses Done pays, and the other sees it as done at no charge.": "Si las empresas de un conductor están conectadas con un código de unión y ambas tienen el camión, sus órdenes de trabajo aparecen en las dos. Paga la empresa que pulsa Hecho, y la otra la ve como hecha sin coste.",
+"New work order from {0} for your {1}: {2}.": "Nueva orden de trabajo de {0} para tu {1}: {2}.",
+"{0} finished a work order on your {1}: {2}. You pay nothing.": "{0} terminó una orden de trabajo en tu {1}: {2}. No pagas nada."
 }

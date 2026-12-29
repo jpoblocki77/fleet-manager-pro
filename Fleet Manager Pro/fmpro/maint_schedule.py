@@ -49,6 +49,9 @@ def init():
     c.executescript(SCHEMA)
     if "job_type" not in {r[1] for r in c.execute("PRAGMA table_info(work_orders)")}:
         c.execute("ALTER TABLE work_orders ADD COLUMN job_type TEXT NOT NULL DEFAULT 'other'")
+    for col in ("link_refs", "link_from", "link_done"):      # shared (linked.py): its ids in every company, who made it, who finished and paid
+        if col not in {r[1] for r in c.execute("PRAGMA table_info(work_orders)")}:
+            c.execute(f"ALTER TABLE work_orders ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")  # nosec B608  # fixed names
     for table in ("work_orders", "downtime_records"):        # work on a trailer: trailer_id is set and truck_id isn't
         if "trailer_id" not in {r[1] for r in c.execute(f"PRAGMA table_info({table})")}:
             c.execute(f"ALTER TABLE {table} ADD COLUMN trailer_id INTEGER REFERENCES trailers(id)")
@@ -235,7 +238,14 @@ def _end_downtime(wo_id, note, now):
 
 def start_work_order(wo_id):
     """Start an open work order: the truck's or trailer's downtime counts from now. False when it isn't open (two clicks)."""
-    now = time.time()
+    from . import linked
+    started = begin(wo_id, time.time())
+    if started:
+        linked.share_work(wo_id)
+    return started
+
+
+def begin(wo_id, now):
     c = db.conn()
     cur = c.execute("UPDATE work_orders SET status='in_progress', started_at=? WHERE id=? AND status='open'", (now, wo_id))
     c.commit()
@@ -246,19 +256,23 @@ def start_work_order(wo_id):
     return True
 
 
-def cancel_work_order(wo_id):
-    """Cancel a work order that won't be done; downtime it had started ends now."""
-    from . import maint_plans
+def cancel_work_order(wo_id, tell=True):
+    """Cancel a work order that won't be done; downtime it had started ends now.
+    tell=False: another company cancelled it and knows already."""
+    from . import linked, maint_plans
     now = time.time()
     with maint_plans.lock:
         db.update("work_orders", wo_id, status="cancelled", completed_at=now)
         _end_downtime(wo_id, "work order cancelled", now)
         maint_plans.skip(db.one("SELECT * FROM work_orders WHERE id=?", (wo_id,)), now)      # a plan's: not made again until next time
+    if tell:
+        linked.share_work(wo_id)
 
 
 def create_work_order(truck_id, kind, due_odometer=None, due_date=None, plan_id=None, notes="", job_type="other", trailer_id=None):
     """Insert a work order and return its id. job_type: one of TYPES, it decides what finishing it costs."""
-    return db.insert("work_orders",
+    from . import linked
+    wid = db.insert("work_orders",
                      truck_id=truck_id,
                      trailer_id=trailer_id,
                      job_type=job_type if job_type in TYPES else "other",
@@ -268,6 +282,8 @@ def create_work_order(truck_id, kind, due_odometer=None, due_date=None, plan_id=
                      due_date=due_date or 0,
                      notes=notes,
                      created_at=time.time())
+    linked.share_work(wid)
+    return wid
 
 
 def complete_work_order(wo_id, actual_cost=0, notes="", uid=None):
@@ -291,7 +307,25 @@ def _complete(wo_id, actual_cost, notes, uid):
     text = f"Work order #{wo_id}: " + ". ".join(n for n in (wo["kind"], wo["notes"], notes) if n)
     paid = record(wo["truck_id"], wo["job_type"], text[:500], uid, cost=actual_cost, trailer_id=wo["trailer_id"])
     db.update("work_orders", wo_id, actual_cost=paid["cost"], done_odometer=db.val("SELECT odometer FROM trucks WHERE id=?", (wo["truck_id"] or 0,), None), notes=" | ".join(n for n in (wo["notes"], notes) if n))
+    from . import linked
+    linked.share_work(wo_id, failed=bool(paid["failed"]))
     return paid
+
+
+def done_elsewhere(wo, company, odometer, failed, at, uid):
+    """Another company that has this truck finished this work order and paid for it (linked.py): it counts here too, at no
+    charge. A service restarts the countdown from where the truck was when it was done. Call it with maint_plans.lock."""
+    from . import annualinsp
+    t, now = db.one("SELECT odometer, game_age FROM trucks WHERE id=?", (wo["truck_id"],)), time.time()
+    at, here = min(now, at), t["odometer"] or 0
+    odo = min(here, odometer) if odometer else here
+    db.update("work_orders", wo["id"], status="done", completed_at=at, done_odometer=odo, actual_cost=0, link_done=company)
+    _end_downtime(wo["id"], "work order completed", max(at, wo["started_at"] or 0))
+    kind = annualinsp.FAILED if failed and wo["job_type"] == "inspection" else wo["job_type"]
+    db.insert("maintenance", truck_id=wo["truck_id"], kind=kind, cost=0, odometer=odo, user_id=uid, created_at=at, game_age=t["game_age"],
+              notes=f"Work order #{wo['id']}: {wo['kind']}. Done and paid for in {company}."[:500])
+    if kind == "service":
+        db.ex("UPDATE trucks SET last_service_odo=MAX(COALESCE(last_service_odo,0), ?) WHERE id=?", (odo, wo["truck_id"]))
 
 
 def downtime_days(truck_id):

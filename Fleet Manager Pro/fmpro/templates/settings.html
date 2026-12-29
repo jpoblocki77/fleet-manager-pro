@@ -325,6 +325,7 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
   {{ check('medical_link_accept', 'Accept medical cards from another company', "An exam booked and paid for in one company is good here too.") }}
   {{ check('records_link_accept', 'Accept certifications, training and night school', "Certifications and training a manager gave them, training courses a company paid for, and night school courses they passed.") }}
   {{ check('xp_link_accept', 'One XP total, level and rank', "A load or achievement counts once, for the most XP any of the companies gives for it.") }}
+  {{ check('work_link_accept', 'Share work orders on trucks both companies have', "Matched by plate, for trucks the driver uses here. The company that finishes the work pays, and it counts as done in the other at no charge. Trailers aren't shared.") }}
   <h2 style="margin-top:8px">Medical cards</h2>
   {{ check('medcard_on', 'Drivers need a medical card', 'They book an exam on the Medical Card page. A card lasts a year of game time. When you turn this on, everyone gets 14 real days to book. Exams already on Driver Records count.') }}
   {{ check('medcard_block', 'Hold back drivers without a medical card', "They can't claim contracts, and loads they start are held until a manager approves the pay. Off: they're only reminded.") }}

@@ -273,7 +273,7 @@ DEFAULT_SETTINGS = {
     # compliance (ELD / Hours of Service, DVIR, roadside inspections)
     "hos_enabled": "1", "hos_rules_ats": "us70", "hos_rules_ets2": "eu",
     "hos_fine": "500", "dvir_required": "1", "dvir_fine": "250", "dvir_grace_min": "15", "inspect_link_accept": "1",
-    "licence_link_accept": "1", "hos_link_accept": "1", "medical_link_accept": "1", "records_link_accept": "1", "xp_link_accept": "1",
+    "licence_link_accept": "1", "hos_link_accept": "1", "medical_link_accept": "1", "records_link_accept": "1", "xp_link_accept": "1", "work_link_accept": "1",
     "inspections_enabled": "1", "inspection_chance_pct": "15", "oos_fine": "1500",
     # driver's licences (cdl.py): off until the Owner or a Manager turns them on
     "licence_enabled": "0", "licence_block": "1", "licence_tickets": "1", "licence_fine": "5000",

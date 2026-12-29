@@ -116,6 +116,8 @@ def _drop(w, why, now):
     """Take back a plan's work order nobody has started. Doesn't skip the round, unlike cancelling it by hand."""
     db.ex("UPDATE work_orders SET status='cancelled', completed_at=?, notes=TRIM(COALESCE(notes,'') || ?) WHERE id=? AND status='open'",
           (now, f" [{why}]", w["id"]))
+    from . import linked
+    linked.share_work(w["id"])
 
 
 def skip(w, now=None):

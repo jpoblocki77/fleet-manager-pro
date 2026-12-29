@@ -12167,5 +12167,12 @@
 "§Freight market": "Giełda frachtu",
 "§Quick job": "Szybkie zlecenie",
 "§External market": "Rynek zewnętrzny",
-"§External contracts": "Zlecenia zewnętrzne"
+"§External contracts": "Zlecenia zewnętrzne",
+"From {0}": "Z firmy {0}",
+"Done and paid for in {0}": "Wykonane i opłacone w {0}",
+"Share work orders on trucks both companies have": "Udostępniaj zlecenia serwisowe ciężarówek, które mają obie firmy",
+"Matched by plate, for trucks the driver uses here. The company that finishes the work pays, and it counts as done in the other at no charge. Trailers aren't shared.": "Dopasowanie po tablicy rejestracyjnej, dla ciężarówek, którymi kierowca tu jeździ. Płaci firma, która kończy pracę, a w drugiej liczy się ona jako wykonana bez opłat. Naczepy nie są udostępniane.",
+"If a driver's companies are connected with a join code and both have the truck, its work orders show in both. The company that presses Done pays, and the other sees it as done at no charge.": "Jeśli firmy kierowcy są połączone kodem dołączenia i obie mają tę ciężarówkę, jej zlecenia serwisowe widać w obu. Płaci firma, która naciśnie Gotowe, a druga widzi je jako wykonane bez opłat.",
+"New work order from {0} for your {1}: {2}.": "Nowe zlecenie serwisowe od {0} dla twojego {1}: {2}.",
+"{0} finished a work order on your {1}: {2}. You pay nothing.": "{0} zakończyła zlecenie serwisowe twojego {1}: {2}. Nic nie płacisz."
 }

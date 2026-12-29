@@ -424,6 +424,87 @@ def main():
                             ("a huge fine", dict(good, kind="roadside", level=1, findings=[{"code": "X", "severity": "oos", "fine": 1e9}]))):
                 check(relay.call(ja, "POST", "/relay/linked", hdr + [("X-Agent-Token", ja["token"])], json.dumps(p).encode())["s"] == 400, f"refused: {what}")
             check(a.do(count % "dvirs") == n and c.post("/relay/linked", json=good).status_code == 404, "nothing was saved, and it isn't answered outside a link")
+
+            print("Work orders on a truck they both have")
+            from fmpro import maint_plans, maint_schedule
+
+            def sync():
+                for _ in range(2):
+                    linked._fetch.clear()                # Bravo was off just now: don't wait out its next try
+                    for j in relay.load()["joined"]:
+                        linked.poke(j["link_id"])
+                    linked.pump(time.time() + 1)
+            sync()
+            for do in (lambda s: eval(s, dict(globals(), tid=tid)), a.do, b.do):
+                do("(db.update('trucks', tid, status='active', odometer=50000, last_service_odo=1000), db.set_setting('maint_price_service', '700')) and 1")
+            last = "db.one(\"SELECT status, kind, job_type, actual_cost, link_from, link_done FROM work_orders ORDER BY id DESC LIMIT 1\")"
+            paid = "db.val(\"SELECT COALESCE(SUM(amount),0) FROM ledger WHERE category='maintenance'\")"
+            sched, orders = "__import__('fmpro.maint_schedule', fromlist=['x'])", count % "work_orders"
+            was = [db.val("SELECT COALESCE(SUM(amount),0) FROM ledger WHERE category='maintenance'"), a.do(paid), b.do(paid)]
+            wid = maint_schedule.create_work_order(tid, "Oil and filters", due_odometer=52000, notes="Left side", job_type="service")
+            sync()
+            for x in (a, b):
+                d = x.do(last)
+                check((d["status"], d["kind"], d["link_from"]) == ("open", "Oil and filters", "Dans Own"), f"a new one shows in the other company {d}")
+            page = a.do("page('/maintenance/workorders')")
+            check("From Dans Own" in page and "Left side" in page, "its page says whose it is")
+            check(a.do("db.val(\"SELECT COUNT(*) FROM notifications WHERE text LIKE 'New work order from Dans Own%'\")") == 1, "and its Owner is told")
+            a.do(f"{sched}.start_work_order(db.val('SELECT MAX(id) FROM work_orders'))")
+            sync()
+            check(db.val("SELECT status FROM work_orders WHERE id=?", (wid,)) == b.do(last)["status"] == "in_progress", "started in one, started in all")
+            check(b.do("db.val('SELECT COUNT(*) FROM downtime_records WHERE COALESCE(ended_at,0)=0')") == 1, "its downtime counts there too")
+            b.do(f"{sched}.complete_work_order(db.val('SELECT MAX(id) FROM work_orders'))")
+            sync()
+            d, e = db.one("SELECT status, actual_cost, link_done FROM work_orders WHERE id=?", (wid,)), a.do(last)
+            check(d == {"status": "done", "actual_cost": 0, "link_done": "Bravo Lines"} and (e["status"], e["link_done"]) == ("done", "Bravo Lines"),
+                  f"finished in one, finished in all {d} {e}")
+            check([db.val("SELECT COALESCE(SUM(amount),0) FROM ledger WHERE category='maintenance'"), a.do(paid), b.do(paid)] == [was[0], was[1], was[2] - 700],
+                  "only the company that finished it paid")
+            check(db.val("SELECT last_service_odo FROM trucks WHERE id=?", (tid,)) == a.do("db.val('SELECT last_service_odo FROM trucks WHERE id=?', (tid,))") == 50000,
+                  "the service countdown starts again in each")
+            check(a.do("db.val('SELECT COUNT(*) FROM downtime_records WHERE COALESCE(ended_at,0)=0')") == 0 and
+                  "Done and paid for in Bravo Lines" in get("/maintenance/workorders"), "downtime ends, and the page says who paid")
+            check(maint_schedule.complete_work_order(wid) is None, "it can't be finished and paid a second time")
+            n = a.do(orders)
+            sync()
+            check(a.do(orders) == n == b.do(orders) == 1, "nothing comes back twice")
+
+            mine = maint_schedule.create_work_order(tid, "New tires", job_type="other")
+            a.do(f"{sched}.create_work_order(tid, 'new TIRES', job_type='other')")
+            sync()
+            check(a.do(orders) == b.do(orders) == db.val("SELECT COUNT(*) FROM work_orders") == 2, "made in two companies at once, it's one work order")
+            maint_schedule.cancel_work_order(mine)
+            sync()
+            check(a.do(last)["status"] == b.do(last)["status"] == "cancelled", "cancelled in one, cancelled in all")
+
+            other = "db.insert('trucks', brand='Mack', model='Anthem', plate='ZZ-9', status='active', game='ats', created_at=time.time())"
+            pid = db.insert("maint_plans", kind="Wash", job_type="other", interval_days=30, created_at=time.time())
+            w = maint_schedule.create_work_order(tid, "Wash", plan_id=pid)
+            sync()
+            a.do(f"{sched}.complete_work_order(db.val('SELECT MAX(id) FROM work_orders'), 50)")
+            sync()
+            check(db.val("SELECT status FROM work_orders WHERE id=?", (w,)) == b.do(last)["status"] == "done", "a plan's work order is done when another company does it")
+            t = db.one("SELECT * FROM trucks WHERE id=?", (tid,))
+            check(maint_plans.last_done({"id": pid, "job_type": "other"}, "truck", t)["odo"] == 50000, "so the plan counts on from there")
+            w = maint_schedule.create_work_order(tid, "Wash", plan_id=pid)
+            sync()
+            b.do(f"{sched}.cancel_work_order(db.val('SELECT MAX(id) FROM work_orders'))")
+            sync()
+            check(db.val("SELECT status FROM work_orders WHERE id=?", (w,)) == "open", "but it isn't cancelled by another company")
+            theirs, mack = a.do(other), eval(other)  # nosec B307
+            maint_schedule.create_work_order(mack, "Service", job_type="service")
+            a.do(f"{sched}.create_work_order({theirs}, 'Repair', job_type='repair')")
+            sync()
+            check(a.do(orders) == 5 and db.val("SELECT COUNT(*) FROM work_orders") == 5, "a truck the driver doesn't use in that company is left alone")
+            a.do("db.set_setting('work_link_accept', '0')")
+            w3 = maint_schedule.create_work_order(tid, "Check lights")
+            a.do(f"{sched}.create_work_order(tid, 'Horn')")
+            sync()
+            check(a.do(orders) == 6 and b.do(last)["kind"] == "Check lights" and not db.val("SELECT 1 FROM work_orders WHERE kind='Horn'"),
+                  "turned off in a company's settings, nothing comes in or goes out")
+            db.update("work_orders", w3, status="open")
+            check(not linked._clean({"kind": "work"}) and "waiting" in str(linked.status(me)), "nonsense is refused, and inspections don't wait for work orders")
+            check('name="work_link_accept"' in get("/settings?tab=compliance"), "its setting is with the others")
             check('name="inspect_link_accept"' in get("/settings?tab=compliance"), "the setting is on the Compliance page")
             relay.leave(jb["link_id"])
             post("/compliance/dvir", form)

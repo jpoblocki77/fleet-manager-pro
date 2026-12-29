@@ -1,5 +1,6 @@
 """What belongs to the driver counts in every company they joined with a code (2.2.62): pre/post-trip reports (DVIR),
-roadside inspections, the licence and its points (cdl.py), Hours of Service (compliance.py) and medical cards. It goes over
+roadside inspections, the licence and its points (cdl.py), Hours of Service (compliance.py) and medical cards. So do work
+orders on a truck two of their companies have: the one that finishes the work pays (share_work, _take_work). It goes over
 the encrypted join-code links (relay.py); the licence server only passes sealed data on.
 
 One table, `link_reports`, holds what still has to go somewhere:
@@ -26,6 +27,7 @@ KEEP = 7 * 86400                    # a report that can't be delivered is given 
 FRESH = 600                         # seconds: a report this new is also dated by the receiver's own logbook clock
 RETRY, RETRY_LATER = 15, 600        # seconds between tries: company offline / it refused (an older version)
 UUID = re.compile(r"^[0-9a-f]{32}$")
+REFS = 8                            # companies that can each have made the same work order themselves
 SEVERITY = ("warning", "violation", "oos")
 _wake = threading.Event()
 _fetch = {}                         # link_id -> when to collect what that company holds for this PC's driver
@@ -57,7 +59,7 @@ def init():
 
 ACCEPT = {"dvir": "inspect_link_accept", "roadside": "inspect_link_accept", "licence": "licence_link_accept",
           "hos": "hos_link_accept", "hours": "hos_link_accept", "medical": "medical_link_accept", "record": "records_link_accept",
-          "gone": "records_link_accept", "xp": "xp_link_accept"}
+          "gone": "records_link_accept", "xp": "xp_link_accept", "work": "work_link_accept"}
 
 
 def accepts(kind):
@@ -120,6 +122,36 @@ def share(uid, kind, uuid, truck_id, game, game_abs, at=None, **data):
         return []
 
 
+def _drives(uid, truck_id):
+    """May this driver pass on work done on this truck? It's theirs, they've hauled with it here, or they run the company."""
+    return bool(db.val("SELECT 1 FROM users WHERE id=? AND role IN ('owner','admin')", (uid,))
+                or db.val("SELECT 1 FROM trucks WHERE id=? AND assigned_user_id=?", (truck_id, uid))
+                or db.val("SELECT 1 FROM jobs WHERE truck_id=? AND user_id=? LIMIT 1", (truck_id, uid)))
+
+
+def share_work(wo_id, failed=False):
+    """A work order was made, started, finished or cancelled here: tell the other companies that have the truck. It always
+    goes whole, so one that arrives late or was missed doesn't matter. Trailers stay: they can't be told apart by plate yet."""
+    try:
+        from . import relay
+        from .telemetry.service import local_user
+        w, d = db.one("SELECT * FROM work_orders WHERE id=?", (wo_id,)), relay.load()
+        t = db.one("SELECT game, plate, odometer FROM trucks WHERE id=?", (w["truck_id"],)) if w and w["truck_id"] else None
+        if not t or not t["plate"] or not accepts("work") or not (d["joined"] or d["links"]):
+            return
+        if not w["link_refs"]:
+            w["link_refs"] = new_id()
+            db.update("work_orders", wo_id, link_refs=w["link_refs"])
+        mid, me = new_id(), local_user()
+        for uid in ({me} if me and d["joined"] else set()) | {v["uid"] for v in d["links"].values()}:
+            if uid == me or _drives(uid, w["truck_id"]):
+                share(uid, "work", mid, w["truck_id"], t["game"] or "ats", None, refs=w["link_refs"].split(","), status=w["status"],
+                      work=w["kind"], job_type=w["job_type"], notes=w["notes"] or "", due_odometer=w["due_odometer"] or 0,
+                      due_date=w["due_date"] or 0, odometer=t["odometer"] or 0, failed=bool(failed))
+    except Exception:  # noqa: BLE001  # sharing must never cost the company the work order itself
+        log.exception("work order could not be lined up for the other companies")
+
+
 def held(link_id):
     """Is something waiting here for the driver on that link? (Asked with every answer, so it stays one quick look.)"""
     return bool(db.val("SELECT 1 FROM link_reports WHERE side='give' AND link_id=? LIMIT 1", (link_id,)))
@@ -159,7 +191,7 @@ def _clean(p):
     out["src"] = str(p.get("src", ""))
     if not re.match(r"^[0-9a-f]{12}$", out["src"]):
         return None
-    if p.get("kind") in ("licence", "hos", "hours", "medical", "state", "record", "gone", "xp"):
+    if p.get("kind") in ("licence", "hos", "hours", "medical", "state", "record", "gone", "xp", "work"):
         try:
             return _clean_more(p, out, text)
         except (TypeError, ValueError, KeyError, OverflowError):
@@ -196,6 +228,10 @@ def _clean(p):
             return None
         return out
     return None
+
+
+def now_plus(years):
+    return time.time() + years * 366 * 86400
 
 
 def _whole(x, lo, hi):
@@ -248,6 +284,17 @@ def _clean_more(p, out, text):
         if p["table"] not in RECORDS and p["table"] != "medical_exams" or not UUID.match(str(p["ref"])):
             return None
         out.update(table=p["table"], ref=p["ref"])
+    elif kind == "work":
+        from . import maint_schedule
+        refs = p["refs"][:REFS]
+        if (not refs or not all(UUID.match(str(r)) for r in refs) or p["status"] not in ("open", "in_progress", "done", "cancelled")
+                or p["job_type"] not in maint_schedule.TYPES or not text(p["work"], 80)):
+            return None
+        out.update(refs=refs, status=p["status"], job_type=p["job_type"], work=text(p["work"], 80), notes=text(p.get("notes"), 300), failed=p.get("failed") is True)
+        for key, top in (("due_odometer", 1e8), ("odometer", 1e8), ("due_date", now_plus(50))):
+            out[key] = float(p.get(key) or 0)
+            if not 0 <= out[key] <= top:
+                return None
     elif kind == "xp":
         out.update(amount=_whole(p["amount"], -20000, 20000), key=text(p.get("key"), 300))
     else:
@@ -424,6 +471,8 @@ def _take_more(uid, p):
         return "saved"
     if not accepts(kind) or (kind == "licence" and not cdl.enabled()) or (kind in ("hos", "hours") and db.setting("hos_enabled") != "1"):
         return "off"
+    if kind == "work":
+        return _take_work(uid, p)
     if kind == "licence":
         cdl.linked_act(uid, p)
     elif kind == "medical":
@@ -447,6 +496,43 @@ def _take_more(uid, p):
         elif last is None or last <= gm + 5:                # nothing newer in this logbook
             compliance.set_status(uid, p["status"], max(gm, last or gm), f"Set in {p['company']}", p["game"])
             HUB.tracker(uid).hos.status = None
+    return "saved"
+
+
+def _take_work(uid, p):
+    """A work order from another company, on a truck this company has too. Finished there: it's done here at no charge."""
+    from . import maint_plans, maint_schedule
+    tid = _find_truck(p["truck"])
+    if not tid or db.val("SELECT COALESCE(quick_job,0) FROM trucks WHERE id=?", (tid,)) or not _drives(uid, tid):
+        return "off"
+    new, now = p["status"], time.time()
+    with maint_plans.lock:
+        rows = db.q("SELECT * FROM work_orders WHERE truck_id=? ORDER BY id DESC", (tid,))
+        w = next((r for r in rows if set(r["link_refs"].split(",")) & set(p["refs"])), None)
+        if not w and new != "cancelled":            # both made one for the same work, such as two plans: they become one
+            w = next((r for r in reversed(rows) if r["status"] in ("open", "in_progress") and r["link_from"] != p["company"] and r["job_type"] == p["job_type"]
+                      and (p["job_type"] != "other" or r["kind"].strip().lower() == p["work"].lower())), None)
+        fresh = not w
+        if fresh:
+            if new == "cancelled":
+                return "saved"
+            wid = db.insert("work_orders", truck_id=tid, job_type=p["job_type"], kind=p["work"], due_odometer=p["due_odometer"], due_date=p["due_date"],
+                            notes=p["notes"], created_at=p["at"], link_refs=",".join(p["refs"]), link_from=p["company"])
+            w = db.one("SELECT * FROM work_orders WHERE id=?", (wid,))
+        else:
+            mine = [r for r in w["link_refs"].split(",") if r]
+            db.update("work_orders", w["id"], link_refs=",".join((mine + [r for r in p["refs"] if r not in mine])[:REFS]))
+        name = db.one("SELECT brand, model FROM trucks WHERE id=?", (tid,))
+        name = f"{name['brand']} {name['model']}".strip()
+        if new == "done" and w["status"] != "done":
+            maint_schedule.done_elsewhere(w, p["company"], p["odometer"], p["failed"], p["at"], uid)
+            db.notify_staff(f"{p['company']} finished a work order on your {name}: {w['kind']}. You pay nothing.", "/maintenance/workorders")
+        elif new == "in_progress" and w["status"] == "open":
+            maint_schedule.begin(w["id"], min(now, p["at"]))
+        elif new == "cancelled" and w["status"] in ("open", "in_progress") and not w["plan_id"]:       # a plan here still wants it done
+            maint_schedule.cancel_work_order(w["id"], tell=False)
+        if fresh and new in ("open", "in_progress"):
+            db.notify_staff(f"New work order from {p['company']} for your {name}: {p['work']}.", "/maintenance/workorders")
     return "saved"
 
 
@@ -702,7 +788,7 @@ def status(uid, kind="dvir"):
     joined = relay.load()["joined"]
     if not joined:
         return None
-    wait = {r["link_id"]: r["note"] for r in db.q("SELECT link_id, MAX(note) note FROM link_reports WHERE side='send' GROUP BY link_id")}
+    wait = {r["link_id"]: r["note"] for r in db.q("SELECT link_id, MAX(note) note FROM link_reports WHERE side='send' AND payload NOT LIKE ? GROUP BY link_id", ('%"kind": "work"%',))}
     return [{"company": e.get("company") or "", "waiting": e["link_id"] in wait, "note": wait.get(e["link_id"], "")} for e in joined]
 
 

@@ -363,6 +363,7 @@ GUIDES = {
         "Schedule shows what each truck and trailer needs next, by distance and by date: its service, or a work order that is due sooner. Overdue ones come first, and trailers are only due by date.",
         ("admin", "Plans makes work orders by itself: say what repeats, for which trucks or trailers and how often. You're told when one is made and again if it goes overdue. Cancelling a plan's work order skips that round."),
         ("admin", "Create a work order for a job on a truck or trailer, with a due odometer, a due date or both. Start it when it goes in and press Done when it's finished."),
+        "If a driver's companies are connected with a join code and both have the truck, its work orders show in both. The company that presses Done pays, and the other sees it as done at no charge.",
         ("admin", "Done pays for it from the company account and adds it to the maintenance history. A truck's service also restarts its service countdown, and insurance and warranty pay their part of a truck's repair."),
         ("admin", "Each type costs its price in Settings > Economy, and a repair the truck's or trailer's wear. A trailer needs hooking up in the game once before it can have a repair. For something else, type the cost before pressing Done."),
         "Downtime counts from when a work order is started until it's done or cancelled.",

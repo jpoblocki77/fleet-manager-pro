@@ -38488,5 +38488,26 @@
 ],
 "§External contracts": [
 "static/js"
+],
+"From {0}": [
+"maintenance.html"
+],
+"Done and paid for in {0}": [
+"maintenance.html"
+],
+"Share work orders on trucks both companies have": [
+"settings.html"
+],
+"Matched by plate, for trucks the driver uses here. The company that finishes the work pays, and it counts as done in the other at no charge. Trailers aren't shared.": [
+"settings.html"
+],
+"If a driver's companies are connected with a join code and both have the truck, its work orders show in both. The company that presses Done pays, and the other sees it as done at no charge.": [
+"howto.py"
+],
+"New work order from {0} for your {1}: {2}.": [
+"linked.py"
+],
+"{0} finished a work order on your {1}: {2}. You pay nothing.": [
+"linked.py"
 ]
 }
