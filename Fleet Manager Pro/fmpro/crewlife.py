@@ -74,7 +74,8 @@ def trouble(d, truck, load, start, hours):
         out.update(cost=float(round(rng.uniform(120, 350), -1)))
     else:
         out.update(damage=round(rng.uniform(.04, .2), 2))
-    return out
+    from . import buildings
+    return {} if buildings.spared(truck, load, out) else out      # the bay or the gate at their terminal
 
 
 def happen(t):
@@ -191,6 +192,8 @@ def reasons(d, since):
         out.append((-5, "No truck"))
     else:
         out.append({0: (-6, "No days off"), 2: (4, "Two days off a week")}.get(rest_days(), (0, "")))
+        from . import buildings
+        out.append((buildings.mood(d["truck_id"]), "A driver lounge at their terminal"))
     bad = db.val("SELECT COUNT(*) FROM crew_trips WHERE crew_id=? AND happened=1 AND trouble_at>=?", (d["id"], since), 0)
     out.append((-min(3, bad), "Trouble on the road") if bad else (0, ""))
     return [(n, why) for n, why in out if n]
@@ -293,7 +296,7 @@ def process(now):
                 _tell(f"🙂 {d['name']} feels better about the job and stays.", "success")
         elif not d["notice_at"]:
             db.update("crew", d["id"], notice_at=now)
-            why = [w.lower() for w in feel(d)[1]]
+            why = [w.lower() for n, w in sorted(reasons(d, time.time() - WEEK)) if n < 0]
             _tell(f"🙁 {d['name']} wants to leave{': ' + ', '.join(why) if why else ''}. Give them a raise on the Crew page, or they're gone in a week.", "warn")
         elif now >= d["notice_at"] + WEEK:
             _gone(d, now, f"🚪 {d['name']} quit.")

@@ -100,8 +100,9 @@ def job_xp(job):
         mult += 0.25
     if job.get("contract_id"):
         mult += 0.2
-    from . import family
-    return int(base * mult * (1 + family.xp_pct(job.get("user_id")) / 100))      # a dog or a cat along for the ride
+    from . import buildings, family
+    # a dog or a cat along for the ride, and the lounge at their home terminal
+    return int(base * mult * (1 + family.xp_pct(job.get("user_id")) / 100) * (1 + buildings.xp_share(job.get("user_id"))))
 
 
 def _growth_bonuses(job):
@@ -197,6 +198,11 @@ def settle_job(job_id):
     db.update("jobs", job_id, fuel_cost=fuel_cost, driver_pay=driver_pay, profit=round(profit, 2),
               score=score, xp=xp)
     add_xp(job["user_id"], xp, f"job #{job_id}", key=load_key(job))
+    try:
+        from . import buildings
+        buildings.on_xp(job, xp)
+    except Exception:  # noqa: BLE001  # never stop a delivery being paid
+        logging.getLogger(__name__).exception("lounge XP failed for job #%s", job_id)
     check_achievements(job["user_id"])
     try:
         from . import streaks

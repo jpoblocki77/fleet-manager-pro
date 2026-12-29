@@ -10599,7 +10599,7 @@ def main():
           "moving money to investments and the reserve isn't income or a cost")
     from fmpro import savemoney as smv_
     check(all(k_ in smv_.KEPT for k_ in ("training", "marketing", "fuel savings", "investment", "reserve"))
-          and "driver bonus" not in smv_.KEPT, "growth spending is kept on top of a linked save")
+          and "driver bonus" in smv_.STAFF, "growth spending is kept on top of a linked save")
 
     for pg_ in ("/training", "/marketing", "/upgrades", "/fuel-contracts", "/perks", "/investments"):
         r_ = c.get(pg_)

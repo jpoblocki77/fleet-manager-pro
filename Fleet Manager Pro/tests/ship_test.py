@@ -2,6 +2,7 @@
 Everything happens in a temp folder: GitHub is a bare repo there, gh, the build and the installer are pretend ones.
 
     python tests\\ship_test.py"""
+import glob
 import importlib.util
 import io
 import json
@@ -76,6 +77,24 @@ git(MAIN, "push", "-q", "origin", "HEAD:main")
 git(TMP, "clone", "-q", GITHUB, DEV)
 for f in ("Ship Update.py", "release_notes.py", "rename_folder.py"):
     shutil.copy(os.path.join(ROOT, f), DEV)
+MAKER = "Make Prompt Codex.py"
+shutil.copy(next(p for p in (os.path.join(os.path.dirname(ROOT), MAKER), *glob.glob(os.path.join(ROOT, "Fleet Manager Pro RC *", MAKER)))
+                 if os.path.isfile(p)), os.path.dirname(DEV))
+CODEX = "Fleet Manager Pro - Prompt Codex.md"
+TALK = os.path.join(TMP, "home", ".claude", "projects", "D--Fleet-Manager-Pro")
+
+
+def typed(name, *prompts):
+    """A transcript with these (time, text) prompts."""
+    put(TALK, name, "".join(json.dumps({"type": "user", "timestamp": t, "cwd": "D:/x", "message": {"content": text}}) + "\n" for t, text in prompts))
+
+
+def codex(folder=None):
+    with open(os.path.join(folder or os.path.dirname(DEV), CODEX), encoding="utf-8") as fh:
+        return fh.read()
+
+
+typed("a.jsonl", ("2026-11-07T18:00:00Z", "first prompt"), ("2026-11-08T18:00:00Z", "```\n## Friday 01 January 2027\n```"))
 put(DEV, "Fleet Manager License Host/host_key.json", "SECRET")            # private files that must never leave this PC
 put(DEV, "Buyer Builds (PRIVATE).csv", "SECRET")
 
@@ -97,6 +116,9 @@ def zipped(path, **files):
 def fake_run(cmd, cwd):
     """The build, the installer and publish_update.py."""
     ran.append(os.path.basename(cmd[1]))
+    if ran[-1] == MAKER:                               # the real one, on made-up transcripts
+        home = os.path.join(TMP, "home")
+        return subprocess.run(cmd, cwd=cwd, env=dict(os.environ, USERPROFILE=home, HOME=home), capture_output=True).returncode
     beta = "--beta" in cmd
     if cmd[1] == ship.BUILD_SCRIPT:
         zipped(os.path.join(ship.BUILD_OUTPUT, ship.BETA_ZIP if beta else ship.PUBLIC_ZIP), Fleet__VERSION=ship.version())
@@ -173,6 +195,8 @@ try:
     with zipfile.ZipFile(os.path.join(ship.WEBSITE, "Website.zip")) as z:
         check(sorted(z.namelist()) == ["faq.html", "guides/new.pdf"] and z.read("faq.html") == b"new", "a beta rebuilds Website.zip from the website's pages")
     shutil.rmtree(ship.WEBSITE)
+    was = codex()
+    check(ran[-1] == MAKER and "first prompt" in was and "- 2 entries" in was, "and makes the prompt codex")
     note = f"Fleet Manager License Host/updates/{BETA}/notes-1.0.1.txt"
     check(code == 0 and "Café: added" in (on_github(note) or ""), "shipping a beta puts its notes on GitHub")
     check(sent(before) == sorted([note, VER]) and on_github(VER) == "1.0.1\n", "with the version number and nothing else")
@@ -192,6 +216,7 @@ try:
     git(MAIN, "commit", "-q", "-m", "own work")
     mine = git(MAIN, "rev-parse", "HEAD")
     out, code = go("--beta", "--yes", "--notes", "Speed: faster")
+    check(codex() == was, "nothing typed since: the codex stays the same")
     check(code == 0 and sent(now) == [note.replace("1.0.1", "1.0.2")], "only the notes are sent, not the unpushed work or a version number without its source")
     check(git(MAIN, "rev-parse", "HEAD") == mine and "git merge origin/main" in out, "a project folder with its own commits is left alone, with a hint")
     git(MAIN, "merge", "-q", "--no-edit", "origin/main")
@@ -209,6 +234,8 @@ try:
     git(MAIN, "commit", "-q", "-m", "feature")
     git(MAIN, "push", "-q", "origin", "HEAD:main")
     before = tip()
+    os.remove(os.path.join(TALK, "a.jsonl"))           # Claude Code deletes old transcripts
+    typed("b.jsonl", ("2026-11-08T18:00:20Z", "same minute"), ("2026-12-01T18:00:00Z", "ship it"), ("2026-12-01T18:01:00Z", "[SYSTEM NOTIFICATION - x"))
     long = "\n".join(["New map: every city"] + [f"Point {i}: {'words ' * 12}" for i in range(40)])
     out, code = go("--yes", "--notes", long)
     r = releases.get("v1.1.0", {})
@@ -223,12 +250,20 @@ try:
     out, code = go("--notes-only", "--yes")
     check(code == 0 and tip() == now and not ran and ("release", "create", "v1.1.0") not in calls and len(releases) == 1, "doing it again updates the same release")
 
+    new = codex()
+    check(was[was.index("\n## "):].rstrip() in new and "- 4 entries" in new and new.index("### 3.") < new.index("same minute") < new.index("### 4.")
+          and "SYSTEM" not in new, "a public version adds the new prompts to the codex and keeps the old ones, though their transcript is gone")
+
     print("When something goes wrong")
+    put(os.path.dirname(DEV), CODEX, new.replace("### 2.", "### 7."))
+    typed("c.jsonl", ("2026-12-02T18:00:00Z", "later"))
     put(DEV, VER, "1.1.1\n")
     real_ready, rn.ready = rn.ready, lambda *a, **k: []
     gh_down[0] = True
     out, code = go("--yes", "--notes", "Fix: one")
     check(code == 1 and "1 of 1 channels published" in out and "can't be reached" in out and "--notes-only" in out, "GitHub down: the version still ships, and it says how to publish the notes later")
+    check("[6] Prompt codex" in out and "NOT updated" in out and codex() == new.replace("### 2.", "### 7."), "a damaged codex is left alone, and it says so")
+    put(os.path.dirname(DEV), CODEX, new)
     gh_down[0] = False
     out, code = go("--notes-only", "--yes")
     check(code == 0 and "v1.1.1" in releases, "which then works")
@@ -309,6 +344,7 @@ try:
     check(ship.BUILD_OUTPUT == os.path.join(NEW, "Build Output"), "and what comes after uses the new name")
     files = git(MAIN, "ls-files", "-s")
     check(RC1 not in files and f"{RC2}/Notes.txt" in files and "160000" in files, "git follows the new name, the Development link too")
+    check("later" in codex(NEW) and CODEX not in files, "the codex moves along with the newest prompts, and isn't put into git")
     check(git(MAIN, "show", f"HEAD:{RC2}/Notes.txt") == "one" and "Notes.txt" in git(MAIN, "diff", "--name-only"), "a change that wasn't committed stays that way")
     check("key.txt" not in git(MAIN, "status", "--short", "-uall") + files, "and the private folder stays out of git")
     check(rename.rename("1.2.0", os.path.join(NEW, "Development")) == (NEW, NEW), "the same version again changes nothing")
@@ -327,7 +363,7 @@ try:
     rn2.ready = real
     check(code == 0 and os.path.isdir(os.path.join(MAIN, "Fleet Manager Pro RC 1.3.0-beta")) and "RC 1.3.0-beta" in out.split("=====")[-1], "a public version renames it too, and its last lines give the new path")
     everything = git(GITHUB, "log", "--all", "--name-only", "--format=")
-    check("host_key" not in everything and "PRIVATE" not in everything, "no private file was ever sent")
+    check("host_key" not in everything and "PRIVATE" not in everything and "Codex" not in everything, "no private file was ever sent, the codex neither")
 finally:
     def writable(fn, path, _e):
         os.chmod(path, 0o700)

@@ -34,7 +34,7 @@ def events(a, b):
     for a pay day that doesn't touch the balance), "kind", "note", "link", "late", "hand" (it isn't taken by itself: "now" or "later"), "key" (the same for every payment of one bill), "loan"
     (the id of a loan whose next instalment this is)}]. Payments already overdue
     before a are put on a, marked late: they come out at the next run."""
-    from . import cashflow, crew, insurance, invoices, shop, taxes, terminals, upgrades
+    from . import buildings, cashflow, crew, insurance, invoices, shop, taxes, terminals, upgrades
     out = []
 
     def add(t, name, amount, kind, note="", link="", hand=False, loan=None, key=None):
@@ -79,7 +79,7 @@ def events(a, b):
             add(due, "Garage upkeep", -upkeep, "garage", f"{n_garages} garage{'s' if n_garages != 1 else ''}", "/fleet#garages")
             due += WEEK
     for due, t, rent in terminals.rent_due(a, b):
-        add(due, f"Terminal rent · {t['name']}", -rent, "terminal", f"{t['slots']} parking slots" + (" and a garage" if t["garage"] else ""),
+        add(due, f"Terminal rent · {t['name']}", -rent, "terminal", f"{t['slots']} parking slots" + (" and a garage" if t["garage"] else "") + (", with its buildings" if buildings.upkeep(t["id"]) else ""),
             f"/terminals/{t['id']}")
     for due, d, wage in crew.wages_due(a, b):
         add(due, f"Crew wages · {d['name']}", -wage, "wages", "a week", "/crew", key="crew")

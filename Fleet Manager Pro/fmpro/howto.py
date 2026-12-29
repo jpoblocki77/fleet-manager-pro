@@ -569,7 +569,8 @@ GUIDES = {
     "terminal": [
         "One terminal: the trucks and drivers based there, its recent loads and how each of its last 12 months went.",
         "A load counts for the terminal its truck (or driver) was based at when it was delivered, even if they move later.",
-        "Its branch manager can ask here for a garage, or for a truck to move to or from the terminal. Nothing happens until the Owner or a Manager approves.",
+        "With Terminal upgrades on, Buildings shows what it has, what the next level does and costs, and what each one brought in. The more levels, the higher its rank: Yard, Depot, Branch, Hub.",
+        "Its branch manager can ask here for a garage or a building, or for a truck to move to or from the terminal. Nothing happens until the Owner or a Manager approves.",
         ("admin", "At the bottom, change its name, slots, branch manager and monthly targets, add a garage, or close it."),
         "Money is shown to the Owner, Managers, anyone allowed to see company money, and the terminal's own branch manager.",
         "After two full months in a row at a loss, its branch manager and the Owner get one message about it.",
@@ -583,6 +584,7 @@ GUIDES = {
         ("admin", "Suggested cities lists where you deliver most without a terminal, with the bonus one would have earned against its rent. Fill in puts the city in the form."),
         ("admin", "Requests from branch managers wait at the top. Approving pays and does it at once, at today's cost and only if there's still money and a free slot."),
         ("admin", "Add a garage to a terminal so its trucks spend less time in the repair shop and use fewer parts kits, set monthly targets on its page, and transfer trucks between terminals for a fee."),
+        ("owner", "Turn on Terminal upgrades in Settings > Recruitment to build a fuel island, a driver lounge, a truck wash, a sales office and a security gate at a terminal."),
     ],
     "tenders": [
         "Shippers put a lane out to tender: a number of loads between two cities over some weeks. Bidding stays open for 3 days.",

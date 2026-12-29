@@ -18,7 +18,7 @@ import math
 import random
 import time
 
-from . import bank, crewlife, db
+from . import bank, buildings, crewlife, db
 
 log = logging.getLogger("fmpro.crew")
 SCHEMA = """
@@ -45,7 +45,7 @@ STEPS = 500                                                # trips caught up for
 def init():
     c = db.conn()
     c.executescript(SCHEMA)
-    for table, cols in (("crew_trips", {"contract_id": "INTEGER", "tons": "REAL NOT NULL DEFAULT 0", "empty_km": "REAL NOT NULL DEFAULT 0"}),
+    for table, cols in (("crew_trips", {"contract_id": "INTEGER", "tons": "REAL NOT NULL DEFAULT 0", "empty_km": "REAL NOT NULL DEFAULT 0", "fuel_saved": "REAL NOT NULL DEFAULT 0"}),
                         ("trucks", {"crew_km": "REAL DEFAULT 0", "crew_wear": "REAL DEFAULT 0"}),
                         ("crew", {"at_key": "TEXT NOT NULL DEFAULT ''", "at_name": "TEXT NOT NULL DEFAULT ''", "free_at": "REAL NOT NULL DEFAULT 0", "wait": "TEXT NOT NULL DEFAULT ''"})):
         have = {r[1] for r in c.execute(f"PRAGMA table_info({table})")}
@@ -176,6 +176,7 @@ def _arrive(t):
         if t["pay"]:
             economy.post("crew freight", t["pay"], what)
         economy.post("crew fuel", -t["fuel"], what)
+        buildings.crew_saved(t)
         _onto(t["truck_id"], t["km"], t["wear"])
         if t["contract_id"]:
             crewloads.arrived(t)
@@ -203,6 +204,7 @@ def stop(d, now=None):
         db.update("crew_trips", t["id"], status="dropped", done_at=now, pay=0, fuel=fuel, km=km, **crewlife.untold(t))
         economy.post("crew fuel", -fuel, f"{t['name']}: gave back {t['cargo']} to {t['dst']}")
         _onto(t["truck_id"], km, t["wear"] * done)
+        buildings.crew_saved(t, done)
         db.update("crew", d["id"], at_key="", at_name="")
         crewlife.begin(d["id"], now)
         if t["contract_id"]:
@@ -257,6 +259,7 @@ def _drive(cid, now, w):
             if not load:
                 db.update("crew", cid, free_at=now, wait=why or "none")      # no loads for the time it stood still
                 return
+            load["fuel"], load["fuel_saved"] = buildings.crew_fuel(truck["game"] or "ats", load["src"], load["fuel"])
             start, takes = max(d["free_at"] or now, given), hours(load["km"])
             db.insert("crew_trips", crew_id=cid, name=d["name"], truck_id=d["truck_id"], game=truck["game"] or "ats", started_at=start,
                       arrive_at=start + takes * HOUR, **load, **crewlife.trouble(d, truck, load, start, takes))

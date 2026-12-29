@@ -38509,5 +38509,227 @@
 ],
 "{0} finished a work order on your {1}: {2}. You pay nothing.": [
 "linked.py"
+],
+"Close {0}? Its trucks and drivers lose their home terminal, and its buildings are gone. Rent already paid isn't returned.": [
+"terminals"
+],
+". Every level counts as one, and so does the garage.": [
+"terminals"
+],
+"@Branch": [
+"terminals"
+],
+"@Depot": [
+"terminals"
+],
+"@Hub": [
+"terminals"
+],
+"@Yard": [
+"terminals"
+],
+"A level is paid once, then {0}% of what it cost is added to the rent every month, from next month. Brought in counts from the day it was built.": [
+"terminals"
+],
+"Ask for it · {0}": [
+"terminals"
+],
+"Brought in": [
+"terminals"
+],
+"Build · {0}": [
+"terminals"
+],
+"Building upkeep a month (%)": [
+"terminals"
+],
+"Buildings": [
+"terminals"
+],
+"Driver lounge": [
+"terminals"
+],
+"Driver lounge, level 1 ({0})": [
+"terminals"
+],
+"Fuel island": [
+"terminals"
+],
+"Fuel island, level 1 ({0})": [
+"terminals"
+],
+"Fuel saved": [
+"terminals"
+],
+"Its branch manager can ask here for a garage or a building, or for a truck to move to or from the terminal. Nothing happens until the Owner or a Manager approves.": [
+"terminals"
+],
+"Level 2 costs twice this and level 3 three times. The same goes for the other buildings.": [
+"terminals"
+],
+"Of what the terminal's buildings cost. Added to its rent.": [
+"terminals"
+],
+"Ranks:": [
+"terminals"
+],
+"Sales office": [
+"terminals"
+],
+"Sales office, level 1 ({0})": [
+"terminals"
+],
+"Security gate": [
+"terminals"
+],
+"Security gate, level 1 ({0})": [
+"terminals"
+],
+"Terminal buildings": [
+"terminals"
+],
+"The buildings here add {0} a month to the rent.": [
+"terminals"
+],
+"Truck wash and inspection bay": [
+"terminals"
+],
+"Truck wash and inspection bay, level 1 ({0})": [
+"terminals"
+],
+"Trucks based here spend {0}% less time in the repair shop and use {1}% fewer parts kits": [
+"terminals"
+],
+"Turn on Terminal upgrades in Settings > Recruitment to build a fuel island, a driver lounge, a truck wash, a sales office and a security gate at a terminal.": [
+"terminals"
+],
+"With Terminal upgrades on, Buildings shows what it has, what the next level does and costs, and what each one brought in. The more levels, the higher its rank: Yard, Depot, Branch, Hub.": [
+"terminals"
+],
+"asked": [
+"terminals"
+],
+"this month (in the net)": [
+"terminals"
+],
+"{0} XP": [
+"terminals"
+],
+"{0} breakdown{1} avoided": [
+"terminals"
+],
+"{0} loss{1} avoided": [
+"terminals"
+],
+"{0} more level{1} for the next rank.": [
+"terminals"
+],
+"{0} shop hours this month": [
+"terminals"
+],
+"{0}, level {1}, for {2}? It adds {3} a month to the rent.": [
+"terminals"
+],
+"§Build": [
+"terminals"
+],
+"§Build a fuel island, a driver lounge, a truck wash, a sales office and a security gate at a terminal, in three levels each. When you turn this off, they do nothing and cost nothing.": [
+"terminals"
+],
+"§Level 1": [
+"terminals"
+],
+"§Next level": [
+"terminals"
+],
+"§Terminal upgrades": [
+"terminals"
+],
+"§Upgrade": [
+"terminals"
+],
+"⛽ The fuel island saved": [
+"terminals"
+],
+"🏗️ {0} has a level {1} {2} now.": [
+"terminals"
+],
+"🔧 Garage": [
+"terminals"
+],
+"fuel island": [
+"terminals"
+],
+"driver lounge": [
+"terminals"
+],
+"truck wash and inspection bay": [
+"terminals"
+],
+"sales office": [
+"terminals"
+],
+"security gate": [
+"terminals"
+],
+"{0}% cheaper fuel for company trucks that fill up in this city, and for crew loads that leave from here": [
+"terminals"
+],
+"{0}% more XP on loads for members based here, and a better mood for the crew": [
+"terminals"
+],
+"{0}% fewer breakdowns for crew trucks based here": [
+"terminals"
+],
+"{0}% of the load's pay on top of the terminal bonus, for loads that start or end in this city": [
+"terminals"
+],
+"{0}% fewer damaged crew loads and cargo thefts, for loads that leave from here": [
+"terminals"
+],
+"{0} already has the best {1}.": [
+"terminals"
+],
+"{0} already has a level {1} {2}.": [
+"terminals"
+],
+"A level {0} {1} costs {2}, more than the company has.": [
+"terminals"
+],
+"{0} has a level {1} {2} now. It adds {3} a month to the rent.": [
+"terminals"
+],
+"Terminal upgrades are off in Settings.": [
+"terminals"
+],
+"Pick a building.": [
+"terminals"
+],
+"Ask for a garage, a building or a truck transfer.": [
+"terminals"
+],
+"A driver lounge at their terminal": [
+"terminals"
+],
+"{0}, level {1}, at {2}": [
+"terminals"
+],
+"a level {0} {1} at {2}": [
+"terminals"
+],
+"Fuel island at {0}: {1}": [
+"terminals"
+],
+"{0} parking slots, with its buildings": [
+"terminals"
+],
+"{0} parking slots and a garage, with its buildings": [
+"terminals"
+],
+"terminal building": [
+"terminals"
+],
+"terminal upkeep": [
+"terminals"
 ]
 }

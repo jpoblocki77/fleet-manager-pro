@@ -599,6 +599,7 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
   </section>
   <section class="eco-group" id="rec-terminals"><h2>Terminals and garages</h2>
   {{ check('terminals_on', 'Regional terminals', "Rent yards in cities. Trucks and drivers get a home terminal, each terminal has its own profit and loss, and loads that start or end at a terminal earn a bonus.") }}
+  {{ check('terminal_buildings_on', 'Terminal upgrades', "Build a fuel island, a driver lounge, a truck wash, a sales office and a security gate at a terminal, in three levels each. When you turn this off, they do nothing and cost nothing.") }}
   <div class="fields">
     <div class="field"><label>Terminal opening fee ({{ S.currency or '$' }})</label><input name="terminal_open_fee" type="number" min="0" step="100" value="{{ S.terminal_open_fee }}"></div>
     <div class="field"><label>Rent per parking slot a month ({{ S.currency or '$' }})</label><input name="terminal_rent_per_slot" type="number" min="0" step="10" value="{{ S.terminal_rent_per_slot }}"></div>
@@ -609,6 +610,12 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
     <div class="field"><label>Garage upkeep a month ({{ S.currency or '$' }})</label><input name="terminal_garage_upkeep" type="number" min="0" step="10" value="{{ S.terminal_garage_upkeep }}"><div class="hint">Added to that terminal's rent.</div></div>
     <div class="field"><label>Garage: shorter shop repairs (%)</label><input name="terminal_garage_pct" type="number" min="0" max="90" step="1" value="{{ S.terminal_garage_pct }}"><div class="hint">For trucks based at a terminal with a garage.</div></div>
     <div class="field"><label>Garage: fewer parts kits (%)</label><input name="terminal_garage_parts_pct" type="number" min="0" max="50" step="1" value="{{ S.terminal_garage_parts_pct }}"><div class="hint">A shop repair on those trucks uses this many % fewer kits.</div></div>
+    <div class="field"><label>Fuel island, level 1 ({{ S.currency or '$' }})</label><input name="terminal_fuel_price" type="number" min="0" step="100" value="{{ S.terminal_fuel_price }}"><div class="hint">Level 2 costs twice this and level 3 three times. The same goes for the other buildings.</div></div>
+    <div class="field"><label>Driver lounge, level 1 ({{ S.currency or '$' }})</label><input name="terminal_lounge_price" type="number" min="0" step="100" value="{{ S.terminal_lounge_price }}"></div>
+    <div class="field"><label>Truck wash and inspection bay, level 1 ({{ S.currency or '$' }})</label><input name="terminal_wash_price" type="number" min="0" step="100" value="{{ S.terminal_wash_price }}"></div>
+    <div class="field"><label>Sales office, level 1 ({{ S.currency or '$' }})</label><input name="terminal_sales_price" type="number" min="0" step="100" value="{{ S.terminal_sales_price }}"></div>
+    <div class="field"><label>Security gate, level 1 ({{ S.currency or '$' }})</label><input name="terminal_gate_price" type="number" min="0" step="100" value="{{ S.terminal_gate_price }}"></div>
+    <div class="field"><label>Building upkeep a month (%)</label><input name="terminal_building_upkeep" type="number" min="0" max="100" step="0.5" value="{{ S.terminal_building_upkeep }}"><div class="hint">Of what the terminal's buildings cost. Added to its rent.</div></div>
   </div>
   </section>
   <section class="eco-group" id="rec-registration"><h2>Registration and permits</h2>

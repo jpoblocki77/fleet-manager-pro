@@ -118,7 +118,7 @@ def watch(tr, v, now, a=None):
         st.setdefault("still", now)
         if "theft" not in done and not st.get("rolled") and now - st["still"] >= db.setting_f("theft_stop_min", 15) * 60:
             st["rolled"] = True
-            if _rng.random() < _pct("theft_chance_pct", 3):
+            if _rng.random() < _pct("theft_chance_pct", 3) and not _guarded(tr.job_id, v):
                 done.add("theft")
                 theft(tr.user_id, v, tr.job_id, tr.truck_id)
     else:
@@ -171,14 +171,27 @@ def weigh(uid, v, job_id=None, truck_id=None):
     return _record("weigh", uid, job_id, truck_id, v, result, fine, 0, detail)
 
 
+def _loss(v, job_id):
+    value = v.get("job_income") or 0
+    if not value and job_id:
+        value = db.val("SELECT income FROM jobs WHERE id=?", (job_id,), 0) or 0
+    return round(max(float(value), 2000.0) * _pct("theft_loss_pct", 25), 2)
+
+
+def _guarded(job_id, v):
+    from . import buildings
+    try:
+        return buildings.guarded(job_id, _loss(v, job_id))      # the security gate where the load came from
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).exception("security gate")
+        return False
+
+
 def theft(uid, v, job_id=None, truck_id=None):
     """Part of the load is stolen while parked. The company's insurance (if any) pays part of it."""
     from . import economy, insurance
     game = v.get("game", "ats")
-    value = v.get("job_income") or 0
-    if not value and job_id:
-        value = db.val("SELECT income FROM jobs WHERE id=?", (job_id,), 0) or 0
-    loss = round(max(float(value), 2000.0) * _pct("theft_loss_pct", 25), 2)
+    loss = _loss(v, job_id)
     pays, covered = insurance.claim(game, loss) if insurance.active(game) else (loss, 0.0)
     economy.post("cargo theft", -pays, f"Cargo stolen from a parked truck ({economy.user_name(uid)})", job_id=job_id)
     cur = db.setting("currency", "$")

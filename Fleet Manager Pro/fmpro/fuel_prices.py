@@ -174,7 +174,7 @@ def book(uid, kind, litres, game, x, z, job_id=None, from_pct=None, to_pct=None,
         price = adblue()
     now, cost, litres = time.time(), round(litres * price, 2), round(litres, 1)
     before = card_spent(uid, now) if card_limit() else 0.0
-    undo = {"ledger": [], "job_events": [], "upgrade_savings": [], "contracts": []}
+    undo = {"ledger": [], "job_events": [], "upgrade_savings": [], "terminal_gains": [], "contracts": []}
     led = undo["ledger"]
     fill_id = db.insert("fuel_fills", user_id=uid, t=now, game=game, kind=kind, litres=litres, price=price, cost=cost,
                         place=place, from_pct=from_pct, to_pct=to_pct, job_id=job_id, game_t=game_t)
@@ -202,7 +202,10 @@ def book(uid, kind, litres, game, x, z, job_id=None, from_pct=None, to_pct=None,
             led.append(economy.post("fuel card", -over, note, account="driver", user_id=uid, job_id=job_id))
             db.notify(uid, f"Your fuel card limit is used up for this week: {db.setting('currency', '$')}{over:,.2f} of that fill-up came out of your bank account.", "/fuel")
         upgrades.on_fill(uid, kind, litres, price, cost, game, now, job_id=job_id, undo=undo)   # eco-driving, routing, aero, APU
-    for k in ("ledger", "job_events", "upgrade_savings"):
+        if kind == "fuel":
+            from . import buildings
+            buildings.on_fill(uid, litres, card_cost - over, game, x, z, now, job_id=job_id, undo=undo)      # the terminal's fuel island
+    for k in ("ledger", "job_events", "upgrade_savings", "terminal_gains"):
         undo[k] = [i for i in undo[k] if i]
     db.update("fuel_fills", fill_id, undo=json.dumps(undo))
     log.info("driver #%s: %s %.1f L x %.4f = %.2f (%s)", uid, LABEL[kind], litres, price, cost, place or "company price")
@@ -233,7 +236,7 @@ def undo_fill(f, now=None):
     event and the contract litres it used."""
     now = now or time.time()
     u = json.loads(f["undo"] or "{}")
-    for table in ("ledger", "job_events", "upgrade_savings"):
+    for table in ("ledger", "job_events", "upgrade_savings", "terminal_gains"):
         for i in u.get(table, []):
             db.ex(f"DELETE FROM {table} WHERE id=?", (i,))  # nosec B608  # table names are fixed in the code
     for cid, take, s in u.get("contracts", []):

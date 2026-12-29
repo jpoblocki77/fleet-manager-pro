@@ -25,7 +25,7 @@ WARN_DAYS, MONTHS = 3, 6                                   # days before a bill 
 PAID_MINE = (("loan repayment", "", "Loan"), ("house", "mortgage", "Mortgage"), ("household", "", "Household bills"), ("hobby", "insurance and storage", "My Garage"),
              ("own truck", "insurance (", "Your own truck"), ("own truck", "lease payment", "Your own truck"), ("income tax", "", "Income tax"), ("card payment", "", "Credit card"))
 PAID_COMPANY = (("loan repayment", "", "Loan"), ("lease payment", "", "Truck lease"), ("trailer lease payment", "", "Trailer lease"), ("garage upkeep", "", "Garage upkeep"),
-                ("terminal rent", "", "Terminal rent"), ("insurance", "", "Truck insurance"), ("crew wages", "", "Crew wages"), ("mechanic wages", "", "Mechanics' wages"),
+                ("terminal rent", "", "Terminal rent"), ("terminal upkeep", "", "Terminal buildings"), ("insurance", "", "Truck insurance"), ("crew wages", "", "Crew wages"), ("mechanic wages", "", "Mechanics' wages"),
                 ("office costs", "", "Office upgrades"), ("corporate tax", "", "Company tax"), ("bankruptcy payment", "", "Bankruptcy plan"))
 
 

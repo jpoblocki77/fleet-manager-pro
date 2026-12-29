@@ -7,7 +7,7 @@ with income tax like the rest of the pay).
     the bonus was switched on get it.
   * Holiday bonus: an Admin pays every active driver the same amount at once.
 
-The company's side is "driver bonus" on the ledger, like driver pay.
+The company's side is "driver bonus" on the ledger. A linked save doesn't hand it back (savemoney.STAFF).
 """
 import logging
 import time

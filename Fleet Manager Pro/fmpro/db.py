@@ -306,6 +306,8 @@ DEFAULT_SETTINGS = {
     "terminals_on": "1", "terminal_rent_per_slot": "250", "terminal_open_fee": "20000", "terminal_bonus_pct": "5",  # terminals.py
     "terminal_garage_fee": "15000", "terminal_garage_upkeep": "500", "terminal_garage_pct": "25", "terminal_garage_parts_pct": "10",
     "terminal_transfer_cost": "1500", "terminal_win_xp": "250",  # terminals.py (branch offices 2.0)
+    "terminal_buildings_on": "0", "terminal_fuel_price": "3000", "terminal_lounge_price": "5000", "terminal_wash_price": "3000", "terminal_sales_price": "15000", "terminal_gate_price": "1000",
+    "terminal_building_upkeep": "3",                      # terminal upgrades (buildings.py)
     "tenders_on": "1", "tender_base_rate": "1.8", "tender_penalty": "1500",  # tenders.py
     "shop_on": "1", "mechanic_wage": "900", "shop_parts_price": "20", "shop_bulk1_qty": "50", "shop_bulk1_pct": "10", "shop_bulk2_qty": "100", "shop_bulk2_pct": "15", "shop_bulk3_qty": "250", "shop_bulk3_pct": "20", "mechanic_train_cost": "2500", "mechanic_train_days": "2", "shop_reorder_at": "0", "shop_reorder_qty": "50",  # shop.py
     "trailer_registration_fee": "300", "trailer_registration_fine": "400", "trailer_inspection_price": "75", "registration_block": "0", "registration_driver_pays": "1",
@@ -415,6 +417,8 @@ def init(path):
     c.execute("UPDATE settings SET value=? WHERE key='starting_balance'", (str(STARTING_CAPITAL),))   # locked
     # 2.1.22: from now on all of Fleet Manager Pro's own charges come out of a linked save (savemoney.SPENT), not older ones
     c.execute("INSERT OR IGNORE INTO settings(key, value) VALUES ('save_spend_from', ?)", (str(time.time()),))
+    # 2.2.66: the same for what terminals cost (savemoney.COSTS)
+    c.execute("INSERT OR IGNORE INTO settings(key, value) VALUES ('save_costs_from', ?)", (str(time.time()),))
     c.commit()
     backfill_map()
     backfill_deductions()

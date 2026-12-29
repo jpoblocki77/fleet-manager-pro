@@ -202,6 +202,8 @@ TABLES = {
     "tender_loads": (SKIP, {}),
     "tenders": (SKIP, {}),
     "terminal_bonuses": (SKIP, {}),
+    "terminal_buildings": (SKIP, {}),
+    "terminal_gains": (SKIP, {}),
     "terminal_rent": (SKIP, {}),
     "terminal_requests": (SKIP, {}),
     "terminal_winners": (SKIP, {}),

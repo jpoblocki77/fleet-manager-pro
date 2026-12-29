@@ -70,6 +70,8 @@ KEPT = ("maintenance", "repairs", "compliance fine", "inspection fine", "licence
         "share issue", "shareholder dividend", "stock options",
         # 2.2.12: money a load earns on top that the game never pays (they used to be undone at the next save)
         "hazard pay", "terminal bonus", "market premium",
+        # 2.2.66: terminal upgrades and their upkeep (buildings.py)
+        "terminal building", "terminal upkeep",
         # 2.2.16: the delivery reputation's bonus or penalty on every load
         "reputation bonus", "reputation penalty",
         # 2.2.44: bankruptcy: without these the next save would bring the debt back
@@ -85,6 +87,20 @@ DRIVER_KEPT = ("savings interest", "retirement growth", "retirement match", "hou
 # pairs), not driver pay (other drivers' loads aren't in the save either) and never entries made by hand.
 SPENT = ("garage upkeep", "insurance", "corporate tax", "fuel tax", "registration", "permits")
 DRIVER_SPENT = ("income tax", "household")
+# 2.2.66: more that only Fleet Manager Pro knows about and a save used to hand back (a tender's better rate: take away).
+# Counted only from the first start of that version (setting save_costs_from), so older costs aren't billed afterwards.
+# STAFF is what the company pays members on top of their loads, on their next payday.
+STAFF = ("profit share", "season bonus", "referral bonus", "driver bonus")
+COSTS = ("terminal fee", "terminal rent", "terminal garage", "terminal transfer", "mechanic wages", "mechanic training",
+         "shop parts", "tender penalty", "tender rate", "rival buyout", "home time", "per diem", "accident charge", *STAFF)
+# the same for a whole company bought from or sold to a player: the other company's name is in the category
+# (buyout_merge.merge, buyout._seller_progress)
+SALES = ("acquisition: %", "sold to %")
+# the same money on the member's pay slip, with the other extras the company pays (their company side is in KEPT). Not
+# load pay and overtime: the game paid the load itself. See staff_paid. Holiday, safety and sign-on bonuses ("driver bonus")
+# are in perk_paid instead: a holiday bonus can have any name.
+PAY_EXTRAS = ("Profit share %", "Season % bonus: %", "Referral bonus: %", "Fuel-efficiency bonus for %", "Safe-trip bonus, job #%",
+              "Paid time off: %", "Expense claim #%")
 DRIVER_ACCOUNTS = "('driver','savings','retirement')"
 # 2.2.12: money Fleet Manager Pro earns (every line above that adds money: broker premiums, contract bonuses, hazard
 # pay, insurance paid back, a driver's holiday bonus...) is never netted against its fees: it goes into the Fees
@@ -92,7 +108,7 @@ DRIVER_ACCOUNTS = "('driver','savings','retirement')"
 # the BACKPAY_DAYS before the company's save was linked never reached the game's bank: they're put in once too.
 EARNED = ("broker premium", "contract bonus", "customer bonus", "hazard pay", "terminal bonus", "market premium",
           "fuel savings", "fuel card", "fuel bonus", "safety rating", "safe trip bonus", "investment return", "cargo trading", "supply deals", "share trading", "crew freight",
-          "dividend", "cargo claim", "warranty", "shop repair credit", "reputation bonus", "green bonus")
+          "dividend", "cargo claim", "warranty", "shop repair credit", "reputation bonus", "green bonus", "tender rate")
 BACKPAY_DAYS = 30
 AUTO_MIN = 100      # the Fees Received slot is written by itself from this much (a smaller one could be mistaken)
 FEES_TITLE = "Fleet Manager Pro - Fees paid"     # the slot that takes those fees out of the game's bank
@@ -522,12 +538,13 @@ def linked_at(link):
     return t
 
 
-def spend_from():
-    """When SPENT and DRIVER_SPENT began to be kept on top of the save (the first run of 2.1.22 or later)."""
-    t = db.setting_f("save_spend_from", 0)
+def spend_from(name="save_spend_from"):
+    """When SPENT and DRIVER_SPENT began to be kept on top of the save (the first run of 2.1.22 or later); with
+    "save_costs_from", when COSTS did."""
+    t = db.setting_f(name, 0)
     if not t:
         t = time.time()
-        db.set_setting("save_spend_from", t)
+        db.set_setting(name, t)
     return t
 
 
@@ -536,17 +553,37 @@ def _cats(start, driver=False):
     old = KEPT + (DRIVER_KEPT if driver else ())
     new = SPENT + (DRIVER_SPENT if driver else ())
     sql = (f"((category IN ({','.join('?' * len(old))}) AND created_at>?) "
-           f"OR (category IN ({','.join('?' * len(new))}) AND created_at>?))")
-    return sql, (*old, start, *new, max(start, spend_from()))
+           f"OR (category IN ({','.join('?' * len(new))}) AND created_at>?) "
+           f"OR ((category IN ({','.join('?' * len(COSTS))}) OR {' OR '.join(['category LIKE ?'] * len(SALES))}) AND created_at>?))")
+    return sql, (*old, start, *new, max(start, spend_from()), *COSTS, *SALES, max(start, spend_from("save_costs_from")))
 
 
 def perks_paid(uid, start, cutoff=None):
-    """Bonuses Fleet Manager Pro paid the driver (holiday, safety, sign-on) on a payday after start: kept on top of
-    their own save and put into it by the Fees Received slot (the payday itself isn't, the game pays the loads)."""
+    """Bonuses Fleet Manager Pro paid the driver (holiday, safety, sign-on, and the PAY_EXTRAS) on a payday after start:
+    kept on top of their own save and put into it by the Fees Received slot (the payday itself isn't, the game pays the
+    loads)."""
     from .bank import last_payday
     cut = last_payday(time.time() if cutoff is None else cutoff)
-    return round(db.val("SELECT SUM(amount) FROM perk_paid WHERE user_id=? AND created_at>? AND created_at<=?",
-                        (uid, start, cut), 0.0) or 0.0, 2)
+    return round((db.val("SELECT SUM(amount) FROM perk_paid WHERE user_id=? AND created_at>? AND created_at<=?",
+                        (uid, start, cut), 0.0) or 0.0) + staff_paid(uid, start, cut), 2)
+
+
+def staff_paid(uid, start, cutoff=None):
+    """The PAY_EXTRAS a member earned after start (and since save_costs_from), up to cutoff, without what's in perk_paid."""
+    return round(db.val("SELECT SUM(amount) FROM ledger WHERE account='wages' AND user_id=? AND category='earnings' "  # nosec B608  # fixed text; every value is a ? parameter
+                        f"AND ({' OR '.join(['description LIKE ?'] * len(PAY_EXTRAS))}) AND created_at>? AND created_at<=? "
+                        "AND NOT EXISTS (SELECT 1 FROM perk_paid p WHERE p.user_id=ledger.user_id AND p.note=ledger.description)",
+                        (uid, *PAY_EXTRAS, max(start, spend_from("save_costs_from")), time.time() + 1 if cutoff is None else cutoff),
+                        0.0) or 0.0, 2)
+
+
+def staff_share(sh, start, cutoff=None):
+    """The extras and bonuses of the driver sharing the company's save (sh: shared_part): that money only moved from the company to
+    them, so the game's bank still has it, and it isn't a cost to keep on top of the save or to take out of it."""
+    start = max(start, sh[1], spend_from("save_costs_from"))
+    perks = db.val("SELECT SUM(amount) FROM perk_paid WHERE user_id=? AND created_at>? AND created_at<=?",
+                   (sh[0], start, time.time() + 1 if cutoff is None else cutoff), 0.0) or 0.0
+    return round(staff_paid(sh[0], start, cutoff) + perks, 2)
 
 
 def manual_since(link, start, cutoff):
@@ -566,7 +603,7 @@ def manual_since(link, start, cutoff):
     if sh:      # the driver sharing the save: all of My Bank is kept (loans, its fines...) except pay and the game's fines
         v = (v or 0.0) + (db.val(f"SELECT SUM(amount) FROM ledger WHERE account IN ('driver','savings','retirement') AND user_id=? AND category NOT IN "  # nosec B608  # fixed text; every value is a ? parameter
                                  f"({','.join('?' * len(FROM_GAME))}) AND created_at>? AND created_at<=?",
-                                 (sh[0], *FROM_GAME, max(start, sh[1]), cutoff), 0.0) or 0.0)
+                                 (sh[0], *FROM_GAME, max(start, sh[1]), cutoff), 0.0) or 0.0) + staff_share(sh, start, cutoff)
     return round((v or 0.0) + paid_into_save(link, start, cutoff), 2)
 
 
@@ -650,7 +687,7 @@ def fees_owed(link):
     if sh:
         cs, cp = _cats(max(start, sh[1]), driver=True)
         v = (v or 0.0) + (db.val(f"SELECT SUM(amount) FROM ledger WHERE account='driver' AND user_id=? AND COALESCE(manual,0)=0 AND {cs}",  # nosec B608  # fixed text; every value is a ? parameter
-                                 (sh[0], *cp), 0.0) or 0.0)
+                                 (sh[0], *cp), 0.0) or 0.0) + staff_share(sh, start)
     return round(-(v or 0.0) - paid_into_save(link, start) - backpay(link), 2)
 
 

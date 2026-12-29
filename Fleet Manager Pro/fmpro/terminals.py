@@ -10,7 +10,9 @@ branch of the month (its drivers get XP), trucks can be transferred between term
 manager can approve the jobs and expense claims of the drivers based at their terminal, even as a Driver.
 
 A branch manager can also ask for a garage or for a truck to move to or from their terminal. The Owner or a Manager
-approves or declines; money, parking slots and where the truck is are all checked again when it's approved."""
+approves or declines; money, parking slots and where the truck is are all checked again when it's approved.
+
+Terminal upgrades (buildings with levels, and the rank they give a terminal) are in buildings.py."""
 import math
 import time
 
@@ -60,6 +62,8 @@ def init():
     if "last_terminal_id" not in {r[1] for r in c.execute("PRAGMA table_info(trucks)")}:
         c.execute("ALTER TABLE trucks ADD COLUMN last_terminal_id INTEGER")      # the yard it was taken off (see assign)
     c.commit()
+    from . import buildings
+    buildings.init()
     if "terminal_id" not in {r[1] for r in c.execute("PRAGMA table_info(jobs)")}:
         _add_job_terminals(c)
 
@@ -87,8 +91,9 @@ def on():
 
 
 def rent_of(t):
-    """A terminal's monthly rent: its slots x the rent per slot in Settings, plus the garage's upkeep."""
-    garage = garage_upkeep() if t.get("garage") else 0
+    """A terminal's monthly rent: its slots x the rent per slot in Settings, plus the upkeep of its garage and buildings."""
+    from . import buildings
+    garage = (garage_upkeep() if t.get("garage") else 0) + buildings.upkeep(t.get("id"))
     return round((t["slots"] or 0) * db.setting_f("terminal_rent_per_slot", 250) + garage, 2)
 
 
@@ -417,8 +422,8 @@ def transfer(truck_id, to_tid, uid, now=None, told=None):
 
 
 # ------------------------------------------------------------------------------------------------ requests
-def ask(kind, tid, uid, truck_id=None, to_tid=None, note="", now=None):
-    """A branch manager asks for a garage at their terminal, or for a truck to move from or to it. Nothing is paid or
+def ask(kind, tid, uid, truck_id=None, to_tid=None, note="", now=None, building=""):
+    """A branch manager asks for a garage or a building (buildings.py) at their terminal, or for a truck to move from or to it. Nothing is paid or
     moved until the Owner or a Manager approves. Returns (ok, message)."""
     t = db.one("SELECT * FROM terminals WHERE id=? AND status='open' AND manager_id=?", (tid, uid))
     if not t:
@@ -430,6 +435,13 @@ def ask(kind, tid, uid, truck_id=None, to_tid=None, note="", now=None):
         why = _garage_plan(tid)[0]
         what = f"a garage at {t['name']}"
         same = db.val("SELECT 1 FROM terminal_requests WHERE status='pending' AND kind='garage' AND terminal_id=?", (tid,))
+    elif kind == "building":
+        from . import buildings
+        why, _t, lv, _cost = buildings.plan(tid, building)
+        if not why:
+            row.update(building=building, level=lv)
+            what = f"a level {lv} {buildings.KINDS[building][1].lower()} at {t['name']}"
+        same = db.val("SELECT 1 FROM terminal_requests WHERE status='pending' AND kind='building' AND terminal_id=? AND building=?", (tid, building))
     elif kind == "transfer":
         why, truck, src, dst, _cost = _transfer_plan(truck_id, to_tid)
         if not why and tid not in (src["id"], dst["id"]):
@@ -439,7 +451,7 @@ def ask(kind, tid, uid, truck_id=None, to_tid=None, note="", now=None):
             what = f"{_truck_name(truck)} to move from {src['name']} to {dst['name']}"
         same = db.val("SELECT 1 FROM terminal_requests WHERE status='pending' AND kind='transfer' AND truck_id=?", (truck_id,))
     else:
-        return False, "Ask for a garage or a truck transfer."
+        return False, "Ask for a garage, a building or a truck transfer."
     if why:
         return False, why
     if same:
@@ -459,6 +471,10 @@ def _look(r):
     if r["kind"] == "garage":
         r["what"] = f"A garage at {r['terminal']}"
         r["problem"], _t, r["cost"] = _garage_plan(r["terminal_id"])
+    elif r["kind"] == "building":
+        from . import buildings
+        r["what"] = f"{buildings.KINDS.get(r['building'], ('', 'Building'))[1]}, level {r['level']}, at {r['terminal']}"
+        r["problem"], _t, _lv, r["cost"] = buildings.plan(r["terminal_id"], r["building"], r["level"])
     else:
         truck = db.one("SELECT * FROM trucks WHERE id=?", (r["truck_id"] or 0,))
         r["what"] = (f"{_truck_name(truck) if truck else 'A truck that is gone'}: {names.get(r['from_id'], '?')} → "
@@ -515,7 +531,9 @@ def decide(rid, approve, uid, reason="", now=None):
         return False, "That request isn't waiting any more."
     ok = False
     try:
+        from . import buildings
         ok, msg = add_garage(r["terminal_id"], uid, told=r["user_id"]) if r["kind"] == "garage" else \
+            buildings.build(r["terminal_id"], r["building"], uid, told=r["user_id"], want=r["level"], now=now) if r["kind"] == "building" else \
             transfer(r["truck_id"], r["to_id"], uid, now, told=r["user_id"])
     finally:
         if not ok:
@@ -706,8 +724,12 @@ def _charge(t, month, now):
         return 0.0
     amt = rent_of(t)
     db.ex("INSERT INTO terminal_rent(terminal_id, month, amount, paid_at) VALUES (?,?,?,?)", (t["id"], month, amt, now))
-    if amt:
-        economy.post("terminal rent", -amt, f"Rent {t['name']} ({month})")
+    from . import buildings
+    extra = min(amt, buildings.upkeep(t["id"]))             # a line of its own
+    if amt - extra >= 0.01:
+        economy.post("terminal rent", -round(amt - extra, 2), f"Rent {t['name']} ({month})")
+    if extra:
+        economy.post("terminal upkeep", -extra, f"Buildings {t['name']} ({month})")
     return amt
 
 
@@ -762,24 +784,30 @@ def on_delivery(job):
     if db.val("SELECT 1 FROM terminal_bonuses WHERE job_id=?", (job["id"],)):
         return 0.0
     game = job.get("game") or "ats"
-    t = at_city(game, job.get("source_city")) or at_city(game, job.get("destination_city"))
-    if not t:
+    from . import buildings
+    ends = [x for x in (at_city(game, job.get("source_city")), at_city(game, job.get("destination_city"))) if x]
+    if not ends:
         return 0.0
+    t = max(ends, key=lambda x: buildings.level(x["id"], "sales"))        # the better sales office; the first one when they're the same
     revenue = job.get("revenue") or job.get("income") or 0
-    amt = round(revenue * bonus_pct() / 100, 2)
+    more = round(revenue * buildings.share(t["id"], "sales"), 2)
+    amt = round(revenue * bonus_pct() / 100, 2) + more
+    amt = round(amt, 2)
     if amt <= 0:
         return 0.0
     from . import economy
     db.ex("INSERT INTO terminal_bonuses(job_id, terminal_id, amount, created_at) VALUES (?,?,?,?)",
           (job["id"], t["id"], amt, time.time()))
     economy.post("terminal bonus", amt, f"{t['name']} bonus, job #{job['id']}", job_id=job["id"])
+    if more > 0:
+        buildings.gained(t["id"], "sales", more)
     return amt
 
 
 def pnl(tid, month=None):
     """A terminal's month: the loads delivered by the trucks (or, for a truck with no terminal, the drivers) based there
-    at the time, their revenue and profit, the bonuses earned at its yard and its rent."""
-    from . import reports
+    at the time, their revenue and profit, the bonuses earned at its yard, what its fuel island saved and its rent."""
+    from . import buildings, reports
     month = month or reports.month_key()
     start, end, _label = reports.month_bounds(month)
     r = db.one("""SELECT COUNT(*) n, SUM(COALESCE(NULLIF(j.revenue,0), j.income, 0)) rev, SUM(COALESCE(j.profit,0)) pr
@@ -797,8 +825,9 @@ def pnl(tid, month=None):
         from . import shop
         saved += shop.hours_for(q["wear_pct"]) - shop.hours_for(q["wear_pct"], q["garage_pct"])
         kits_saved += max(0, math.ceil(q["wear_pct"]) - (q["kits"] or 0))
-    return {"loads": r.get("n") or 0, "revenue": round(r.get("rev") or 0, 2), "profit": round(profit, 2),
-            "bonus": round(bonus, 2), "rent": round(rent, 2), "net": round(profit + bonus - rent, 2),
+    fuel = buildings.fuel_saved(tid, start, end)
+    return {"loads": r.get("n") or 0, "fuel_saved": fuel, "revenue": round(r.get("rev") or 0, 2), "profit": round(profit, 2),
+            "bonus": round(bonus, 2), "rent": round(rent, 2), "net": round(profit + bonus + fuel - rent, 2),
             "garage_hours": round(saved, 1), "garage_kits": kits_saved}
 
 
@@ -868,7 +897,7 @@ def suggestions(game=None, now=None, limit=5):
 @bp.route("/terminals")
 @login_required
 def page():
-    from . import reports
+    from . import buildings, reports
     month = reports.month_key()
     me = user()
     see_all = perms.has("finance") or can("admin")
@@ -881,6 +910,7 @@ def page():
         t["drivers"] = db.val("SELECT COUNT(*) FROM users WHERE terminal_id=? AND status!='removed'", (t["id"],), 0)
         t["met"] = target_met(t, t["pnl"])
         t["mine"] = t["manager_id"] == me["id"]
+        t["grade"] = buildings.rank(t) if buildings.on() else None
         t["see_money"] = see_all or t["mine"]       # a branch manager sees only their own terminal's money
         rows.append(t)
     ranked = sorted(rows, key=lambda r: (not r["met"], -r["pnl"]["net"], -r["pnl"]["loads"], r["id"]))
@@ -911,7 +941,7 @@ def page():
 @login_required
 def detail(tid):
     """One terminal: its trucks, drivers and recent loads, its last 12 months, and (Managers) changing it."""
-    from . import reports
+    from . import buildings, economy, reports
     t = db.one("SELECT t.*, u.display_name manager FROM terminals t LEFT JOIN users u ON u.id=t.manager_id WHERE t.id=?",
                (tid,)) or abort(404)
     month = reports.month_key()
@@ -930,12 +960,14 @@ def detail(tid):
     jobs = db.q("""SELECT j.*, u.display_name driver FROM jobs j LEFT JOIN users u ON u.id=j.user_id
                    WHERE j.status='delivered' AND j.terminal_id=? ORDER BY j.finished_at DESC LIMIT 20""", (tid,))
     months = history(t)
-    chart = [{"label": m["label"].split()[0][:3] + " " + m["month"][2:4], "earned": round(m["profit"] + m["bonus"], 2),
+    chart = [{"label": m["label"].split()[0][:3] + " " + m["month"][2:4], "earned": round(m["profit"] + m["bonus"] + m["fuel_saved"], 2),
               "rent": m["rent"], "net": m["net"]} for m in months] if see_money else []
     wins = [reports.month_bounds(w["month"])[2] for w in
             db.q("SELECT month FROM terminal_winners WHERE terminal_id=? ORDER BY month DESC LIMIT 12", (tid,))]
     members = db.q("SELECT id, display_name FROM users WHERE status!='removed' ORDER BY display_name") if can("admin") else []
     mine = t["status"] == "open" and t["manager_id"] == user()["id"]
+    built = buildings.rows(tid) if buildings.on() and t["status"] == "open" else []
+    waits = {r["building"] for r in db.q("SELECT building FROM terminal_requests WHERE status='pending' AND kind='building' AND terminal_id=?", (tid,))}
     asks = {"on": mine and on() and not can("admin"), "others": [], "bring": []}      # a Manager just does it
     if asks["on"]:
         asks["others"] = [dict(o, free=max(0, o["slots"] - used_slots(o["id"]))) for o in open_terminals(t["game"]) if o["id"] != tid]
@@ -946,7 +978,9 @@ def detail(tid):
     return render_template("terminal.html", t=t, month=label, see_money=see_money, trucks=trucks, drivers=drivers, jobs=jobs,
                            months=months, chart=chart, wins=wins, members=members, smin=SLOTS_MIN, smax=SLOTS_MAX,
                            asks=asks, requests=requests_of(tid) if mine or can("admin") else [], transfer_cost=transfer_cost(),
-                           garage=dict(fee=garage_fee(), upkeep=garage_upkeep()))
+                           garage=dict(fee=garage_fee(), upkeep=garage_upkeep(), pct=garage_pct(), parts=garage_parts_pct()),
+                           built=built, waits=waits, island=any(m["fuel_saved"] for m in months), grade=buildings.rank(t) if built else None, LEVELS=buildings.LEVELS, RANKS=buildings.RANKS[::-1],
+                           upkeep=buildings.upkeep(tid), upkeep_pct=buildings.upkeep_pct(), cash=economy.balance() if can("admin") else 0)
 
 
 def _back(ok, msg, tid=None):
@@ -980,6 +1014,17 @@ def garage_view(tid):
     return _back(*add_garage(tid, user()["id"]), tid=tid)
 
 
+@bp.route("/terminals/<int:tid>/build", methods=["POST"])
+@login_required(role="admin")
+def build_view(tid):
+    from . import buildings
+    if not db.val("SELECT 1 FROM terminals WHERE id=?", (tid,)):
+        abort(404)
+    f = request.form                                       # level: the one on the button, so a second click builds nothing more
+    want = int(f["level"]) if f.get("level", "").isdecimal() and len(f["level"]) < 3 else None
+    return _back(*buildings.build(tid, f.get("building"), user()["id"], want=want), tid=tid)
+
+
 @bp.route("/terminals/transfer", methods=["POST"])
 @login_required(role="admin")
 def transfer_view():
@@ -1001,7 +1046,7 @@ def request_view(tid):
         truck, to = int(f.get("truck_id") or 0), int(f.get("to_id") or 0)
     except ValueError:
         return _back(False, "Pick a truck and the terminal to move it to.", tid)
-    return _back(*ask(f.get("kind"), tid, user()["id"], truck, to, f.get("note")), tid=tid)
+    return _back(*ask(f.get("kind"), tid, user()["id"], truck, to, f.get("note"), building=f.get("building") or ""), tid=tid)
 
 
 @bp.route("/terminals/requests/<int:rid>/<any(approve,decline):answer>", methods=["POST"])
