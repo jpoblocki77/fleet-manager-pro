@@ -131,7 +131,7 @@ footer{text-align:center;color:var(--muted);font-size:14px;padding:0 20px 34px}
 <article id="map"><h3>Fleet Map</h3><p class="meta"><b>Where:</b> Routes &amp; Maps &gt; Fleet Map &middot; <b>Who:</b> Everyone</p>
 <h4>What it does</h4><p>A real map of borders and cities. Roads your company drives are drawn in and remembered, places you visit are marked, and drivers on the road show live.</p>
 <h4>How to use it</h4><ol><li>Scroll to zoom and drag to move.</li><li>Choose ATS or ETS2.</li><li>Press <b>Whole map</b> to see everything, or <b>Fit drivers</b> to zoom to the trucks driving now.</li></ol>
-<h4>Good to know</h4><ul><li>The map starts empty and fills in as your drivers haul.</li><li>Cities become exact once you have been there; unvisited UK cities in ETS2 are approximate.</li></ul>
+<h4>Good to know</h4><ul><li>The map starts empty and fills in as your drivers haul.</li><li><a href="#crew">Crew</a> trucks show in blue with the way they still have to go. A list beside the map has each one's load and when they arrive.</li><li>Cities become exact once you have been there; unvisited UK cities in ETS2 are approximate.</li></ul>
 </article>
 <article id="fuelmap"><h3>Diesel prices on the map</h3><p class="meta"><b>Where:</b> Fleet Map &gt; Diesel prices &middot; <b>Who:</b> Everyone</p>
 <h4>What it does</h4><p>Puts the game's diesel price on every state or country of the map, green where it is cheap and red where it is dear.</p>
@@ -222,7 +222,7 @@ footer{text-align:center;color:var(--muted);font-size:14px;padding:0 20px 34px}
 </article>
 <article id="planner"><h3>Route Planner</h3><p class="meta"><b>Where:</b> Routes &amp; Maps &gt; Route Planner &middot; <b>Who:</b> Everyone</p>
 <h4>What it does</h4><p>Tells you whether a lane pays before you take it, using your company's own deliveries: average pay, costs, profit, time on the road and where to go next.</p>
-<h4>How to use it</h4><ol><li>Choose a From city and a To city. Cargo is optional.</li><li>Press <b>Check this lane</b>.</li><li>New lane? The distance comes from the game's road distances in your save, or type it yourself.</li><li>Look at <b>Best next legs</b> and <b>Most profitable lanes</b>.</li></ol>
+<h4>How to use it</h4><ol><li>Choose a From city and a To city. Every city on your map is listed, map mods included. Cargo is optional.</li><li>Press <b>Check this lane</b>.</li><li>New lane? The distance comes from the game's road distances in your save, or type it yourself.</li><li>Look at <b>Best next legs</b> and <b>Most profitable lanes</b>.</li></ol>
 <h4>Good to know</h4><ul><li>It needs some deliveries before it has anything to show.</li><li>It shows what tolls and fines a load on the lane usually costs, with tolls in the estimate and in the best lanes.</li></ul>
 </article>
 <article id="brokers"><h3>Load brokers</h3><p class="meta"><b>Where:</b> Loads &gt; Load Brokers &middot; <b>Who:</b> Everyone can look; Managers and the Owner accept, decline and negotiate</p>
@@ -430,7 +430,7 @@ footer{text-align:center;color:var(--muted);font-size:14px;padding:0 20px 34px}
 <article id="maintplans"><h3>Maintenance plans</h3><p class="meta"><b>Where:</b> Fleet &gt; Maintenance &gt; Plans &middot; <b>Who:</b> Everyone can look; Managers and the Owner make changes</p>
 <h4>What it does</h4><p>Makes work orders by itself for work that repeats, by distance, by days or both, and shows what the planned work should cost over the next 30 days, 90 days and 12 months.</p>
 <h4>How to use it</h4><ol><li>Open <b>Plans</b> and pick every truck, every trailer or just one.</li><li>Pick the type of work and how often it repeats, then save the plan.</li><li>When a work order appears, start it when the truck or trailer goes in and press <b>Done</b> when it's finished.</li></ol>
-<h4>Good to know</h4><ul><li>Nothing is paid until you press <b>Done</b>.</li><li>Trailers are due by date only.</li><li>Cancelling a plan's work order skips that round.</li><li>One truck's own plan replaces the plan for every truck for the same work.</li></ul>
+<h4>Good to know</h4><ul><li>Nothing is paid until you press <b>Done</b>.</li><li>Trailers are due by date only.</li><li>Cancelling a plan's work order skips that round.</li><li>One truck's own plan replaces the plan for every truck for the same work.</li><li>Companies connected with a join code share work orders on trucks they both have. See <a href="#multico">Drive for several companies</a>.</li></ul>
 </article>
 <article id="service"><h3>Service reminders</h3><p class="meta"><b>Where:</b> Dashboard, and each truck's page &middot; <b>Who:</b> Managers and the Owner</p>
 <h4>What it does</h4><p>Warns you when a truck is nearly due for a service (within 10% of its interval, or about a week at its recent pace) and when it is due, on the dashboard and as a notice to you and the truck's driver.</p>
@@ -737,7 +737,7 @@ footer{text-align:center;color:var(--muted);font-size:14px;padding:0 20px 34px}
 <article id="crew"><h3>Crew</h3><p class="meta"><b>Where:</b> Team &gt; Crew &middot; turned on in Settings &gt; Recruitment &middot; <b>Who:</b> Everyone can look; Managers and the Owner hire</p>
 <h4>What it does</h4><p>Computer-run drivers for the company's spare trucks. They find loads, drive them in real time and earn for the company, also while the program is closed.</p>
 <h4>How to use it</h4><ol><li>Turn the crew on in <b>Settings &gt; Recruitment</b>. It's off to start.</li><li>Hire from this week's applicants. More skill costs a higher weekly wage.</li><li>Give each one a truck nobody else drives. They work from that truck's home terminal.</li><li>To have them haul your own loads, give them a contract on <b>Dispatch</b> or cargo on the <b>Cargo Market</b>.</li></ol>
-<h4>Good to know</h4><ul><li>Loads can meet trouble: a breakdown, a delay, damaged cargo or a ticket. Skilled and careful drivers have less of it. You can turn it off in Settings.</li><li>With a <a href="#shop">Repair shop</a> and a mechanic, they bring a worn-out truck in by themselves.</li><li>A three-day course raises their skill, and their wage with it.</li><li>The page shows how each one feels. Unhappy drivers may leave after a week's notice, and a rival may offer a good one more money.</li><li>They get a day off after every six loads; choose 5, 6 or 7 days in Settings.</li><li>They don't count in the Logbook or on the leaderboard.</li></ul>
+<h4>Good to know</h4><ul><li>Loads can meet trouble: a breakdown, a delay, damaged cargo or a ticket. Skilled and careful drivers have less of it. You can turn it off in Settings.</li><li>With a <a href="#shop">Repair shop</a> and a mechanic, they bring a worn-out truck in by themselves.</li><li>A three-day course raises their skill, and their wage with it.</li><li>The page shows how each one feels. Unhappy drivers may leave after a week's notice, and a rival may offer a good one more money.</li><li>They get a day off after every six loads; choose 5, 6 or 7 days in Settings.</li><li><b>How they're doing</b> shows what each one leaves after fuel, trouble and wages, over 7 or 30 days, and names trucks that aren't worth keeping.</li><li>Reports, the monthly statement and the weekly review have a Crew part, and one message a day sums up what the crew did. Turn the message off in Settings.</li><li>They don't count in the Logbook or on the leaderboard.</li></ul>
 </article>
 <article id="recruitment"><h3>Recruitment</h3><p class="meta"><b>Where:</b> Team &gt; Recruitment &middot; <b>Who:</b> Managers and the Owner</p>
 <h4>What it does</h4><p>An online Apply page for your company. It works even when your PC is off, and applications arrive here.</p>
@@ -790,8 +790,9 @@ footer{text-align:center;color:var(--muted);font-size:14px;padding:0 20px 34px}
 <h4>Good to know</h4><ul><li>They're paid as company drivers until owner-operators are turned on.</li></ul>
 </article>
 <article id="multico"><h3>Drive for several companies</h3><p class="meta"><b>Where:</b> Connect a driver &middot; <b>Who:</b> Everyone</p>
-<h4>What it does</h4><p>One PC can send its truck to up to 8 companies at once.</p>
-<h4>How to use it</h4><ol><li>Run each company's connection file.</li><li>One window then sends your truck to all of them.</li></ol>
+<h4>What it does</h4><p>One PC can send its truck to up to 8 companies at once. If you joined them with a join code, what you do once counts in all of them.</p>
+<h4>How to use it</h4><ol><li>Join each company with its code, or run each company's connection file.</li><li>One window then sends your truck to all of them.</li></ol>
+<h4>Good to know</h4><ul><li>With join codes, these count everywhere: pre-trips, post-trips and roadside inspections, your logbook, licence and points, medical card, certifications, training, night school and XP. Fines and pay stay separate.</li><li><b>Work orders</b> sync too, for trucks both companies have with the same plate. Only the company that presses <b>Done</b> pays. The other sees it as done at no charge, and its service countdown restarts.</li><li>A driver's connection only shares work orders on trucks they drive in that company. Trailers aren't shared yet.</li><li>An Owner can turn each part off in <b>Settings &gt; Compliance</b>. Work orders need version 2.2.65 or newer on every PC, the rest 2.2.62.</li></ul>
 </article>
 </section>
 <section id="a-community"><h2>Community</h2>
