@@ -13058,5 +13058,11 @@
 "3. Keep the screen on": "3. Mantener la pantalla encendida",
 "Keep this device's screen on while Fleet Manager Pro is open": "Mantener encendida la pantalla de este dispositivo mientras Fleet Manager Pro está abierto",
 "This browser can't keep the screen on. Update it, or set a longer screen timeout in the device's own settings.": "Este navegador no puede mantener la pantalla encendida. Actualízalo o pon un tiempo de espera más largo en los ajustes del dispositivo.",
-"On by default on tablets. Each device keeps its own choice. It uses more battery, so keep the device plugged in. The power button still turns the screen off.": "Activado de serie en tabletas. Cada dispositivo guarda su propia elección. Gasta más batería, así que mantenlo enchufado. El botón de encendido sigue apagando la pantalla."
+"On by default on tablets. Each device keeps its own choice. It uses more battery, so keep the device plugged in. The power button still turns the screen off.": "Activado de serie en tabletas. Cada dispositivo guarda su propia elección. Gasta más batería, así que mantenlo enchufado. El botón de encendido sigue apagando la pantalla.",
+"The cargo only, without the trailer": "Solo la carga, sin el remolque",
+"No weight found in the game's or your mods' files": "No se encontró el peso en los archivos del juego ni de tus mods",
+"The weight is the cargo only, worked out from the job's size in your save and the cargo files of the game and your mods.": "El peso es solo la carga, calculado con el tamaño del trabajo en tu partida y los archivos de carga del juego y de tus mods.",
+"Weight is the cargo only, without the trailer. It counts the mods you have switched on, since some change what cargo weighs.": "El peso es solo la carga, sin el remolque. Cuenta los mods que tienes activados, porque algunos cambian lo que pesa la carga.",
+"The screen is being kept on right now.": "La pantalla se mantiene encendida ahora mismo.",
+"This device refused to keep the screen on. Turn off its battery saver, then tap anywhere on this page. If that doesn't help, set a longer screen timeout in the device's own settings.": "Este dispositivo se negó a mantener la pantalla encendida. Desactiva el ahorro de batería y toca en cualquier parte de esta página. Si no ayuda, pon un tiempo de espera de pantalla más largo en los ajustes del dispositivo."
 }

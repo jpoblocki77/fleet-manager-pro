@@ -41191,5 +41191,23 @@
 ],
 "On by default on tablets. Each device keeps its own choice. It uses more battery, so keep the device plugged in. The power button still turns the screen off.": [
 "templates/app.html"
+],
+"The cargo only, without the trailer": [
+"templates/next_load.html"
+],
+"No weight found in the game's or your mods' files": [
+"templates/next_load.html"
+],
+"The weight is the cargo only, worked out from the job's size in your save and the cargo files of the game and your mods.": [
+"templates/next_load.html"
+],
+"Weight is the cargo only, without the trailer. It counts the mods you have switched on, since some change what cargo weighs.": [
+"howto.py"
+],
+"The screen is being kept on right now.": [
+"templates/app.html"
+],
+"This device refused to keep the screen on. Turn off its battery saver, then tap anywhere on this page. If that doesn't help, set a longer screen timeout in the device's own settings.": [
+"templates/app.html"
 ]
 }

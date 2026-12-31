@@ -307,6 +307,7 @@ GUIDES = {
     "next_load": [
         "Save the game (or let it autosave), then open this page on the PC where the game is installed.",
         "The jobs on offer in your newest save are ranked by estimated profit per distance, counting the empty drive to the pickup.",
+        "Weight is the cargo only, without the trailer. It counts the mods you have switched on, since some change what cargo weighs.",
         "Two loads ahead pairs each top load with the best job on offer where it delivers, and ranks the pairs by what both earn per mile together.",
         "The starting point is where your truck is now, or where your last load was delivered; type a city to start somewhere else.",
         "Pay is an estimate from what your own loads of that cargo paid, plus your hired drivers' loads from the save; "

@@ -277,18 +277,25 @@
   document.addEventListener("DOMContentLoaded", netBar);
 
   // ---------- keep a tablet's screen on ----------
-  // On by default on tablets (a touch screen of tablet size), off on phones and PCs; each device can change it on the
+  // On by default on tablets (an Android browser that doesn't call itself Mobile, or a touch screen of tablet size:
+  // some tablets report a small screen), off on phones and PCs; each device can change it on the
   // Phone App page. The browser drops the lock when the page is hidden, so it's asked for again on the way back.
-  const isTablet = matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) >= 550;
+  const isTablet = (/Android/i.test(navigator.userAgent) && !/Mobile/i.test(navigator.userAgent))
+    || (matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) >= 550);
   let lock = null, asking = false;
   const awakeWanted = () => { let v = null; try { v = localStorage.getItem("fmp-awake"); } catch (e) {} return v ? v === "1" : isTablet; };
+  const awakeSay = (refused) => {                       // the Phone App page says what is really happening
+    const on = $("#awake-now"), no = $("#awake-refused");
+    if (on) on.hidden = !lock;
+    if (no) no.hidden = !!lock || !refused || !awakeWanted();
+  };
   async function awake() {
     if (!("wakeLock" in navigator) || asking || document.hidden) return;
-    if (!awakeWanted()) { const l = lock; lock = null; l?.release().catch(() => {}); return; }
+    if (!awakeWanted()) { const l = lock; lock = null; l?.release().catch(() => {}); awakeSay(); return; }
     if (lock) return;
     asking = true;
-    try { const l = lock = await navigator.wakeLock.request("screen"); l.addEventListener("release", () => { if (lock === l) lock = null; }); }
-    catch (e) { lock = null; }              // battery saver, or a browser that wants a tap first: tried again below
+    try { const l = lock = await navigator.wakeLock.request("screen"); l.addEventListener("release", () => { if (lock === l) lock = null; awakeSay(); }); awakeSay(); }
+    catch (e) { lock = null; awakeSay(true); }              // battery saver, or a browser that wants a tap first: tried again below
     asking = false;
     if (!awakeWanted()) awake();            // switched off while the browser was still answering
   }
@@ -301,6 +308,7 @@
     if (!box) return;
     if (!("wakeLock" in navigator)) { box.disabled = true; $("#awake-no").hidden = false; return; }
     box.checked = awakeWanted();
+    awakeSay(); awake();
     box.addEventListener("change", () => { try { localStorage.setItem("fmp-awake", box.checked ? "1" : "0"); } catch (e) {} awake(); });
   });
 

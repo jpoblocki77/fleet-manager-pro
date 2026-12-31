@@ -13069,5 +13069,11 @@
 "3. Keep the screen on": "3. Bildschirm anlassen",
 "Keep this device's screen on while Fleet Manager Pro is open": "Bildschirm dieses Geräts anlassen, solange Fleet Manager Pro offen ist",
 "This browser can't keep the screen on. Update it, or set a longer screen timeout in the device's own settings.": "Dieser Browser kann den Bildschirm nicht anlassen. Aktualisiere ihn oder stelle in den Geräteeinstellungen eine längere Zeit bis zum Ausschalten ein.",
-"On by default on tablets. Each device keeps its own choice. It uses more battery, so keep the device plugged in. The power button still turns the screen off.": "Auf Tablets ab Werk an. Jedes Gerät merkt sich seine eigene Wahl. Es braucht mehr Akku, also lass das Gerät am Strom. Die Ein/Aus-Taste schaltet den Bildschirm weiterhin aus."
+"On by default on tablets. Each device keeps its own choice. It uses more battery, so keep the device plugged in. The power button still turns the screen off.": "Auf Tablets ab Werk an. Jedes Gerät merkt sich seine eigene Wahl. Es braucht mehr Akku, also lass das Gerät am Strom. Die Ein/Aus-Taste schaltet den Bildschirm weiterhin aus.",
+"The cargo only, without the trailer": "Nur die Fracht, ohne den Anhänger",
+"No weight found in the game's or your mods' files": "Kein Gewicht in den Dateien des Spiels oder deiner Mods gefunden",
+"The weight is the cargo only, worked out from the job's size in your save and the cargo files of the game and your mods.": "Das Gewicht ist nur die Fracht, berechnet aus der Größe des Auftrags in deinem Spielstand und den Frachtdateien des Spiels und deiner Mods.",
+"Weight is the cargo only, without the trailer. It counts the mods you have switched on, since some change what cargo weighs.": "Das Gewicht ist nur die Fracht, ohne den Anhänger. Deine eingeschalteten Mods zählen mit, denn manche ändern, was Fracht wiegt.",
+"The screen is being kept on right now.": "Der Bildschirm wird gerade eingeschaltet gehalten.",
+"This device refused to keep the screen on. Turn off its battery saver, then tap anywhere on this page. If that doesn't help, set a longer screen timeout in the device's own settings.": "Dieses Gerät hat abgelehnt, den Bildschirm eingeschaltet zu halten. Schalte den Energiesparmodus aus und tippe dann irgendwo auf diese Seite. Wenn das nicht hilft, stelle in den Einstellungen des Geräts eine längere Bildschirmzeit ein."
 }

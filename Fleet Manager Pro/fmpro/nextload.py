@@ -42,6 +42,7 @@ it paid is compared with the estimate; after CALIB_MIN of them the estimates can
 """
 import logging
 import math
+import os
 import time
 
 from flask import Blueprint, current_app, flash, g, redirect, render_template, request
@@ -431,7 +432,9 @@ def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, place
         if fit_km is not None and loaded + empty > fit_km:
             skipped["hours"] = skipped.get("hours", 0) + 1
             continue
-        row = {"from_company": companies.get(src_co) or nice(src_co), "from_city": src_name,
+        units = o.get("units_count") or ""
+        row = {"cargo_id": cargo_id.lower(), "units": int(units) if units.isdecimal() else 0,
+               "from_company": companies.get(src_co) or nice(src_co), "from_city": src_name,
                "to_company": companies.get(dst_co) or nice(dst_co), "to_city": dst_name, "cargo": cargo,
                "loaded_km": loaded, "empty_km": empty, "pay": round(pay, 2), "cost": round(cost, 2),
                "profit": round(profit, 2), "per_km": profit / (loaded + empty), "basis": basis, "loads": n, "hired": nh,
@@ -773,6 +776,20 @@ def short_page():
     return _show(short_only=True)
 
 
+def _weigh(rows, game, pdir):
+    """Each row's "weight" (kg, or None)."""
+    from . import cargoweight, pages
+    if not rows:
+        return
+    libs = current_app.config.get("STEAM_LIBRARIES")              # tests point this at a temp folder
+    try:
+        dirs = ([os.path.join(x, "steamapps", "common", pages.GAME_DIRS[game]) for x in libs] if libs is not None
+                else [d for gid, _f, d in pages._game_dirs() if gid == game])
+        cargoweight.fill(rows, game, pdir, pages._steam_libraries() if libs is None else libs, dirs)
+    except Exception:  # noqa: BLE001  # the page works without it
+        log.exception("next load: reading the cargo weights failed")
+
+
 def _show(short_only):
     from .pages import _is_local
     u = user()
@@ -813,6 +830,7 @@ def _show(short_only):
         d = {"rows": [], "pairs": [], "short": [], "cargo": [], "trailer": None, "short_label": short_km()[1], "err": LOCAL_ONLY, "save": None, "here": pick.lower() or here, "how": "chosen" if pick else how,
              "skipped": {"unknown": 0, "too far": 0}, "rt": None, "profiles": [], "pdir": "", "home": home, "hos": None,
              "fit": False, "acc": None, "state": "", "state_err": False, "stay": False}
+    _weigh(d["rows"] + d["cargo"], game, d["pdir"])
     from . import breakeven
     be = breakeven.info(game) if d["rows"] or d["short"] or d["cargo"] else None      # loads below it lose the company money
     return render_template("next_load.html", game=game, games=games, cities=cities, unit=unit, per=per, max_dist=max_dist, be=be,

@@ -13072,6 +13072,61 @@ def main():
     shp_r_ = c.get("/short-loads", query_string={"game": "ats", "profile": nlprof2_, "from": "Dodge City"})
     shp_ = shp_r_.get_data(as_text=True)
     shl_ = (shp_.split('id="short-loads"')[1].split("</table>")[0] if 'id="short-loads"' in shp_ else "")
+    # 2.2.71: a tablet that reports a small screen still counts as one, and Phone App says if the screen is held on
+    awp_ = c.get("/app").get_data(as_text=True)
+    awj_ = open(os.path.join(os.path.dirname(__file__), "..", "fmpro", "static", "js", "app.js"), encoding="utf-8").read()
+    check(all(f'id="{x_}" hidden' in awp_ and f'"#{x_}"' in awj_ for x_ in ("awake-now", "awake-refused", "awake-no"))
+          and "!/Mobile/i.test(navigator.userAgent)" in awj_, "keep the screen on: tablets are recognised by their browser, and the page says what happened")
+    # 2.2.71: what each job's cargo weighs: a mod counts before the game's files, then a past load, else a dash
+    from fmpro import cargoweight as _cw
+    cwlib_ = tempfile.mkdtemp(prefix="fmp-weight-")
+    cwgame_ = os.path.join(cwlib_, "steamapps", "common", "American Truck Simulator")
+    os.makedirs(cwgame_)
+    cwmod_ = os.path.join(nldocs_, "American Truck Simulator", "mod")
+    os.makedirs(cwmod_, exist_ok=True)
+    def cwzip_(path, **kg):
+        with _zf.ZipFile(path, "w") as z:
+            for cid_, m_ in kg.items():
+                z.writestr(f"def/cargo/{cid_}.sui", f"cargo_data: cargo.{cid_}\n{{\n name: \"x\"\n mass: {m_}\n}}\n")
+    cwzip_(os.path.join(cwgame_, "def.scs"), cwa=100, cwb=50.5)
+    cwzip_(os.path.join(cwmod_, "Heavy.scs"), cwa=200)
+    cwzip_(os.path.join(cwmod_, "Low.scs"), cwa=999)
+    cwprof_ = os.path.join(nlprof2_, "profile.sii")
+    def cwmods_(*names):
+        open(cwprof_, "w").write("SiiNunit\n{\nuser_profile : _nameless.1 {\n active_mods: %d\n%s}\n}\n" % (
+            len(names), "".join(f' active_mods[{i}]: "{n}|x"\n' for i, n in enumerate(names))))
+    def cwrun_():
+        rows = [{"cargo_id": "cwa", "units": 10}, {"cargo_id": "cwb", "units": 2}, {"cargo_id": "cwz", "units": 3},
+                {"cargo_id": "cwa", "units": 0}, {"cargo_id": "cwd", "units": 4}]
+        with app.test_request_context():
+            _cw.fill(rows, "ats", nlprof2_, [cwlib_], [cwgame_])
+        return [r_["weight"] for r_ in rows]
+    cwjob_ = db.ex("INSERT INTO jobs(user_id,game,cargo,cargo_id,cargo_mass,unit_count,status,started_at) VALUES(1,'ats','D','cwd',600,3,'delivered',1)")
+    cwmods_("Heavy", "Low")
+    cw1_ = cwrun_()
+    cwmods_()
+    cw2_ = cwrun_()
+    check(cw1_ == [2000, 101, None, None, 800], f"cargo weight: the top mod's, else the game's, else a past load's, else none ({cw1_})")
+    check(cw2_[0] == 1000, f"switching the mod off brings back the game's own weight ({cw2_})")
+    db.ex("DELETE FROM jobs WHERE cargo_id='cwd'")
+    cwid_ = _nl.offers_from_text(sii2_)[0][0]["cargo"].replace("cargo.", "")
+    cwunits_ = _nl.offers_from_text(sii2_)[0][0].get("units_count")
+    app.config["STEAM_LIBRARIES"] = [cwlib_]
+    cwzip_(os.path.join(cwgame_, "def.scs"), **{cwid_: 1000})
+    open(os.path.join(nlprof2_, "save", "autosave", "game.sii"), "w", encoding="utf-8").write(
+        sii2_ if cwunits_ else sii2_.replace(" cargo: cargo.", " units_count: 7\n cargo: cargo."))
+    from fmpro import units as _un
+    with app.test_request_context():
+        cwwant_ = _un.mass(1000 * int(cwunits_ or 7), "ats")
+    for url_ in ("/next-load", "/short-loads"):
+        cwh_ = c.get(url_, query_string={"game": "ats", "profile": nlprof2_, "from": "Dodge City"}).get_data(as_text=True)
+        check(">Weight</th>" in cwh_ and cwwant_ in re.sub("<[^>]+>", "", cwh_.split('nl-weight">')[1].split("</td>")[0]), f"{url_} has a Weight column ({cwwant_}, shown: {re.sub('<[^>]+>', '', cwh_.split('nl-weight">')[1].split('</td>')[0])!r}, {cwunits_}, {cwid_})")
+        cwt_ = cwh_.split(">Weight</th>")[0].rsplit("<table", 1)[1] + ">Weight</th>" + cwh_.split(">Weight</th>")[1].split("</table>")[0]
+        cwr_ = cwt_.split("<tbody")[1].split("<tr")[1].split("</tr>")[0] if "<tbody" in cwt_ else cwt_.split("<tr")[2].split("</tr>")[0]
+        check(len(re.findall(r"<th[ >]", cwt_)) == cwr_.count("<td"), f"{url_}: headings and columns match ({cwr_.count('<td')} columns)")
+    app.config.pop("STEAM_LIBRARIES", None)
+    os.remove(cwprof_)
+    shutil.rmtree(cwlib_)
     check(shp_r_.status_code == 200 and "<h1>Best short loads</h1>" in shp_
           and ("loaded drive under 500 mi" in shp_ or "loaded drive under 800 km" in shp_)
           and "Dodge City" in shl_ and "Amarillo" in shl_ and "Los Angeles" not in shl_

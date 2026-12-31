@@ -13069,5 +13069,11 @@
 "3. Keep the screen on": "3. Nie wygaszaj ekranu",
 "Keep this device's screen on while Fleet Manager Pro is open": "Nie wygaszaj ekranu tego urządzenia, gdy Fleet Manager Pro jest otwarty",
 "This browser can't keep the screen on. Update it, or set a longer screen timeout in the device's own settings.": "Ta przeglądarka nie potrafi utrzymać włączonego ekranu. Zaktualizuj ją lub ustaw dłuższy czas wygaszania w ustawieniach urządzenia.",
-"On by default on tablets. Each device keeps its own choice. It uses more battery, so keep the device plugged in. The power button still turns the screen off.": "Na tabletach domyślnie włączone. Każde urządzenie pamięta własny wybór. Zużywa więcej baterii, więc trzymaj urządzenie podłączone. Przycisk zasilania nadal wyłącza ekran."
+"On by default on tablets. Each device keeps its own choice. It uses more battery, so keep the device plugged in. The power button still turns the screen off.": "Na tabletach domyślnie włączone. Każde urządzenie pamięta własny wybór. Zużywa więcej baterii, więc trzymaj urządzenie podłączone. Przycisk zasilania nadal wyłącza ekran.",
+"The cargo only, without the trailer": "Sam ładunek, bez naczepy",
+"No weight found in the game's or your mods' files": "Nie znaleziono wagi w plikach gry ani twoich modów",
+"The weight is the cargo only, worked out from the job's size in your save and the cargo files of the game and your mods.": "Waga to sam ładunek, obliczona z wielkości zlecenia w twoim zapisie oraz plików ładunków gry i twoich modów.",
+"Weight is the cargo only, without the trailer. It counts the mods you have switched on, since some change what cargo weighs.": "Waga to sam ładunek, bez naczepy. Uwzględnia włączone mody, bo niektóre zmieniają wagę ładunków.",
+"The screen is being kept on right now.": "Ekran jest teraz utrzymywany włączony.",
+"This device refused to keep the screen on. Turn off its battery saver, then tap anywhere on this page. If that doesn't help, set a longer screen timeout in the device's own settings.": "To urządzenie odmówiło utrzymania włączonego ekranu. Wyłącz oszczędzanie baterii, a potem dotknij dowolnego miejsca na tej stronie. Jeśli to nie pomoże, ustaw dłuższy czas wygaszania w ustawieniach urządzenia."
 }
