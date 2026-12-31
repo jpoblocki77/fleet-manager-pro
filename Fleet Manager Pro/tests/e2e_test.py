@@ -1073,6 +1073,9 @@ def main():
     ws = os.path.join(mm_steam, "steamapps", "workshop", "content", "270880", str(0x1F), "universal", "def", "company")
     os.makedirs(ws)
     open(os.path.join(ws, "rfm.sui"), "w").write('company_permanent: company.permanent.rfm_cement\n{\n name: "RFM Cementos"\n}\n')
+    os.makedirs(os.path.join(ws, "rfm_cement", "editor"))          # the yard layout says what kind of place it is
+    open(os.path.join(ws, "rfm_cement", "editor", "monterrey_mx.sii"), "w").write(
+        "SiiNunit\n{\ncompany_def : .monterrey_mx {\n city: monterrey_mx\n prefab: d_con_pln1\n}\n}\n")
     os.makedirs(os.path.join(os.path.dirname(ws), "cargo"))
     open(os.path.join(os.path.dirname(ws), "cargo", "rebar.sui"), "w").write(
         'cargo_data: cargo.rebar_mx\n{\n name: "Rebar (MX)"\n}\ncargo_data: cargo.tractors\n{\n name: "Not Tractors"\n}\n')
@@ -1095,9 +1098,9 @@ def main():
           "the mod city (with its state) and its companies are in the Dispatch lists")
     page = c.get("/company-finder").get_data(as_text=True)
     check("2 map-mod depots" in page
-          and '["RFM Cementos", "Monterrey (map mod)", "Nuevo Le\\u00f3n"]' in page
-          and '["Golden Meadows", "Monterrey (map mod)", "Nuevo Le\\u00f3n"]' in page,
-          "the mod city, its state and its companies are rows in the Company & City Finder")
+          and '["RFM Cementos", "Monterrey (map mod)", "Nuevo Le\\u00f3n", 2, "monterrey_mx"]' in page
+          and '["Golden Meadows", "Monterrey (map mod)", "Nuevo Le\\u00f3n", 8, "monterrey_mx"]' in page,
+          "the mod city, its state, its companies and what kind of place they are (from the id or the mod's yard layout) are rows in the Company & City Finder")
     mc = {x["cargo_id"]: x["name"] for x in db.q("SELECT * FROM map_cargo WHERE game='ats'")}
     check(mc == {"cement_bags": "Cement Bags", "rebar_mx": "Rebar (MX)", "mystery_load": "Mystery Load"},
           f"mod cargo: names from the mod's def/cargo and locale files, a save-only cargo by its id, base cargo left out ({mc})")
@@ -7141,7 +7144,7 @@ def main():
         _co41 = _pg41.cargo_options()["ats"]
         _n41 = sum(len(v) for v in _co41["depots"].values())
         check(_cft41.count('], [') + 2 >= _n41 > 100, f"one row per depot, none dropped ({_n41} ATS depots)")
-        check('Sacramento", "California"]' in _cft41, "the city and its state are separate columns")
+        check('Sacramento", "California", ' in _cft41, "the city and its state are separate columns")
         _cfnav41 = _o41c.get("/").get_data(as_text=True)
         check('href="/company-finder"' in _cfnav41, "the Company & City Finder is in the menu")
 

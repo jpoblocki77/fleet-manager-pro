@@ -4,7 +4,7 @@
 {% block scripts %}
 <script>
 (function () {
-  const CARGO = {{ cargo|tojson }};
+  const CARGO = {{ cargo|tojson }}, KINDS = {{ kinds|tojson }};
   const pick = document.getElementById("cargo-pick"), other = document.getElementById("cargo-other"), game = document.getElementById("contract-game");
   if (!pick) return;
   const opt = (value, label) => { const o = document.createElement("option"); o.value = value; o.textContent = label; return o; };
@@ -51,6 +51,7 @@
     });
     document.querySelectorAll("select[data-company]").forEach((sel) => {
       const city = document.getElementById(sel.dataset.company);
+      const only = document.querySelector(`select[data-kind-for="${sel.id}"]`);
       const fillCo = () => {
         const typed = sel.parentElement.querySelector("input");
         const keep = sel.value;
@@ -58,7 +59,12 @@
         typed.style.display = "none"; typed.required = false;
         const cv = city.value, cid = cv.includes("|") ? cv.split("|")[0] : "";
         const cname = city.selectedOptions[0] ? city.selectedOptions[0].textContent : "";
-        const here = cid && (g.depots || {})[cid];
+        const here = cid && (g.depots || {})[cid], types = (g.types || {})[cid] || [];
+        const was = only.value, count = {};          // the types this city has, to show only one of them
+        if (here) types.forEach((t) => t.forEach((k) => { count[k] = (count[k] || 0) + 1; }));
+        only.innerHTML = ""; only.appendChild(opt("", "All types"));
+        Object.keys(count).sort((a, b) => KINDS[a].localeCompare(KINDS[b])).forEach((k) => only.appendChild(opt(k, KINDS[k] + " (" + count[k] + ")")));
+        only.value = count[was] ? was : ""; only.disabled = !here;
         if (!cv) {                                   // no city: no company to pick
           sel.appendChild(opt("", "Any company (pick the city first)"));
           sel.disabled = true;
@@ -67,8 +73,9 @@
         sel.disabled = false;
         if (here) {                                  // a game city: only the companies that have a depot there
           sel.appendChild(opt("", "Any company in " + cname));
-          const og = document.createElement("optgroup"); og.label = "Companies in " + cname + " (" + here.length + ")";
-          here.forEach((n) => og.appendChild(opt(n, n)));
+          const og = document.createElement("optgroup"); list = here.map((n, i) => [n, types[i] || []]).filter(([, t]) => only.value === "" || t.includes(+only.value));
+          og.label = "Companies in " + cname + " (" + list.length + ")";
+          list.forEach(([n, t]) => og.appendChild(opt(n, t.length ? n + " · " + t.map((k) => KINDS[k]).join(", ") : n)));
           sel.appendChild(og);
         } else {                                     // typed / mod city: the game doesn't know its companies
           sel.appendChild(opt("", "Any company"));
@@ -90,7 +97,7 @@
         typed.style.display = o ? "" : "none"; typed.required = o; if (o) typed.focus();
       };
       sel._fill = fillCo;                          // the latest game's lists
-      if (!sel._bound) { city.addEventListener("change", () => sel._fill()); sel._bound = true; }
+      if (!sel._bound) { city.addEventListener("change", () => sel._fill()); only.addEventListener("change", () => sel._fill()); sel._bound = true; }
       fillCo();
     });
   }
@@ -155,7 +162,7 @@
   <tr>
     <td class="muted">{{ c.id }}</td>
     <td>{% if c.project %}<a href="/projects/{{ c.project.id }}"><b>{{ c.project.icon }} {{ c.project.name|tr }}, {{ c.project.city }}</b></a><div class="small muted">Stage {{ c.project.stage }} of {{ c.project.of }}: {{ c.project.stage_name|tr }}</div>{% if c.own_cargo %}<div class="small muted">From your own storage</div>{% endif %}{% elif c.relief %}<a href="/world-events"><b>{{ c.relief.icon }} <span>Relief load:</span> {{ c.relief.name|tr }}</b></a><div class="small muted">{{ c.relief.area }}{% if c.relief.status == 'going' %} · <span>{{ c.relief.done }} of {{ c.relief.goal }} loads made it</span>{% endif %}</div>{% if c.link_uuid and c.link_state != 'off' and c.status == 'open' %} <span class="badge">Shared</span>{% endif %}{% else %}{% if c.joint %}<a href="/projects/joint/{{ c.joint }}"><b>{{ c.title }}</b></a>{% else %}<b>{{ c.title }}</b>{% endif %}{% if c.link_from %} <span class="badge info">From {{ c.link_from }}</span>{% elif c.link_uuid and c.link_state != 'off' and c.status == 'open' %} <span class="badge">Shared</span>{% endif %}{% if c.notes %}<div class="small muted">{{ c.notes|truncate(80) }}</div>{% endif %}{% endif %}</td>
-    <td>{% if c.deal %}<span class="badge ok" title="Counts toward the customer contract with {{ c.deal.company }} (+{{ '%g'|format(c.deal.bonus_pct) }}% if on time and clean)">Contract</span> {% endif %}{{ c.source_city or 'Any' }} → <b>{{ c.destination_city }}</b><div class="small faint">{{ c.game|upper }}{% if c.km %} · <a class="contract-km" href="/distance?{{ {'game': c.game, 'from': c.km_from, 'to': c.km_to}|urlencode }}" title="{{ 'Worked out from the map' if c.km_about else 'The game&#39;s own distance'|safe }}">{{ 'about ' if c.km_about }}{{ c.km|dist(0, c.game) }}</a>{% endif %}{% if c.source_company or c.destination_company %} · {{ c.source_company or 'any company' }} {{ rep(c.rep_from) }} → {{ c.destination_company or 'any company' }} {{ rep(c.rep_to) }}{% endif %}</div></td>
+    <td>{% if c.deal %}<span class="badge ok" title="Counts toward the customer contract with {{ c.deal.company }} (+{{ '%g'|format(c.deal.bonus_pct) }}% if on time and clean)">Contract</span> {% endif %}{{ c.source_city or 'Any' }} → <b>{{ c.destination_city }}</b><div class="small faint">{{ c.game|upper }}{% if c.km %} · <a class="contract-km" href="/distance?{{ {'game': c.game, 'from': c.km_from, 'to': c.km_to}|urlencode }}" title="{{ 'Worked out from the map' if c.km_about else 'The game&#39;s own distance'|safe }}">{{ 'about ' if c.km_about }}{{ c.km|dist(0, c.game) }}</a>{% endif %}{% if c.source_company or c.destination_company %} · {{ c.source_company or 'any company' }}{% if c.kind_from %} ({{ c.kind_from }}){% endif %} {{ rep(c.rep_from) }} → {{ c.destination_company or 'any company' }}{% if c.kind_to %} ({{ c.kind_to }}){% endif %} {{ rep(c.rep_to) }}{% endif %}</div></td>
     <td>{{ c.cargo or 'Any' }}{% if c.min_mass_t %}<div class="small faint">≥ {{ (c.min_mass_t * 1000)|mass(c.game) }}</div>{% endif %}</td>
     <td class="num">{{ c.bonus|money }}{% if c.event %}<div><a href="/world-events" class="badge ok" data-event-pay title="{{ c.event.name|tr }}">{{ c.event.icon }} +{{ c.event.pct }}% pay</a></div>{% endif %}</td>
     <td>{{ status(c.priority) }}</td>
@@ -188,9 +195,9 @@
     <div class="field"><label>To city *</label><select name="destination_city_pick" id="dst-city" data-city="required" required></select>
       <input name="destination_city" maxlength="64" placeholder="City name exactly as the game shows it" style="display:none;margin-top:6px"></div>
     <div class="small muted" id="contract-distance" role="status" style="grid-column:1/-1">Pick both cities to see the distance.</div>
-    <div class="field"><label>From company</label><select name="source_company_pick" id="src-co" data-company="src-city"></select>
+    <div class="field"><label>From company</label><select data-kind-for="src-co" aria-label="Type of place" style="margin-bottom:6px"></select><select name="source_company_pick" id="src-co" data-company="src-city"></select>
       <input name="source_company" maxlength="64" placeholder="Company name exactly as the game shows it" style="display:none;margin-top:6px"></div>
-    <div class="field"><label>To company</label><select name="destination_company_pick" id="dst-co" data-company="dst-city"></select>
+    <div class="field"><label>To company</label><select data-kind-for="dst-co" aria-label="Type of place" style="margin-bottom:6px"></select><select name="destination_company_pick" id="dst-co" data-company="dst-city"></select>
       <input name="destination_company" maxlength="64" placeholder="Company name exactly as the game shows it" style="display:none;margin-top:6px"></div>
     <div class="field"><label>Cargo</label><select name="cargo_pick" id="cargo-pick"></select>
       <input name="cargo" id="cargo-other" maxlength="64" placeholder="Cargo name exactly as the game shows it" style="display:none;margin-top:6px"></div>
@@ -203,7 +210,7 @@
   {% if peers %}<label class="check"><input type="checkbox" name="share" value="1"> <span>Share it with linked companies<span class="hint" style="display:block">Only when it's open to everyone. The first to claim it hauls it and gets the bonus.</span></span></label>{% endif %}
   <p class="hint">The city, cargo and company lists are the game's own, so a contract matches the in-game job exactly;
   anything from a mod appears once one of your drivers has hauled it or been there, or pick "Other" and type it.
-  The company lists only show the companies that have a depot in the city you picked.</p></div>
+  The company lists only show the companies that have a depot in the city you picked. Pick a type above the list to see only warehouses, stores and so on.</p></div>
   <div class="dfoot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Post contract</button></div>
 </form></dialog>
 

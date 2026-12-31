@@ -497,6 +497,8 @@ def init(path):
     timeoff.init()
     from . import mapmods
     mapmods.init()
+    from . import companytypes
+    companytypes.init()
     from . import calfeed
     calfeed.init()
     from . import explore

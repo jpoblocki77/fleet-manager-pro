@@ -40855,5 +40855,146 @@
 ],
 "🚨 Relief goal reached: {0} in {1}. Your linked companies brought all the loads, so there's no bonus for you.": [
 "relief.py"
+],
+"Needs your attention": [
+"templates/dashboard.html"
+],
+"Jobs awaiting approval: {0}": [
+"templates/dashboard.html"
+],
+"Show the other {0}": [
+"templates/dashboard.html"
+],
+"Real time": [
+"templates/dashboard.html"
+],
+"Needs your attention lists what is waiting for you, the most pressing first. It goes away when there is nothing to do.": [
+"howto.py"
+],
+"Press Game time or Real time to switch between the In-game calendar and the Schedule calendar.": [
+"howto.py"
+],
+"§from ": [
+"templates/dashboard.html"
+],
+"§ urgent": [
+"templates/dashboard.html"
+],
+"§ important": [
+"templates/dashboard.html"
+],
+"§ empty": [
+"templates/dashboard.html"
+],
+"§ loaded": [
+"templates/dashboard.html"
+],
+"§ home": [
+"templates/dashboard.html"
+],
+"§ Map": [
+"templates/dashboard.html"
+],
+"§ deliveries": [
+"templates/dashboard.html"
+],
+"Store": [
+"companytypes.py"
+],
+"Factory": [
+"companytypes.py"
+],
+"Storage depot": [
+"companytypes.py"
+],
+"Dealer": [
+"companytypes.py"
+],
+"Gas station": [
+"companytypes.py"
+],
+"Service shop": [
+"companytypes.py"
+],
+"Garage or yard": [
+"companytypes.py"
+],
+"Farm": [
+"companytypes.py"
+],
+"Sawmill": [
+"companytypes.py"
+],
+"Logging site": [
+"companytypes.py"
+],
+"Quarry or mine": [
+"companytypes.py"
+],
+"Scrap or waste yard": [
+"companytypes.py"
+],
+"Rail yard": [
+"companytypes.py"
+],
+"Seaport": [
+"companytypes.py"
+],
+"Airport": [
+"companytypes.py"
+],
+"Construction site": [
+"companytypes.py"
+],
+"Power site": [
+"companytypes.py"
+],
+"Oil field or refinery": [
+"companytypes.py"
+],
+"Other": [
+"companytypes.py"
+],
+"Type of place": [
+"templates/company_finder.html"
+],
+"All types": [
+"templates/company_finder.html"
+],
+"§Show only this type": [
+"templates/company_finder.html"
+],
+"Change the type": [
+"templates/company_finder.html"
+],
+"Let the app work it out": [
+"templates/company_finder.html"
+],
+"In every city": [
+"templates/company_finder.html"
+],
+"Only in": [
+"templates/company_finder.html"
+],
+"Company type saved.": [
+"templates/company_finder.html"
+],
+"That company isn't in the list any more. Nothing was changed.": [
+"templates/company_finder.html"
+],
+"The game doesn't say what kind of place a company is, so the app works it out from the game's and the mods' own files.": [
+"templates/company_finder.html"
+],
+"§All types": [
+"templates/dispatch.html"
+],
+"Type of place says what a company is: a warehouse, store, factory, farm, port and so on. Pick one in Type of place, or click it in the table, to see only those.": [
+"howto.py"
+],
+"Is a type wrong? Press Change next to it and pick the right one, for every city or only that one.": [
+"howto.py"
+],
+"The city, cargo and company lists are the game's own, so a contract matches the in-game job exactly; anything from a mod appears once one of your drivers has hauled it or been there, or pick \"Other\" and type it. The company lists only show the companies that have a depot in the city you picked. Pick a type above the list to see only warehouses, stores and so on.": [
+"templates/dispatch.html"
 ]
 }

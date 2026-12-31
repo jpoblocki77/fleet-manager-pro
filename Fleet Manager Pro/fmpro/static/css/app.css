@@ -22,6 +22,7 @@ body { background: var(--bg); color: var(--text); font: 14px/1.5 var(--font); mi
 a { color: var(--crimson-400); text-decoration: none; }
 a:hover { text-decoration: underline; }
 :root[data-theme="light"] a { color: var(--crimson); }
+:root[data-theme="light"] .btn.primary { color: var(--on-accent); }
 h1, h2, h3, h4 { margin: 0 0 .5em; line-height: 1.2; }
 h1 { font-size: 24px; font-weight: 700; letter-spacing: -.01em; }
 h2 { font-size: 17px; font-weight: 650; }
@@ -447,7 +448,7 @@ td.empty { padding: 28px 12px; text-align: center; color: var(--muted); }
 /* ---------- 1.4.6: update available banner + top-bar chip (every page, every member) ---------- */
 .update-banner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; padding: 12px 16px;
   border-radius: 12px; border: 1px solid color-mix(in srgb, #2fb67c 45%, transparent);
-  background: linear-gradient(90deg, color-mix(in srgb, #2fb67c 18%, var(--card, #111a2e)), var(--card, #111a2e)); }
+  background: linear-gradient(90deg, color-mix(in srgb, #2fb67c 18%, var(--panel)), var(--panel)); }
 .update-banner .ub-tag { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
   background: #2fb67c; color: #fff; font-weight: 700; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
 .update-banner .ub-tag svg { width: 14px; height: 14px; }
@@ -455,10 +456,10 @@ td.empty { padding: 28px 12px; text-align: center; color: var(--muted); }
 .update-banner .ub-actions { display: inline-flex; gap: 8px; margin-left: auto; }
 .update-banner[hidden] { display: none; }
 .app-banner { border-color: color-mix(in srgb, #2f7fd6 50%, transparent);
-  background: linear-gradient(90deg, color-mix(in srgb, #2f7fd6 20%, var(--card, #111a2e)), var(--card, #111a2e)); }
+  background: linear-gradient(90deg, color-mix(in srgb, #2f7fd6 20%, var(--panel)), var(--panel)); }
 .app-banner .ub-tag { background: #2f7fd6; }
 .notice-banner { border-color: color-mix(in srgb, #c8102e 55%, transparent);
-  background: linear-gradient(90deg, color-mix(in srgb, #c8102e 20%, var(--card, #111a2e)), var(--card, #111a2e)); }
+  background: linear-gradient(90deg, color-mix(in srgb, #c8102e 20%, var(--panel)), var(--panel)); }
 .notice-banner .ub-tag { background: #c8102e; }
 .server-msg h3 { margin: 0 0 8px; color: var(--text); font-size: 17px; letter-spacing: 0; text-transform: none; overflow-wrap: anywhere; }
 .server-msg .sm-body { white-space: pre-line; overflow-wrap: anywhere; margin: 0 0 10px; }
@@ -709,3 +710,54 @@ input, select, textarea { transition: border-color .12s, box-shadow .12s; }
 #profit-share { scroll-margin-top: 70px; margin-top: 8px; }
 #profit-share h3 { margin: 0 0 8px; }
 .eco-save { position: sticky; bottom: 0; z-index: 5; background: var(--panel); border-top: 1px solid var(--line); margin-top: 14px; padding: 12px 0; }
+
+/* ---------- Dashboard: numbers first, one list of what needs doing, then two columns that fill up on their own ---------- */
+.hero.photo.dash-hero { min-height: 128px; padding: 18px 24px; gap: 16px; align-items: center; margin-bottom: 16px; }
+.dash-hero > * { position: relative; z-index: 1; }
+.hero.photo.dash-hero h1 { font-size: 24px; }
+.dash-hi { flex: 0 1 380px; min-width: 0; }
+.dash-xp { display: flex; align-items: center; gap: 10px; margin-top: 8px; color: #c3d1e8; }
+.dash-xp .bar { flex: 1; max-width: 220px; }
+.dash-xp span { white-space: nowrap; }
+.dash-go { display: flex; flex-wrap: wrap; gap: 8px; }
+.dash-go .btn:not(.primary) { background: color-mix(in srgb, var(--navy-900) 78%, transparent); border-color: rgba(255,255,255,.25); color: #fff; backdrop-filter: blur(4px); }
+.dash-att, #welcome-card, #month-goals { margin-bottom: 16px; }
+.dash-att .card-head { margin-bottom: 4px; }
+.att-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 11px 0; border-top: 1px solid var(--line-soft); }
+.dash-att > .card-head + .att-row { border-top: 0; }
+.att-row .ub-tag { display: inline-flex; align-items: center; gap: 6px; min-width: 150px; color: var(--muted); font-weight: 700; font-size: 12px; letter-spacing: .05em; text-transform: uppercase; }
+.att-row .ub-tag svg { width: 15px; height: 15px; flex: none; }
+.att-row .ub-text { flex: 1 1 280px; min-width: 0; }
+.att-row .ub-actions { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+.dash-att summary { cursor: pointer; padding: 10px 0 2px; border-top: 1px solid var(--line-soft); color: var(--muted); font-weight: 600; font-size: 13px; }
+.dash-att summary:hover { color: var(--text); }
+.dash { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.dash-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+#nl-short td { padding: 8px 12px; text-align: left; }
+.dash-money { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.dash-money b { font-variant-numeric: tabular-nums; }
+.dash-more { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; align-items: start; margin-top: 16px; }
+.seg button { padding: 6px 12px; border: 0; background: none; color: var(--muted); font: inherit; font-weight: 600; font-size: 12.5px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button.on { background: var(--crimson); color: var(--on-accent); }
+.cal-seg { margin-bottom: 14px; }
+.cal-seg[hidden], .cal-pane[hidden] { display: none; }
+@media (max-width: 1420px) {      /* too narrow for photo and buttons side by side: the photo goes behind a veil */
+  .hero.photo.dash-hero { background: linear-gradient(90deg, color-mix(in srgb, color-mix(in srgb, var(--navy-950) 50%, var(--navy-900)) 94%, transparent), color-mix(in srgb, var(--navy-900) 60%, transparent)),
+    var(--banner) center / cover no-repeat, var(--navy-900); }
+}
+@media (max-width: 1100px) {      /* one column: what's live and the money come before the long lists */
+  .dash { display: flex; flex-direction: column; align-items: stretch; }
+  .dash-col { display: contents; }
+  .dash > .dash-col > * { order: 3; }
+  .dash > .dash-col > #next-load-card, .dash > .dash-col > #service-due { order: 1; }
+  .dash > .dash-col > #live-card, .dash > .dash-col > #open-contracts, .dash > .dash-col > #money-card { order: 2; }
+}
+@media (max-width: 760px) {
+  .hero.photo.dash-hero { flex-wrap: wrap; }
+  .dash-hi { flex: 1 1 200px; }
+  .hero.photo.dash-hero h1 { font-size: 20px; }
+  .dash-go { width: 100%; }
+  .att-row .ub-tag { min-width: 0; width: 100%; }
+}
+.dash td.nowrap { white-space: nowrap; }

@@ -12,8 +12,10 @@ from flask import before_render_template, g
 GUIDES = {
     "dashboard": [
         "This is your company at a glance: the last 14 days of deliveries, who is driving right now, recent jobs and the top drivers.",
+        "Needs your attention lists what is waiting for you, the most pressing first. It goes away when there is nothing to do.",
         "Click a driver, a job or a truck anywhere on the page to open its full details.",
         "Announcements, upcoming events and open contracts appear here too, so check this page when you start a session.",
+        "Press Game time or Real time to switch between the In-game calendar and the Schedule calendar.",
         "The In-game calendar marks the days your loads are due with a dot and lists them below: the game's own deadline and your dispatch contract's. A contract gets its day once its load is picked up.",
         "The Schedule calendar has real dates: who is off, the season's last day, and when your stored cargo starts to lose its worth or is thrown away.",
         "Use the game picker at the top of the window to show ATS, ETS2 or both.",
@@ -77,6 +79,8 @@ GUIDES = {
         "The table lists every company depot in the game: one row per company and city.",
         "Type a company, a city, a state or a country in the box; pick ATS or ETS2 next to it.",
         "Click a company or city name in the table to show only that one. Click a column heading to sort by it.",
+        "Type of place says what a company is: a warehouse, store, factory, farm, port and so on. Pick one in Type of place, or click it in the table, to see only those.",
+        ("owner", "Is a type wrong? Press Change next to it and pick the right one, for every city or only that one."),
         ("dispatcher", "Using a map mod? On the game PC press Scan for map mods: its companies and cities join this table and the New contract lists, with the real city, state and province names read from the mods switched on in your game profile (the mod files are only read). Cargo mods are found by the same scan: their cargo joins the New contract cargo list as Mod cargo."),
     ],
     "job_new": [

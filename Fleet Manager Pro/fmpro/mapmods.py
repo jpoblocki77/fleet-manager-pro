@@ -21,6 +21,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS map_depots (
     game TEXT NOT NULL, company_id TEXT NOT NULL, city_id TEXT NOT NULL,
     company TEXT DEFAULT '', city TEXT DEFAULT '', region TEXT DEFAULT '', found_at REAL,
+    layout TEXT DEFAULT '',
     PRIMARY KEY (game, company_id, city_id)
 );
 CREATE TABLE IF NOT EXISTS map_cargo (
@@ -39,7 +40,10 @@ MAX_ROWS = 20000
 def init():
     c = db.conn()
     c.executescript(SCHEMA)
-    if "region" not in {r[1] for r in c.execute("PRAGMA table_info(map_depots)")}:
+    cols = {r[1] for r in c.execute("PRAGMA table_info(map_depots)")}
+    if "layout" not in cols:
+        c.execute("ALTER TABLE map_depots ADD COLUMN layout TEXT DEFAULT ''")     # 2.2.68: the depot's yard layout (companytypes.py)
+    if "region" not in cols:
         c.execute("ALTER TABLE map_depots ADD COLUMN region TEXT DEFAULT ''")     # 2.2.06: state/province from the mod
     c.commit()
 
@@ -155,6 +159,67 @@ def names_in(path, into=None, kinds=_KINDS):
     return out
 
 
+_LAYOUT_RX = re.compile(rb'\bcity\s*:\s*"?\.?(?:city\.)?([a-z0-9_]+).*?\bprefab\s*:\s*"?([\w.]+)', re.S)
+_EDITOR_RX = re.compile(r"def/company/([a-z0-9_]{1,40})/editor/[^/]+\.sii$", re.I)
+
+
+def layouts_in(path, ids, into=None):
+    """{(company id, city id): yard layout} from one mod's def/company/<company>/editor files, for these companies only.
+    A depot already there is kept (the caller reads the highest-priority mod first)."""
+    out = into if into is not None else {}
+    ids, n = set(ids), 0
+
+    def add(co, data):
+        if data[:4] not in (b"ScsC", b"BSII"):
+            for city, layout in _LAYOUT_RX.findall(data):
+                out.setdefault((co, city.decode()), layout.decode("ascii", "ignore")[:40])
+    if os.path.isdir(path):
+        for co in sorted(ids):
+            d = os.path.join(path, "def", "company", co, "editor")
+            for f in sorted(os.listdir(d)) if os.path.isdir(d) else ():
+                full = os.path.join(d, f)
+                if n < MAX_FILES and f.lower().endswith(".sii") and os.path.isfile(full) and os.path.getsize(full) <= MAX_FILE_BYTES:
+                    n += 1
+                    with open(full, "rb") as fh:
+                        add(co, fh.read())
+        return out
+    with open(path, "rb") as fh:
+        magic = fh.read(4)
+    if magic == b"PK\x03\x04":
+        with zipfile.ZipFile(path) as z:
+            for i in z.infolist():
+                m = _EDITOR_RX.match(i.filename)
+                if m and m.group(1).lower() in ids and i.file_size <= MAX_FILE_BYTES and n < MAX_FILES:
+                    n += 1
+                    add(m.group(1).lower(), z.read(i))
+    elif magic == b"SCS#":
+        from .mapspots import Archive
+        a = Archive(path)
+        for co in sorted(ids):
+            d = f"def/company/{co}/editor"
+            for f in a.listdir(d) if a.has(d) else ():
+                if n < MAX_FILES and f.endswith(".sii"):
+                    n += 1
+                    add(co, a.read(d + "/" + f)[:MAX_FILE_BYTES])
+    return out
+
+
+def mod_layouts(game, profile_dir, ids, steam_libraries=()):
+    """layouts_in() over the profile's active mods."""
+    out = {}
+    try:
+        pkgs = active_packages(profile_dir) if ids else []
+    except Exception:  # nosec B110  # no readable profile
+        pkgs = []
+    for pkg in pkgs:
+        for p in package_paths(game, profile_dir, pkg, steam_libraries):
+            try:
+                layouts_in(p, ids, out)
+            except Exception:  # nosec B112  # one unreadable mod doesn't stop the others
+                continue
+    return out
+
+
 def cargo_name(raw, locale):
     """A mod cargo's shown name: its own text, or the English text of its "@@key@@" ('' when the mod has none)."""
     if raw.startswith("@@") and raw.endswith("@@"):
@@ -238,9 +303,10 @@ def depots_in(text):
     return set(_DEPOT_RX.findall(text or ""))
 
 
-def scan(game, save_path, base, names=None):
+def scan(game, save_path, base, names=None, layouts=None):
     """Read one save and store the depots the base lists don't have. base = the raw cargo_list.json dict,
-    names = mod_names() (optional). Returns (new depots, mod cities, mod companies, cities named from the mods)."""
+    names = mod_names() (optional), layouts = a function from company ids to mod_layouts() (optional), asked only for
+    the companies whose id doesn't say what kind of place they are. Returns (new depots, mod cities, mod companies, cities named from the mods)."""
     from . import savegame
     text = savegame.read_sii(save_path, binary=True, units={"company", "job_offer_data"})
     found = depots_in(text)
@@ -258,10 +324,13 @@ def scan(game, save_path, base, names=None):
         name, kid = mod_city.get(city, ("", ""))
         return city_names.get(city) or name or nice(city), (mod_country.get(kid) or nice(kid)) if kid else ""
     rows_ = []
+    from . import companytypes
+    unclear = {co for co, _city in extra if not companytypes.of_id(game, co)}
+    layout = layouts(unclear) if layouts and unclear else {}
     for co, city in extra:
         cname, region = city_row(city)
-        rows_.append((game, co, city, co_names.get(co) or mod_co.get(co) or nice(co), cname, region, now))
-    c.executemany("INSERT INTO map_depots (game, company_id, city_id, company, city, region, found_at) VALUES (?,?,?,?,?,?,?)",
+        rows_.append((game, co, city, co_names.get(co) or mod_co.get(co) or nice(co), cname, region, now, layout.get((co, city), "")))
+    c.executemany("INSERT INTO map_depots (game, company_id, city_id, company, city, region, found_at, layout) VALUES (?,?,?,?,?,?,?,?)",
                   rows_)
     # every city with a company in this save: what the driver's own map has, DLC they don't own left out
     c.execute("DELETE FROM map_cities WHERE game=?", (game,))

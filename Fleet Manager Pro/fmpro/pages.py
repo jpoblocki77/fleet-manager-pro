@@ -166,13 +166,16 @@ def cargo_options():
                        AND COALESCE(flags,'') NOT LIKE '%demo%' UNION SELECT destination_city FROM jobs
                        WHERE game=? AND source='telemetry' AND COALESCE(flags,'') NOT LIKE '%demo%')
                        WHERE name != '' ORDER BY name COLLATE NOCASE""", (g, g))
-        from . import mapmods
+        from . import companytypes, mapmods
         cities, companies, depots = mapmods.merge(g, _CITIES[g], _COMPANIES[g], _DEPOTS[g],
                                                   {c[0] for c in _CITIES[g]})
+        types = companytypes.by_city(g, _RAW_LISTS)
         out[g] = {"hauled": [[h["cargo_id"] or "", h["cargo"]] for h in hauled], "all": _CARGO[g],
                   "modcargo": mapmods.cargo_rows(g),
                   "cities": cities, "been": [r["name"] for r in been],
                   "visited": [r["name"] for r in seen], "companies": companies, "depots": depots,
+                  # the kinds of each company in "depots", in the same order (numbers: companytypes.KINDS)
+                  "types": {city: [types.get(city, {}).get(n) or [len(companytypes.KINDS) - 1] for n in cos] for city, cos in depots.items()},
                   "mods": db.val("SELECT COUNT(*) FROM map_depots WHERE game=?", (g,), 0),
                   "mods_at": int(db.setting(f"map_mods_scanned_{g}", "0") or 0)}
     return out
@@ -874,14 +877,23 @@ def dispatch():
     own = {r["contract_id"] for r in db.q("SELECT contract_id FROM cargo_loads WHERE state='open'")}
     for c in rows:
         c["own_cargo"] = c["id"] in own
-    return render_template("dispatch.html", rows=rows, drivers=users_list(), cargo=cargo_options(), off_ids=timeoff.off_ids(), crew=crewloads.choices(),
+    cargo = cargo_options()                              # loads the base lists too
+    from . import companytypes
+    types, kind_names = {g: companytypes.by_city(g, _RAW_LISTS) for g in ("ats", "ets2")}, companytypes.labels()
+    for c in rows:                                       # what kind of place each contract's companies are
+        for end, side in (("from", "source"), ("to", "destination")):
+            kinds = companytypes.shown(types.get(c["game"], {}), c[side + "_city_id"], c[side + "_company"])
+            c["kind_" + end] = ", ".join(kind_names[k] for k in kinds if companytypes.KINDS[k] != "other")
+    return render_template("dispatch.html", rows=rows, drivers=users_list(), cargo=cargo, kinds=kind_names, off_ids=timeoff.off_ids(), crew=crewloads.choices(),
                            form_game=game_scope() or db.setting("default_game", "ats"), profiles=profiles, peers=linkup.peers() if linkup.accepts("load") else [])
 
 
 @bp.route("/company-finder")
 @login_required
 def company_finder():
-    """Every company depot in the game as a table: which cities a company is in, which companies a city has."""
+    """Every company depot in the game as a table: which cities a company is in, which companies a city has, and what kind
+    of place each one is."""
+    from . import companytypes
     co = cargo_options()
     rows = {}
     for g in ("ats", "ets2"):
@@ -892,11 +904,33 @@ def company_finder():
             c = cities.get(cid)
             label = c[2] if c else cid
             city, _, region = label.rpartition(", ") if c and label != c[1] and ", " in label else (label, "", "")
-            out.extend([n, city, region] for n in names)
-        out.sort(key=lambda r: (r[0].lower(), r[1].lower()))
+            out.extend([n, city, region, k, cid] for n, kinds in zip(names, d["types"][cid]) for k in kinds)
+        out.sort(key=lambda r: (r[0].lower(), r[1].lower(), r[3]))
         rows[g] = out
-    return render_template("company_finder.html", rows=rows, cargo=co, local=_is_local(),
+    return render_template("company_finder.html", rows=rows, cargo=co, kinds=companytypes.labels(), kind_keys=companytypes.KINDS, local=_is_local(),
                            form_game=game_scope() or db.setting("default_game", "ats"))
+
+
+@bp.route("/company-finder/type", methods=["POST"])
+@login_required
+def company_type():
+    """The owner corrects what kind of place a company is, in one city or in all of them."""
+    from . import companytypes
+    if not can("owner"):
+        abort(403)
+    f = request.form
+    game, was, kind = f.get("game", ""), f.get("was", ""), f.get("kind", "")
+    if game not in ("ats", "ets2") or was not in companytypes.KINDS or (kind and kind not in companytypes.KINDS):
+        abort(400)
+    cargo_options()                                      # loads the base lists
+    company, city = f.get("company", "")[:64], f.get("city_id", "")[:40]
+    if companytypes.correct(game, _RAW_LISTS, city, company, was, kind, f.get("where") == "all", user()["id"]):
+        db.audit(user()["id"], "company type changed", f"{game}: {company}, {was} to {kind or 'automatic'}"
+                 + ("" if f.get("where") == "all" else f" in {city}"))
+        flash("Company type saved.", "success")
+    else:
+        flash("That company isn't in the list any more. Nothing was changed.", "error")
+    return redirect(url_for("pages.company_finder"))
 
 
 def _is_local():
@@ -935,9 +969,11 @@ def dispatch_scan_mods():
             libs = _steam_libraries() if libs is None else libs
         except Exception:  # nosec B110  # no Steam found: the Documents mod folder only
             libs, gdirs = [], []
-        names = mapmods.mod_names(g, os.path.dirname(os.path.dirname(newest["dir"])), libs, gdirs)
+        prof_dir = os.path.dirname(os.path.dirname(newest["dir"]))
+        names = mapmods.mod_names(g, prof_dir, libs, gdirs)
         try:
-            n, cities, cos, named, n_cargo = mapmods.scan(g, os.path.join(newest["dir"], "game.sii"), _RAW_LISTS, names)
+            n, cities, cos, named, n_cargo = mapmods.scan(g, os.path.join(newest["dir"], "game.sii"), _RAW_LISTS, names,
+                                                              lambda ids: mapmods.mod_layouts(g, prof_dir, ids, libs))  # noqa: B023  # used at once
         except (savegame.SaveError, OSError, ValueError) as e:
             said.append(f"{label}: couldn't read the save ({e})")
             continue

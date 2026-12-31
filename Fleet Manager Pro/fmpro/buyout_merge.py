@@ -55,6 +55,7 @@ TABLES = {
     "city_visits": (MERGE, {"user_id": U}),
     "company_rep": (SKIP, {}),                              # the buyer keeps its own delivery reputation
     "company_rep_jobs": (SKIP, {}),
+    "company_types": (SKIP, {}),                     # the buyer's own corrections count
     "contracts": (MERGE, {"assigned_user_id": U, "job_id": J, "created_by": U}),
     "credit_marks": (SKIP, {}),
     "custom_roles": (MERGE, {}),
