@@ -1,0 +1,17 @@
+- New Dashboard layout: your key numbers come first, and one "Needs your attention" list replaces the stack of banners. The most pressing three show, the rest fold away
+
+- The Dashboard now has two columns and one calendar card. Switch it between Game time and Real time; it remembers your choice
+
+- See what kind of place a company is: warehouse, store, factory, farm, quarry, port and more, for ATS, ETS2 and map mods. The game doesn't say, so the app works it out from the game's and the mods' files
+
+- Company & City Finder: a new Type of place column, and a box to show only one type
+
+- New contract: pick a type above the company list to see only warehouses, stores and so on. Contracts in Dispatch show the type too
+
+- Is a type wrong? The Owner presses Change next to it in the finder, for every city or only that one
+
+- Using map mods? Press Scan for map mods in the Company & City Finder once after updating, so more modded companies get a type
+
+- Fixed: in light mode, red link buttons and banners were hard to read across the app
+
+- Fixed: some words on the Dashboard stayed in English in the other languages
