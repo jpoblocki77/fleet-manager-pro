@@ -1,0 +1,17 @@
+- World Events: hurricanes, floods, wildfires, tornadoes, earthquakes, blizzards, port strikes and more hit parts of the map, with a warning first. They change load pay, diesel and Cargo Market prices. Off until the Owner turns it on in Settings > Recruitment
+
+- Relief loads: bad events post loads in Dispatch that pay a bonus each, with a goal to reach for one more
+
+- Pick what your crew does in an event: stay out, carry on, or haul there for triple pay with more trouble. Rivals in the area lose ground
+
+- Big Projects: bid on bridges, wind farms, stadiums and more. A review shows your costs and what to bid. Win, and the loads post themselves in Dispatch. Also off until the Owner turns it on in Settings > Recruitment
+
+- Crew drivers can haul for a project, and the site buys lumber and metal coils from your storage. The Fleet Map shows your sites
+
+- Linked with another company by join code? Now you can share Dispatch loads, haul a Big Project together, get the same World Events with one relief goal, trade Cargo Market stock and chat
+
+- Shared between those companies too: trailer work orders, registrations, yearly inspections, overweight permits, wear and repair history, and time off. Every PC needs this version, and each part can be turned off in Settings > Compliance
+
+- Changed: a pre-trip now lasts 24 real hours, not game hours. Post-trips and the 15 minute grace period run on real time too
+
+- The guides and the FAQ cover all of this
