@@ -40,6 +40,11 @@
     {% endif %}</div>
 </div>
 
+<div class="card" style="margin-bottom:16px" id="awake-card"><div class="card-head"><h2>3. Keep the screen on</h2></div>
+  <label class="check"><input type="checkbox" id="awake-on"> Keep this device's screen on while Fleet Manager Pro is open</label>
+  <p class="small neg" id="awake-no" hidden>This browser can't keep the screen on. Update it, or set a longer screen timeout in the device's own settings.</p>
+  <p class="small muted" style="margin:8px 0 0">On by default on tablets. Each device keeps its own choice. It uses more battery, so keep the device plugged in. The power button still turns the screen off.</p></div>
+
 <div class="card flush" style="margin-bottom:16px" id="push-devices"><div class="card-head pad"><h2>Your devices with notifications</h2></div>
   <div class="table-wrap"><table><thead><tr><th>Device</th><th>Turned on</th><th>Last delivered</th><th></th></tr></thead><tbody>
   {% for s in subs %}<tr><td>{{ s.device }}{% if s.fails %} <span class="badge warn">{{ s.fails }} failed</span>{% endif %}</td><td class="small">{{ s.created_at|dt('%b %d, %Y') }}</td>

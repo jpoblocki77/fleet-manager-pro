@@ -276,6 +276,34 @@
   addEventListener("online", netBar); addEventListener("offline", netBar);
   document.addEventListener("DOMContentLoaded", netBar);
 
+  // ---------- keep a tablet's screen on ----------
+  // On by default on tablets (a touch screen of tablet size), off on phones and PCs; each device can change it on the
+  // Phone App page. The browser drops the lock when the page is hidden, so it's asked for again on the way back.
+  const isTablet = matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) >= 550;
+  let lock = null, asking = false;
+  const awakeWanted = () => { let v = null; try { v = localStorage.getItem("fmp-awake"); } catch (e) {} return v ? v === "1" : isTablet; };
+  async function awake() {
+    if (!("wakeLock" in navigator) || asking || document.hidden) return;
+    if (!awakeWanted()) { const l = lock; lock = null; l?.release().catch(() => {}); return; }
+    if (lock) return;
+    asking = true;
+    try { const l = lock = await navigator.wakeLock.request("screen"); l.addEventListener("release", () => { if (lock === l) lock = null; }); }
+    catch (e) { lock = null; }              // battery saver, or a browser that wants a tap first: tried again below
+    asking = false;
+    if (!awakeWanted()) awake();            // switched off while the browser was still answering
+  }
+  awake();
+  document.addEventListener("visibilitychange", awake);
+  document.addEventListener("click", awake);
+  setInterval(awake, 30000);
+  document.addEventListener("DOMContentLoaded", () => {
+    const box = $("#awake-on");
+    if (!box) return;
+    if (!("wakeLock" in navigator)) { box.disabled = true; $("#awake-no").hidden = false; return; }
+    box.checked = awakeWanted();
+    box.addEventListener("change", () => { try { localStorage.setItem("fmp-awake", box.checked ? "1" : "0"); } catch (e) {} awake(); });
+  });
+
   let installEvt = null;
   addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault(); installEvt = e;

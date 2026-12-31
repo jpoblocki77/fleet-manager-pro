@@ -41179,5 +41179,17 @@
 ],
 "The clocks and the daily log update every 15 seconds while the page is open, on computers, tablets and phones.": [
 "howto.py"
+],
+"3. Keep the screen on": [
+"templates/app.html"
+],
+"Keep this device's screen on while Fleet Manager Pro is open": [
+"templates/app.html"
+],
+"This browser can't keep the screen on. Update it, or set a longer screen timeout in the device's own settings.": [
+"templates/app.html"
+],
+"On by default on tablets. Each device keeps its own choice. It uses more battery, so keep the device plugged in. The power button still turns the screen off.": [
+"templates/app.html"
 ]
 }

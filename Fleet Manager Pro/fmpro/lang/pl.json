@@ -13065,5 +13065,9 @@
 "The checks start on OK. Where the game shows a problem, like wear, low fuel or a warning lamp, the check is marked for you. Look at it before you sign.": "Wszystkie punkty są na początku ustawione na OK. Gdy gra pokazuje problem, np. zużycie, mało paliwa lub kontrolkę, punkt zostaje zaznaczony za ciebie. Sprawdź go przed podpisem.",
 "Fuel, papers and parking are only reminders: they never hold the truck or cost anything.": "Paliwo, dokumenty i parkowanie to tylko uwagi: nigdy nie wstrzymują ciężarówki i nic nie kosztują.",
 "Updates every 15 seconds": "Odświeża się co 15 sekund",
-"The clocks and the daily log update every 15 seconds while the page is open, on computers, tablets and phones.": "Liczniki i dziennik dnia odświeżają się co 15 sekund, gdy strona jest otwarta, na komputerach, tabletach i telefonach."
+"The clocks and the daily log update every 15 seconds while the page is open, on computers, tablets and phones.": "Liczniki i dziennik dnia odświeżają się co 15 sekund, gdy strona jest otwarta, na komputerach, tabletach i telefonach.",
+"3. Keep the screen on": "3. Nie wygaszaj ekranu",
+"Keep this device's screen on while Fleet Manager Pro is open": "Nie wygaszaj ekranu tego urządzenia, gdy Fleet Manager Pro jest otwarty",
+"This browser can't keep the screen on. Update it, or set a longer screen timeout in the device's own settings.": "Ta przeglądarka nie potrafi utrzymać włączonego ekranu. Zaktualizuj ją lub ustaw dłuższy czas wygaszania w ustawieniach urządzenia.",
+"On by default on tablets. Each device keeps its own choice. It uses more battery, so keep the device plugged in. The power button still turns the screen off.": "Na tabletach domyślnie włączone. Każde urządzenie pamięta własny wybór. Zużywa więcej baterii, więc trzymaj urządzenie podłączone. Przycisk zasilania nadal wyłącza ekran."
 }
