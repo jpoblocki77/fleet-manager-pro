@@ -1,0 +1,9 @@
+- Tablets keep their screen on while Fleet Manager Pro is open, on every page. Keep the tablet plugged in, it uses more battery
+
+- Phone App page: a new Keep the screen on box. Each device keeps its own choice, so you can turn it on for a phone too, or off for a tablet
+
+- Using the home screen app? There's nothing to reinstall: close it and open it again after your PC has updated. On an iPad, the home screen app needs iPadOS 18.4 or later to keep the screen on
+
+- The ELD logbook now updates every 15 seconds while the page is open, on computers, tablets and phones: the clocks, your duty status and the daily log. A note you're typing stays
+
+- Fixed: the box Only loads that fit my hours went away after a logbook reset. It now stays, and counts you as fully rested until you drive again
