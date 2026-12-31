@@ -372,6 +372,7 @@ def init(path):
                              ("contracts", "source_city_id", "TEXT DEFAULT ''"),
                              ("contracts", "destination_city_id", "TEXT DEFAULT ''"),
                              ("hos_logs", "game", "TEXT"), ("hos_violations", "game", "TEXT"), ("dvirs", "game", "TEXT"),
+                             ("dvirs", "wear", "TEXT DEFAULT ''"),            # 2.2.69: the wear at a pre-trip, for the post-trip's new damage
                              ("contracts", "game_slot", "TEXT DEFAULT ''"), ("contracts", "sent_at", "REAL"),
                              # 2.2.54: a deadline in game hours from the pickup (contracts.py); deadline was a real time
                              ("contracts", "deadline_h", "REAL"),

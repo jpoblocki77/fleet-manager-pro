@@ -212,7 +212,9 @@ def _clean(p):
         out.update(kind="dvir", trip=p["trip"], items={})
         for key, _l, _h in compliance.DVIR_ITEMS:
             i = items.get(key)
-            if not isinstance(i, dict) or i.get("state") not in ("ok", "defect"):
+            if i is None and key not in compliance.DVIR_FIRST:      # not on this kind of report, or an older version sent it
+                continue
+            if not isinstance(i, dict) or i.get("state") not in compliance.dvir_states(key):
                 return None
             out["items"][key] = {"state": i["state"], "note": text(i.get("note"), 200)}
         return out

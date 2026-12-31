@@ -209,6 +209,8 @@ GUIDES = {
         "Use Change duty status when you stop or start work; driving is recorded by itself from telemetry.",
         "Simulate rest gives you a break, a sleeper berth or a full restart without waiting in the game.",
         "Fill in a DVIR (inspection report) before and after trips, and mark defects Repaired once they are fixed.",
+        "The checks start on OK. Where the game shows a problem, like wear, low fuel or a warning lamp, the check is marked for you. Look at it before you sign.",
+        "Fuel, papers and parking are only reminders: they never hold the truck or cost anything.",
         "Connected to other companies with a join code? Reports, roadside inspections, rests and driving hours go to all of them, so you do each one once.",
         "Rules and limits are set in Settings, Compliance tab (US or EU rules per game).",
     ],

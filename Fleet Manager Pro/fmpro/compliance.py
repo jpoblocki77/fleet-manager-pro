@@ -460,34 +460,171 @@ def simulate_rest(uid, kind, game_min, game="ats"):
 
 
 # ------------------------------------------------------------------------------------------------ DVIR
-DVIR_ITEMS = [
-    ("brakes", "Service & parking brakes", "Air pressure builds, no leaks, parking brake holds"),
-    ("tires", "Tires, wheels & lug nuts", "Tread depth, inflation, no cuts or loose lugs"),
-    ("lights", "Lights & reflectors", "Headlights, marker, brake, turn signals, reflective tape"),
-    ("coupling", "Coupling: fifth wheel, kingpin, locking jaws", "Jaws locked, no gap, release handle set"),
-    ("air", "Air lines & glad hands", "Seals intact, lines not chafed or tangled"),
-    ("steering", "Steering & suspension", "No excessive play, springs and mounts intact"),
-    ("cab", "Mirrors, wipers, horn & windshield", "Clean and adjusted, no cracks in view"),
-    ("cargo", "Cargo securement, doors & seal", "Straps/chains tight, doors latched, seal number matches"),
+# (header, the kind of report it's on or '' for both, [(key, label, what to look at)])
+DVIR_GROUPS = [
+    ("Engine and drivetrain", "", [
+        ("engine", "Engine: oil, belts & hoses", "Oil level and pressure, belts tight, no leaks under the truck"),
+        ("cooling", "Cooling system", "Coolant level, radiator clear, temperature gauge normal"),
+        ("transmission", "Transmission & clutch", "Shifts cleanly, no slipping, no leaks"),
+        ("battery", "Battery & gauges", "Voltage normal, no warning lamps, cables tight"),
+        ("fluids", "Fuel & DEF/AdBlue", "Enough for the trip, caps on, tanks not leaking"),
+    ]),
+    ("Outside the truck", "", [
+        ("brakes", "Service & parking brakes", "Air pressure builds, no leaks, parking brake holds"),
+        ("tires", "Tires, wheels & lug nuts", "Tread depth, inflation, no cuts or loose lugs"),
+        ("lights", "Lights & reflectors", "Headlights, marker, brake, turn signals, reflective tape"),
+        ("steering", "Steering & suspension", "No excessive play, springs and mounts intact"),
+        ("exhaust", "Exhaust & frame", "No leaks or loose parts, no cracks in the frame"),
+    ]),
+    ("Inside the cab", "", [
+        ("cab", "Mirrors, wipers, horn & windshield", "Clean and adjusted, no cracks in view"),
+        ("gear", "Emergency gear", "Fire extinguisher charged, warning triangles, spare fuses"),
+    ]),
+    ("Trailer and load", "", [
+        ("coupling", "Coupling: fifth wheel, kingpin, locking jaws", "Jaws locked, no gap, release handle set"),
+        ("air", "Air lines & glad hands", "Seals intact, lines not chafed or tangled"),
+        ("trailer", "Trailer body, tires & landing gear", "No holes or bent rails, tires sound, landing gear up"),
+        ("cargo", "Cargo securement, doors & seal", "Straps/chains tight, doors latched, seal number matches"),
+    ]),
+    ("Papers", "pre", [
+        ("papers", "Registration, inspections, licence & medical card", "In the cab and not expired"),
+    ]),
+    ("End of the trip", "post", [
+        ("damage", "New damage since the pre-trip", "Walk around it: dents, scrapes, new leaks or noises"),
+        ("parked", "Parked properly", "Parking brake set, engine off, lights off"),
+    ]),
 ]
+DVIR_ITEMS = [i for _title, _kind, items in DVIR_GROUPS for i in items]
+DVIR_ONLY = {i[0]: kind for _title, kind, items in DVIR_GROUPS for i in items if kind}
+DVIR_SOFT = {"fluids", "papers", "parked"}       # a reminder on the report ("note"): no defect, no hold, no repair
+DVIR_FIRST = {"brakes", "tires", "lights", "coupling", "air", "steering", "cab", "cargo"}   # all a version before 2.2.69 sends
+WEAR_PARTS = (("wear_engine", "Engine"), ("wear_transmission", "Transmission"), ("wear_chassis", "Chassis"), ("wear_wheels", "Wheel"),
+              ("wear_cabin", "Cabin"))
 
 
-def telemetry_hints(v):
-    """Suggest defects from live wear data."""
+def dvir_items(kind):
+    """The checks on a pre-trip ("pre") or post-trip ("post") report."""
+    return [i for i in DVIR_ITEMS if DVIR_ONLY.get(i[0], kind) == kind]
+
+
+def dvir_states(key):
+    """What can be marked on this check."""
+    return ("ok", "note" if key in DVIR_SOFT else "defect")
+
+
+def own_trailer(v, trailers):
+    """The trailer hooked up in this telemetry frame, or None: one that comes with a freight-market or quick job is the
+    game's, so its wear isn't this company's to fix."""
+    if not v or (v.get("on_job") and v.get("job_market") != "cargo_market"):
+        return None
+    return next((t for t in trailers or [] if t.get("attached")), None)
+
+
+def wear_now(v, trailers=()):
+    """The wear to remember with a pre-trip, for the post-trip's "New damage": {part: share, "trailer": [which, share]}."""
+    if not v:
+        return {}
+    out = {k: round(v.get(k) or 0, 4) for k, _name in WEAR_PARTS}
+    t = own_trailer(v, trailers)
+    if t:
+        out["trailer"] = [f"{t.get('id') or ''}|{t.get('license_plate') or ''}", _trailer_wear(t)]
+    return out
+
+
+def _trailer_wear(t):
+    return round(max(t.get(k) or 0 for k in ("wear_chassis", "wear_wheels", "wear_body")), 4)
+
+
+NEW_DAMAGE = 0.03                                # less than this between two reports is ordinary wear
+
+
+def telemetry_hints(v, trailers=(), before=None):
+    """What the game's own readings say about each check: {key: [text, ...]}. before: the pre-trip's wear_now()."""
     hints = {}
     if not v:
         return hints
+
+    def add(key, text):
+        hints.setdefault(key, []).append(text)
     if v.get("wear_wheels", 0) > 0.1:
-        hints["tires"] = f"Wheel wear {v['wear_wheels'] * 100:.0f}%"
+        add("tires", f"Wheel wear {v['wear_wheels'] * 100:.0f}%")
     if v.get("wear_chassis", 0) > 0.1:
-        hints["steering"] = f"Chassis wear {v['wear_chassis'] * 100:.0f}%"
+        add("steering", f"Chassis wear {v['wear_chassis'] * 100:.0f}%")
     if v.get("wear_cabin", 0) > 0.1:
-        hints["cab"] = f"Cabin wear {v['wear_cabin'] * 100:.0f}%"
+        add("cab", f"Cabin wear {v['wear_cabin'] * 100:.0f}%")
     if v.get("air_pressure_warning"):
-        hints["brakes"] = "Low air pressure warning is on"
+        add("brakes", "Low air pressure warning is on")
     if v.get("cargo_damage", 0) > 0.03:
-        hints["cargo"] = f"Cargo damage {v['cargo_damage'] * 100:.1f}%"
+        add("cargo", f"Cargo damage {v['cargo_damage'] * 100:.1f}%")
+    if v.get("wear_engine", 0) > 0.1:
+        add("engine", f"Engine wear {v['wear_engine'] * 100:.0f}%")
+    if v.get("oil_pressure_warning") and v.get("engine_enabled"):       # with the engine off there's never any pressure
+        add("engine", "Low oil pressure warning is on")
+    if v.get("water_temperature_warning"):
+        add("cooling", "Engine temperature warning is on")
+    if v.get("wear_transmission", 0) > 0.1:
+        add("transmission", f"Transmission wear {v['wear_transmission'] * 100:.0f}%")
+    if v.get("battery_voltage_warning") and v.get("engine_enabled"):
+        add("battery", "Battery voltage warning is on")
+    for level, size, warn, name in (("fuel", "fuel_capacity", "fuel_warning", "Fuel"), ("adblue", "adblue_capacity", "adblue_warning", "DEF/AdBlue")):
+        full = (v.get(level) or 0) / v[size] if v.get(size) else None
+        if full is not None and (full < 0.15 or v.get(warn)):
+            add("fluids", f"{name} is at {full * 100:.0f}%")
+    t = own_trailer(v, trailers)
+    if t and _trailer_wear(t) > 0.1:
+        add("trailer", f"Trailer wear {_trailer_wear(t) * 100:.0f}%")
+    for k, name in WEAR_PARTS if before else ():
+        up = (v.get(k) or 0) - before.get(k, 1)
+        if up >= NEW_DAMAGE:
+            add("damage", f"{name} wear is up {up * 100:.0f}% since the pre-trip")
+    was, now = (before or {}).get("trailer"), wear_now(v, trailers).get("trailer")
+    if was and now and was[0] == now[0] and now[1] - was[1] >= NEW_DAMAGE:
+        add("damage", f"Trailer wear is up {(now[1] - was[1]) * 100:.0f}% since the pre-trip")
+    if "parking_brake" in v and not v["parking_brake"]:
+        add("parked", "The parking brake is off")
+    if v.get("engine_enabled"):
+        add("parked", "The engine is still running")
+    if any(v.get(k) for k in ("lights_parking", "lights_beam_low", "lights_beam_high")):
+        add("parked", "The lights are still on")
     return hints
+
+
+def pretrip_wear(uid, truck_id, game):
+    """wear_now() of this driver's last pre-trip on this truck, within a week, or None."""
+    r = truck_id and db.one("SELECT wear FROM dvirs WHERE user_id=? AND truck_id=? AND kind='pre' AND COALESCE(game,'ats')=? AND created_at>? "
+                            "ORDER BY created_at DESC LIMIT 1", (uid, truck_id, game, time.time() - 7 * 86400))
+    try:
+        got = json.loads(r["wear"]) if r and r["wear"] else None
+    except ValueError:
+        got = None
+    return got if isinstance(got, dict) else None
+
+
+def paper_problems(uid, truck_id=None, trailer_id=None):
+    """What has run out, from the company's own records (only the rules that are turned on)."""
+    from . import annualinsp, cdl, medcard, registration
+    out = []
+    if registration.expired(truck_id):
+        out.append("The truck's registration has expired")
+    if annualinsp.overdue(truck_id):
+        out.append("The truck's yearly inspection is overdue")
+    if registration.expired(trailer_id, what="trailer"):
+        out.append("The trailer's registration has expired")
+    if annualinsp.overdue(trailer_id, kind="trailer"):
+        out.append("The trailer's yearly inspection is overdue")
+    if cdl.enabled() and not cdl.licensed(uid):
+        out.append("No valid driver's licence")
+    if medcard.enabled() and medcard.days_left(uid) < 0:
+        out.append("No valid medical card")
+    return out
+
+
+def dvir_reminders(items):
+    """[(label, note)] of a saved report's reminders."""
+    if not isinstance(items, dict):
+        return []
+    return [(label, items[key].get("note") or "") for key, label, _h in DVIR_ITEMS
+            if isinstance(items.get(key), dict) and items[key].get("state") == "note"]
 
 
 def open_defects(truck_id):
@@ -496,14 +633,15 @@ def open_defects(truck_id):
     return db.q("SELECT * FROM dvirs WHERE truck_id=? AND status='defects' ORDER BY created_at DESC", (truck_id,))
 
 
-def save_dvir(uid, kind, game, items, truck_id, gm, odometer=None, location="", link=None, at=None):
+def save_dvir(uid, kind, game, items, truck_id, gm, odometer=None, location="", link=None, at=None, wear=None):
     """Save a signed pre/post-trip report. link: (id shared by every company, the company it was done in or None).
     Returns (report id, its defects); defects put the truck on hold and tell the managers."""
-    defects = [label + (f": {items[key]['note']}" if items[key]["note"] else "") for key, label, _h in DVIR_ITEMS
-               if items[key]["state"] == "defect"]
+    defects = [label + (": " + items[key]["note"].replace(";", ",") if items[key]["note"] else "") for key, label, _h in DVIR_ITEMS
+               if key in items and items[key]["state"] == "defect"]
     did = db.insert("dvirs", user_id=uid, truck_id=truck_id, kind=kind, game=game, items=json.dumps(items),
                     defects="; ".join(defects), status="defects" if defects else "ok", odometer=odometer, game_min=gm,
-                    location=location, created_at=at or time.time(), link_uuid=link and link[0], link_from=link and link[1])
+                    location=location, created_at=at or time.time(), link_uuid=link and link[0], link_from=link and link[1],
+                    wear=json.dumps(wear) if wear else "")
     if defects and truck_id:
         db.update("trucks", truck_id, status="maintenance")
         for m in db.q("SELECT id FROM users WHERE role IN ('admin','owner')"):

@@ -40996,5 +40996,182 @@
 ],
 "The city, cargo and company lists are the game's own, so a contract matches the in-game job exactly; anything from a mod appears once one of your drivers has hauled it or been there, or pick \"Other\" and type it. The company lists only show the companies that have a depot in the city you picked. Pick a type above the list to see only warehouses, stores and so on.": [
 "templates/dispatch.html"
+],
+"Engine and drivetrain": [
+"compliance.py"
+],
+"Outside the truck": [
+"compliance.py"
+],
+"Inside the cab": [
+"compliance.py"
+],
+"Trailer and load": [
+"compliance.py"
+],
+"Papers": [
+"compliance.py"
+],
+"End of the trip": [
+"compliance.py"
+],
+"Engine: oil, belts & hoses": [
+"compliance.py"
+],
+"Oil level and pressure, belts tight, no leaks under the truck": [
+"compliance.py"
+],
+"Cooling system": [
+"compliance.py"
+],
+"Coolant level, radiator clear, temperature gauge normal": [
+"compliance.py"
+],
+"Transmission & clutch": [
+"compliance.py"
+],
+"Shifts cleanly, no slipping, no leaks": [
+"compliance.py"
+],
+"Battery & gauges": [
+"compliance.py"
+],
+"Voltage normal, no warning lamps, cables tight": [
+"compliance.py"
+],
+"Fuel & DEF/AdBlue": [
+"compliance.py"
+],
+"Enough for the trip, caps on, tanks not leaking": [
+"compliance.py"
+],
+"Exhaust & frame": [
+"compliance.py"
+],
+"No leaks or loose parts, no cracks in the frame": [
+"compliance.py"
+],
+"Emergency gear": [
+"compliance.py"
+],
+"Fire extinguisher charged, warning triangles, spare fuses": [
+"compliance.py"
+],
+"Trailer body, tires & landing gear": [
+"compliance.py"
+],
+"No holes or bent rails, tires sound, landing gear up": [
+"compliance.py"
+],
+"Registration, inspections, licence & medical card": [
+"compliance.py"
+],
+"In the cab and not expired": [
+"compliance.py"
+],
+"New damage since the pre-trip": [
+"compliance.py"
+],
+"Walk around it: dents, scrapes, new leaks or noises": [
+"compliance.py"
+],
+"Parked properly": [
+"compliance.py"
+],
+"Parking brake set, engine off, lights off": [
+"compliance.py"
+],
+"Engine wear {0}%": [
+"compliance.py"
+],
+"Transmission wear {0}%": [
+"compliance.py"
+],
+"Trailer wear {0}%": [
+"compliance.py"
+],
+"Low oil pressure warning is on": [
+"compliance.py"
+],
+"Engine temperature warning is on": [
+"compliance.py"
+],
+"Battery voltage warning is on": [
+"compliance.py"
+],
+"Fuel is at {0}%": [
+"compliance.py"
+],
+"DEF/AdBlue is at {0}%": [
+"compliance.py"
+],
+"Engine wear is up {0}% since the pre-trip": [
+"compliance.py"
+],
+"Transmission wear is up {0}% since the pre-trip": [
+"compliance.py"
+],
+"Chassis wear is up {0}% since the pre-trip": [
+"compliance.py"
+],
+"Wheel wear is up {0}% since the pre-trip": [
+"compliance.py"
+],
+"Cabin wear is up {0}% since the pre-trip": [
+"compliance.py"
+],
+"Trailer wear is up {0}% since the pre-trip": [
+"compliance.py"
+],
+"The parking brake is off": [
+"compliance.py"
+],
+"The engine is still running": [
+"compliance.py"
+],
+"The lights are still on": [
+"compliance.py"
+],
+"The truck's registration has expired": [
+"compliance.py"
+],
+"The truck's yearly inspection is overdue": [
+"compliance.py"
+],
+"The trailer's registration has expired": [
+"compliance.py"
+],
+"The trailer's yearly inspection is overdue": [
+"compliance.py"
+],
+"No valid driver's licence": [
+"compliance.py"
+],
+"No valid medical card": [
+"compliance.py"
+],
+"Mark every item, then submit the report.": [
+"compliance_views.py"
+],
+"Reminder": [
+"templates/compliance.html"
+],
+"Reminder:": [
+"templates/compliance.html"
+],
+"§What to do": [
+"templates/compliance.html"
+],
+"§Describe a defect": [
+"templates/compliance.html"
+],
+"Reminders (fuel, papers and parking) are only kept on the report. They never hold the truck or cost anything.": [
+"templates/compliance.html"
+],
+"The checks start on OK. Where the game shows a problem, like wear, low fuel or a warning lamp, the check is marked for you. Look at it before you sign.": [
+"howto.py"
+],
+"Fuel, papers and parking are only reminders: they never hold the truck or cost anything.": [
+"howto.py"
 ]
 }

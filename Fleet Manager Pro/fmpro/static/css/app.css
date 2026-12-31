@@ -761,3 +761,14 @@ input, select, textarea { transition: border-color .12s, box-shadow .12s; }
   .att-row .ub-tag { min-width: 0; width: 100%; }
 }
 .dash td.nowrap { white-space: nowrap; }
+
+/* Pre/post-trip report: the checks in groups */
+th.dvir-group { text-align: left; padding-top: 16px; color: var(--text); }
+.dvir-said { color: #f3b951; }
+:root[data-theme="light"] .dvir-said { color: #8a5a00; }
+@media (max-width: 640px) {
+  .dvir-table thead { display: none; }
+  .dvir-table tbody:not([hidden]), .dvir-table tr, .dvir-table td, .dvir-table th { display: block; width: auto; }
+  .dvir-table tr[data-check] td { border: 0; padding: 4px 10px; }
+  .dvir-table tr[data-check] { padding: 8px 0; border-bottom: 1px solid var(--line); }
+}

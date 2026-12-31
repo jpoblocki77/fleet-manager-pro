@@ -2,6 +2,25 @@
 {% from "_macros.html" import csrf, status, who as whois %}
 {% block title %}ELD & Compliance{% endblock %}
 {% macro hm(m) -%}{{ '%d:%02d'|format((m or 0) // 60, (m or 0) % 60) }}{%- endmacro %}
+{% block scripts %}{% if tab == 'dvir' %}
+<script>
+(function () {
+  const kind = document.getElementById("dvir-kind"), truck = document.getElementById("dvir-truck");
+  if (!kind) return;
+  const PAPERS = {{ papers|tojson }};              // {truck id: what has run out}
+  kind.addEventListener("change", () => document.querySelectorAll("tbody[data-dvir]").forEach((b) => {
+    b.hidden = !!b.dataset.dvir && b.dataset.dvir !== kind.value;
+  }));
+  kind.dispatchEvent(new Event("change"));
+  truck.addEventListener("change", () => {
+    const row = document.querySelector('[data-check="papers"]'), said = (PAPERS[truck.value || 0] || []).join(", ");
+    document.getElementById("dvir-papers").textContent = said;
+    row.querySelector(`input[value="${said ? "note" : "ok"}"]`).checked = true;
+    row.querySelector('input[name="note_papers"]').value = said;
+  });
+})();
+</script>
+{% endif %}{% endblock %}
 {% block content %}
 <div class="page-head">
   <div><h1>ELD &amp; Compliance</h1><p>Electronic logbook (Hours of Service), pre/post-trip inspections (DVIR) and roadside inspections. The logbook runs on in-game time, pre-trip and post-trip reports on real time.</p></div>
@@ -140,19 +159,22 @@
     <div class="card-head"><h2>Driver Vehicle Inspection Report</h2>
       <span class="right">{% if truck %}<span class="small muted">{{ truck.plate }}</span> {% endif %}{% if pretrip_ok %}<span class="badge ok">pre-trip done (24 h)</span>{% else %}<span class="badge warn">no pre-trip in 24 h</span>{% endif %}</span></div>
     <div class="fields">
-      <div class="field"><label>Report</label><select name="kind"><option value="pre">Pre-trip</option><option value="post">Post-trip</option></select></div>
-      <div class="field"><label>Truck</label><select name="truck_id"><option value="">—</option>{% for t in trucks %}<option value="{{ t.id }}" {{ 'selected' if truck and t.id == truck.id }}>{{ t.brand }} {{ t.model }} {{ t.plate }}</option>{% endfor %}</select></div>
+      <div class="field"><label>Report</label><select name="kind" id="dvir-kind"><option value="pre">Pre-trip</option><option value="post">Post-trip</option></select></div>
+      <div class="field"><label>Truck</label><select name="truck_id" id="dvir-truck"><option value="">—</option>{% for t in trucks %}<option value="{{ t.id }}" {{ 'selected' if truck and t.id == truck.id }}>{{ t.brand }} {{ t.model }} {{ t.plate }}</option>{% endfor %}</select></div>
     </div>
-    <table><thead><tr><th>Item</th><th style="width:180px">Condition</th><th>Notes</th></tr></thead><tbody>
-    {% for key, label, hint in items %}
-      <tr><td><b>{{ label }}</b><div class="small faint">{{ hint }}</div>{% if hints.get(key) %}<div class="small" style="color:#f3b951">Telemetry: {{ hints[key] }}</div>{% endif %}</td>
-        <td><label class="check" style="display:inline-flex;margin:0 10px 0 0"><input type="radio" name="item_{{ key }}" value="ok" {{ 'checked' if not hints.get(key) }}> OK</label>
-            <label class="check" style="display:inline-flex;margin:0"><input type="radio" name="item_{{ key }}" value="defect" {{ 'checked' if hints.get(key) }}> Defect</label></td>
-        <td><input name="note_{{ key }}" maxlength="200" placeholder="Describe a defect" value="{{ hints.get(key, '') }}"></td></tr>
-    {% endfor %}</tbody></table>
+    <table class="dvir-table"><thead><tr><th>Item</th><th style="width:180px">Condition</th><th>Notes</th></tr></thead>
+    {% for title, only, items in groups %}<tbody data-dvir="{{ only }}"{{ ' hidden' if only == 'post' }}>
+    <tr><th colspan="3" scope="colgroup" class="dvir-group">{{ title|tr }}</th></tr>
+    {% for key, label, hint in items %}{% set said = papers.get(truck.id if truck else 0, []) if key == 'papers' else hints.get(key, [])|map('tr')|list %}{% set bad = 'note' if key in soft else 'defect' %}
+      <tr data-check="{{ key }}"><td><b>{{ label }}</b><div class="small faint">{{ hint }}</div>{% if key == 'papers' %}<div class="small dvir-said" id="dvir-papers">{{ said|join(', ') }}</div>{% elif said %}<div class="small dvir-said">Telemetry: {{ said|join(', ') }}</div>{% endif %}</td>
+        <td><label class="check" style="display:inline-flex;margin:0 10px 0 0"><input type="radio" name="item_{{ key }}" value="ok" {{ 'checked' if not said }}> OK</label>
+            <label class="check" style="display:inline-flex;margin:0"><input type="radio" name="item_{{ key }}" value="{{ bad }}" {{ 'checked' if said }}> {% if key in soft %}<span>Reminder</span>{% else %}<span>Defect</span>{% endif %}</label></td>
+        <td><input name="note_{{ key }}" maxlength="200" placeholder="{{ 'What to do' if key in soft else 'Describe a defect' }}" value="{{ said|join(', ') }}"></td></tr>
+    {% endfor %}</tbody>{% endfor %}</table>
     <label class="check" style="margin-top:12px"><input type="checkbox" name="signed" value="1"> I inspected this vehicle and this report is accurate — signed {{ current_user().display_name }}</label>
     <button class="btn primary">Submit report</button>
     <p class="hint">Defects put the truck on a maintenance hold: dispatch is blocked and a roadside inspection will place it out of service until a manager marks it repaired.</p>
+    <p class="hint">Reminders (fuel, papers and parking) are only kept on the report. They never hold the truck or cost anything.</p>
   </form>
   <div class="card"><h2>Why it matters</h2>
     <ul class="small muted" style="padding-left:18px">
@@ -165,7 +187,7 @@
 <div class="table-wrap"><table><thead><tr><th>#</th><th>When</th><th>Driver</th><th>Type</th><th>Truck</th><th>Result</th><th>Defects</th><th></th></tr></thead><tbody>
 {% for r in rows %}<tr><td class="muted">{{ r.id }}</td><td class="small">{{ r.created_at|dt }}<div class="faint">{{ r.created_at|ago }}</div></td>
   <td>{{ r.display_name }}</td><td>{{ 'Pre-trip' if r.kind == 'pre' else 'Post-trip' }}{% if r.link_from %}<div class="small faint">Done in {{ r.link_from }}</div>{% endif %}</td><td>{{ r.brand or '—' }} {{ r.model or '' }} <span class="small faint">{{ r.plate or '' }}</span></td>
-  <td>{{ status(r.status) }}</td><td class="small">{{ r.defects or '—' }}</td>
+  <td>{{ status(r.status) }}</td><td class="small">{{ r.defects or '—' }}{% for label, note in r.reminders %}<div class="faint"><span>Reminder:</span> {{ label|tr }}{% if note %} ({{ note }}){% endif %}</div>{% endfor %}</td>
   <td>{% if r.status == 'defects' and can('admin') %}<form method="post" action="/compliance/dvir/{{ r.id }}/repair" class="row">{{ csrf() }}<span class="small" title="Price per defect is set in Settings &gt; Economy">{{ dvir_price(r.defects)|money }}</span><button class="btn sm primary">Repaired</button></form>{% endif %}</td></tr>
 {% else %}<tr><td colspan="8" class="empty">No inspection reports yet.</td></tr>{% endfor %}</tbody></table></div></div>
 

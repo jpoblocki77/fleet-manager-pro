@@ -25,6 +25,11 @@ def _live_values(uid):
     return e["frame"]["values"] if e else None
 
 
+def _live_trailers(uid):
+    e = HUB.get(uid)
+    return e["frame"].get("trailers") or [] if e else []
+
+
 def _live_truck(v):
     """The company's own row for the truck the game says is being driven, or None."""
     if not v or not v.get("truck_id"):
@@ -169,14 +174,21 @@ def page():
         # assigned one can be a truck they haven't driven for weeks
         truck = _live_truck(live) or db.one("""SELECT t.* FROM jobs j JOIN trucks t ON t.id=j.truck_id WHERE j.user_id=? AND COALESCE(j.game,'ats')=?
                                                AND t.status NOT IN ('sold','returned') ORDER BY j.id DESC LIMIT 1""", (uid, game)) or truck
-        ctx.update(items=compliance.DVIR_ITEMS, truck=truck, hints=compliance.telemetry_hints(live),
-                   trucks=db.q("SELECT * FROM trucks WHERE status NOT IN ('sold','returned') ORDER BY brand"),
+        trucks = db.q("SELECT * FROM trucks WHERE status NOT IN ('sold','returned') ORDER BY brand")
+        from . import trailer_wear
+        tracker = HUB.trackers.get(uid) if live else None
+        trailer = trailer_wear.hooked(tracker.trailer) if tracker else None
+        driving = _live_truck(live)
+        before = compliance.pretrip_wear(uid, driving["id"], game) if driving else None
+        ctx.update(groups=compliance.DVIR_GROUPS, soft=compliance.DVIR_SOFT, truck=truck,
+                   hints=compliance.telemetry_hints(live, _live_trailers(uid), before), trucks=trucks,
+                   papers={t: [tr(x) for x in compliance.paper_problems(uid, t or None, trailer)] for t in [0] + [t["id"] for t in trucks]},
                    rows=db.q("""SELECT d.*, u.display_name, t.brand, t.model, t.plate FROM dvirs d
                                 JOIN users u ON u.id=d.user_id LEFT JOIN trucks t ON t.id=d.truck_id
                                 ORDER BY d.created_at DESC LIMIT 60"""),
                    pretrip_ok=compliance.has_pretrip(uid, truck["id"] if truck else None, game))
         for r in ctx["rows"]:
-            r["items"] = json.loads(r["items"])
+            r["reminders"] = compliance.dvir_reminders(json.loads(r["items"]))
     elif tab == "inspections":
         rows = db.q("""SELECT i.*, u.display_name, u.color, t.brand, t.model, t.plate FROM inspections i
                        JOIN users u ON u.id=i.user_id LEFT JOIN trucks t ON t.id=i.truck_id
@@ -325,10 +337,10 @@ def dvir_submit():
     tid = request.form.get("truck_id", "")
     tid = int(tid) if tid.isdecimal() and db.val("SELECT id FROM trucks WHERE id=?", (int(tid),)) else None
     items, defects = {}, []
-    for key, label, _hint in compliance.DVIR_ITEMS:
+    for key, label, _hint in compliance.dvir_items(kind):
         state = request.form.get(f"item_{key}")
-        if state not in ("ok", "defect"):
-            flash("Check every item: OK or defect.", "error")
+        if state not in compliance.dvir_states(key):
+            flash("Mark every item, then submit the report.", "error")
             return redirect(url_for("comp.page", tab="dvir"))
         note = request.form.get(f"note_{key}", "").strip()[:200]
         items[key] = {"state": state, "note": note}
@@ -353,7 +365,8 @@ def dvir_submit():
             note = f" It was saved for the {name}, the truck you're driving."
     uuid, live = linked.new_id(), v if v and v["game"] == game else None
     compliance.save_dvir(uid, kind, game, items, tid, gm, (v or {}).get("odometer"),
-                         (v or {}).get("source_city" if kind == "pre" else "destination_city", ""), (uuid, None))
+                         (v or {}).get("source_city" if kind == "pre" else "destination_city", ""), (uuid, None),
+                         wear=compliance.wear_now(live, _live_trailers(uid)) if driven and driven["id"] == tid else None)
     simulated = live and getattr(HUB.trackers.get(uid), "demo", False)
     names = [] if simulated else linked.share(uid, "dvir", uuid, tid, game, (live or {}).get("game_time_abs"), trip=kind, items=items)
     if names:
