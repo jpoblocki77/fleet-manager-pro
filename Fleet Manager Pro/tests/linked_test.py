@@ -138,13 +138,14 @@ def main():
             page = get("/compliance?tab=dvir")
             check(r.status_code == 302 and "on its way to Alpha Freight, Bravo Lines" in page, "saving it says which companies get it")
             check('id="linked-to"' in page and "(on its way)" in page, "the page lists the companies it goes to")
-            check(linked.pump() == 2, "both companies take it")
+            linked.pump()
+            check(not db.val("SELECT 1 FROM link_reports WHERE payload LIKE '%\"kind\": \"dvir\"%'"), "both companies take it")
             row = "db.one('SELECT kind, status, game_min, truck_id, link_from FROM dvirs ORDER BY id DESC LIMIT 1')"
             for x, n in ((a, "Alpha"), (b, "Bravo")):
                 d = x.do(row)
                 check(d == {"kind": "pre", "status": "ok", "game_min": 5000, "truck_id": x.do("tid"), "link_from": "Dans Own"},
                       f"{n} has it, for its own truck and with the game time it was done {d}")
-                check(x.do("compliance.has_pretrip(dan, tid, 5100, 'ats')"), f"so {n}'s check for a pre-trip passes")
+                check(x.do("compliance.has_pretrip(dan, tid, 'ats')"), f"so {n}'s check for a pre-trip passes")
             ja, jb = relay.load()["joined"]
             check(ja["token"] and jb["token"], "a token that wasn't there yet is fetched on the way")
             again, kinds = db.q("SELECT payload FROM link_reports WHERE side='send'"), linked.pump()     # the first hello between companies goes now
@@ -222,7 +223,7 @@ def main():
             check(a.do("db.val('SELECT fines FROM jobs WHERE id=2')") == 0 and a.do("db.val(\"SELECT COUNT(*) FROM hos_violations WHERE rule='DVIR-PRE'\")") == 0,
                   "and the violation is off the load and the record")
             a.do("db.insert('jobs', user_id=dan, truck_id=tid, game='ats', source='telemetry', status='in_progress', cargo='Rye', "
-                 "source_city='A', destination_city='Boise', game_time_start=30000, started_at=time.time())")
+                 "source_city='A', destination_city='Boise', game_time_start=30000, started_at=time.time()-7200)")
             a.do("compliance.record_violation(dan, 'DVIR-PRE', 'job3', 30000, 'none', fine=250, job_id=3)")
             HUB.live[me]["frame"]["values"]["game_time_abs"] = 30500
             post("/compliance/dvir", form)

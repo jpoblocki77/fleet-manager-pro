@@ -86,6 +86,11 @@ TABLES = {
     "handbook_reminders": (SKIP, {}),
     "handbook_signs": (SKIP, {}),
     "handbook_versions": (SKIP, {}),
+    "link_peers": (SKIP, {}),
+    "link_sent": (SKIP, {}),
+    "link_dropped": (SKIP, {}),
+    "link_chat": (SKIP, {}),
+    "link_offers": (SKIP, {}),                      # what's offered comes along in cargomarket.take_over
     "link_reports": (SKIP, {}),                     # still on its way over the seller's own join-code links
     "link_seen": (SKIP, {}),
     "link_state": (SKIP, {}),
@@ -204,6 +209,7 @@ TABLES = {
     "big_projects": (SKIP, {}),
     "big_project_lines": (SKIP, {}),
     "big_project_bids": (SKIP, {}),
+    "big_project_pays": (SKIP, {}),
     "big_project_loads": (SKIP, {}),                # its waiting loads are called off: bigprojects.leave_behind
     "terminal_bonuses": (SKIP, {}),
     "terminal_buildings": (SKIP, {}),
@@ -442,6 +448,10 @@ def merge(path, price, company, buyer_uid=None, now=None, marker=None):
                     r["career_step"] = 0
                 if t == "contracts" and r.get("crew_id"):               # the crew stays behind
                     r["crew_id"], r["status"] = None, "open" if r["status"] == "assigned" else r["status"]
+                if t == "contracts" and r.get("link_uuid"):              # shared with a linked company (linkup.py): the link stays behind
+                    if r["status"] in ("open", "assigned") and (r["link_from"] or r["link_by"]):
+                        r["status"] = "cancelled"
+                    r.update({k: "" for k in ("link_uuid", "link_from", "link_src", "link_state", "link_taken", "link_by")})
                 if t == "maint_plans":
                     r["active"] = 0                     # "every truck" would now mean the buyer's too: they turn it on
                 cur = c.execute(ins, tuple(r[k] for k in cols))

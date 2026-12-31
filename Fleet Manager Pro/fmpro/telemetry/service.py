@@ -70,7 +70,7 @@ class JobTracker:
         self.jumps = 0               # position jumps without a ferry/train during the current job
         self._pos = None
         self.inspect_at = None       # fraction of the route where a planned roadside inspection happens
-        self.pretrip_due = None      # (job id, game-minute the load started, game): pre-trip report still to come
+        self.pretrip_due = None      # (job id, when the load started, its game-minute, game): pre-trip report still to come
         self._pretrip_t = 0
         self.trip = None             # the Multi Drop Plugin's trip with this frame (multidrop.py)
         self._trip_seen = None
@@ -361,6 +361,7 @@ class JobTracker:
         trailer = next((t for t in trailers if t.get("attached")), None)
         contract = db.one("SELECT *, cargo_mass_ok(?, min_mass_t) heavy_enough FROM contracts WHERE status IN ('open','assigned') AND "
                           "(assigned_user_id IS NULL OR assigned_user_id=?) AND crew_id IS NULL "
+                          "AND link_by='' AND (link_from='' OR (link_state='ok' AND status='assigned')) "      # a linked company's: only once it's this one's
                           "AND (destination_city=? COLLATE NOCASE OR (COALESCE(destination_city_id,'')!='' AND destination_city_id=?)) "
                           "AND (source_city='' OR source_city=? COLLATE NOCASE "
                           "     OR (COALESCE(source_city_id,'')!='' AND source_city_id=?)) "
@@ -462,9 +463,9 @@ class JobTracker:
         g = v["game"] if v["game"] in ("ats", "ets2") else "ats"
         gm = compliance.log_min(self.user_id, g, v["game_time_abs"]) or None    # on the logbook clock
         self.pretrip_due = None
-        if db.setting("dvir_required") == "1" and not compliance.has_pretrip(self.user_id, self.truck_id, gm, g):
-            if gm is not None and compliance.pretrip_grace() > 0:
-                self.pretrip_due = (self.job_id, gm, g)     # a report filed in the next few game-minutes still counts
+        if db.setting("dvir_required") == "1" and not compliance.has_pretrip(self.user_id, self.truck_id, g):
+            if compliance.pretrip_grace() > 0:
+                self.pretrip_due = (self.job_id, time.time(), gm, g)    # a report filed in the next few minutes still counts
             else:
                 self._pretrip_missed(gm, g)
         if compliance.open_defects(self.truck_id):
@@ -483,9 +484,9 @@ class JobTracker:
                                     compliance.RULE_TEXT["DVIR-PRE"], fine=db.setting_f("dvir_fine", 250),
                                     job_id=self.job_id, game=g)
 
-    def _check_pretrip(self, v, now):
+    def _check_pretrip(self, now):
         """The grace period after a load starts: a pre-trip report filed in it counts; after it, the fine."""
-        job, start, g = self.pretrip_due
+        job, start, gm, g = self.pretrip_due
         if job != self.job_id or db.setting("dvir_required") != "1":   # another load, or DVIR turned off
             self.pretrip_due = None
             return
@@ -493,13 +494,12 @@ class JobTracker:
             return
         self._pretrip_t = now
         grace = compliance.pretrip_grace()
-        if compliance.has_pretrip(self.user_id, self.truck_id, start, g, grace=grace):
+        if compliance.has_pretrip(self.user_id, self.truck_id, g, start, grace=grace):
             self.pretrip_due = None
             return
-        gm = compliance.log_min(self.user_id, g, v["game_time_abs"]) or None
-        if gm is not None and gm >= start + grace:
+        if now >= start + grace * 60:
             self.pretrip_due = None
-            self._pretrip_missed(start, g)
+            self._pretrip_missed(gm, g)
 
     def _load_acc(self):
         j = db.one("SELECT odo_start, max_speed, speeding_s, driving_s, fuel_used, cargo_damage, driven_km "
@@ -559,7 +559,7 @@ class JobTracker:
             self.acc_flush = now
             self.flush(v["odometer"])
         if self.pretrip_due:
-            self._check_pretrip(v, now)
+            self._check_pretrip(now)
         # planned roadside inspection: at the first stop after that point of the route
         if (self.inspect_at is not None and v["planned_distance_km"] and abs(v["speed"]) < 0.5
                 and a["driven_km"] >= self.inspect_at * v["planned_distance_km"]):

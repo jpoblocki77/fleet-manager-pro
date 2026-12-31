@@ -10997,25 +10997,36 @@ def main():
         qt._compliance_at_start({"game": "ats", "game_time_abs": start})
         return j
 
-    def qtick(gm):
+    import time
+
+    def qtick(minutes):
+        """The tracker's look at it this many real minutes after the load started."""
         if qt.pretrip_due:
             qt._pretrip_t = 0
-            qt._check_pretrip({"game_time_abs": gm}, 1e9)
+            qt._check_pretrip(qt.pretrip_due[1] + minutes * 60)
 
-    check(compliance.pretrip_grace() == 15, "the pre-trip grace is 15 game-minutes to start with")
+    check(compliance.pretrip_grace() == 15, "the pre-trip grace is 15 real minutes to start with")
     j1 = qjob(5000)
-    qtick(5010)
+    qtick(10)
     check(nviol(j1) == 0 and qt.pretrip_due, "no pre-trip at pickup: no fine yet, the grace period runs")
-    db.insert("dvirs", user_id=qd, truck_id=qtr, kind="pre", game="ats", items="{}", defects="", status="ok", game_min=5012,
-              created_at=1)
-    qtick(5013)
-    check(nviol(j1) == 0 and qt.pretrip_due is None, "a pre-trip filed 12 game-minutes after a quick job starts counts")
+    db.insert("dvirs", user_id=qd, truck_id=qtr, kind="pre", game="ats", items="{}", defects="", status="ok", game_min=5900,
+              created_at=time.time() + 12 * 60)
+    qtick(13)
+    check(nviol(j1) == 0 and qt.pretrip_due is None, "a pre-trip filed 12 real minutes after a quick job starts counts, however far the game's clock got")
+    has_ = lambda hours, **k: compliance.has_pretrip(qd, qtr, "ats", time.time() + hours * 3600, **k)
+    check(has_(24) and not has_(24.5) and not has_(-1) and has_(-0.1, grace=20) and not has_(-0.1, grace=15), "it counts for 24 real hours, and before that only in the grace")
+    check(not compliance.has_pretrip(qd, qtr, "ets2", time.time() + 3600), "not for the other game")
+    db.ex("DELETE FROM dvirs WHERE user_id=?", (qd,))
     j2 = qjob(9000)
-    qtick(9014)
-    check(nviol(j2) == 0, "still inside the 15 game-minutes: no fine")
-    qtick(9016)
-    qtick(9030)
-    check(nviol(j2) == 1 and qt.pretrip_due is None, "no pre-trip 15 game-minutes into the load: fined once")
+    qtick(14)
+    check(nviol(j2) == 0, "still inside the 15 real minutes: no fine")
+    qtick(15)
+    qtick(30)
+    check(nviol(j2) == 1 and qt.pretrip_due is None, "no pre-trip 15 real minutes into the load: fined once")
+    db.update("jobs", j2, started_at=time.time() - 60)
+    fresh_ = compliance.in_grace(j2)
+    db.update("jobs", j2, started_at=time.time() - 16 * 60)
+    check(fresh_ and not compliance.in_grace(j2) and not compliance.in_grace(None), "a roadside inspection leaves the driver those minutes too")
     # two trucks of the same model: the report goes to the one being driven, whatever the Truck box says
     from fmpro import compliance as _cv0, compliance_views as _cv
     boss_ = db.val("SELECT id FROM users WHERE username='boss'")
@@ -11031,7 +11042,7 @@ def main():
         _cv._live_values = lambda u: frame_
         h_, d_ = dv_()
         check(d_["truck_id"] == tb_ and "COWBOY, the truck you" in h_, "a pre-trip with the wrong truck picked is saved for the truck being driven, and says so")
-        check(_cv0.has_pretrip(boss_, tb_, 85502, "ats", grace=15), "so the load started 6 game-minutes earlier isn't fined")
+        check(_cv0.has_pretrip(boss_, tb_, "ats", time.time() - 600, grace=15), "so the load started 10 minutes earlier isn't fined")
         h_, d_ = dv_(kind="post")
         check(d_["truck_id"] == ta_, "a post-trip keeps the truck that was picked")
         k0_ = _cv0.DVIR_ITEMS[0][0]
@@ -11042,7 +11053,18 @@ def main():
               "a defect stays with the truck it was reported on, and the driver is told")
         _cv._live_values = lambda u: None
         h_, d_ = dv_()
-        check(d_["truck_id"] == ta_ and "truck you" not in h_.split("Drive safe!")[1][:60], "with the game closed, the truck that was picked counts")
+        check(d_["truck_id"] == ta_ and "truck you" not in h_.split("Drive safe!")[1][:60], "with the game closed, it's saved for the truck that was picked")
+        db.ex("DELETE FROM dvirs WHERE truck_id IN (?,?) AND id!=?", (ta_, tb_, d_["id"]))
+        check(_cv0.has_pretrip(boss_, tb_), "and it counts for the other truck of the same model")
+        tc_ = db.insert("trucks", brand="Volvo", model="VNL", plate="VNL9", game="ats", game_truck_id="vehicle.volvo.vnl", purchase_price=0, created_at=1)
+        check(not _cv0.has_pretrip(boss_, tc_), "not for another model")
+        db.update("dvirs", d_["id"], status="defects")
+        check(not _cv0.has_pretrip(boss_, tb_) and _cv0.has_pretrip(boss_, ta_), "one with defects only counts for its own truck")
+        db.ex("DELETE FROM trucks WHERE id=?", (tc_,))
+        jl_ = db.insert("jobs", user_id=boss_, truck_id=tb_, game="ats", source="telemetry", status="delivered", cargo="Q", started_at=1)
+        pg_ = c.get("/compliance?tab=dvir&game=ats").get_data(as_text=True)
+        check(f'<option value="{tb_}" selected' in pg_, "with the game closed, the page picks the truck that was driven last")
+        db.ex("DELETE FROM jobs WHERE id=?", (jl_,))
     finally:
         _cv._live_values, _cv._now_min = live0_, now0_
         db.ex("DELETE FROM dvirs WHERE truck_id IN (?,?)", (ta_, tb_))

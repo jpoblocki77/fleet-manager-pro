@@ -68,7 +68,7 @@ def plan(c, d, truck, w, now):
 
 def next_for(d, truck, w, now):
     """(the first load given to a driver that they can take now, when it was given), or (None, 0)."""
-    for c in db.q("SELECT * FROM contracts WHERE crew_id=? AND status='assigned' AND COALESCE(game,'ats')=? ORDER BY crew_at, id", (d["id"], truck["game"] or "ats")):
+    for c in db.q("SELECT * FROM contracts WHERE crew_id=? AND status='assigned' AND (link_from='' OR link_state='ok') AND COALESCE(game,'ats')=? ORDER BY crew_at, id", (d["id"], truck["game"] or "ats")):
         load = plan(c, d, truck, w, now)
         if load:
             return load, c["crew_at"] or 0
@@ -86,11 +86,14 @@ def under_way(cid):
 
 def give(cid, crew_id, by):
     """Give a waiting contract to a crew driver. Returns (ok, message)."""
+    from . import linkup
     now = time.time()
     with bank.lock:
         c = db.one("SELECT c.*, j.status job FROM contracts c LEFT JOIN jobs j ON j.id=c.job_id WHERE c.id=?", (cid,))
         if not c or c["status"] not in ("open", "assigned"):
             return False, "That load isn't waiting any more."
+        if linkup.load_refusal(c, "crew"):
+            return False, linkup.load_refusal(c, "crew")
         if c["job"] == "in_progress" or under_way(cid):
             return False, f"Load #{cid} is on the road already."
         no = refusal(crew_id, c["game"])

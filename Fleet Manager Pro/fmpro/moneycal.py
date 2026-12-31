@@ -225,7 +225,7 @@ def pay():
 @bp.route("/bills")
 @login_required
 def page():
-    from . import moneypage
+    from . import bigprojects, moneypage
     bank.process()
     days = request.args.get("days", "30")
     days = int(days) if days.isdecimal() and int(days) in dict(RANGES) else 30
@@ -237,4 +237,4 @@ def page():
     cal = calendar(days)
     shown = [d for i, d in enumerate(cal["days"])
              if d["events"] or i == 0 or d is cal["short"] or d is cal["bare_short"]]
-    return render_template("bills.html", ours=moneypage.grouped(bills(cal)), payoff=payoffs(), paid_ours=moneypage.paid(None, max(30, days)), cal=cal, shown=shown, **own)
+    return render_template("bills.html", ours=moneypage.grouped(bills(cal)), payoff=payoffs(), paid_ours=moneypage.paid(None, max(30, days)), projects=bigprojects.under_way(), cal=cal, shown=shown, **own)

@@ -17,7 +17,7 @@ import threading
 import time
 import uuid as _uuid
 
-from . import db
+from . import db, linkup
 
 log = logging.getLogger("fmpro.linked")
 
@@ -55,15 +55,18 @@ def init():
         CREATE TABLE IF NOT EXISTS link_state (link_id TEXT PRIMARY KEY, synced INTEGER NOT NULL DEFAULT 0,
             next_at REAL NOT NULL DEFAULT 0, hours TEXT NOT NULL DEFAULT '{}', hours_at REAL NOT NULL DEFAULT 0);""")
     db.conn().commit()
+    linkup.init()
 
 
 ACCEPT = {"dvir": "inspect_link_accept", "roadside": "inspect_link_accept", "licence": "licence_link_accept",
           "hos": "hos_link_accept", "hours": "hos_link_accept", "medical": "medical_link_accept", "record": "records_link_accept",
-          "gone": "records_link_accept", "xp": "xp_link_accept", "work": "work_link_accept"}
+          "gone": "records_link_accept", "xp": "xp_link_accept", "work": "work_link_accept"}          # linkup.py has its own
 
 
 def accepts(kind):
     """The Owner's settings: what another company sends counts here."""
+    if kind in linkup.KINDS:
+        return linkup.accepts(kind)
     return db.setting(ACCEPT[kind], "1") == "1"
 
 
@@ -93,6 +96,9 @@ def _truck(tid):
 
 
 def _queue(side, link_id, p):
+    if p.get("slot"):                               # the whole of something as it stands: what still waits of it is old news
+        db.ex("DELETE FROM link_reports WHERE side=? AND link_id=? AND payload LIKE ? AND payload LIKE ?",
+              (side, link_id, f'%"slot": "{p["slot"]}"%', f'%"src": "{p["src"]}"%'))
     db.ex("INSERT OR IGNORE INTO link_reports(side, link_id, uuid, payload, created_at) VALUES (?,?,?,?,?)",
           (side, link_id, p["uuid"], json.dumps(p), time.time()))
 
@@ -131,23 +137,26 @@ def _drives(uid, truck_id):
 
 def share_work(wo_id, failed=False):
     """A work order was made, started, finished or cancelled here: tell the other companies that have the truck. It always
-    goes whole, so one that arrives late or was missed doesn't matter. Trailers stay: they can't be told apart by plate yet."""
+    goes whole, so one that arrives late or was missed doesn't matter. A trailer's goes with "trailer" and no truck: an older
+    version finds no such truck and leaves it alone."""
     try:
         from . import relay
         from .telemetry.service import local_user
         w, d = db.one("SELECT * FROM work_orders WHERE id=?", (wo_id,)), relay.load()
         t = db.one("SELECT game, plate, odometer FROM trucks WHERE id=?", (w["truck_id"],)) if w and w["truck_id"] else None
-        if not t or not t["plate"] or not accepts("work") or not (d["joined"] or d["links"]):
+        tr = db.one("SELECT wear_game game, plate, 0 odometer FROM trailers WHERE id=?", (w["trailer_id"],)) if w and w["trailer_id"] else None
+        what, vid, t = ("trailer", w["trailer_id"], tr) if tr else ("truck", w and w["truck_id"], t)
+        if not t or not (t["plate"] or "").strip() or not accepts("work") or not (d["joined"] or d["links"]):
             return
         if not w["link_refs"]:
             w["link_refs"] = new_id()
             db.update("work_orders", wo_id, link_refs=w["link_refs"])
         mid, me = new_id(), local_user()
         for uid in ({me} if me and d["joined"] else set()) | {v["uid"] for v in d["links"].values()}:
-            if uid == me or _drives(uid, w["truck_id"]):
+            if uid == me or linkup.uses(uid, what, vid):
                 share(uid, "work", mid, w["truck_id"], t["game"] or "ats", None, refs=w["link_refs"].split(","), status=w["status"],
                       work=w["kind"], job_type=w["job_type"], notes=w["notes"] or "", due_odometer=w["due_odometer"] or 0,
-                      due_date=w["due_date"] or 0, odometer=t["odometer"] or 0, failed=bool(failed))
+                      due_date=w["due_date"] or 0, odometer=t["odometer"] or 0, failed=bool(failed), **({"trailer": linkup.trailer_ids(vid)} if tr else {}))
     except Exception:  # noqa: BLE001  # sharing must never cost the company the work order itself
         log.exception("work order could not be lined up for the other companies")
 
@@ -191,10 +200,10 @@ def _clean(p):
     out["src"] = str(p.get("src", ""))
     if not re.match(r"^[0-9a-f]{12}$", out["src"]):
         return None
-    if p.get("kind") in ("licence", "hos", "hours", "medical", "state", "record", "gone", "xp", "work"):
+    if p.get("kind") in ("licence", "hos", "hours", "medical", "state", "record", "gone", "xp", "work", *linkup.KINDS):
         try:
-            return _clean_more(p, out, text)
-        except (TypeError, ValueError, KeyError, OverflowError):
+            return linkup.clean(p, out, text) if p["kind"] in linkup.KINDS else _clean_more(p, out, text)
+        except (TypeError, ValueError, KeyError, OverflowError, AttributeError):
             return None
     if p.get("kind") == "dvir":
         items = p.get("items")
@@ -291,6 +300,8 @@ def _clean_more(p, out, text):
                 or p["job_type"] not in maint_schedule.TYPES or not text(p["work"], 80)):
             return None
         out.update(refs=refs, status=p["status"], job_type=p["job_type"], work=text(p["work"], 80), notes=text(p.get("notes"), 300), failed=p.get("failed") is True)
+        r = p.get("trailer")
+        out["trailer"] = {k: text(r.get(k), 80) for k in ("id", "plate", "brand", "name")} if r else None
         for key, top in (("due_odometer", 1e8), ("odometer", 1e8), ("due_date", now_plus(50))):
             out[key] = float(p.get(key) or 0)
             if not 0 <= out[key] <= top:
@@ -500,14 +511,15 @@ def _take_more(uid, p):
 
 
 def _take_work(uid, p):
-    """A work order from another company, on a truck this company has too. Finished there: it's done here at no charge."""
+    """A work order from another company, on a truck or trailer this company has too. Finished there: it's done here at no charge."""
     from . import maint_plans, maint_schedule
-    tid = _find_truck(p["truck"])
-    if not tid or db.val("SELECT COALESCE(quick_job,0) FROM trucks WHERE id=?", (tid,)) or not _drives(uid, tid):
+    what = "trailer" if p["trailer"] else "truck"
+    tid, col = linkup.find_trailer(p["trailer"]) if p["trailer"] else _find_truck(p["truck"]), what + "_id"
+    if not tid or (what == "truck" and db.val("SELECT COALESCE(quick_job,0) FROM trucks WHERE id=?", (tid,))) or not linkup.uses(uid, what, tid):
         return "off"
     new, now = p["status"], time.time()
     with maint_plans.lock:
-        rows = db.q("SELECT * FROM work_orders WHERE truck_id=? ORDER BY id DESC", (tid,))
+        rows = db.q(f"SELECT * FROM work_orders WHERE {col}=? ORDER BY id DESC", (tid,))  # nosec B608  # 'truck_id' or 'trailer_id'
         w = next((r for r in rows if set(r["link_refs"].split(",")) & set(p["refs"])), None)
         if not w and new != "cancelled":            # both made one for the same work, such as two plans: they become one
             w = next((r for r in reversed(rows) if r["status"] in ("open", "in_progress") and r["link_from"] != p["company"] and r["job_type"] == p["job_type"]
@@ -516,14 +528,14 @@ def _take_work(uid, p):
         if fresh:
             if new == "cancelled":
                 return "saved"
-            wid = db.insert("work_orders", truck_id=tid, job_type=p["job_type"], kind=p["work"], due_odometer=p["due_odometer"], due_date=p["due_date"],
+            wid = db.insert("work_orders", **{col: tid}, job_type=p["job_type"], kind=p["work"], due_odometer=p["due_odometer"], due_date=p["due_date"],
                             notes=p["notes"], created_at=p["at"], link_refs=",".join(p["refs"]), link_from=p["company"])
             w = db.one("SELECT * FROM work_orders WHERE id=?", (wid,))
         else:
             mine = [r for r in w["link_refs"].split(",") if r]
             db.update("work_orders", w["id"], link_refs=",".join((mine + [r for r in p["refs"] if r not in mine])[:REFS]))
-        name = db.one("SELECT brand, model FROM trucks WHERE id=?", (tid,))
-        name = f"{name['brand']} {name['model']}".strip()
+        name = db.one("SELECT brand, model FROM trucks WHERE id=?", (tid,)) if what == "truck" else None
+        name = f"{name['brand']} {name['model']}".strip() if name else linkup._own_name(what, db.one("SELECT * FROM trailers WHERE id=?", (tid,)))
         if new == "done" and w["status"] != "done":
             maint_schedule.done_elsewhere(w, p["company"], p["odometer"], p["failed"], p["at"], uid)
             db.notify_staff(f"{p['company']} finished a work order on your {name}: {w['kind']}. You pay nothing.", "/maintenance/workorders")
@@ -546,9 +558,18 @@ def _find_truck(t):
     return r["id"] if r else None
 
 
-def take(uid, p):
+def take(uid, p, link=None):
     """Save another company's report for this driver here. Returns 'saved', 'have' (already), 'off' (this company wants
-    its own), 'wait' (the truck isn't known here yet: try again in a moment) or 'bad'."""
+    its own), 'wait' (the truck isn't known here yet: try again in a moment) or 'bad'. link: the joined company it's from."""
+    if isinstance(p, dict) and p.get("kind") in linkup.KINDS:       # these have locks of their own, some of them the bank's
+        p = _clean(p)
+        if not p:
+            return "bad"
+        if db.val("SELECT 1 FROM link_seen WHERE uuid=?", (p["uuid"],)):
+            return "have"
+        got = linkup.take(uid, p, link)
+        db.ex("INSERT OR IGNORE INTO link_seen(uuid, at) VALUES (?,?)", (p["uuid"], time.time()))
+        return got
     with _taking:                                   # one at a time: the same thing can arrive twice at once
         return _take(uid, p)
 
@@ -624,9 +645,9 @@ def _collect_from(relay, e, joined):
         c = _clean(p)
         if c:
             for o in joined:
-                if o["link_id"] != e["link_id"]:
+                if o["link_id"] != e["link_id"] and c["kind"] not in linkup.DIRECT:
                     _queue("send", o["link_id"], p)
-            got = take(uid, p) if uid and db.setting("initialized") == "1" else "off"
+            got = take(uid, p, e["link_id"]) if uid and db.setting("initialized") == "1" else "off"
             if got == "wait":
                 poke(e["link_id"], RETRY)
                 continue
@@ -639,6 +660,10 @@ def pump(now=None):
     """One round: collect what companies hold for this driver, then send what is due. Returns how many were delivered."""
     from . import licensing, relay
     now = now or time.time()
+    try:
+        linkup.sync(now)
+    except Exception:  # noqa: BLE001  # inspections still go out
+        log.exception("what linked companies share could not be lined up")
     joined = relay.load()["joined"]
     by = {e["link_id"]: e for e in joined}
     with _lock:
@@ -788,7 +813,7 @@ def status(uid, kind="dvir"):
     joined = relay.load()["joined"]
     if not joined:
         return None
-    wait = {r["link_id"]: r["note"] for r in db.q("SELECT link_id, MAX(note) note FROM link_reports WHERE side='send' AND payload NOT LIKE ? GROUP BY link_id", ('%"kind": "work"%',))}
+    wait = {r["link_id"]: r["note"] for r in db.q("SELECT link_id, MAX(note) note FROM link_reports WHERE side='send' " + " AND payload NOT LIKE ?" * (1 + len(linkup.KINDS)) + " GROUP BY link_id", [f'%"kind": "{k}"%' for k in ("work", *linkup.KINDS)])}  # nosec B608  # only ? marks
     return [{"company": e.get("company") or "", "waiting": e["link_id"] in wait, "note": wait.get(e["link_id"], "")} for e in joined]
 
 

@@ -12,6 +12,11 @@
   time (at_once). A driver claims them, sends them into the game or gives them to the crew like any other. What became of a
   load is read from its contract and job (_loads()), so one that's cancelled, lost or rejected is posted again by itself.
   The next stage begins when every load of the one before is delivered, and after the last one the project is finished.
+* The price is paid in parts (_settle()): ADVANCE of it when the project is won, the rest as each stage is finished, shared
+  out by loads. Finished a game day early, EARLY of the price comes on top. A stage finished after the project's deadline
+  loses LATE_COST of its pay for each late day begun. LATE_MOST days late, a rival takes over what's left; what was paid
+  stays. Each part is one row in big_project_pays, booked with its ledger lines, so it's never paid twice.
+  While Big Projects is off, the deadline waits too.
 """
 import logging
 import math
@@ -41,12 +46,16 @@ CREATE TABLE IF NOT EXISTS big_project_bids (
     PRIMARY KEY (project_id, bidder));
 CREATE TABLE IF NOT EXISTS big_project_loads (
     contract_id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL, line_id INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS big_project_pays (
+    project_id INTEGER NOT NULL, part TEXT NOT NULL, amount REAL NOT NULL, taken REAL NOT NULL DEFAULT 0, late INTEGER NOT NULL DEFAULT 0,
+    created_at REAL NOT NULL, PRIMARY KEY (project_id, part));
 CREATE INDEX IF NOT EXISTS big_project_lines_p ON big_project_lines(project_id);
 CREATE INDEX IF NOT EXISTS big_project_loads_p ON big_project_loads(project_id);
 """
 # added with the loads. stage: the one being worked on. start_min, end_min: on the market's clock
 COLUMNS = (("big_projects", "stage", "INTEGER NOT NULL DEFAULT 0"), ("big_projects", "at_once", "INTEGER NOT NULL DEFAULT 3"), ("big_projects", "start_min", "REAL"),
-           ("big_projects", "end_min", "REAL"), ("big_project_lines", "done", "INTEGER NOT NULL DEFAULT 0"))
+           ("big_projects", "end_min", "REAL"), ("big_project_lines", "done", "INTEGER NOT NULL DEFAULT 0"),
+           ("big_projects", "warned", "INTEGER NOT NULL DEFAULT 0"))
 AT_ONCE = 10                                              # the most loads waiting in Dispatch for one project
 US = "us"
 OFFERS, OPEN_DAYS, MAX_ACTIVE, NEEDS = 3, 3, 2, 2         # projects up for bids, game days bids stay open, ours at once
@@ -62,7 +71,9 @@ ENERGY = ("Bluewater Energy", "Highline Power", "Prairie Renewables")          #
 SIZES = {1: ("Small", (7, 9), (1.5, 2.0)), 2: ("Medium", (18, 22), (1.4, 1.8)), 3: ("Large", (36, 44), (1.25, 1.6))}   # loads; time against what one driver needs
 NEAR = (120, 1000)                                        # km a load should run
 WORK_H, LOAD_H = 10, 1                                    # hours a driver drives in a game day, and spends at each load
-LATE_COST, SPARE = .02, 1.15                              # of the price for a late day; time lost to rests, shops and traffic
+ADVANCE, EARLY, LATE_MOST = .1, .05, 10                   # of the price: paid at the start, and for finishing a day early; late days until it's lost
+SOON, CLOSE = 2, 3                                        # game days before the deadline, and before it's lost, that managers are warned
+LATE_COST, SPARE = .02, 1.15                              # of a stage's pay for a late day; time lost to rests, shops and traffic
 EMPTY = 30                                                # % of the way driven empty again, unless the reader says otherwise
 FUEL_L, FUEL_PRICE, WEAR = .35, 1.0, .05                  # a km's usual costs, until the company has its own
 
@@ -307,7 +318,7 @@ def withdraw(pid, uid):
 
 
 def give_back(pid, uid):
-    """A won project whose work hasn't begun goes back to the customer. It costs nothing."""
+    """A won project whose work hasn't begun goes back to the customer, with what was paid at the start."""
     with bank.lock:
         _work_one(pid, False)
         p = db.one("SELECT * FROM big_projects WHERE id=?", (pid,))
@@ -315,11 +326,10 @@ def give_back(pid, uid):
             return False, "The work on that project has begun, so it can't be given back."
         if not p or not _claim("UPDATE big_projects SET status='returned' WHERE id=? AND status='won'", (pid,)):
             return False, "That project can't be given back."
-        for x in _loads(pid):
-            if x["now"] in ("waiting", "claimed"):
-                _drop(x)
+        _pay(p, "back", -paid(pid), f"Project given back: {title(p)}")
+        _call_off(pid)
     db.audit(uid, "project given back", title(p))
-    return True, "Project given back. It cost nothing, because the work hadn't begun."
+    return True, "Project given back, with the money paid at the start."
 
 
 def _claim(sql, args):
@@ -355,7 +365,7 @@ def _close(p, rng):
         return
     if status == "won":
         db.update("big_projects", p["id"], start_min=cm.state()["minute"])
-        _tell(f"🏗️ You won a project: {title(p)}, for {money_txt(ours)}.", "success")
+        _tell(f"🏗️ You won a project: {title(p)}, for {money_txt(ours)}. {money_txt(shares(dict(p, our_bid=ours))[0])} of it is paid now.", "success")
         from .economy import webhook
         webhook("achievement", f"🏗️ Won a big project: **{title(p)}**, {p['loads']} loads")
     elif status == "lost":
@@ -423,6 +433,55 @@ def _drop(x):
         db.notify(x["assigned_user_id"], f"Contract #{x['contract_id']} isn't needed any more: the cargo is all taken care of.", "/dispatch", "info")
 
 
+def _call_off(pid):
+    for x in _loads(pid):
+        if x["now"] in ("waiting", "claimed"):
+            _drop(x)
+
+
+def shares(p, lines=None):
+    """How a price is paid: (at the start, [for each stage], for finishing early)."""
+    lines = lines or db.q("SELECT stage, loads FROM big_project_lines WHERE project_id=?", (p["id"],))
+    n, price = len(KINDS[p["kind"]][3]), p["our_bid"] or 0
+    first = round(price * ADVANCE, 2)
+    rest, all_ = round(price - first, 2), sum(x["loads"] for x in lines) or 1
+    out = [round(rest * sum(x["loads"] for x in lines if x["stage"] == i) / all_, 2) for i in range(n)]
+    last = max((x["stage"] for x in lines), default=n - 1)
+    out[last] = round(out[last] + rest - sum(out), 2)                   # the odd cent
+    return first, out, round(price * EARLY, 2)
+
+
+def late_days(p, minute):
+    """The late days begun, 0 when it's still in time."""
+    return max(0, math.ceil((minute - p["start_min"]) / gametime.DAY - p["days"] - 1e-6))
+
+
+def paid(pid):
+    """What a project has paid so far, late days off."""
+    return round(db.val("SELECT SUM(amount - taken) FROM big_project_pays WHERE project_id=?", (pid,), 0) or 0, 2)
+
+
+def _pay(p, part, amount, text, late=0):
+    """Book one part of a project's price, once. Returns (what came in, what lateness took), or None when it was booked before."""
+    if not amount:
+        return None
+    c, now, taken = db.conn(), time.time(), round(amount * min(1, late * LATE_COST), 2)
+    with c:
+        if not c.execute("INSERT OR IGNORE INTO big_project_pays(project_id, part, amount, taken, late, created_at) VALUES (?,?,?,?,?,?)", (p["id"], part, amount, taken, late, now)).rowcount:
+            return None
+        cm._line(c, "project pay", amount, text, now)
+        cm._line(c, "project penalty", -taken, f"Project late by {late} game days: {title(p)}", now)
+    return round(amount - taken, 2), taken
+
+
+def _settle(p, lines, stage, minute):
+    """Pay what's due: the part at the start, and every finished stage. Returns [(came in, taken)] of the stages paid just now."""
+    first, each, _early = shares(p, lines)
+    _pay(p, "start", first, f"Project start: {title(p)}")
+    late, n = late_days(p, minute), len(each)
+    return [x for x in (_pay(p, f"stage{i}", each[i], f"Project stage {i + 1} of {n}: {title(p)}", late) for i in range(min(stage, n))) if x]
+
+
 def _post_load(p, x):
     """One load of a line, as a contract in Dispatch."""
     stages, c = KINDS[p["kind"]][3], db.conn()
@@ -437,16 +496,22 @@ def _post_load(p, x):
 def work():
     """See what became of every won project's loads, move on to the next stage, and post what's due. Called under the lock."""
     db.ex("DELETE FROM big_project_loads WHERE contract_id NOT IN (SELECT id FROM contracts)")      # all data cleared: their numbers are used again
+    minute, seen = cm.state()["minute"], db.setting_f("bigprojects_clock", -1)
+    if not on() and 0 <= seen < minute:                        # off: no loads are posted, so the deadline waits
+        db.ex("UPDATE big_projects SET start_min=start_min+? WHERE status='won'", (minute - seen,))
+    if seen != minute:
+        db.set_setting("bigprojects_clock", str(minute))
     for r in db.q("SELECT id FROM big_projects WHERE status='won' ORDER BY id"):
         _work_one(r["id"], on())
 
 
 def _work_one(pid, posting):
-    p = db.one("SELECT * FROM big_projects WHERE id=? AND status='won'", (pid,))
+    from .reports import money_txt
+    p, minute = db.one("SELECT * FROM big_projects WHERE id=? AND status='won'", (pid,)), cm.state()["minute"]
     if not p:
         return
     if p["start_min"] is None:                                 # won before the loads were there
-        p["start_min"] = cm.state()["minute"]
+        p["start_min"] = minute
         db.update("big_projects", pid, start_min=p["start_min"])
     c, loads = db.conn(), _loads(pid)
     for x in loads:
@@ -464,12 +529,19 @@ def _work_one(pid, posting):
             out.remove(x)
     stages = KINDS[p["kind"]][3]
     stage = min((x["stage"] for x in lines if x["done"] < x["loads"]), default=len(stages))
+    came = _settle(p, lines, stage, minute)
     if stage >= len(stages):
-        _finish(p)
+        _finish(p, lines, minute)
         return
     if stage > p["stage"]:
         db.update("big_projects", pid, stage=stage)
-        _tell(f"🏗️ A stage is finished: {title(p)}. Stage {stage + 1} of {len(stages)} begins: {stages[stage][0]}.", "success")
+        got, off = sum(x[0] for x in came), sum(x[1] for x in came)
+        _tell(f"🏗️ A stage is finished: {title(p)}. It paid {money_txt(got)}{f', after {money_txt(off)} off for being late' if off else ''}. Stage {stage + 1} of {len(stages)} begins: {stages[stage][0]}.", "success")
+    over = (minute - p["start_min"]) / gametime.DAY - p["days"]
+    if over > LATE_MOST and not any(x["now"] == "review" for x in out):      # one waiting for approval may still finish it
+        _lose(p, minute)
+        return
+    _warn(p, over, sum(x["loads"] - x["done"] for x in lines))
     if not posting:
         return
     here = [x for x in lines if x["stage"] == stage]
@@ -483,10 +555,37 @@ def _work_one(pid, posting):
         n[x["id"]] += 1
 
 
-def _finish(p):
-    if not _claim("UPDATE big_projects SET status='done', end_min=?, stage=? WHERE id=? AND status='won'", (cm.state()["minute"], len(KINDS[p["kind"]][3]), p["id"])):
+def _warn(p, over, left):
+    """Tell the managers once when the deadline is near, once when it's past, and once when the project is almost lost."""
+    level = 3 if over >= LATE_MOST - CLOSE else 2 if over > 0 else 1 if over >= -SOON else 0
+    if level <= p["warned"] or not _claim("UPDATE big_projects SET warned=? WHERE id=? AND warned<?", (level, p["id"], level)):
         return
-    _tell(f"🏗️ A project is finished: {title(p)}. All {p['loads']} loads are delivered.", "success")
+    if level == 1:
+        _tell(f"⏰ A project is due soon: {title(p)}. Loads left: {left}. Game days left: {max(0, -over):.1f}.", "warning")
+    elif level == 2:
+        _tell(f"⏰ A project is late: {title(p)}. Loads left: {left}. Each late game day takes {LATE_COST:.0%} off a stage's pay.", "warning")
+    else:
+        _tell(f"⏰ You're about to lose a project: {title(p)}. Loads left: {left}. A rival gets it in {max(0, LATE_MOST - over):.1f} game days.", "error")
+
+
+def _lose(p, minute):
+    """Too late: the customer gives the rest to a rival. What was paid stays, and a load on the road still pays its freight."""
+    from .reports import money_txt
+    rival = db.val("SELECT bidder FROM big_project_bids WHERE project_id=? AND bidder!=? AND amount IS NOT NULL ORDER BY amount LIMIT 1", (p["id"], US)) or LOCALS[p["id"] % len(LOCALS)]
+    if not _claim("UPDATE big_projects SET status='failed', winner=?, end_min=? WHERE id=? AND status='won'", (rival, minute, p["id"])):
+        return
+    _call_off(p["id"])
+    _tell(f"🏗️ You were too late with a project: {title(p)}. {rival} hauls the rest, and you keep the {money_txt(paid(p['id']))} it paid.", "error")
+
+
+def _finish(p, lines, minute):
+    from .reports import money_txt
+    early = minute <= p["start_min"] + (p["days"] - 1) * gametime.DAY
+    if early:
+        _pay(p, "early", shares(p, lines)[2], f"Project finished early: {title(p)}")
+    if not _claim("UPDATE big_projects SET status='done', end_min=?, stage=? WHERE id=? AND status='won'", (minute, len(KINDS[p["kind"]][3]), p["id"])):
+        return
+    _tell(f"🏗️ A project is finished{' early' if early else ''}: {title(p)}. It paid {money_txt(paid(p['id']))} in all{', with the bonus' if early else ''}.", "success")
     from .economy import webhook
     webhook("achievement", f"🏗️ Finished a big project: **{title(p)}**, {p['loads']} loads")
 
@@ -566,7 +665,11 @@ def review(p, lines=None, c=None, empty=EMPTY, keep=0.0):
     one = driver_days(lines, empty) * SPARE
     days = one / c["drivers"]                                         # what we need, with the drivers of the last 30 days
     late = max(0, days - p["days"])
-    cut = min(.5, late * LATE_COST)                                   # the part of the price that lateness would eat
+    behind, cut = 0, 0.0                                              # the part of the price that lateness would eat: only stages that end late lose
+    for i in sorted({x["stage"] for x in lines}):
+        part = driver_days([x for x in lines if x["stage"] == i], empty) * SPARE / c["drivers"]
+        behind += part
+        cut += (1 - ADVANCE) * sum(x["loads"] for x in lines if x["stage"] == i) / sum(x["loads"] for x in lines) * LATE_COST * min(LATE_MOST, max(0, behind - p["days"]))
     need = (max(0.0, cost - freight) + max(0.0, keep)) / (1 - cut)      # under this the project isn't worth the miles
     lo, hi = limits(p)
     e, usuals = edge(), [_usual(p, r) for r in rivals_on(p)]
@@ -590,8 +693,8 @@ def review(p, lines=None, c=None, empty=EMPTY, keep=0.0):
         if high and _round(high) > _round(best):
             prices.append(row("Higher", high))
     pick = next((x for x in prices if x["name"] == "Suggested"), None)
-    # more than ten days late and the customer gives the rest to someone else
-    if not pick or late > 10:
+    # so late that the customer gives the rest to someone else
+    if not pick or late > LATE_MOST:
         verdict = "leave"
     elif late > 0 or pick["chance"] < 25 or pick["profit"] <= 0:
         verdict = "careful"
@@ -607,13 +710,28 @@ def _dress(p, minute):
     size, icon, name, stages = KINDS[p["kind"]]
     p.update(icon=icon, name=name, stages=[s for s, _w in stages], size_name=SIZES[size][0], left=max(0, (p["closes"] - minute) / gametime.DAY),
              mine=db.val("SELECT amount FROM big_project_bids WHERE project_id=? AND bidder=?", (p["id"], US)))
-    if p["status"] in ("won", "done"):
+    if p["status"] in ("won", "done", "failed"):
         parts = {r["stage"]: r for r in db.q("SELECT stage, SUM(loads) loads, SUM(done) done FROM big_project_lines WHERE project_id=? GROUP BY stage", (p["id"],))}
         p["steps"] = [{"name": s, "loads": parts[i]["loads"], "done": parts[i]["done"], "pct": round(100 * parts[i]["done"] / parts[i]["loads"])} for i, s in enumerate(p["stages"]) if i in parts]
         p["got"] = sum(s["done"] for s in p["steps"])
         p["spent"] = max(0, ((p["end_min"] or minute) - (minute if p["start_min"] is None else p["start_min"])) / gametime.DAY)
         p["to_go"] = p["days"] - p["spent"]
+        had = {r["part"]: r for r in db.q("SELECT * FROM big_project_pays WHERE project_id=?", (p["id"],))}
+        p["first"], each, p["bonus"] = shares(p)
+        off = late_days(p, minute) * LATE_COST if p["status"] == "won" and p["start_min"] is not None else 0
+        for i, s in enumerate(p["steps"]):                        # every stage has loads, so this is its number
+            b = had.get(f"stage{i}")
+            s.update(paid=bool(b), taken=b["taken"] if b else 0, pay=round(b["amount"] - b["taken"] if b else each[i] * (1 - off), 2))
+        p["paid"] = paid(p["id"])
+        p["to_come"] = round(sum(s["pay"] for s in p["steps"] if not s["paid"]), 2) if p["status"] == "won" else 0
+        p["lost_in"] = LATE_MOST + p["to_go"]
     return p
+
+
+def under_way(game=None):
+    """The running projects, dressed, the one due first at the top: for the Bills page and the in-game calendar."""
+    minute = cm.state()["minute"]
+    return sorted((_dress(p, minute) for p in db.q("SELECT * FROM big_projects WHERE status='won' AND start_min IS NOT NULL" + (" AND game=?" if game else ""), (game,) if game else ())), key=lambda p: p["to_go"])
 
 
 @bp.route("/projects")
@@ -633,7 +751,7 @@ def page():
         # best first: what the suggested price adds, times how likely it wins
         offers.sort(key=lambda p: (order[p["r"]["verdict"]], -((p["r"]["pick"]["amount"] - p["r"]["need"]) * p["r"]["pick"]["chance"] if p["r"]["pick"] else 0)))
     next_ = next((s for s in (2, 3) if s not in sizes()), None)
-    return render_template("bigprojects.html", on=on(), offers=offers, won=[p for p in rows if p["status"] == "won"], past=[p for p in rows if p["status"] in ("lost", "missed", "returned", "done")][:20],
+    return render_template("bigprojects.html", on=on(), offers=offers, won=[p for p in rows if p["status"] == "won"], past=[p for p in rows if p["status"] in ("lost", "missed", "returned", "done", "failed")][:20],
                            next_size=SIZES[next_][0] if next_ else "", left=NEEDS - finished(next_ - 1) if next_ else 0,
                            OPEN_DAYS=OPEN_DAYS, MAX_ACTIVE=MAX_ACTIVE)
 
@@ -661,7 +779,7 @@ def project(pid):
     is_open = p["status"] == "open" and p["left"] > 0
     r = review(p, lines, empty=_num("empty", 0, 100, EMPTY), keep=_num("keep", 0, 1e9, 0)) if can("admin") and is_open else None
     running_ = p["status"] == "won"
-    return render_template("bigproject.html", loads=[x for x in _loads(pid) if x["now"] != "off"] if running_ else [], begun=running_ and begun(pid), AT_ONCE=AT_ONCE, p=p, lines=lines, r=r, on=on(), is_open=is_open, unit=unit, per=per, who=rivals_on(p), full=won() >= MAX_ACTIVE, MAX_ACTIVE=MAX_ACTIVE,
+    return render_template("bigproject.html", loads=[x for x in _loads(pid) if x["now"] != "off"] if running_ else [], begun=running_ and begun(pid), AT_ONCE=AT_ONCE, LATE_MOST=LATE_MOST, p=p, lines=lines, r=r, on=on(), is_open=is_open, unit=unit, per=per, who=rivals_on(p), full=won() >= MAX_ACTIVE, MAX_ACTIVE=MAX_ACTIVE,
                            bids=db.q("SELECT * FROM big_project_bids WHERE project_id=? AND amount IS NOT NULL ORDER BY amount", (pid,)) if p["status"] != "open" else [], US=US)
 
 

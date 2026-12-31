@@ -65,7 +65,7 @@ GAME_EPOCH = _dt.date(2024, 1, 1)   # a Monday, like in-game day 0: the save's f
 
 def load_deadlines(uid, game, now_min):
     """This driver's load deadlines in this game, soonest first: the game's own for the load under way, and its dispatch
-    contract's. {min (in-game), what, by, url, late}; min is None for a contract whose load isn't picked up yet, with
+    contract's; for the Owner also the running projects'. {min (in-game), what, by, url, late}; min is None for a contract whose load isn't picked up yet, with
     hours (they start at the pickup)."""
     from . import contracts
     now = contracts._clock(uid, game, {}) or now_min
@@ -79,6 +79,9 @@ def load_deadlines(uid, game, now_min):
                   "ORDER BY c.id", (uid, game)):
         out.append({"min": int(c["s"] + c["deadline_h"] * 60) if c["s"] else None, "hours": c["deadline_h"],
                     "what": f"{c['cargo'] or 'Load'} to {c['destination_city']}", "by": f"contract #{c['id']}", "url": "/dispatch"})
+    if db.val("SELECT role FROM users WHERE id=?", (uid,)) == "owner":      # projects run on the Owner's clock: another driver's calendar shows another date
+        from . import bigprojects
+        out += [{"min": int(now_min + p["to_go"] * 1440), "what": bigprojects.title(p), "by": "the project", "url": f"/projects/{p['id']}"} for p in bigprojects.under_way(game)]
     for d in out:
         d["late"] = d["min"] is not None and d["min"] < now
     return sorted(out, key=lambda d: (d["min"] is None, d["min"] or 0))
@@ -161,13 +164,16 @@ def page():
     elif tab == "dvir":
         truck = db.one("SELECT * FROM trucks WHERE assigned_user_id=? AND status NOT IN ('sold','returned') ORDER BY last_seen DESC", (uid,))
         live = _live_values(uid)
-        truck = _live_truck(live) or truck
+        # the truck in the game, else the one they last hauled with in this game, else their own: with the game closed, the
+        # assigned one can be a truck they haven't driven for weeks
+        truck = _live_truck(live) or db.one("""SELECT t.* FROM jobs j JOIN trucks t ON t.id=j.truck_id WHERE j.user_id=? AND COALESCE(j.game,'ats')=?
+                                               AND t.status NOT IN ('sold','returned') ORDER BY j.id DESC LIMIT 1""", (uid, game)) or truck
         ctx.update(items=compliance.DVIR_ITEMS, truck=truck, hints=compliance.telemetry_hints(live),
                    trucks=db.q("SELECT * FROM trucks WHERE status NOT IN ('sold','returned') ORDER BY brand"),
                    rows=db.q("""SELECT d.*, u.display_name, t.brand, t.model, t.plate FROM dvirs d
                                 JOIN users u ON u.id=d.user_id LEFT JOIN trucks t ON t.id=d.truck_id
                                 ORDER BY d.created_at DESC LIMIT 60"""),
-                   pretrip_ok=compliance.has_pretrip(uid, truck["id"] if truck else None, now_min, game))
+                   pretrip_ok=compliance.has_pretrip(uid, truck["id"] if truck else None, game))
         for r in ctx["rows"]:
             r["items"] = json.loads(r["items"])
     elif tab == "inspections":

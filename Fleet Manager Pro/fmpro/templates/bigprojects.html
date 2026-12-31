@@ -8,7 +8,7 @@
 {% if won %}<h2 style="margin:0 0 10px">Your projects</h2>
 <div class="grid g2" style="margin-bottom:16px" id="bp-won">
 {% for p in won %}<div class="card" data-project="{{ p.id }}"><div class="card-head"><h2>{{ p.icon }} {{ p.name|tr }}, {{ p.city }}</h2><span class="right">{% if not p.at_once %}<span class="badge warn">Loads stopped</span>{% else %}<span class="badge ok">Running</span>{% endif %}</span></div>
-  <p style="margin:0 0 10px">{{ p.loads }} loads for {{ p.client }}. Your price: {{ p.our_bid|money }}.</p>
+  <p style="margin:0 0 10px">{{ p.loads }} loads for {{ p.client }}. Your price: {{ p.our_bid|money }}. Paid so far: {{ p.paid|money }}.</p>
   <div class="between small"><span>Stage {{ p.stage + 1 }} of {{ p.steps|length }}: {{ p.stages[p.stage]|tr }}</span><b>{{ p.got }} of {{ p.loads }} delivered</b></div>
   <div class="bar" style="margin:6px 0 8px"><i style="width:{{ p.got / p.loads * 100 }}%"></i></div>
   <p class="small {{ 'neg' if p.to_go < 0 else 'muted' }}" style="margin:0 0 12px">{% if p.to_go < 0 %}{{ (0 - p.to_go)|round(1) }} game days over the {{ p.days }} you had{% else %}{{ p.to_go|round(1) }} of {{ p.days }} game days left{% endif %}</p>
@@ -26,6 +26,6 @@
 <p class="small muted" style="margin:0 0 16px">Bids stay open {{ OPEN_DAYS }} game days, and the company can run {{ MAX_ACTIVE }} projects at once.{% if next_size == 'Medium' %} Medium projects open once you finish {{ left }} more of the small ones.{% elif next_size %} Large projects open once you finish {{ left }} more of the medium ones.{% endif %}</p>{% endif %}
 {% if past %}<div class="card flush" id="bp-past"><div class="card-head" style="padding:16px 18px 12px;margin:0"><h2>Earlier projects</h2></div><div class="table-wrap"><table><thead><tr><th>Project</th><th class="num">Loads</th><th class="num">Estimate</th><th class="num">Your bid</th><th class="num">Winning bid</th><th>Result</th></tr></thead><tbody>
 {% for p in past %}<tr><td><a href="/projects/{{ p.id }}">{{ p.icon }} {{ p.name|tr }}, {{ p.city }}</a></td><td class="num">{{ p.loads }}</td><td class="num">{{ p.est|money }}</td><td class="num">{% if p.our_bid %}{{ p.our_bid|money }}{% endif %}</td><td class="num">{% if p.win_bid %}{{ p.win_bid|money }}{% endif %}</td>
-  <td>{% if p.status == 'done' %}Finished{% elif p.status == 'returned' %}Given back{% elif p.status == 'lost' %}Lost to {{ p.winner }}{% else %}Went to {{ p.winner }}{% endif %}</td></tr>{% endfor %}
+  <td>{% if p.status == 'done' %}Finished{% elif p.status == 'failed' %}Too late, went to {{ p.winner }}{% elif p.status == 'returned' %}Given back{% elif p.status == 'lost' %}Lost to {{ p.winner }}{% else %}Went to {{ p.winner }}{% endif %}</td></tr>{% endfor %}
 </tbody></table></div></div>{% endif %}
 {% endblock %}

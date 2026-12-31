@@ -342,7 +342,8 @@ def used(kind, place=None):
 def coming(kind, place, sale=None):
     """Tons this place keeps room for: still to come from elsewhere (sale=0), or to be hauled off (sale=1). What goes from
     one storage of the company's to another counts in both until it's there."""
-    return round(sum(r["tons"] for r in db.q("SELECT good, tons, sale FROM cargo_orders WHERE place=? UNION ALL SELECT good, tons, 1 FROM cargo_orders WHERE from_place=?", (place, place)) if GOODS[r["good"]]["kind"] == kind and sale in (None, r["sale"])), 6)
+    from . import linkup
+    return round(linkup.held_tons(kind, place, sale) + sum(r["tons"] for r in db.q("SELECT good, tons, sale FROM cargo_orders WHERE place=? UNION ALL SELECT good, tons, 1 FROM cargo_orders WHERE from_place=?", (place, place)) if GOODS[r["good"]]["kind"] == kind and sale in (None, r["sale"])), 6)
 
 
 def room(at, kind):
@@ -371,8 +372,9 @@ def _place(pid, kind=None, yards=False):
 
 
 def stock_value():
+    from . import linkup
     s = state()
-    return round(sum(worth(x, s) * x["tons"] for x in db.q("SELECT * FROM cargo_lots")) + sum(back_price(x, s) * x["tons"] for x in db.q("SELECT * FROM cargo_orders")), 2)
+    return round(linkup.stock_value(s) + sum(worth(x, s) * x["tons"] for x in db.q("SELECT * FROM cargo_lots")) + sum(back_price(x, s) * x["tons"] for x in db.q("SELECT * FROM cargo_orders")), 2)
 
 
 def back_price(order, s):
@@ -774,8 +776,10 @@ def _back(o, s, uid, now=None):
 
 def liquidate(now=None):
     """Bankruptcy: everything in storage is sold and the units are given up."""
+    from . import linkup
     with bank.lock:
         s = process()
+        linkup.close_offers(now)
         for lot in db.q("SELECT * FROM cargo_lots"):
             _close(lot, lot["tons"], worth(lot, s), "sell", s, None, now)
         for o in db.q("SELECT * FROM cargo_orders"):
@@ -791,6 +795,8 @@ def take_over(c, src, now, contracts_off=0):
     theirs, mine = src.execute("SELECT * FROM cargo_market WHERE id=1").fetchone(), c.execute("SELECT * FROM cargo_market WHERE id=1").fetchone()
     lots_ = [dict(r) for r in src.execute("SELECT * FROM cargo_lots") if r["good"] in GOODS and r["tons"] > 0]
     lots_ += [dict(r) for r in src.execute("SELECT * FROM cargo_orders") if r["good"] in GOODS and r["tons"] > 0]
+    if src.execute("SELECT 1 FROM sqlite_master WHERE name='link_offers'").fetchone():               # offered to a linked company, and not sold
+        lots_ += [dict(r, sale=1) for r in src.execute("SELECT * FROM link_offers WHERE side='out' AND state='open'") if r["good"] in GOODS]
     lots_ = [dict(x, place=x.get("from_place") or x["place"]) for x in lots_]              # not hauled yet: still where it came from
     for r in src.execute("SELECT contract_id FROM cargo_loads").fetchall():
         c.execute("UPDATE contracts SET status='cancelled' WHERE id=? AND status IN ('open','assigned')", (r["contract_id"] + contracts_off,))
@@ -970,7 +976,7 @@ def city_board(s, key, all_):
 @bp.route("/cargo-market")
 @login_required
 def page():
-    from . import calview, cargoroutes, crewloads
+    from . import calview, cargoroutes, crewloads, linkup
     s = process()
     stock = lots(s)
     all_, here = cities(), places()
@@ -998,7 +1004,7 @@ def page():
     for t in trades:
         t["g"], t["ago"] = GOODS[t["good"]], s["day"] - t["day"]
     made = round(db.val("SELECT SUM(gain) FROM cargo_trades", (), 0.0) or 0.0, 2)
-    return render_template("cargo_market.html", on=enabled(), s=s, goods=goods(s), stock=stock, places=here, cities=[dict(x, kinds=" ".join(k for k in RENT if x["stores"][k])) for x in all_.values()], board=city_board(s, good, all_), city=city, RENT=RENT, KIND_NAMES=KIND_NAMES, renters={k: sum(1 for x in all_.values() if x["stores"][k]) for k in RENT}, trades=trades, news=news(s), made=made,
+    return render_template("cargo_market.html", on=enabled(), offers=linkup.offers(s), peers=linkup.peers() if linkup.accepts("offer") else [], s=s, goods=goods(s), stock=stock, places=here, cities=[dict(x, kinds=" ".join(k for k in RENT if x["stores"][k])) for x in all_.values()], board=city_board(s, good, all_), city=city, RENT=RENT, KIND_NAMES=KIND_NAMES, renters={k: sum(1 for x in all_.values() if x["stores"][k]) for k in RENT}, trades=trades, news=news(s), made=made,
                            value=round(sum(x["worth"] for x in stock), 2), cash=growth.company_cash(), next_h=math.ceil((gametime.DAY - s["minute"] % gametime.DAY) / 60),
                            orders=orders(s), drivers=cargoroutes.drivers() if can("dispatcher") else [], crew=crewloads.choices() if can("dispatcher") else [], W=_unit(), wt=_wt, shown=_shown, LOAD=LOAD, day_of=lambda ts: calview.short_date(datetime.date.fromtimestamp(ts)),
                            ROOM=ROOM, BULK=BULK, off=round(BULK_OFF * 100), MOST=MOST_UNITS, fee=round(FEE * 100), spoil=round(SPOIL * 100))

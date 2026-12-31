@@ -305,10 +305,10 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
     <div class="field"><label>Fine per HOS violation</label><input name="hos_fine" type="number" min="0" step="50" value="{{ S.hos_fine }}"></div>
   </div>
   <h2 style="margin-top:8px">DVIR</h2>
-  {{ check('dvir_required', 'Require a pre-trip inspection (DVIR) within 24 game-hours before picking up a load, or in the grace period just after it') }}
+  {{ check('dvir_required', 'Require a pre-trip inspection (DVIR) within 24 hours (real time) before picking up a load, or in the grace period just after it') }}
   <div class="fields"><div class="field"><label>Missing pre-trip fine</label><input name="dvir_fine" type="number" min="0" step="50" value="{{ S.dvir_fine }}"></div>
-    <div class="field"><label>Pre-trip grace after a load starts (game minutes)</label><input name="dvir_grace_min" type="number" min="0" max="1440" step="1" value="{{ S.dvir_grace_min or 15 }}">
-      <span class="hint">Quick jobs start with the truck already on the road. A pre-trip report filed this many game minutes after the load starts still counts. 0 = it must be filed before the load.</span></div></div>
+    <div class="field"><label>Pre-trip grace after a load starts (real minutes)</label><input name="dvir_grace_min" type="number" min="0" max="1440" step="1" value="{{ S.dvir_grace_min or 15 }}">
+      <span class="hint">Quick jobs start with the truck already on the road. A pre-trip report filed this many real minutes after the load starts still counts. 0 = it must be filed before the load.</span></div></div>
   <h2 style="margin-top:8px">Fuel &amp; AdBlue</h2>
   {{ check('fluid_alerts', 'Low fuel / AdBlue alerts', "Notify the driver and every Owner and Manager when a truck's fuel or AdBlue drops to the game's warning level.") }}
   <h2 style="margin-top:8px">Roadside inspections</h2>
@@ -325,7 +325,15 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
   {{ check('medical_link_accept', 'Accept medical cards from another company', "An exam booked and paid for in one company is good here too.") }}
   {{ check('records_link_accept', 'Accept certifications, training and night school', "Certifications and training a manager gave them, training courses a company paid for, and night school courses they passed.") }}
   {{ check('xp_link_accept', 'One XP total, level and rank', "A load or achievement counts once, for the most XP any of the companies gives for it.") }}
-  {{ check('work_link_accept', 'Share work orders on trucks both companies have', "Matched by plate, for trucks the driver uses here. The company that finishes the work pays, and it counts as done in the other at no charge. Trailers aren't shared.") }}
+  {{ check('work_link_accept', 'Share work orders on trucks and trailers both companies have', "Matched by plate, for ones the driver uses here. The company that finishes the work pays, and it counts as done in the other at no charge.") }}
+  {{ check('papers_link_accept', 'Share registrations, yearly inspections and overweight permits', "On trucks and trailers both companies have. Paid for in one company, good in the other, for no longer than your own registration lasts.") }}
+  {{ check('wear_link_accept', 'Share wear and repair history', "On trucks and trailers both companies have. Wear the other company's shop fixed isn't charged again here.") }}
+  {{ check('timeoff_link_accept', "Share drivers' time off", "Time off booked in one company counts in the other: no loads there either. The note isn't sent.") }}
+  <h2 style="margin-top:8px">Linked companies</h2>
+  <p class="hint">Between two companies with a join code. Both need this version or newer.</p>
+  {{ check('loads_link_accept', 'Share Dispatch loads', "Share an open load on Dispatch and linked companies see it too. The first to claim it hauls it and gets the bonus.") }}
+  {{ check('trade_link_accept', 'Trade cargo on the Cargo Market', "Offer cargo from your storage to linked companies, and buy theirs.") }}
+  {{ check('chat_link_accept', 'Chat with linked companies', "On the Messages page. Everyone in both companies can read it.") }}
   <h2 style="margin-top:8px">Medical cards</h2>
   {{ check('medcard_on', 'Drivers need a medical card', 'They book an exam on the Medical Card page. A card lasts a year of game time. When you turn this on, everyone gets 14 real days to book. Exams already on Driver Records count.') }}
   {{ check('medcard_block', 'Hold back drivers without a medical card', "They can't claim contracts, and loads they start are held until a manager approves the pay. Off: they're only reminded.") }}

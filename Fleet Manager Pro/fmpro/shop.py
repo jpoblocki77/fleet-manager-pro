@@ -453,11 +453,11 @@ def _finish_trailer(r, now):
     t, label = _in_queue(r)
     db.update("repair_queue", r["id"], status="done", done_at=now)
     db.ex("UPDATE trailers SET status=CASE status WHEN 'maintenance' THEN 'active' ELSE status END, "
-          "shop_credit=COALESCE(shop_credit,0)+? WHERE id=?", (max(0.0, round(r["wear_pct"] - r["credited"], 2)), r["trailer_id"]))
+          "shop_credit=COALESCE(shop_credit,0)+? WHERE id=?", (fixed := max(0.0, round(r["wear_pct"] - r["credited"], 2)), r["trailer_id"]))
     db.insert("maintenance", trailer_id=r["trailer_id"], kind="repair", cost=0,
               notes=f"In-house shop: {r['wear_pct']:.1f}% trailer wear, {r['kits']} parts kits "
                     f"({db.setting('currency', '$')}{r['cost']:,.2f}, paid when bought)",
-              user_id=r["created_by"], auto=1, created_at=now)
+              user_id=r["created_by"], auto=1, created_at=now, link_fix=fixed)
     if t.get("wear_user"):
         db.notify(t["wear_user"], f"✅ The {label} is out of the shop and back on the road."
                   + ("" if r["credited"] >= r["wear_pct"] else " Repair it in the game too: that repair is refunded."),
@@ -472,11 +472,11 @@ def _finish(r, now):
     db.update("repair_queue", r["id"], status="done", done_at=now)
     db.ex("UPDATE trucks SET status='active', wear_engine=0, wear_transmission=0, wear_cabin=0, wear_chassis=0, "
           "wear_wheels=0, crew_wear=0, shop_credit=COALESCE(shop_credit,0)+? WHERE id=? AND status='maintenance'",
-          (max(0.0, round(r["wear_pct"] - r["credited"] - (t.get("crew_wear") or 0), 2)), r["truck_id"]))      # the game never charges for wear a crew driver made
+          (fixed := max(0.0, round(r["wear_pct"] - r["credited"] - (t.get("crew_wear") or 0), 2)), r["truck_id"]))      # the game never charges for wear a crew driver made
     db.insert("maintenance", truck_id=r["truck_id"], kind="repair", cost=0, odometer=t.get("odometer"),
               notes=f"In-house shop: {r['wear_pct']:.1f}% wear, {r['kits']} parts kits "
                     f"({db.setting('currency', '$')}{r['cost']:,.2f}, paid when bought)",
-              user_id=r["created_by"], auto=1, created_at=now)
+              user_id=r["created_by"], auto=1, created_at=now, link_fix=fixed)
     label = f"{t.get('brand', '')} {t.get('model', '')} ({t.get('plate', '')})".strip()
     if t.get("assigned_user_id"):
         db.notify(t["assigned_user_id"], f"✅ Your {label} is out of the shop and back on the road. Repair it in the "

@@ -240,7 +240,7 @@ def _legs_from_form(f):
         cid = f.get(f"contract_{i}", "").strip()
         lg = None
         if cid.isdigit():
-            c = db.one("SELECT * FROM contracts WHERE id=? AND crew_id IS NULL AND status IN ('open','assigned')", (int(cid),))
+            c = db.one("SELECT * FROM contracts WHERE id=? AND crew_id IS NULL AND link_by='' AND status IN ('open','assigned')", (int(cid),))
             if c:
                 dl = c["deadline_h"] or None
                 lg = {"source_city": c["source_city"] or "", "destination_city": c["destination_city"],
@@ -308,7 +308,7 @@ def page():
                      ORDER BY CASE t.status WHEN 'active' THEN 0 WHEN 'planned' THEN 1 ELSE 2 END, t.created_at DESC
                      LIMIT 50""", (u["id"],) if mine_only else ())  # nosec B608  # fixed SQL fragment
     contracts = db.q("SELECT id, title, source_city, destination_city, cargo, game, deadline_h FROM contracts "
-                     "WHERE status IN ('open','assigned') AND crew_id IS NULL AND game=? ORDER BY deadline_h IS NULL, deadline_h LIMIT 100", (game,))
+                     "WHERE status IN ('open','assigned') AND crew_id IS NULL AND link_by='' AND game=? ORDER BY deadline_h IS NULL, deadline_h LIMIT 100", (game,))
     for c in contracts:       # what picking it fills into the leg (the server takes the same values from the contract)
         c["deadline_h"] = "%g" % c["deadline_h"] if c["deadline_h"] else ""
     return render_template("trips.html", trips=trips, preview=preview, form=form, game=game, max_legs=MAX_LEGS,

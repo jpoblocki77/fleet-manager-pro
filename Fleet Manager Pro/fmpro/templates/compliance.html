@@ -4,7 +4,7 @@
 {% macro hm(m) -%}{{ '%d:%02d'|format((m or 0) // 60, (m or 0) % 60) }}{%- endmacro %}
 {% block content %}
 <div class="page-head">
-  <div><h1>ELD &amp; Compliance</h1><p>Electronic logbook (Hours of Service), pre/post-trip inspections (DVIR) and roadside inspections — all on in-game time.</p></div>
+  <div><h1>ELD &amp; Compliance</h1><p>Electronic logbook (Hours of Service), pre/post-trip inspections (DVIR) and roadside inspections. The logbook runs on in-game time, pre-trip and post-trip reports on real time.</p></div>
   <div class="actions">
     <span class="seg">{% for g_ in ['ats', 'ets2'] %}<a class="{{ 'on' if g_ == game }}" href="?tab={{ tab }}&amp;driver={{ who.id }}&amp;game={{ g_ }}">{{ g_|upper }} logbook</a>{% endfor %}</span>
     <form method="get" class="row"><input type="hidden" name="tab" value="{{ tab }}"><input type="hidden" name="game" value="{{ game }}">
@@ -138,7 +138,7 @@
 <div class="grid g3">
   <form class="card span2" method="post" action="/compliance/dvir">{{ csrf() }}<input type="hidden" name="game" value="{{ game }}">
     <div class="card-head"><h2>Driver Vehicle Inspection Report</h2>
-      {% if pretrip_ok %}<span class="right badge ok">pre-trip done (24 h)</span>{% else %}<span class="right badge warn">no pre-trip in 24 h</span>{% endif %}</div>
+      <span class="right">{% if truck %}<span class="small muted">{{ truck.plate }}</span> {% endif %}{% if pretrip_ok %}<span class="badge ok">pre-trip done (24 h)</span>{% else %}<span class="badge warn">no pre-trip in 24 h</span>{% endif %}</span></div>
     <div class="fields">
       <div class="field"><label>Report</label><select name="kind"><option value="pre">Pre-trip</option><option value="post">Post-trip</option></select></div>
       <div class="field"><label>Truck</label><select name="truck_id"><option value="">—</option>{% for t in trucks %}<option value="{{ t.id }}" {{ 'selected' if truck and t.id == truck.id }}>{{ t.brand }} {{ t.model }} {{ t.plate }}</option>{% endfor %}</select></div>
@@ -156,14 +156,14 @@
   </form>
   <div class="card"><h2>Why it matters</h2>
     <ul class="small muted" style="padding-left:18px">
-      <li>Picking up a load without a pre-trip in the last 24 game-hours is a violation ({{ S.dvir_fine|float|money }}).</li>
+      <li>Picking up a load without a pre-trip in the last 24 hours (real time) is a violation ({{ S.dvir_fine|float|money }}).</li>
       <li>Driving a truck with open defects is out-of-service ({{ S.oos_fine|float|money }}).</li>
       <li>Roadside inspectors check your latest DVIR.</li>
     </ul></div>
 </div>
 <div class="card flush" style="margin-top:16px"><div class="card-head" style="padding:16px 18px 0"><h2>Reports</h2></div>
 <div class="table-wrap"><table><thead><tr><th>#</th><th>When</th><th>Driver</th><th>Type</th><th>Truck</th><th>Result</th><th>Defects</th><th></th></tr></thead><tbody>
-{% for r in rows %}<tr><td class="muted">{{ r.id }}</td><td class="small">{{ r.game_min|gametime if r.game_min else r.created_at|dt }}<div class="faint">{{ r.created_at|ago }}</div></td>
+{% for r in rows %}<tr><td class="muted">{{ r.id }}</td><td class="small">{{ r.created_at|dt }}<div class="faint">{{ r.created_at|ago }}</div></td>
   <td>{{ r.display_name }}</td><td>{{ 'Pre-trip' if r.kind == 'pre' else 'Post-trip' }}{% if r.link_from %}<div class="small faint">Done in {{ r.link_from }}</div>{% endif %}</td><td>{{ r.brand or '—' }} {{ r.model or '' }} <span class="small faint">{{ r.plate or '' }}</span></td>
   <td>{{ status(r.status) }}</td><td class="small">{{ r.defects or '—' }}</td>
   <td>{% if r.status == 'defects' and can('admin') %}<form method="post" action="/compliance/dvir/{{ r.id }}/repair" class="row">{{ csrf() }}<span class="small" title="Price per defect is set in Settings &gt; Economy">{{ dvir_price(r.defects)|money }}</span><button class="btn sm primary">Repaired</button></form>{% endif %}</td></tr>

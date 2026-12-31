@@ -23,7 +23,7 @@ DAY = 86400
 HISTORY_DAYS = 28
 # never income or a running cost: money moved in or out once
 SKIP = ("capital", "loan", "receivable", "save game", "corporate tax", "fuel tax", "truck purchase", "truck sale", "trailer purchase",
-        "trailer sale", "garage purchase", "garage sale", "terminal fee", "terminal garage", "terminal building", "site purchase", "site upgrade", "site sale", "cargo stock", "rival shares", "investment", "reserve", "reserve cover",
+        "trailer sale", "garage purchase", "garage sale", "terminal fee", "terminal garage", "terminal building", "site purchase", "site upgrade", "site sale", "cargo stock", "project pay", "project penalty", "rival shares", "investment", "reserve", "reserve cover",
         "bankruptcy fee", "bankruptcy settlement", "bankruptcy sale")
 # booked on their own schedule below, so left out of the averages
 SCHEDULED = ("loan repayment", "lease payment", "trailer lease payment", "garage upkeep", "terminal rent", "terminal upkeep", "insurance", "bankruptcy payment",

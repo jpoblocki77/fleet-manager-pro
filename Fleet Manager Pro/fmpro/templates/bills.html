@@ -28,6 +28,10 @@
 </div>{% endif %}
 {% if mine %}{{ runs_short(short) }}{% endif %}
 <div class="grid {{ 'g2' if cal }}" style="gap:16px;margin-bottom:16px;align-items:start">{% if cal %}{{ listed("The company's bills", ours, false, 'bills-company', paid_ours) }}{% endif %}{{ listed('Your own bills', mine, true, 'bills-mine', paid) }}</div>
+{% if projects %}<div class="card flush" id="bills-projects" style="margin-bottom:16px"><div class="card-head pad"><h2>Coming from Big Projects</h2><span class="right small muted">{{ projects|sum(attribute='to_come')|money(2) }}</span></div>
+  <div class="table-wrap"><table><tbody>{% for p in projects %}{% set s = p.steps[p.stage] %}<tr><td><a href="/projects/{{ p.id }}">{{ p.icon }} {{ p.name|tr }}, {{ p.city }}</a><div class="small muted">Stage {{ p.stage + 1 }} of {{ p.steps|length }}: {{ s.name|tr }}</div></td>
+    <td class="small"><div>{{ s.done }} of {{ s.loads }} delivered</div><div class="{{ 'neg' if p.to_go < 0 else 'muted' }}">{% if p.to_go < 0 %}{{ (0 - p.to_go)|round(1) }} game days over the {{ p.days }} you had{% else %}{{ p.to_go|round(1) }} of {{ p.days }} game days left{% endif %}</div></td><td class="num">{{ s.pay|money(2) }}</td></tr>{% endfor %}</tbody></table></div>
+  <p class="hint" style="padding:0 18px 14px;margin:10px 0 0">The amount is what the current stage pays when its last load is delivered. Projects run on game days, so this money has no date and isn't in the balances on this page.</p></div>{% endif %}
 {% if cal %}<h2 id="calendar" style="margin:26px 0 12px;scroll-margin-top:72px">Day by day</h2>
 <div class="card" style="margin-bottom:16px"><div class="card-head"><h2>Balance day by day</h2>
   <div class="right legend"><span><i style="background:#2fb67c"></i>Expected</span><span><i style="background:#e0a800"></i>With no new loads</span></div></div>

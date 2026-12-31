@@ -220,6 +220,8 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     from . import cargomarket               # cargo bought and sold by the company, and its storage
     from . import cargoroutes  # noqa: F401  # its best routes, on the same blueprint
     app.register_blueprint(cargomarket.bp)
+    from . import linkup                    # what companies linked with a join code share
+    app.register_blueprint(linkup.bp)
     from . import industries                # the company's own sites, which make cargo for it
     app.register_blueprint(industries.bp)
     from . import supplyruns                # cargo between the company's own cities

@@ -5516,6 +5516,7 @@
 "Cargo Market: bought {0} of {1} in {2}, to haul to {3}": [
 "python"
 ],
+"Cargo Market: bought {0} of {1} from {2}": ["linkup.py"],
 "Cargo Market: bought {0} of {1}, stored in {2}": [
 "python"
 ],
@@ -8648,7 +8649,7 @@
 "El Paso": [
 "tenders.py (label)"
 ],
-"Electronic logbook (Hours of Service), pre/post-trip inspections (DVIR) and roadside inspections — all on in-game time.": [
+"Electronic logbook (Hours of Service), pre/post-trip inspections (DVIR) and roadside inspections. The logbook runs on in-game time, pre-trip and post-trip reports on real time.": [
 "templates/compliance.html"
 ],
 "Emergency reserve": [
@@ -17017,7 +17018,7 @@
 "Picking a truck fills in the brand, model and the dealer's standard price (paint and accessories cost extra in the game) — change the price if yours cost more. Company account:": [
 "templates/fleet.html"
 ],
-"Picking up a load without a pre-trip in the last 24 game-hours is a violation ({0}).": [
+"Picking up a load without a pre-trip in the last 24 hours (real time) is a violation ({0}).": [
 "templates/compliance.html"
 ],
 "Pickup": [
@@ -17251,7 +17252,7 @@
 "Pre-trip check": [
 "cdl_test.py (label)"
 ],
-"Pre-trip grace after a load starts (game minutes)": [
+"Pre-trip grace after a load starts (real minutes)": [
 "templates/settings.html"
 ],
 "Pre-trip:": [
@@ -17681,7 +17682,7 @@
 "Quick jobs (the game's trucks)": [
 "python"
 ],
-"Quick jobs start with the truck already on the road. A pre-trip report filed this many game minutes after the load starts still counts. 0 = it must be filed before the load.": [
+"Quick jobs start with the truck already on the road. A pre-trip report filed this many real minutes after the load starts still counts. 0 = it must be filed before the load.": [
 "templates/settings.html"
 ],
 "Quick load didn't load your rest save. Load \"{0}\" from the game's Load menu to move the game's clock on too.": [
@@ -35512,7 +35513,7 @@
 "§Reputation": [
 "templates/marketing.html"
 ],
-"§Require a pre-trip inspection (DVIR) within 24 game-hours before picking up a load, or in the grace period just after it": [
+"§Require a pre-trip inspection (DVIR) within 24 hours (real time) before picking up a load, or in the grace period just after it": [
 "templates/settings.html"
 ],
 "§Reserve covered": [
@@ -39202,5 +39203,374 @@
 ],
 "Stage {0} of {1}: {2}": [
 "templates/bigprojects.html"
+],
+"Project given back, with the money paid at the start.": [
+"bigprojects.py"
+],
+"🏗️ You won a project: {0}, {1}, for {2}. {3} of it is paid now.": [
+"bigprojects.py"
+],
+"🏗️ A stage is finished: {0}, {1}. It paid {2}. Stage {3} of {4} begins: {5}.": [
+"bigprojects.py"
+],
+"🏗️ A stage is finished: {0}, {1}. It paid {2}, after {3} off for being late. Stage {4} of {5} begins: {6}.": [
+"bigprojects.py"
+],
+"⏰ A project is due soon: {0}, {1}. Loads left: {2}. Game days left: {3}.": [
+"bigprojects.py"
+],
+"⏰ A project is late: {0}, {1}. Loads left: {2}. Each late game day takes {3}% off a stage's pay.": [
+"bigprojects.py"
+],
+"⏰ You're about to lose a project: {0}, {1}. Loads left: {2}. A rival gets it in {3} game days.": [
+"bigprojects.py"
+],
+"🏗️ You were too late with a project: {0}, {1}. {2} hauls the rest, and you keep the {3} it paid.": [
+"bigprojects.py"
+],
+"🏗️ A project is finished: {0}, {1}. It paid {2} in all.": [
+"bigprojects.py"
+],
+"🏗️ A project is finished early: {0}, {1}. It paid {2} in all, with the bonus.": [
+"bigprojects.py"
+],
+"Project start: {0}, {1}": [
+"bigprojects.py"
+],
+"Project stage {0} of {1}: {2}, {3}": [
+"bigprojects.py"
+],
+"Project late by {0} game days: {1}, {2}": [
+"bigprojects.py"
+],
+"Project finished early: {0}, {1}": [
+"bigprojects.py"
+],
+"Project given back: {0}, {1}": [
+"bigprojects.py"
+],
+"project pay": [
+"bigprojects.py"
+],
+"project penalty": [
+"bigprojects.py"
+],
+"the project": [
+"bigprojects.py"
+],
+"10% of the price is paid when you win, and the rest as each stage is finished. Finish a game day early for 5% extra. Late days cost 2% of a stage's pay each, and after ten a rival gets the rest.": [
+"howto.py"
+],
+"Coming from Big Projects": [
+"templates/bills.html"
+],
+"The amount is what the current stage pays when its last load is delivered. Projects run on game days, so this money has no date and isn't in the balances on this page.": [
+"templates/bills.html"
+],
+"You won this project at {0}. It has paid {1} so far, and {2} comes as you finish its stages.": [
+"templates/bigproject.html"
+],
+"Each load also pays its freight when it's delivered.": [
+"templates/bigproject.html"
+],
+"Big Projects is off in this company, so no new loads are posted and the deadline waits.": [
+"templates/bigproject.html"
+],
+"It paid {0}.": [
+"templates/bigproject.html"
+],
+"You were more than {0} game days late, so {1} hauls the rest. You keep the {2} it paid.": [
+"templates/bigproject.html"
+],
+"Paid {0}": [
+"templates/bigproject.html"
+],
+"Pays {0}": [
+"templates/bigproject.html"
+],
+"{0} off for being late": [
+"templates/bigproject.html"
+],
+"Each late game day takes 2% off the pay of a stage you still have to finish. A rival gets the rest in {0} game days, and you keep what was paid.": [
+"templates/bigproject.html"
+],
+"Finish at least one game day early and you get {0} extra.": [
+"templates/bigproject.html"
+],
+"Each late game day takes 2% off a stage's pay. After {0} late days a rival gets the rest, and you keep what was paid.": [
+"templates/bigproject.html"
+],
+"You can until the first load is picked up. The money paid at the start goes back too.": [
+"templates/bigproject.html"
+],
+"Each late day takes 2% off the pay of a stage that isn't finished.": [
+"templates/bigproject.html"
+],
+"10% of your price is paid when you win, and the rest as you finish each stage. Finish a game day early and you get 5% on top.": [
+"templates/bigproject.html"
+],
+"{0} loads for {1}. Your price: {2}. Paid so far: {3}.": [
+"templates/bigprojects.html"
+],
+"Too late, went to {0}": [
+"templates/bigprojects.html"
+],
+"{0} registered your {1}. You pay nothing.": [
+"linkup.py"
+],
+"{0} bought an overweight permit for your {1}. You pay nothing.": [
+"linkup.py"
+],
+"Your {0} passed its inspection in {1}. You pay nothing.": [
+"linkup.py"
+],
+"{0} booked time off in {1}: {2} to {3}. It counts here too.": [
+"linkup.py"
+],
+"Time off removed here. It's still booked in {0}.": [
+"linkup.py"
+],
+"That load can't be shared.": [
+"linkup.py"
+],
+"{0} has taken load #{1}. Cancel it first if they shouldn't haul it.": [
+"linkup.py"
+],
+"Load #{0} is only for your own drivers again.": [
+"linkup.py"
+],
+"Sharing loads is turned off in Settings, under Compliance.": [
+"linkup.py"
+],
+"No linked company can take loads yet. It needs a join code between you, and this version of Fleet Manager Pro on both PCs.": [
+"linkup.py"
+],
+"Only an open load can be shared.": [
+"linkup.py"
+],
+"That load hauls the company's own cargo, so it stays here.": [
+"linkup.py"
+],
+"Load #{0} is offered to {1} too. The first to claim it hauls it and gets the bonus.": [
+"linkup.py"
+],
+"Load #{0} from {1} was taken off Dispatch: that company hasn't been heard from.": [
+"linkup.py"
+],
+"{0} shares a load: {1} to {2} (contract #{3}).": [
+"linkup.py"
+],
+"{0} confirmed load #{1} to {2}. You can haul it now.": [
+"linkup.py"
+],
+"{0} took load #{1} to {2}.": [
+"linkup.py"
+],
+"{0} gave load #{1} to {2} back. It's open again.": [
+"linkup.py"
+],
+"{0} delivered load #{1} to {2}.": [
+"linkup.py"
+],
+"Load #{0} is {1}'s: only they can open it again.": [
+"linkup.py"
+],
+"{0} hasn't confirmed load #{1} yet.": [
+"linkup.py"
+],
+"Claim the load first.": [
+"linkup.py"
+],
+"Type the price for all of it.": [
+"linkup.py"
+],
+"Trading cargo with linked companies is turned off in Settings, under Compliance.": [
+"linkup.py"
+],
+"No linked company can buy cargo yet. It needs a join code between you, and this version of Fleet Manager Pro on both PCs.": [
+"linkup.py"
+],
+"That's too much for it: {0} is the most for {1} of {2}.": [
+"linkup.py"
+],
+"{0} of {1} in {2} is offered to {3} for {4}.": [
+"linkup.py"
+],
+"That cargo isn't for sale any more.": [
+"linkup.py"
+],
+"Asked {0} for {1} of {2} and paid {3}. It's yours when their PC answers. If somebody else was first, the money comes back.": [
+"linkup.py"
+],
+"The storage for the {0} from {1} is gone, so the money came back.": [
+"linkup.py"
+],
+"{0} of {1} from {2} is yours. It's in storage in {3}.": [
+"linkup.py"
+],
+"{0} of {1} from {2} is yours. Its loads from {3} to {4} are waiting in Dispatch.": [
+"linkup.py"
+],
+"{0} offers {1} of {2} in {3} for {4}.": [
+"linkup.py"
+],
+"{0} bought your {1} in {2} for {3}: {4} made.": [
+"linkup.py"
+],
+"{0} bought your {1} in {2} for {3}: {4} lost.": [
+"linkup.py"
+],
+"Asked {0} for load #{1}. Wait for their answer before you pick it up.": [
+"linkup.py"
+],
+"Both companies also share what they turn on in Settings, Compliance tab: Dispatch loads, cargo for sale, a chat, and the papers, wear and history of trucks and trailers they both have. Both need version 2.2.67 or newer.": [
+"linkup.py"
+],
+"If a driver's companies are connected with a join code and both have the truck or trailer, its work orders show in both. The company that presses Done pays, and the other sees it as done at no charge.": [
+"linkup.py"
+],
+"Between two companies with a join code. Both need this version or newer.": [
+"templates/cargo_market.html"
+],
+"Booked in {0}": [
+"templates/cargo_market.html"
+],
+"Cargo to offer": [
+"templates/cargo_market.html"
+],
+"Company chat, private messages": [
+"templates/cargo_market.html"
+],
+"and linked companies": [
+"templates/cargo_market.html"
+],
+"Everyone in both companies can read this and write here. A message waits until both PCs have Fleet Manager Pro open.": [
+"templates/cargo_market.html"
+],
+"How much to offer, in {0}": [
+"templates/cargo_market.html"
+],
+"Linked companies": [
+"templates/cargo_market.html"
+],
+"Linked company": [
+"templates/cargo_market.html"
+],
+"Market today": [
+"templates/cargo_market.html"
+],
+"No messages with {0} yet.": [
+"templates/cargo_market.html"
+],
+"Nothing for sale from {0} right now.": [
+"templates/cargo_market.html"
+],
+"Offer": [
+"templates/cargo_market.html"
+],
+"Offer cargo:": [
+"templates/cargo_market.html"
+],
+"Offer it to your linked companies too": [
+"templates/cargo_market.html"
+],
+"Only when it's open to everyone. The first to claim it hauls it and gets the bonus.": [
+"templates/cargo_market.html"
+],
+"Paid for in {0}": [
+"templates/cargo_market.html"
+],
+"Paid, waiting for their answer": [
+"templates/cargo_market.html"
+],
+"Price for all of it": [
+"templates/cargo_market.html"
+],
+"Share it with linked companies": [
+"templates/cargo_market.html"
+],
+"Shared": [
+"templates/cargo_market.html"
+],
+"Stop sharing": [
+"templates/cargo_market.html"
+],
+"The price is for all of it, and there's no market fee. The buyer pays when they press Buy, stores it in the same city or hauls it from there. The first to buy gets it; anyone too late gets their money back.": [
+"templates/cargo_market.html"
+],
+"Waiting for {0} to confirm. Don't pick it up yet.": [
+"templates/cargo_market.html"
+],
+"You offer": [
+"templates/cargo_market.html"
+],
+"{0} for": [
+"templates/cargo_market.html"
+],
+"{0}, in {1}": [
+"templates/cargo_market.html"
+],
+"{0}, {1} ({2}, worth {3})": [
+"templates/cargo_market.html"
+],
+"§Chat with linked companies": [
+"templates/cargo_market.html"
+],
+"§Matched by plate, for ones the driver uses here. The company that finishes the work pays, and it counts as done in the other at no charge.": [
+"templates/cargo_market.html"
+],
+"§Offer cargo from your storage to linked companies, and buy theirs.": [
+"templates/cargo_market.html"
+],
+"§On the Messages page. Everyone in both companies can read it.": [
+"templates/cargo_market.html"
+],
+"§On trucks and trailers both companies have. Paid for in one company, good in the other, for no longer than your own registration lasts.": [
+"templates/cargo_market.html"
+],
+"§On trucks and trailers both companies have. Wear the other company's shop fixed isn't charged again here.": [
+"templates/cargo_market.html"
+],
+"§Share Dispatch loads": [
+"templates/cargo_market.html"
+],
+"§Share an open load on Dispatch and linked companies see it too. The first to claim it hauls it and gets the bonus.": [
+"templates/cargo_market.html"
+],
+"§Share drivers' time off": [
+"templates/cargo_market.html"
+],
+"§Share registrations, yearly inspections and overweight permits": [
+"templates/cargo_market.html"
+],
+"§Share wear and repair history": [
+"templates/cargo_market.html"
+],
+"§Share work orders on trucks and trailers both companies have": [
+"templates/cargo_market.html"
+],
+"§Time off booked in one company counts in the other: no loads there either. The note isn't sent.": [
+"templates/cargo_market.html"
+],
+"§Trade cargo on the Cargo Market": [
+"templates/cargo_market.html"
+],
+"Load #{0} to {1} is gone: {2} gave it to someone else or took it back.": [
+"linkup.py"
+],
+"{0} never answered about the {1}, so the money came back.": [
+"linkup.py"
+],
+"{0} had already sold or taken back the {1}. The money came back.": [
+"linkup.py"
+],
+"The cargo from {0} was called off, and the money came back.": [
+"linkup.py"
+],
+"Cargo Market: sold {0} of {1} to {2}": [
+"linkup.py"
+],
+"Cargo Market: {0} couldn't sell {1} of {2}": [
+"linkup.py"
 ]
 }

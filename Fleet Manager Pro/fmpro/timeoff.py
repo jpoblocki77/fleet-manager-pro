@@ -60,12 +60,17 @@ def remove(toid, by, admin=False):
     r = db.one("SELECT * FROM time_off WHERE id=?", (toid,))
     if not r or (r["user_id"] != by and not admin):
         return False, "Not found."
+    if r["link_from"]:                                       # another company's (linkup.py): it stays booked there
+        from . import linkup
+        linkup.dropped(r["link_uuid"])
     db.ex("DELETE FROM time_off WHERE id=?", (toid,))
     db.audit(by, "time off removed", f"#{r['user_id']} {r['start_day']} to {r['end_day']}")
     from . import vacations
     back = vacations.time_off_removed(toid, by)              # it was a trip that hasn't started: paid back
     if back is not None:
         return True, f"Time off removed and the vacation cancelled. {db.setting('currency', '$')}{back:,.2f} was paid back."
+    if r["link_from"]:
+        return True, f"Time off removed here. It's still booked in {r['link_from']}."
     return True, "Time off removed."
 
 

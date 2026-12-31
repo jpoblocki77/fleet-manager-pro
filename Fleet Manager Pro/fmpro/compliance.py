@@ -514,12 +514,13 @@ def save_dvir(uid, kind, game, items, truck_id, gm, odometer=None, location="", 
 
 def forgive_pretrip(uid, game):
     """A report done in time in another company can arrive after this one fined its driver for not having it: take the
-    fine back, with the points it cost. The same rule decides as when the load started."""
+    fine back, with the points it cost. The same rule decides as when the load started (at least 5 minutes of grace: the
+    two PCs' clocks can differ)."""
     for v in db.q("SELECT * FROM hos_violations WHERE user_id=? AND rule='DVIR-PRE' AND COALESCE(game,'ats')=? AND created_at>?",
                   (uid, game, time.time() - 7 * 86400)):
         m = re.search(r"job(\d+)$", v["period_key"] or "")
-        j = db.one("SELECT id, truck_id FROM jobs WHERE id=?", (int(m[1]),)) if m else None
-        if not j or v["game_min"] is None or not has_pretrip(uid, j["truck_id"], v["game_min"], game, grace=max(5, pretrip_grace())):
+        j = db.one("SELECT id, truck_id, started_at FROM jobs WHERE id=?", (int(m[1]),)) if m else None
+        if not j or not j["started_at"] or not has_pretrip(uid, j["truck_id"], game, j["started_at"], grace=max(5, pretrip_grace())):
             continue
         db.ex("DELETE FROM hos_violations WHERE id=?", (v["id"],))
         for r in db.q("SELECT * FROM ledger WHERE job_id=? AND amount<0 AND description LIKE '%DVIR-PRE:%'", (j["id"],)):
@@ -535,18 +536,27 @@ def forgive_pretrip(uid, game):
 
 
 def pretrip_grace():
-    """Game-minutes after a load starts in which a pre-trip report still counts. Quick jobs start with the truck
+    """Real minutes after a load starts in which a pre-trip report still counts. Quick jobs start with the truck
     already on the road, so there is no chance to inspect it before the load (Settings > Compliance, default 15)."""
     return max(0.0, min(db.setting_f("dvir_grace_min", 15), 1440.0))
 
 
-def has_pretrip(uid, truck_id, game_min, game="ats", grace=5):
-    if game_min is None:
-        return bool(db.val("SELECT id FROM dvirs WHERE user_id=? AND kind='pre' AND created_at>?",
-                           (uid, time.time() - 86400)))
-    return bool(db.val("SELECT id FROM dvirs WHERE user_id=? AND kind='pre' AND (truck_id=? OR ? IS NULL) "
-                       "AND COALESCE(game,'ats')=? AND game_min BETWEEN ? AND ?",
-                       (uid, truck_id, truck_id, game, game_min - 1440, game_min + grace)))
+def has_pretrip(uid, truck_id, game="ats", at=None, grace=0):
+    """Did this driver do a pre-trip on the truck in the 24 real hours before `at` (now), or up to `grace` real minutes
+    after it? A clean one saved for another truck of the same model counts too: they look alike in the list, and it's
+    easy to pick the wrong one. Reported defects only count for the truck they were found on."""
+    at = at or time.time()
+    return bool(db.val("""SELECT id FROM dvirs WHERE user_id=? AND kind='pre' AND COALESCE(game,'ats')=? AND created_at BETWEEN ? AND ?
+                          AND (? IS NULL OR truck_id=? OR (status!='defects' AND truck_id IN (
+                               SELECT b.id FROM trucks a JOIN trucks b ON b.game_truck_id=a.game_truck_id
+                               WHERE a.id=? AND a.game_truck_id!='')))""",
+                       (uid, game, at - 86400, at + grace * 60, truck_id, truck_id, truck_id)))
+
+
+def in_grace(job_id):
+    """Is this load still so new that its driver has time to file the pre-trip?"""
+    start = db.val("SELECT started_at FROM jobs WHERE id=?", (job_id,)) if job_id else None
+    return bool(start and time.time() < start + pretrip_grace() * 60)
 
 
 # ------------------------------------------------------------------------------------------------ roadside inspection
@@ -583,7 +593,7 @@ def inspect(uid, v, job_id=None, truck_id=None, level=None, trailer_id=None, sha
                     "AND game_min>=?", (uid, game, (gm or 0) - 8 * 1440), 0) if gm and hos_on else 0
     if recent:
         add("HOS-LOG", f"{recent} HOS violation(s) in the last 8 days of the log", "warning", 0)
-    if db.setting("dvir_required") == "1" and not has_pretrip(uid, truck_id, gm, game):
+    if db.setting("dvir_required") == "1" and not has_pretrip(uid, truck_id, game) and not in_grace(job_id):
         if job_id and db.val("SELECT id FROM hos_violations WHERE user_id=? AND rule='DVIR-PRE' AND period_key IN (?, ?)",
                              (uid, f"job{job_id}", f"{game}:job{job_id}")):
             add("DVIR", "No pre-trip inspection report for this truck (already fined when the load started)", "warning", 0)

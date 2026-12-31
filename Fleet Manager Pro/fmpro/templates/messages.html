@@ -3,20 +3,24 @@
 {% block title %}Messages{% endblock %}
 {% block content %}
 {% set me = current_user() %}
-<div class="page-head"><div><h1>Messages</h1><p>Company chat and private messages.</p></div></div>
+<div class="page-head"><div><h1>Messages</h1><p>Company chat, private messages{% if firms %} and linked companies{% endif %}.</p></div></div>
 <div class="grid split-list">
   <div class="card conv" style="padding:10px">
-    <a href="/messages" class="{{ 'on' if not other }}"><span class="avatar sm" style="background:var(--navy-600)">#</span><b>Company chat</b></a>
+    <a href="/messages" class="{{ 'on' if not other and not firm }}"><span class="avatar sm" style="background:var(--navy-600)">#</span><b>Company chat</b></a>
+    {% if firms %}<hr style="margin:8px 0"><div class="small muted" style="padding:2px 10px">Linked companies</div>
+    {% for f in firms %}<a href="/messages?company={{ f.src }}" class="{{ 'on' if firm and firm.src == f.src }}">{{ avatar(f.company, '#0f766e', 'sm') }}{{ f.company }}{% if f.unread %}<span class="pill" style="margin-left:auto">{{ f.unread }}</span>{% endif %}</a>{% endfor %}{% endif %}
     <hr style="margin:8px 0">
     {% for c in convs %}<a href="/messages?with={{ c.id }}" class="{{ 'on' if other == c.id }}">{{ avatar(c.display_name, c.color, 'sm') }}{{ c.display_name }}{% if c.unread %}<span class="pill" style="margin-left:auto">{{ c.unread }}</span>{% endif %}</a>{% endfor %}
   </div>
   <div class="card">
+    {% if firm %}<p class="small muted" style="margin:0 0 10px">Everyone in both companies can read this and write here. A message waits until both PCs have Fleet Manager Pro open.</p>{% endif %}
     <div class="chat" id="chat">
-      {% for m in rows %}<div class="msg {{ 'me' if m.from_id == me.id }}"><div class="meta">{{ m.display_name }} · {{ m.created_at|dt('%b %d %H:%M') }}</div>{{ m.body }}</div>
-      {% else %}<p class="muted">No messages yet — say hello!</p>{% endfor %}
+      {% if firm %}{% for m in rows %}<div class="msg {{ 'me' if m.mine }}"><div class="meta">{{ m.author or firm.company }}{% if not m.mine %} · {{ firm.company }}{% endif %} · {{ m.created_at|dt('%b %d %H:%M') }}</div>{{ m.body }}</div>
+      {% else %}<p class="muted">No messages with {{ firm.company }} yet.</p>{% endfor %}{% else %}{% for m in rows %}<div class="msg {{ 'me' if m.from_id == me.id }}"><div class="meta">{{ m.display_name }} · {{ m.created_at|dt('%b %d %H:%M') }}</div>{{ m.body }}</div>
+      {% else %}<p class="muted">No messages yet — say hello!</p>{% endfor %}{% endif %}
     </div>
-    <form method="post" class="row" style="margin-top:12px;flex-wrap:nowrap">{{ csrf() }}<input type="hidden" name="to" value="{{ other or '' }}">
-      <input name="body" placeholder="Write a message…" maxlength="2000" required autofocus autocomplete="off"><button class="btn primary">Send</button></form>
+    <form method="post" class="row" style="margin-top:12px;flex-wrap:nowrap">{{ csrf() }}<input type="hidden" name="to" value="{{ other or '' }}">{% if firm %}<input type="hidden" name="company" value="{{ firm.src }}">{% endif %}
+      <input name="body" placeholder="Write a message…" maxlength="{{ 1000 if firm else 2000 }}" required autofocus autocomplete="off"><button class="btn primary">Send</button></form>
   </div>
 </div>
 {% endblock %}

@@ -313,18 +313,21 @@ def _complete(wo_id, actual_cost, notes, uid):
 
 
 def done_elsewhere(wo, company, odometer, failed, at, uid):
-    """Another company that has this truck finished this work order and paid for it (linked.py): it counts here too, at no
+    """Another company that has this truck or trailer finished this work order and paid for it (linked.py): it counts here too, at no
     charge. A service restarts the countdown from where the truck was when it was done. Call it with maint_plans.lock."""
-    from . import annualinsp
-    t, now = db.one("SELECT odometer, game_age FROM trucks WHERE id=?", (wo["truck_id"],)), time.time()
+    from . import annualinsp, linkup
+    what = "trailer" if wo["trailer_id"] else "truck"
+    vid, now = wo[what + "_id"], time.time()
+    t = db.one("SELECT 0 odometer, game_age FROM trailers WHERE id=?" if wo["trailer_id"] else "SELECT odometer, game_age FROM trucks WHERE id=?", (vid,))
     at, here = min(now, at), t["odometer"] or 0
     odo = min(here, odometer) if odometer else here
     db.update("work_orders", wo["id"], status="done", completed_at=at, done_odometer=odo, actual_cost=0, link_done=company)
     _end_downtime(wo["id"], "work order completed", max(at, wo["started_at"] or 0))
     kind = annualinsp.FAILED if failed and wo["job_type"] == "inspection" else wo["job_type"]
-    db.insert("maintenance", truck_id=wo["truck_id"], kind=kind, cost=0, odometer=odo, user_id=uid, created_at=at, game_age=t["game_age"],
-              notes=f"Work order #{wo['id']}: {wo['kind']}. Done and paid for in {company}."[:500])
-    if kind == "service":
+    if not linkup.logged(what, vid, kind, at):                 # it may have come with the vehicle's history already
+        db.insert("maintenance", truck_id=wo["truck_id"], trailer_id=wo["trailer_id"], kind=kind, cost=0, odometer=odo or None, user_id=uid, created_at=at,
+                  game_age=t["game_age"], link_from=company, notes=f"Work order #{wo['id']}: {wo['kind']}. Done and paid for in {company}."[:500])
+    if kind == "service" and what == "truck":
         db.ex("UPDATE trucks SET last_service_odo=MAX(COALESCE(last_service_odo,0), ?) WHERE id=?", (odo, wo["truck_id"]))
 
 

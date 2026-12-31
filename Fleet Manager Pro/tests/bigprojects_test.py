@@ -37,7 +37,7 @@ def lines(pid):
 
 
 def drop(where, args=()):
-    for t in ("big_project_lines", "big_project_bids", "big_project_loads"):
+    for t in ("big_project_lines", "big_project_bids", "big_project_loads", "big_project_pays"):
         db.ex(f"DELETE FROM {t} WHERE project_id IN (SELECT id FROM big_projects WHERE {where})", args)
     db.ex(f"DELETE FROM big_projects WHERE {where}", args)
 
@@ -85,8 +85,10 @@ def hauling(c, post, boss, rng, folder):
         bp.process(rng)
         return jid
 
-    def win(size=1, game="ats"):
+    def win(size=1, game="ats", n_days=None):
         pid = bp.post(game, cm.state()["minute"], rng, size)
+        if n_days:
+            db.update("big_projects", pid, days=n_days)
         db.update("big_projects", pid, status="won", winner="us", our_bid=9000, win_bid=9000, start_min=cm.state()["minute"])
         bp.process(rng)
         return pid
@@ -95,6 +97,9 @@ def hauling(c, post, boss, rng, folder):
     got = lambda pid: sum(x["done"] for x in lines(pid))  # noqa: E731
     page = lambda url: " ".join(c.get(url).get_data(as_text=True).split())  # noqa: E731
     told = lambda text: db.val("SELECT COUNT(*) FROM notifications WHERE text LIKE ?", (f"%{text}%",))  # noqa: E731
+
+    pays = lambda pid: [(r["part"], round(r["amount"], 2), round(r["taken"], 2)) for r in db.q("SELECT * FROM big_project_pays WHERE project_id=? ORDER BY rowid", (pid,))]  # noqa: E731
+    booked = lambda pid: round(db.val("SELECT SUM(amount) FROM ledger WHERE category IN ('project pay','project penalty') AND description LIKE ?", (f"%: {bp.title(one(pid))}",), 0) or 0, 2)  # noqa: E731
 
     pid = win()
     first = waits(pid)
@@ -118,7 +123,7 @@ def hauling(c, post, boss, rng, folder):
     cash = db.val("SELECT COALESCE(SUM(amount),0) FROM ledger WHERE account='company'")
     drive(first[0], during=on_road)
     check(got(pid) == 1 and len(waits(pid)) == 3, "delivered: it counts for the stage")
-    check(db.val("SELECT COALESCE(SUM(amount),0) FROM ledger WHERE account='company'") > cash and not db.val("SELECT 1 FROM ledger WHERE amount=9000"), "it paid its freight, and the project's price isn't paid yet")
+    check(db.val("SELECT COALESCE(SUM(amount),0) FROM ledger WHERE account='company'") > cash and pays(pid) == [("start", 900, 0)] and booked(pid) == 900, "it paid its freight, and of the project's price only the 10% at the start is paid")
     bp.process(rng)
     check(got(pid) == 1, "and only once")
 
@@ -164,7 +169,15 @@ def hauling(c, post, boss, rng, folder):
     while one(pid)["stage"] == 0 and waits(pid):
         drive(waits(pid)[0])
     st = {s: sum(x["done"] for x in lines(pid) if x["stage"] == s) for s in (0, 1)}
-    check(one(pid)["stage"] == 1 and st[1] == 0 and waits(pid) and {x["stage"] for x in lines(pid) if x["id"] in {y["line_id"] for y in here(pid)}} == {1} and told("A stage is finished") == 1, "the next stage begins when the last load of this one is delivered, and managers hear about it")
+    check(one(pid)["stage"] == 1 and st[1] == 0 and waits(pid) and {x["stage"] for x in lines(pid) if x["id"] in {y["line_id"] for y in here(pid)}} == {1} and told("A stage is finished") == 1 and told("It paid") == 1, "the next stage begins when the last load of this one is delivered, and managers hear about it")
+    share = round(8100 * sum(x["loads"] for x in lines(pid) if x["stage"] == 0) / one(pid)["loads"], 2)
+    check(pays(pid)[1:] == [("stage0", share, 0)] and booked(pid) == round(900 + share, 2), "the finished stage paid its share of the other 90%")
+    check(f"Paid ${share:,.0f}" in page(f"/projects/{pid}") and "Finish at least one game day early" in page(f"/projects/{pid}"), "the project's page shows what each stage pays, and the bonus")
+    bills = page("/bills")
+    check('id="bills-projects"' in bills and f"${8100 - share:,.2f}" in bills, "Bills shows what the current stage will pay")
+    from fmpro import compliance_views as cv
+    due = [x for x in cv.load_deadlines(boss, "ats", 50_000) if x["by"] == "the project"]
+    check(len(due) == 1 and due[0]["what"] == bp.title(one(pid)) and abs(due[0]["min"] - 50_000 - one(pid)["days"] * 1440) < 2 and not due[0]["late"], "the in-game calendar has its deadline")
     mia = auth.create_user("mia", "Mia", "preview12", "driver")
     cid = waits(pid)[0]
     contracts.assign(cid, mia, boss)
@@ -177,8 +190,54 @@ def hauling(c, post, boss, rng, folder):
         guard += 1
         drive(waits(pid)[0])
     p = one(pid)
-    check(p["status"] == "done" and got(pid) == p["loads"] and p["end_min"] is not None and not [x for x in here(pid)] and told("A project is finished") == 1, "after the last load the project is finished")
-    check("This project is finished: all" in page(f"/projects/{pid}") and "Finished" in page("/projects") and bp.finished(1) == 1, "the pages say so, and it counts toward the bigger ones")
+    check(p["status"] == "done" and got(pid) == p["loads"] and p["end_min"] is not None and not [x for x in here(pid)] and told("A project is finished early") == 1, "after the last load the project is finished")
+    check(sum(x[1] for x in pays(pid)) == 9450 and pays(pid)[-1] == ("early", 450, 0) and booked(pid) == 9450, "the whole price is paid to the cent, with 5% for being early")
+    bp.process(rng)
+    check(booked(pid) == 9450 and "It paid $9,450" in page(f"/projects/{pid}"), "and never again")
+    check(not [x for x in cv.load_deadlines(boss, "ats", 50_000) if x["by"] == "the project"] and 'id="bills-projects"' not in page("/bills"), "Bills and the calendar forget it")
+
+    print("Late")
+    db.set_setting("bigprojects_day", str(cm.state()["day"] + 90))      # no new offers in between
+    pid = win(n_days=6)
+    days(3.9)
+    bp.process(rng)
+    check(not told("due soon"), "more than two days left: no warning")
+    days(.2)
+    bp.process(rng)
+    bp.process(rng)
+    check(told("due soon") == 1, "two game days before the deadline managers are warned, once")
+    db.set_setting("bigprojects_on", "0")
+    left = one(pid)["days"] - (cm.state()["minute"] - one(pid)["start_min"]) / 1440
+    days(30)
+    bp.process(rng)
+    check(one(pid)["status"] == "won" and abs(one(pid)["days"] - (cm.state()["minute"] - one(pid)["start_min"]) / 1440 - left) < .01, "while Big Projects is off, the deadline waits")
+    db.set_setting("bigprojects_on", "1")
+    days(4.5)                                                  # 1.9 left, so 2.6 late: the third late day has begun
+    bp.process(rng)
+    check(told("A project is late") == 1 and "Each late game day takes 2% off the pay of a stage you" in page(f"/projects/{pid}"), "past the deadline they hear it's late")
+    while one(pid)["stage"] == 0:
+        drive(waits(pid)[0])
+    share = round(8100 * sum(x["loads"] for x in lines(pid) if x["stage"] == 0) / one(pid)["loads"], 2)
+    check(pays(pid)[1] == ("stage0", share, round(share * .06, 2)) and told("off for being late") == 1 and booked(pid) == round(900 + share - round(share * .06, 2), 2), "a stage finished three days late pays 6% less")
+    days(5)
+    bp.process(rng)
+    check(told("about to lose a project") == 1 and one(pid)["status"] == "won", "three days before it's lost they hear that too")
+    cid, kept = waits(pid)[0], booked(pid)
+
+    def gone():
+        days(3)
+        bp.process(rng)
+        check(one(pid)["status"] == "failed" and not waits(pid) and one(pid)["winner"] not in (None, "us") and told("too late with a project") == 1, "more than ten days late: a rival gets the rest, and the waiting loads are gone")
+    n_led = db.val("SELECT COUNT(*) FROM ledger")
+    drive(cid, during=gone)
+    check(booked(pid) == kept and pays(pid)[-1][0] == "stage0" and db.val("SELECT COUNT(*) FROM ledger") > n_led, "what was paid stays, and the load on the road still pays its freight")
+    check("hauls the rest" in page(f"/projects/{pid}") and "Too late, went to" in page("/projects") and bp.finished(1) == 1 and bp.won() == 0, "the pages say so, and it doesn't count as finished")
+    pid = win(n_days=20)
+    days(29.5)
+    db.ex("UPDATE big_project_lines SET done=loads WHERE project_id=?", (pid,))
+    bp.process(rng)
+    check(one(pid)["status"] == "done" and sum(x[1] for x in pays(pid)) == 9000 and booked(pid) == 900 + 8100 * .8, "finished on the tenth late day: 20% off what was left, and no bonus")
+    check("This project is finished: all" in page(f"/projects/{pid}") and "Finished" in page("/projects") and bp.finished(1) == 2, "the pages say so, and it counts toward the bigger ones")
 
     print("Around it")
     pid = win()
@@ -198,13 +257,14 @@ def hauling(c, post, boss, rng, folder):
     pid = win()
     for lang in ("de", "pl", "es", "fr"):
         db.ex("UPDATE users SET lang=? WHERE id=?", (lang, boss))
-        text = page(f"/projects/{pid}") + page("/projects") + page("/dispatch")
-        english = [w for w in ("Loads now", "Waiting in Dispatch", "game days left", "When a driver takes", "Stage 1", " delivered<", "Groundwork", "Foundations", "Running<", "(stopped)") if w in text]
+        text = page(f"/projects/{pid}") + page("/projects") + page("/dispatch") + page("/bills")
+        english = [w for w in ("Loads now", "Waiting in Dispatch", "game days left", "When a driver takes", "Stage 1", " delivered<", "Groundwork", "Foundations", "Running<", "(stopped)", "Paid so far", "It has paid", "Pays $", "Finish at least", "Each late") if w in text]
         check(not english, f"the project's loads are in {lang} {english or ''}")
     db.ex("UPDATE users SET lang='en' WHERE id=?", (boss,))
     from fmpro import i18n
-    said = [r["text"] for r in db.q("SELECT DISTINCT text FROM notifications WHERE text LIKE '%A stage is%' OR text LIKE '%A project is%'")]
-    check(len(said) == 2 and all(i18n.tr(t, lang) != t for t in said for lang in ("de", "pl", "es", "fr")), "and the notices")
+    said = [r["text"] for r in db.q("SELECT DISTINCT text FROM notifications WHERE text LIKE '%A stage is%' OR text LIKE '%A project is%' OR text LIKE '%lose a project%' OR text LIKE '%late with a project%'")]
+    said += [r["description"] for r in db.q("SELECT DISTINCT description FROM ledger WHERE category LIKE 'project%'")]
+    check(len(said) >= 12 and not [(t, lang) for t in said for lang in ("de", "pl", "es", "fr") if i18n.tr(t, lang) == t or " game days" in i18n.tr(t, lang) or "paid" in i18n.tr(t, lang)] and all(i18n.tr(t, lang) != t for t in said for lang in ("de", "pl", "es", "fr")), "and the notices")
     from fmpro import buyout_merge as bm
     copy = os.path.join(folder, "copy.db")
     with open(copy, "wb") as fh:
@@ -330,7 +390,7 @@ def main():
         bp.process(rng)
         check([one(x["id"])["status"] for x in up] == ["won", "lost", "missed"], "the lowest price wins, the highest loses, and one without a bid goes to a rival")
         check(one(pid)["our_bid"] == lo and db.val("SELECT COUNT(*) FROM notifications WHERE text LIKE '%You won a project%'") == 1, "managers hear about it once")
-        check(db.val("SELECT COALESCE(SUM(amount),0) FROM ledger") == cash, "no money moves yet")
+        check(db.val("SELECT COALESCE(SUM(amount),0) FROM ledger") == round(cash + round(lo * .1, 2), 2), "10% of the price is paid right away")
         from fmpro import i18n
         said = [r["text"] for r in db.q("SELECT text FROM notifications WHERE link='/projects'")]
         check(len(said) >= 3 and all(i18n.tr(t, lang) != t and "project" not in i18n.tr(t, lang).split(":")[0] for t in said for lang in ("de", "pl", "es")), "the notices come in every language")
@@ -344,7 +404,9 @@ def main():
         check(sorted((one(b)["status"], one(d)["status"])) == ["lost", "won"] and bp.won() == 2, "never more than two projects at once")
         free = fake()
         check(not bp.bid(free, 9000, boss)[0] and "Finish one" in c.get(f"/projects/{free}").get_data(as_text=True), "with two running, there's no bidding")
+        db.ex("DELETE FROM ledger WHERE category LIKE 'project%' AND description NOT LIKE ?", (f"%: {bp.title(one(pid))}",))
         post(f"/projects/{pid}/back")
+        check(round(db.val("SELECT SUM(amount) FROM ledger WHERE category='project pay'"), 2) == 0 and db.val("SELECT COUNT(*) FROM ledger WHERE category='project pay'") == 2, "given back, the 10% goes back too")
         check(one(pid)["status"] == "returned" and not bp.give_back(pid, boss)[0] and bp.bid(free, 9000, boss)[0], "one given back makes room, and only once")
         for _ in range(6):
             days(1)

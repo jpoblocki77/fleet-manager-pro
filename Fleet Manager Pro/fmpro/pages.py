@@ -209,7 +209,7 @@ def dashboard():
     upcoming = db.q("SELECT * FROM events WHERE start_at>=? AND status='scheduled'" + gc + " ORDER BY start_at LIMIT 3",  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
                     (time.time() - 3600,) + ga)
     contracts = db.q("""SELECT * FROM contracts WHERE status IN ('open','assigned') AND
-                        (assigned_user_id IS NULL OR assigned_user_id=?) AND crew_id IS NULL""" + gc + """ ORDER BY created_at DESC LIMIT 200""",  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
+                        (assigned_user_id IS NULL OR assigned_user_id=?) AND crew_id IS NULL AND link_by=''""" + gc + """ ORDER BY created_at DESC LIMIT 200""",  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
                      (u["id"],) + ga)
     from . import contracts as _contracts, moneypage
     _contracts.mark_due(contracts)
@@ -864,11 +864,14 @@ def dispatch():
     rows = [c for s in ("assigned", "open") for c in contracts.soonest([r for r in rows if r["status"] == s])] + [
         r for r in rows if r["status"] not in ("assigned", "open")]
     latecheck.mark(rows)
-    from . import bigprojects, crewloads, distance
+    from . import bigprojects, crewloads, distance, linkup
     distance.mark(rows)
     bigprojects.mark(rows)
+    own = {r["contract_id"] for r in db.q("SELECT contract_id FROM cargo_loads WHERE state='open'")}
+    for c in rows:
+        c["own_cargo"] = c["id"] in own
     return render_template("dispatch.html", rows=rows, drivers=users_list(), cargo=cargo_options(), off_ids=timeoff.off_ids(), crew=crewloads.choices(),
-                           form_game=game_scope() or db.setting("default_game", "ats"), profiles=profiles)
+                           form_game=game_scope() or db.setting("default_game", "ats"), profiles=profiles, peers=linkup.peers() if linkup.accepts("load") else [])
 
 
 @bp.route("/company-finder")
@@ -964,6 +967,10 @@ def dispatch_to_game(cid):
         abort(403)
     if not _is_local():
         flash("Sending a contract to the game only works from a browser on the PC where the game is installed.", "error")
+        return redirect(url_for("pages.dispatch"))
+    from . import linkup
+    if linkup.load_refusal(c, "game"):
+        flash(linkup.load_refusal(c, "game"), "error")
         return redirect(url_for("pages.dispatch"))
     if c["crew_id"] and c["status"] == "assigned":
         flash("A crew driver has that load. Take it back first to drive it yourself.", "error")
@@ -1137,6 +1144,10 @@ def dispatch_new():
         ok, text = contracts.assign(cid, f"crew:{crew_id}", user()["id"])
         flash(f"Contract #{cid} posted. {text}" + ("" if ok else " It's open to everyone."), "success" if ok else "error")
         return redirect(url_for("pages.dispatch"))
+    if request.form.get("share") == "1" and not assignee:
+        from . import linkup
+        ok, text = linkup.share_load(cid, True, user()["id"])
+        flash(text, "success" if ok else "error")
     flash("Contract posted. Click Send to game on its row to put it into your game, in the freight market or as a "
           "Cargo Market job." if _is_local() else "Contract posted.", "success")
     return redirect(url_for("pages.dispatch"))
@@ -1149,6 +1160,10 @@ def dispatch_action(cid, action):
     if not c:
         abort(404)
     u = user()
+    from . import linkup
+    if linkup.load_refusal(c, action):
+        flash(linkup.load_refusal(c, action), "error")
+        return redirect(url_for("pages.dispatch"))
     if action == "claim" and c["status"] == "open":
         from . import compliance
         hold = compliance.holds(u["id"], c["game"])
@@ -1159,6 +1174,8 @@ def dispatch_action(cid, action):
             flash("You're on time off, so you can't claim loads: " + timeoff.refusal(u["id"]), "error")
             return redirect(url_for("pages.dispatch"))
         db.update("contracts", cid, assigned_user_id=u["id"], status="assigned")
+        if c["link_from"]:
+            flash(f"Asked {c['link_from']} for load #{cid}. Wait for their answer before you pick it up.", "info")
         from . import registration
         for note in registration.dispatch_notes(u["id"], c["game"]):
             flash(note + ".", "warn")
@@ -1180,7 +1197,8 @@ def dispatch_action(cid, action):
             from . import contracts
             flash(*contracts.complete(c, u["id"]))       # pays the bonus if a delivery earned it
         else:
-            db.update("contracts", cid, status="cancelled" if action == "cancel" else "open", completed_at=None, deadline=None, crew_id=None)
+            db.update("contracts", cid, status="cancelled" if action == "cancel" else "open", completed_at=None, deadline=None, crew_id=None,
+                      **({"link_taken": "", "link_by": ""} if action == "reopen" else {}))
             from . import bigprojects
             if action == "cancel" and bigprojects.running(cid):
                 flash("That load is for a project, so it goes back on the project's list and is posted again. To stop that, set the project's loads to 0 on its page.", "info")
@@ -2536,10 +2554,15 @@ def announcements():
 @bp.route("/messages", methods=["GET", "POST"])
 @login_required
 def messages():
+    from . import linkup
     me = user()
     if request.method == "POST":
         body = txt("body", 2000)
         to = request.form.get("to", "")
+        if request.form.get("company"):            # to a linked company
+            if not linkup.say(me, request.form["company"], body):
+                abort(404)
+            return redirect(url_for("pages.messages", company=request.form["company"]))
         if body:
             to_id = int(to) if to.isdecimal() and db.val("SELECT id FROM users WHERE id=? AND status!='removed'", (int(to),)) else None
             if to.isdecimal() and not to_id:
@@ -2549,6 +2572,9 @@ def messages():
                 db.notify(to_id, f"New message from {me['display_name']}", f"/messages?with={me['id']}", "info")
         return redirect(url_for("pages.messages", **({"with": to} if to else {})))
     other = request.args.get("with", "")
+    firm = linkup.peer(request.args.get("company")) if linkup.accepts("chat") else None
+    if firm:
+        return render_template("messages.html", rows=linkup.chat(firm["src"]), convs=_conversations(me), other=None, firm=firm, firms=linkup.chats())
     if other.isdecimal():
         other = int(other)
         rows = db.q("""SELECT m.*, u.display_name, u.color FROM messages m JOIN users u ON u.id=m.from_id
@@ -2559,11 +2585,14 @@ def messages():
         other = None
         rows = db.q("""SELECT m.*, u.display_name, u.color FROM messages m JOIN users u ON u.id=m.from_id
                        WHERE to_id IS NULL ORDER BY created_at DESC LIMIT 200""")
-    convs = db.q("""SELECT u.id, u.display_name, u.color,
-                    (SELECT COUNT(*) FROM messages WHERE from_id=u.id AND to_id=? AND read=0) unread
-                    FROM users u WHERE u.id!=? AND u.status!='removed' ORDER BY unread DESC, u.display_name""",
-                 (me["id"], me["id"]))
-    return render_template("messages.html", rows=list(reversed(rows)), convs=convs, other=other)
+    return render_template("messages.html", rows=list(reversed(rows)), convs=_conversations(me), other=other, firm=None, firms=linkup.chats())
+
+
+def _conversations(me):
+    return db.q("""SELECT u.id, u.display_name, u.color,
+                   (SELECT COUNT(*) FROM messages WHERE from_id=u.id AND to_id=? AND read=0) unread
+                   FROM users u WHERE u.id!=? AND u.status!='removed' ORDER BY unread DESC, u.display_name""",
+                (me["id"], me["id"]))
 
 
 @bp.route("/notifications/read", methods=["POST"])
@@ -2645,6 +2674,7 @@ SETTING_FIELDS = {
     "hos_enabled": ("bool", None), "hos_rules_ats": ("choice", ("us70", "us60")), "hos_rules_ets2": ("choice", ("eu",)),
     "hos_fine": ("num", (0, 1e6)), "dvir_required": ("bool", None), "dvir_fine": ("num", (0, 1e6)), "dvir_grace_min": ("num", (0, 1440)), "inspect_link_accept": ("bool", None), "licence_link_accept": ("bool", None),
     "hos_link_accept": ("bool", None), "medical_link_accept": ("bool", None), "records_link_accept": ("bool", None), "xp_link_accept": ("bool", None), "work_link_accept": ("bool", None),
+    "papers_link_accept": ("bool", None), "wear_link_accept": ("bool", None), "timeoff_link_accept": ("bool", None), "loads_link_accept": ("bool", None), "trade_link_accept": ("bool", None), "chat_link_accept": ("bool", None),
     "fluid_alerts": ("bool", None), "inspections_enabled": ("bool", None), "inspection_chance_pct": ("num", (0, 100)), "oos_fine": ("num", (0, 1e6)),
     "licence_enabled": ("bool", None), "licence_block": ("bool", None), "licence_tickets": ("bool", None),
     "medcard_on": ("bool", None), "medcard_block": ("bool", None), "medcard_company": ("bool", None), "medcard_cost": ("num", (0, 10000)),

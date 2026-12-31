@@ -315,15 +315,15 @@ def history(limit=20):
     """The latest registrations, permits and inspections: [{at, what, name, cost, until}]."""
     out = []
     for w in ("truck", "trailer"):
-        for p in db.q(f"SELECT v.*, p.kind pkind, p.expires, p.created_at at, p.cost paid FROM {w}_permits p JOIN {w}s v ON v.id=p.{w}_id "  # nosec B608  # 'truck' or 'trailer'
+        for p in db.q(f"SELECT v.*, p.kind pkind, p.expires, p.created_at at, p.cost paid, p.link_from FROM {w}_permits p JOIN {w}s v ON v.id=p.{w}_id "  # nosec B608  # 'truck' or 'trailer'
                       "ORDER BY p.created_at DESC LIMIT ?", (limit,)):
             out.append({"at": p["at"], "what": KINDS[p["pkind"]].capitalize(), "name": annualinsp.label(w, p), "cost": p["paid"],
-                        "until": p["expires"] if p["pkind"] == "overweight" else None, "bad": False, "note": ""})
-        for m in db.q(f"SELECT m.kind mkind, m.cost+COALESCE(m.driver_paid,0) mcost, m.notes mnotes, m.created_at at, v.* FROM maintenance m JOIN {w}s v ON v.id=m.{w}_id "  # nosec B608  # as above
+                        "until": p["expires"] if p["pkind"] == "overweight" else None, "bad": False, "note": "", "link_from": p["link_from"]})
+        for m in db.q(f"SELECT m.kind mkind, m.cost+COALESCE(m.driver_paid,0) mcost, m.notes mnotes, m.created_at at, m.link_from, v.* FROM maintenance m JOIN {w}s v ON v.id=m.{w}_id "  # nosec B608  # as above
                       "WHERE m.kind IN ('inspection', ?) ORDER BY m.created_at DESC LIMIT ?", (annualinsp.FAILED, limit)):
             bad = m["mkind"] == annualinsp.FAILED
             out.append({"at": m["at"], "what": "Inspection failed" if bad else "Inspection passed", "name": annualinsp.label(w, m),
-                        "cost": m["mcost"], "until": None, "bad": bad, "note": m["mnotes"] if bad else ""})
+                        "cost": m["mcost"], "until": None, "bad": bad, "note": m["mnotes"] if bad else "", "link_from": m["link_from"]})
     return sorted(out, key=lambda r: -r["at"])[:limit]
 
 

@@ -363,7 +363,7 @@ GUIDES = {
         "Schedule shows what each truck and trailer needs next, by distance and by date: its service, or a work order that is due sooner. Overdue ones come first, and trailers are only due by date.",
         ("admin", "Plans makes work orders by itself: say what repeats, for which trucks or trailers and how often. You're told when one is made and again if it goes overdue. Cancelling a plan's work order skips that round."),
         ("admin", "Create a work order for a job on a truck or trailer, with a due odometer, a due date or both. Start it when it goes in and press Done when it's finished."),
-        "If a driver's companies are connected with a join code and both have the truck, its work orders show in both. The company that presses Done pays, and the other sees it as done at no charge.",
+        "If a driver's companies are connected with a join code and both have the truck or trailer, its work orders show in both. The company that presses Done pays, and the other sees it as done at no charge.",
         ("admin", "Done pays for it from the company account and adds it to the maintenance history. A truck's service also restarts its service countdown, and insurance and warranty pay their part of a truck's repair."),
         ("admin", "Each type costs its price in Settings > Economy, and a repair the truck's or trailer's wear. A trailer needs hooking up in the game once before it can have a repair. For something else, type the cost before pressing Done."),
         "Downtime counts from when a work order is started until it's done or cancelled.",
@@ -375,6 +375,7 @@ GUIDES = {
         "The company then shows under My companies: press Open and sign in with the username and password they gave you.",
         "While Fleet Manager Pro is open on this PC, your truck and jobs go to that company by themselves. Its pages only "
         "open while the company's PC has Fleet Manager Pro open; otherwise you see that it's offline.",
+        "Both companies also share what they turn on in Settings, Compliance tab: Dispatch loads, cargo for sale, a chat, and the papers, wear and history of trucks and trailers they both have. Both need version 2.2.67 or newer.",
         "Leave closes that company's window on this PC; you'd need a new code to come back.",
     ],
     "drivers_connect": [
@@ -597,6 +598,7 @@ GUIDES = {
         ("admin", "Press Review and bid on a project. The review shows what it costs you, who else is bidding, whether you have the time, and what to bid."),
         "Bids stay open three game days on the Owner's in-game clock. Bigger projects open after you finish smaller ones.",
         "A project you win posts its own loads in Dispatch, one stage after the other. Claim one there, or send it into your game.",
+        "10% of the price is paid when you win, and the rest as each stage is finished. Finish a game day early for 5% extra. Late days cost 2% of a stage's pay each, and after ten a rival gets the rest.",
     ],
     "bigproject": [
         ("admin", "The suggested price gives the best mix of chance to win and money kept. Safer wins more often for less, and Higher pays more but wins less often."),

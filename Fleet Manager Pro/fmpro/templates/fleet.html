@@ -77,7 +77,7 @@
   {% if perm('fleet') %}<div class="right"><a class="btn sm" href="/maintenance/schedule">Schedule</a><button class="btn sm" data-open="dlg-maint">{{ icon('plus') }}Record</button></div>{% endif %}</div>
 <div class="table-wrap"><table><thead><tr><th>Date</th><th>Vehicle</th><th>Type</th><th>Notes</th><th>By</th><th class="num">Cost</th></tr></thead><tbody>
 {% for m in maint %}<tr><td class="small">{{ m.created_at|dt }}</td><td>{% if m.truck_id %}<a href="/fleet/truck/{{ m.truck_id }}">{{ m.brand }} {{ m.model }}</a>{% elif m.trailer %}{{ m.trailer }} <span class="badge">Trailer</span>{% else %}—{% endif %}</td>
-  <td>{{ status(m.kind) }}{% if m.auto %} <span class="badge info">auto</span>{% endif %}</td><td class="small muted">{{ m.notes }}</td><td>{{ m.display_name or '—' }}</td><td class="num">{{ (m.cost + (m.driver_paid or 0))|money }}{% if m.driver_paid %}<div class="small muted">driver paid</div>{% endif %}</td></tr>
+  <td>{{ status(m.kind) }}{% if m.auto %} <span class="badge info">auto</span>{% endif %}</td><td class="small muted">{{ m.notes }}{% if m.link_uuid and m.link_from %}<div class="faint">Done in {{ m.link_from }}</div>{% endif %}</td><td>{{ m.display_name or '—' }}</td><td class="num">{{ (m.cost + (m.driver_paid or 0))|money }}{% if m.driver_paid %}<div class="small muted">driver paid</div>{% endif %}</td></tr>
 {% else %}<tr><td colspan="6" class="empty">No maintenance recorded. In-game repairs are detected automatically.</td></tr>{% endfor %}</tbody></table></div></div>
 
 <dialog id="dlg-truck"><form method="post" action="/fleet/truck/save">{{ csrf() }}<input type="hidden" name="units" value="{{ current_units() }}">{% set imp = current_units() == 'imperial' %}

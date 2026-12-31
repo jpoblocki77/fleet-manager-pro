@@ -72,6 +72,9 @@ def assign(cid, uid, by):
     c = db.one("SELECT c.*, j.status job FROM contracts c LEFT JOIN jobs j ON j.id=c.job_id WHERE c.id=?", (cid,))
     if not c or c["status"] not in ("open", "assigned"):
         return False, "That load isn't waiting any more."
+    from . import linkup
+    if linkup.load_refusal(c, "assign"):
+        return False, linkup.load_refusal(c, "assign")
     if c["job"] == "in_progress":
         return False, f"Load #{cid} is on the road already."
     had = c["assigned_user_id"] if c["status"] == "assigned" else None

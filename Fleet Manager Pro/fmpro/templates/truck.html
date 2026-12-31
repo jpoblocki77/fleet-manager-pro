@@ -75,7 +75,7 @@
     {% else %}<tr><td colspan="6" class="empty">No jobs yet.</td></tr>{% endfor %}</tbody></table></div>
     <div class="card-head" style="padding:16px 18px 0"><h2>Maintenance history</h2><a class="right small" href="/maintenance/workorders?truck_id={{ t.id }}">Work orders →</a></div>
     <div class="table-wrap"><table><thead><tr><th>Date</th><th>Type</th><th>Notes</th><th class="num">Odometer</th><th class="num">Cost</th></tr></thead><tbody>
-    {% for m in maint %}<tr><td class="small">{{ m.created_at|dt }}</td><td>{{ status(m.kind) }}</td><td class="small muted">{{ m.notes }}</td><td class="num">{{ m.odometer|dist }}</td><td class="num">{{ (m.cost + (m.driver_paid or 0))|money }}{% if m.driver_paid %}<div class="small muted">driver paid</div>{% endif %}</td></tr>
+    {% for m in maint %}<tr><td class="small">{{ m.created_at|dt }}</td><td>{{ status(m.kind) }}</td><td class="small muted">{{ m.notes }}{% if m.link_uuid and m.link_from %}<div class="faint">Done in {{ m.link_from }}</div>{% endif %}</td><td class="num">{{ m.odometer|dist }}</td><td class="num">{{ (m.cost + (m.driver_paid or 0))|money }}{% if m.driver_paid %}<div class="small muted">driver paid</div>{% endif %}</td></tr>
     {% else %}<tr><td colspan="5" class="empty">Nothing recorded.</td></tr>{% endfor %}</tbody></table></div>
   </div>
 </div>
