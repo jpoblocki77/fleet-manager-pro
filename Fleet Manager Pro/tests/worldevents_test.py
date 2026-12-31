@@ -68,7 +68,7 @@ def main():
                 if kind == "hurricane" and game == "ets2":
                     check(not spots, "no hurricanes in Europe")
                     continue
-                check(len(spots) >= 2 and all((s if isinstance(s, str) else s[2]) in known for s in spots), f"{game} {kind}: {len(spots)} places it can hit, all in the game")
+                check(len(spots) >= (1 if kind == "volcano" else 2) and all((s if isinstance(s, str) else s[2]) in known for s in spots), f"{game} {kind}: {len(spots)} places it can hit, all in the game")
         ports = [s[1] for s in we._spots("ats", "strike")]
         check("Houston" in ports and "Denver" not in ports, "a port strike needs a port, not an airport")
         near = we._neighbours("ats", "Texas", we._spots("ats", "hurricane"), 3)
@@ -76,9 +76,9 @@ def main():
 
         print("the months")
         real = we._month
-        for month, no, yes in ((1, {"hurricane", "wildfire", "harvest"}, "cold"), (8, {"cold"}, "wildfire")):
+        for month, no, yes in ((1, {"hurricane", "wildfire", "harvest", "tornado"}, "blizzard"), (8, {"cold", "blizzard"}, "tornado")):
             we._month = lambda g, m=month: m
-            got = {one(we.post("ats", b, 0, rng))["kind"] for b in (1, 0) for _ in range(40)}
+            got = {one(we.post("ats", b, 0, rng))["kind"] for b in (1, 0) for _ in range(80)}
             check(not got & no and yes in got, f"month {month}: {sorted(got)}")
         we._month = real
         db.ex("DELETE FROM trucks WHERE game='ets2'")
@@ -108,7 +108,7 @@ def main():
         kinds = [r["kind"] for r in db.q("SELECT kind FROM world_events WHERE big=1 ORDER BY id")]
         check(all(a != b for a, b in zip(kinds, kinds[1:])), "never the same kind twice in a row")
         rows = db.q("SELECT * FROM world_events")
-        check(all(DAY <= r["start_min"] - r["said_min"] <= 2 * DAY and 1.9 * DAY <= r["end_min"] - r["start_min"] <= 8.1 * DAY for r in rows), "a warning of 1 to 2 days, then 2 to 8 days")
+        check(all(DAY <= r["start_min"] - r["said_min"] <= 2 * DAY and (1.9 if r["strength"] else .9) * DAY <= r["end_min"] - r["start_min"] <= 8.1 * DAY for r in rows), "a warning of 1 to 2 days, then 2 to 8 days")
         check(0 < sum(r["strength"] < r["forecast"] for r in rows if r["big"]) < len(starts) and all(r["strength"] == r["forecast"] for r in rows if not r["big"]), "some warnings are too dark, good news never is")
 
         print("its stages")

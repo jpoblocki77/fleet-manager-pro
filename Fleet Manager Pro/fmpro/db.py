@@ -473,11 +473,12 @@ def init(path):
     fuelcontracts.init()
     perks.init()
     investments.init()
-    from . import bigprojects, cargomarket, crew, industries, relief, rivalshares, supplydeals, supplyruns, worldevents
+    from . import bigprojects, cargomarket, crew, eventcrew, industries, relief, rivalshares, supplydeals, supplyruns, worldevents
     bigprojects.init()
     worldevents.init()
     relief.init()
     crew.init()
+    eventcrew.init()
     cargomarket.init()
     industries.init()
     supplyruns.init()

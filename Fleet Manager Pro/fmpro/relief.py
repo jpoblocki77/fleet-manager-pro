@@ -1,6 +1,6 @@
 """Relief loads: what a World Event (worldevents.py) needs hauled, as a drive with a goal (step 3).
 
-* When a hurricane, flood, wildfire, cold snap or fuel shortage starts, its area needs supplies. A port that opens again after a
+* When a disaster or a fuel shortage starts, its area needs supplies. A port that opens again after a
   strike needs its cargo taken away. Each gets one drive: so many loads (GOAL) before things are back to normal.
 * The loads are ordinary contracts in Dispatch, AT_ONCE of them waiting at a time, open to members, the crew and linked companies.
   The extra (EXTRA of what the load is worth) is the contract's bonus, so it's paid and kept on a linked save like any other,
@@ -38,6 +38,8 @@ CARGO = {
 NEEDS = {
     "hurricane": ("water", "food", "power", "medical", "lumber", "clothes", "roof"), "flood": ("sand", "water", "food", "pumps", "clothes", "medical", "power"),
     "wildfire": ("water", "food", "clothes", "medical", "power"), "cold": ("propane", "food", "diesel", "clothes"), "fuel": ("diesel", "petrol"),
+    "tornado": ("lumber", "water", "food", "roof", "power", "clothes", "medical"), "earthquake": ("water", "food", "medical", "power", "clothes", "lumber", "pumps"),
+    "blizzard": ("propane", "food", "diesel", "sand", "clothes"), "landslide": ("food", "water", "diesel", "medical", "power"), "volcano": ("water", "food", "medical", "clothes", "power"),
     "strike": ("electronics", "tires", "furniture", "food", "clothes", "timber", "water"),
 }
 OUT = ("strike",)

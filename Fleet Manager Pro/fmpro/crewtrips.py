@@ -11,6 +11,7 @@
 * process() works through everything since last time, so a closed program catches up. While the crew is off in Settings
   the clock stands still (pause, resume).
 * Trouble on the way, worn trucks, courses and days off are in crewlife.py.
+* While a world event lasts they avoid its area, carry on, or haul there for triple pay (eventcrew.py).
 * Contracts and own cargo a dispatcher gives them come first (crewloads.py).
 * Losing the truck on the way drops the load: no pay, but the fuel, km and wear so far count (stop)."""
 import logging
@@ -18,7 +19,7 @@ import math
 import random
 import time
 
-from . import bank, buildings, crewlife, db
+from . import bank, buildings, crewlife, db, eventcrew
 
 log = logging.getLogger("fmpro.crew")
 SCHEMA = """
@@ -82,7 +83,12 @@ class World:
     """What finding loads takes, read once for a round."""
 
     def __init__(self):
-        self.towns, self.rates, self.used, self.homes = None, {}, {}, {}
+        self.towns, self.rates, self.used, self.homes, self.now = None, {}, {}, {}, {}
+
+    def events(self, game):
+        if game not in self.now:
+            self.now[game] = eventcrew.events(game)
+        return self.now[game]
 
     def cities(self, game):
         from . import cargomarket
@@ -111,7 +117,8 @@ class World:
 
 
 def find(d, home, game, w, now, rng=random):
-    """The next load of a driver: {src, dst, dst_key, cargo, km, pay, fuel, wear}, or None when there's nothing."""
+    """The next load of a driver: {src, dst, dst_key, cargo, km, pay, fuel, wear, ends: the two cities}, or None when there's nothing."""
+    rows = w.events(game)
     from . import cargomarket, cargoroutes, distance
     here = w.home(game, home["city"], home["region"])
     if not here:
@@ -129,8 +136,11 @@ def find(d, home, game, w, now, rng=random):
     if not km:
         src, near = here, []
         lo, hi = LONG if d["strength"] == "long" else USUAL
-        picks = [c for c in towns if c != here and any(towns[c]["stores"].values())]
+        out, there = eventcrew.shun(rows), eventcrew.want(rows)
+        picks = [c for c in towns if c != here and any(towns[c]["stores"].values()) and c not in out]
         rng.shuffle(picks)
+        if there and here not in there and rng.random() < eventcrew.THERE:
+            picks.sort(key=lambda c: c not in there)
         for c in picks:
             way = table.km(here, c)[0]
             if way and way >= 60:
@@ -147,7 +157,7 @@ def find(d, home, game, w, now, rng=random):
     pays, litres = w.money(game, now)
     careful = d["strength"] == "careful"
     label = lambda c: distance.label_of(c, table.known)  # noqa: E731
-    return {"src": label(src), "dst": label(dst), "dst_key": "" if dst == here else dst, "cargo": cargo, "km": round(km, 1),
+    return {"ends": (src, dst), "src": label(src), "dst": label(dst), "dst_key": "" if dst == here else dst, "cargo": cargo, "km": round(km, 1),
             "pay": float(round(km * pays * SKILL[d["skill"]] * (MATCH if kind in best else 1) * rng.uniform(1 - LUCK, 1 + LUCK), -1)),
             "fuel": round(km * litres * (.95 if careful else 1) * db.setting_f("fuel_price", 1.25), 2),
             "wear": round(km / 1000 * CARE[d["skill"]] * (.6 if careful else 1), 4)}
@@ -249,7 +259,10 @@ def _drive(cid, now, w):
         if why == "worn":
             why = crewlife.to_shop(d, truck)
         load, given = (None, 0) if why else crewloads.next_for(d, truck, w, now)
-        load = load or (None if why else find(d, truck, truck["game"] or "ats", w, now))
+        game = truck["game"] or "ats" if truck else "ats"
+        if not load and not why and eventcrew.parked(d, w.home(game, truck["city"], truck["region"]), w.events(game)):
+            why = "event"
+        load = load or (None if why else find(d, truck, game, w, now))
         with bank.lock:                                    # someone may have taken the truck back while it was looking
             still = db.one("SELECT truck_id, free_at FROM crew WHERE id=? AND left_at IS NULL", (cid,))
             if not still or still["truck_id"] != d["truck_id"] or still["free_at"] != d["free_at"] or current(cid):
@@ -260,9 +273,10 @@ def _drive(cid, now, w):
                 db.update("crew", cid, free_at=now, wait=why or "none")      # no loads for the time it stood still
                 return
             load["fuel"], load["fuel_saved"] = buildings.crew_fuel(truck["game"] or "ats", load["src"], load["fuel"])
+            risk = eventcrew.on_load(load, *load.pop("ends"), w.events(game))
             start, takes = max(d["free_at"] or now, given), hours(load["km"])
             db.insert("crew_trips", crew_id=cid, name=d["name"], truck_id=d["truck_id"], game=truck["game"] or "ats", started_at=start,
-                      arrive_at=start + takes * HOUR, **load, **crewlife.trouble(d, truck, load, start, takes))
+                      arrive_at=start + takes * HOUR, **load, **crewlife.trouble(d, truck, load, start, takes, *risk))
             db.update("crew", cid, wait="")
 
 
@@ -319,11 +333,11 @@ def current(cid):
 
 
 def waiting(d):
-    """Why a driver with a truck has no load: course, worn, shop, home, truck, none, rest or soon."""
+    """Why a driver with a truck has no load: course, worn, shop, home, truck, event (their home is in an area to avoid), none, rest or soon."""
     if not d["truck_id"]:
         return ""
     why = _blocked(d["truck_id"])[1]
-    return ("course" if d["course"] > 0 else "") or why or ("none" if d["wait"] == "none" else "rest" if d["free_at"] > time.time() else "soon")
+    return ("course" if d["course"] > 0 else "") or why or (d["wait"] if d["wait"] in ("none", "event") else "rest" if d["free_at"] > time.time() else "soon")
 
 
 def made(cid, days=7):

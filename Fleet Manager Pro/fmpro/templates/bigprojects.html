@@ -27,7 +27,7 @@
 {% if on %}<h2 style="margin:0 0 10px">Up for bids</h2>
 <div class="grid g3" style="margin-bottom:8px" id="bp-offers">
 {% for p in offers %}<div class="card" data-project="{{ p.id }}" style="display:flex;flex-direction:column"><div class="card-head"><h2>{{ p.icon }} {{ p.name|tr }}</h2><span class="right small muted">{{ p.size_name|tr }}</span></div>
-  <p style="margin:0 0 10px"><b>{{ p.city }}{% if p.region %}, {{ p.region }}{% endif %}</b> <span class="small muted">{{ p.game|upper }}</span><br><span class="small muted">{{ p.client }}</span></p>
+  <p style="margin:0 0 10px"><b>{{ p.city }}{% if p.region %}, {{ p.region }}{% endif %}</b> <span class="small muted">{{ p.game|upper }}</span><br><span class="small muted">{{ p.client }}</span>{% if p.event_id %}<br><span class="badge warn" data-rebuild>Rebuilding, pays more</span>{% endif %}</p>
   <dl class="kv" style="margin:0 0 12px"><dt>Loads</dt><dd>{{ p.loads }}</dd><dt>Time</dt><dd>{{ p.days }} game days</dd><dt>Customer's estimate</dt><dd>{{ p.est|money }}</dd>
     {% if p.mine %}<dt>Your bid</dt><dd><b>{{ p.mine|money }}</b></dd>{% endif %}
     {% if p.r and p.r.pick and p.r.verdict != 'leave' %}<dt>Suggested bid</dt><dd><b>{{ p.r.pick.amount|money }}</b></dd><dt>Chance to win</dt><dd>{{ p.r.pick.chance }}%</dd>{% endif %}</dl>

@@ -54,15 +54,16 @@ def _usual(skill):
 
 
 # ------------------------------------------------------------------------------------------------ on the road
-def trouble(d, truck, load, start, hours):
-    """What will go wrong on a load that takes hours, as crew_trips columns; {} for most."""
+def trouble(d, truck, load, start, hours, times=1.0, hard=1, blame=""):
+    """What will go wrong on a load that takes hours, as crew_trips columns; {} for most. times, hard, blame: a world event makes it
+    likelier and dearer (eventcrew.on_load)."""
     from . import crewtrips
     if db.setting("crew_trouble", "1") != "1":
         return {}
     worn = max(truck[c] or 0 for c in crewtrips.WEAR)
     p = dict(KINDS, breakdown=KINDS["breakdown"] * (1 + 6 * worn))      # nearly three times as many with a part 25% worn
     odds = ODDS[d["skill"]] * (.6 if d["strength"] == "careful" else 1) * sum(p.values()) / sum(KINDS.values())
-    if rng.random() >= odds:
+    if rng.random() >= min(.85, odds * times):
         return {}
     kind = rng.choices(list(p), weights=list(p.values()))[0]
     out = {"trouble": kind, "why": rng.choice(WHY[kind]), "trouble_at": start + hours * HOUR * rng.uniform(.2, .85)}
@@ -74,6 +75,10 @@ def trouble(d, truck, load, start, hours):
         out.update(cost=float(round(rng.uniform(120, 350), -1)))
     else:
         out.update(damage=round(rng.uniform(.04, .2), 2))
+    if blame and kind in ("late", "damage"):
+        out["why"] = blame
+    if hard > 1:
+        out.update({k: round(out[k] * hard, 2) for k in ("cost", "damage") if k in out})
     from . import buildings
     return {} if buildings.spared(truck, load, out) else out      # the bay or the gate at their terminal
 

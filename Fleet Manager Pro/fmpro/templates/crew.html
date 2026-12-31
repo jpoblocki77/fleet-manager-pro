@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import csrf %}
+{% import "_event_crew.html" as ec with context %}
 {% block title %}Crew{% endblock %}
 {% macro skill(n) %}<span aria-hidden="true">{{ '★' * n }}{{ '☆' * (5 - n) }}</span> <span class="small muted">{{ SKILLS[n] }}</span>{% endmacro %}
 {% block content %}
@@ -12,6 +13,8 @@
   <div class="card stat"><div class="label">Wages a week</div><div class="value">{{ wages|money }}</div></div>
   <div class="card stat"><div class="label">Loads, last 7 days</div><div class="value">{{ made|money }}</div><div class="small muted">After fuel, repairs and fines, before wages</div></div>
 </div>
+{% for e in events %}<div class="card" data-event="{{ e.id }}" style="margin-bottom:16px"><div class="card-head"><h2>{{ e.icon }} {{ e.name|tr }}, {{ e.area }}</h2><a class="right small" href="/world-events">Open World Events</a></div>
+  <p class="small muted" style="margin:0 0 8px">{% if e.stage == 'warning' %}It hasn't started yet. Pick what the crew does once it does.{% else %}Pick what the crew does until it's over. It counts from their next load.{% endif %}</p>{{ ec.choose(e, 'crew') }}</div>{% endfor %}
 {% for d in rows if d.offer_by and on %}<div class="card crew-offer row" style="margin-bottom:16px;gap:12px;flex-wrap:wrap;align-items:center"><div style="flex:1;min-width:240px"><b>{{ d.offer_by }} wants to hire {{ d.name }}</b> for {{ d.offer_wage|money }} a week ({{ d.wage|money }} now).<div class="small muted">Match it by {{ d.offer_until|dt('%a %b %d, %H:%M') }}, or they may leave. Happier drivers are more likely to stay.</div></div>
   {% if can('admin') %}<form method="post" action="/crew/match">{{ csrf() }}<input type="hidden" name="driver" value="{{ d.id }}"><button class="btn primary">Match the offer</button></form>{% endif %}</div>{% endfor %}
 <div class="card flush" id="crew-list" style="margin-bottom:16px"><div class="card-head pad"><h2>Your crew</h2></div>
@@ -31,9 +34,10 @@
       {% else %}<span class="muted">No truck</span>{% endif %}</td>
     <td class="crew-trip" style="min-width:190px">{% if d.trip %}{% set t = d.trip %}{% set part = [[(now - t.started_at) / (t.arrive_at - t.started_at), 0]|max, 1]|min %}
       <b>{{ t.cargo }}</b> to {{ t.dst }}<div class="small muted">{% if t.contract_id %}Contract #{{ t.contract_id }}, {% endif %}{{ t.km|dist(0, t.game) }}{% if t.empty_km >= 1 %} ({{ t.empty_km|dist(0, t.game) }} empty){% endif %}, {% if t.tons %}your own cargo{% else %}pays {{ t.pay|money }}{% endif %}</div>
+      {% if d.event %}<div class="small" data-event-load><span class="badge {{ 'warn' if d.event.triple else 'ok' }}">{{ d.event.icon }} {% if d.event.triple %}<span>Triple pay</span>{% elif d.event.pct %}<span>+{{ d.event.pct }}% pay</span>{% else %}{{ d.event.name|tr }}{% endif %}</span></div>{% endif %}
       {% if t.happened %}<div class="small neg">{{ WHAT[t.trouble] }}: {{ t.why }}{% if t.delay %}, {{ '%g'|format(t.delay) }} hours lost{% endif %}{% if t.cost %}, {{ t.cost|money }}{% endif %}{% if t.damage %}, {{ (t.damage * 100)|round|int }}% of the load{% endif %}</div>{% endif %}
       {% if on %}<div class="bar" style="margin:5px 0 3px"><i style="width:{{ (part * 100)|round|int }}%"></i></div><div class="small muted">{% if t.arrive_at <= now %}Arriving now{% else %}Arrives {{ t.arrive_at|dt('%a %b %d, %H:%M') }}{% endif %}</div>{% else %}<div class="small muted">Standing still while the crew is off</div>{% endif %}
-      {% elif d.truck_id and on %}<span class="{{ 'neg' if d.wait == 'worn' else 'muted' }}">{{ {'course': 'On a course until ' ~ (d.course|dt('%a %b %d, %H:%M')), 'worn': 'Waiting: the truck is worn out. Have it repaired.', 'shop': 'Waiting for the truck to come out of the shop', 'home': 'Waiting: the truck has no home terminal', 'truck': 'Waiting: the truck is off the road', 'none': 'Found no load from this terminal', 'soon': 'Looking for a load'}.get(d.wait) or 'Resting' ~ (' in ' ~ d.at_name if d.at_key else '') ~ '. Next load ' ~ (d.free_at|dt('%a %H:%M')) }}</span>
+      {% elif d.truck_id and on %}<span class="{{ 'neg' if d.wait == 'worn' else 'muted' }}">{{ {'course': 'On a course until ' ~ (d.course|dt('%a %b %d, %H:%M')), 'worn': 'Waiting: the truck is worn out. Have it repaired.', 'shop': 'Waiting for the truck to come out of the shop', 'home': 'Waiting: the truck has no home terminal', 'truck': 'Waiting: the truck is off the road', 'event': 'Parked until the event is over', 'none': 'Found no load from this terminal', 'soon': 'Looking for a load'}.get(d.wait) or 'Resting' ~ (' in ' ~ d.at_name if d.at_key else '') ~ '. Next load ' ~ (d.free_at|dt('%a %H:%M')) }}</span>
       {% else %}<span class="muted">—</span>{% endif %}
       {% for g in d.given %}<div class="small">{{ 'Next' if loop.first else 'Then' }}: contract #{{ g.id }}, {{ (g.cargo or 'any cargo')|lower }} to {{ g.destination_city }}</div>{% endfor %}
       {% if d.week %}<div class="small muted">Last 7 days: {{ d.week|money }}</div>{% endif %}</td>

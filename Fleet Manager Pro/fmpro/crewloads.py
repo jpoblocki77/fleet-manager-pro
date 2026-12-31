@@ -59,7 +59,7 @@ def plan(c, d, truck, w, now):
     pays, litres = w.money(game, now)
     careful, total = d["strength"] == "careful", km + empty
     label = lambda k: distance.label_of(k, table.known)  # noqa: E731
-    return {"src": label(src), "dst": label(dst), "dst_key": "" if dst == home else dst, "cargo": c["cargo"] or "Any cargo", "km": round(total, 1), "empty_km": round(empty, 1),
+    return {"ends": (src, dst), "src": label(src), "dst": label(dst), "dst_key": "" if dst == home else dst, "cargo": c["cargo"] or "Any cargo", "km": round(total, 1), "empty_km": round(empty, 1),
             "contract_id": c["id"], "tons": min(o["tons"], cargomarket.trailer_tons(o["good"], game)) if o else 0,
             "pay": 0.0 if o else float(round(km * pays * crewtrips.SKILL[d["skill"]] * (crewtrips.MATCH if kind in crewtrips.KINDS.get(d["strength"], ()) else 1), -1)),
             "fuel": round(total * litres * (.95 if careful else 1) * db.setting_f("fuel_price", 1.25), 2),

@@ -23,6 +23,8 @@
   Market (cargomarket.move, cargo_orders.project_line), and the site pays SITE_PLUS over the city's price for the cargo.
   With less than a full trailer of it in storage, the supplier the project came with sends the load as usual.
 * A project can be hauled together with linked companies (joint.py): what they delivered is paid to them, and comes off the stage's pay.
+* After a disaster that breaks things (RUINS, worldevents.py) a customer wants part of the area rebuilt (rebuild()): a project of its own kind
+  (REBUILD), beside the OFFERS, for URGENT times the usual estimate. The rivals at home in the area have their hands full and don't bid.
 * The Fleet Map shows the sites (map_view()), and the projects page has a wall of the finished ones (wall()).
 """
 import logging
@@ -67,7 +69,8 @@ COLUMNS = (("big_projects", "stage", "INTEGER NOT NULL DEFAULT 0"), ("big_projec
            ("big_projects", "crew", "TEXT NOT NULL DEFAULT ''"), ("big_projects", "crew_by", "INTEGER"), ("big_project_lines", "own_from", "TEXT NOT NULL DEFAULT ''"),
            ("big_project_loads", "own", "INTEGER NOT NULL DEFAULT 0"),
            # joint.py. link_uuid: the project's number for the companies it's shared with; share: what one of them gets for a load
-           ("big_projects", "link_uuid", "TEXT NOT NULL DEFAULT ''"), ("big_project_loads", "share", "REAL NOT NULL DEFAULT 0"))
+           ("big_projects", "link_uuid", "TEXT NOT NULL DEFAULT ''"), ("big_project_loads", "share", "REAL NOT NULL DEFAULT 0"),
+           ("big_projects", "event_id", "INTEGER"))        # the world event it rebuilds after
 AT_ONCE = 10                                              # the most loads waiting in Dispatch for one project
 US = "us"
 OFFERS, OPEN_DAYS, MAX_ACTIVE, NEEDS = 3, 3, 2, 2         # projects up for bids, game days bids stay open, ours at once
@@ -114,7 +117,14 @@ KINDS = {
     "stadium": (3, "🏟️", "Stadium", (("Foundations", ("digger", "gravel", "cement")), ("Steelwork", ("steel", "scaffold")), ("Stands and roof", ("concrete", "panels")), ("Fitting out", ("glass", "vents", "cable")))),
     "wind": (3, "🌬️", "Wind farm", (("Access roads", ("loader", "gravel", "stones")), ("Foundations", ("cement", "steel")), ("Turbines", ("tower", "nacelle")), ("Power", ("cable", "power")))),
     "airport": (3, "🛫", "Airport terminal", (("Groundwork", ("digger", "gravel", "bigpipes")), ("Building", ("steel", "concrete")), ("Roof and front", ("panels", "glass")), ("Fitting out", ("vents", "cable", "power")))),
+    "rehomes": (1, "🏚️", "Rebuilding homes", (("Clearing up", ("loader", "power")), ("Repairs", ("lumber", "roof", "panels")))),
+    "reroads": (2, "🚧", "Rebuilding roads", (("Clearing up", ("digger", "gravel")), ("New surface", ("stones", "blocks", "sand")), ("Power", ("cable", "power")))),
+    "retown": (3, "🏙️", "Rebuilding a town", (("Clearing up", ("digger", "loader", "gravel")), ("Homes", ("lumber", "roof", "panels")), ("Roads", ("stones", "concrete", "blocks")), ("Power", ("cable", "power")))),
 }
+REBUILD = {1: "rehomes", 2: "reroads", 3: "retown"}       # after a world event, by size: never among the usual ones
+RUINS = ("hurricane", "flood", "wildfire", "tornado", "earthquake", "landslide", "volcano")
+URGENT = 1.2
+HELP = ("County Relief Fund", "Disaster Recovery Office", "Rebuild Together")
 
 
 def init():
@@ -202,17 +212,17 @@ def _split(total, n, rng):
     return out
 
 
-def _bidders(game, rng):
+def _bidders(game, rng, busy=()):
     """The rivals that want a project, filled up with local haulers when the company has few or none."""
     from . import rivals
     n = rng.randint(*RIVALS)
-    names = [r["name"] for r in rivals.active(game)]
+    names = [r["name"] for r in rivals.active(game) if r["name"] not in busy]
     names = rng.sample(names, min(n, len(names)))
     return names + rng.sample(LOCALS, max(0, min(RIVALS[0], n) - len(names)))
 
 
-def post(game, now_min, rng=None, size=None):
-    """A customer puts a project up for bids. Returns its id, or None when no city can take it."""
+def post(game, now_min, rng=None, size=None, event=None, inside=()):
+    """A customer puts a project up for bids. Returns its id, or None when no city can take it. event: rebuild after it, in one of the cities inside."""
     from . import tenders
     rng = rng or random.Random()  # nosec B311  # game randomness, not security
     made = cm._lists().get("projects", {}).get(game) or {}
@@ -220,7 +230,9 @@ def post(game, now_min, rng=None, size=None):
     cities, at, companies = _places(game)
     size = size or rng.choice(sizes())
     busy = {(r["kind"], r["city_id"]) for r in db.q("SELECT kind, city_id FROM big_projects WHERE status IN ('open','won')")}
-    kinds, spots = [k for k, v in KINDS.items() if v[0] == size], list(cities)
+    kinds, spots = [REBUILD[size]] if event else [k for k, v in KINDS.items() if v[0] == size and k not in REBUILD.values()], [c for c in cities if not event or c in inside]
+    from . import rivals
+    slow = {r["name"] for r in rivals.slowed(event["id"])} if event else ()
     up = {k for k, _c in busy}
     rng.shuffle(kinds)
     kinds.sort(key=lambda k: k in up)                     # something else than what's on offer already, when there is
@@ -247,15 +259,39 @@ def post(game, now_min, rng=None, size=None):
                 continue
             city, now = cities[city_id], time.time()
             worth = sum(x["loads"] * x["km"] for x in lines) * tenders.base_rate(game)
-            pid = db.insert("big_projects", game=game, kind=kind, size=size, client=rng.choice(ENERGY if kind in ("solar", "wind") else CLIENTS), city_id=city_id, city=city["city"], region=city["region"], loads=sum(loads),
-                            days=max(5, round(driver_days(lines) * rng.uniform(*SIZES[size][2]) + 1)), est=max(500, round(worth * SHARE * rng.uniform(.95, 1.1), -2)),
+            pid = db.insert("big_projects", game=game, kind=kind, size=size, client=rng.choice(HELP if event else ENERGY if kind in ("solar", "wind") else CLIENTS), city_id=city_id, city=city["city"], region=city["region"], loads=sum(loads),
+                            days=max(5, round(driver_days(lines) * rng.uniform(*SIZES[size][2]) + 1)), est=max(500, round(worth * SHARE * (URGENT if event else 1) * rng.uniform(.95, 1.1), -2)), event_id=event["id"] if event else None,
                             closes=now_min + OPEN_DAYS * gametime.DAY, created_at=now)
             for x in lines:
                 db.insert("big_project_lines", project_id=pid, **x)
-            for b in _bidders(game, rng):
+            for b in _bidders(game, rng, slow):
                 db.insert("big_project_bids", project_id=pid, bidder=b, amount=None, created_at=now)
             return pid
     return None
+
+
+def rebuild(e, rng=None):
+    """The worst is over: part of a world event's area has to be rebuilt. Once for each event; returns the project's id or None."""
+    if not on() or e["kind"] not in RUINS or e["project"] is not None:
+        return None
+    from . import worldevents as we
+    regions = we._by_region(e["game"])
+    inside = {c["city_id"] for r in we.json.loads(e["places"]) for c in regions.get(r, [])}
+    pid = None
+    for size in range(min(e["strength"], max(sizes())), 0, -1):
+        pid = pid or post(e["game"], cm.state()["minute"], rng, size, e, inside)
+    db.update("world_events", e["id"], project=pid or 0)
+    if pid:
+        p = db.one("SELECT * FROM big_projects WHERE id=?", (pid,))
+        _tell(f"🏗️ {we.area(e)} has to be rebuilt. A project is up for bids: {title(p)}, {p['loads']} loads.", "info")
+    return pid
+
+
+def rebuilding(e):
+    """The project that rebuilds after an event, for its card: {id, icon, name, city, loads, status, got}, or None."""
+    p = db.one("SELECT * FROM big_projects WHERE id=?", (e["project"],)) if e["project"] else None
+    return {"id": p["id"], "icon": KINDS[p["kind"]][1], "name": KINDS[p["kind"]][2], "city": p["city"], "loads": p["loads"], "status": p["status"],
+            "got": db.val("SELECT SUM(done) FROM big_project_lines WHERE project_id=?", (p["id"],), 0) or 0} if p else None
 
 
 # ------------------------------------------------------------------------------------------------ bidding
@@ -406,7 +442,7 @@ def _process(rng):
     if last == str(s["day"]):
         return
     db.set_setting("bigprojects_day", str(s["day"]))
-    n = OFFERS - (db.val("SELECT COUNT(*) FROM big_projects WHERE status='open'", (), 0) or 0)
+    n = OFFERS - (db.val("SELECT COUNT(*) FROM big_projects WHERE status='open' AND event_id IS NULL", (), 0) or 0)
     games = cm.games()
     made = [post(rng.choice(games), s["minute"], rng) for _ in range(min(n, OFFERS if not last else 1))]
     new = [db.one("SELECT * FROM big_projects WHERE id=?", (x,)) for x in made if x]

@@ -246,7 +246,7 @@ def process(now=None):
 @bp.route("/crew")
 @login_required
 def page():
-    from . import terminals
+    from . import eventcrew, terminals, worldevents
     tidy()
     gw, ga = game_sql("t.game")                     # with one game picked, the drivers in the other one's trucks are left out
     rows = db.q("""SELECT c.*, t.brand, t.model, t.plate, t.status truck_status, t.game, x.name home, x.city FROM crew c
@@ -256,15 +256,17 @@ def page():
         r["label"] = _name(r) if r["brand"] else ""
         r["payday"] = r["paid_to"] + WEEK
         r["trip"], r["wait"] = crewtrips.current(r["id"]), crewtrips.waiting(r)
+        r["event"] = eventcrew.on_trip(r["trip"])
         r["given"] = db.q("SELECT id, cargo, destination_city FROM contracts WHERE crew_id=? AND status='assigned' AND id!=? ORDER BY crew_at, id", (r["id"], (r["trip"] or {}).get("contract_id") or 0))
         r["week"] = crewtrips.made(r["id"])
         r["feel"], r["why"] = crewlife.feel(r)
         r["train"] = crewlife.price(r["skill"]) if r["skill"] < crewlife.TOP and not r["course"] else 0
     boss = user()["role"] in ("owner", "admin") and on()
+    events = [dict(e, crew_view=v) for e in worldevents.live(game_scope() or None) for v in [eventcrew.of(e)] if v and v["options"]] if on() else []
     everyone, see = drivers(), can("dispatcher")
     days = 30 if request.args.get("days") == "30" else 7
     result = crewreport.total(time.time() - days * DAY, time.time() + 1) if see else None
-    return render_template("crew.html", rows=rows, on=on(), pool=pool() if boss else [], trucks=free_trucks() if boss else [], homes=terminals.open_terminals(),
+    return render_template("crew.html", rows=rows, events=events, on=on(), pool=pool() if boss else [], trucks=free_trucks() if boss else [], homes=terminals.open_terminals(),
                            total=len(everyone), room=room(), wages=sum(d["wage"] for d in everyone), idle=sum(1 for d in everyone if not d["truck_id"]), made=sum(crewtrips.made(d["id"]) for d in everyone), trips=crewtrips.recent(ROWS), now=time.time(),
                            result=result, days=days, poor=crewreport.poor_trucks(game=game_scope()) if see and on() else [], SKILLS=SKILLS, STRENGTHS=STRENGTHS, PER_TERMINAL=PER_TERMINAL, MOST=MOST, WHAT=crewlife.WHAT, COURSE=crewlife.COURSE, LATE=crewlife.LATE)
 

@@ -216,7 +216,7 @@ def on_map(game, now=None):
         if not t:
             why = crewtrips.waiting(d)
             r["text"] = {"course": "On a course", "worn": "Waiting: the truck is worn out", "shop": "The truck is in the shop", "home": "The truck has no home terminal",
-                         "truck": "The truck is off the road", "none": "Found no load"}.get(why) or ("Resting" if why == "rest" else "Looking for a load") + f" in {d['at_name'] or d['city'] or '?'}"
+                         "truck": "The truck is off the road", "none": "Found no load", "event": "Parked until the event is over"}.get(why) or ("Resting" if why == "rest" else "Looking for a load") + f" in {d['at_name'] or d['city'] or '?'}"
             continue
         part = (now - t["started_at"]) / max(1.0, t["arrive_at"] - t["started_at"])
         hours = max(0.0, t["arrive_at"] - now) / 3600

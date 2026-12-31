@@ -1,0 +1,8 @@
+{# What the crew does while a world event lasts (eventcrew.py). e: the event with crew_view, back: "crew" to return to the Crew page. #}
+{% from "_macros.html" import csrf %}
+{% macro choose(e, back='') %}{% set v = e.crew_view %}
+{% if v.options %}<form method="post" action="/world-events/{{ e.id }}/crew" class="ev-crew">{{ csrf() }}{% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+  {% for o in v.options %}<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin:0 0 6px;font-weight:400;color:inherit"><input type="radio" name="what" value="{{ o }}" style="margin-top:3px;width:auto;flex:none"{{ ' checked' if o == v.what }}{{ ' disabled' if not can('dispatcher') }}><span>{% if o == 'avoid' %}<b>Stay out of the area</b><br><span class="muted">No loads into it. Drivers based there stay parked.</span>{% elif o == 'carry' %}<b>Carry on</b><br><span class="muted">They earn the event's extra pay too, but trouble is half as likely again.</span>{% else %}<b>Triple pay</b><br><span class="muted">They look for loads there. Trouble is three times as likely and costs twice as much, and the truck wears twice as fast.</span>{% endif %}</span></label>{% endfor %}
+  {% if can('dispatcher') %}<button class="btn sm">Save</button>{% endif %}</form>{% endif %}
+{% if v.loads or v.moving %}<p class="small muted ev-crew-got" style="margin:6px 0 0"><span>Loads delivered: {{ v.loads }}</span> · <span>On the road: {{ v.moving }}</span> · <span>Extra pay: {{ v.plus|money }}</span> · <span>Trouble: {{ v.trouble }}</span></p>{% endif %}
+{% endmacro %}

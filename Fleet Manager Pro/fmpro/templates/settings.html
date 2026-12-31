@@ -680,7 +680,7 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
     <div class="field"><label>Hazard pay at the worst weather (%)</label><input name="hazard_pay_pct" type="number" min="0" max="50" value="{{ S.hazard_pay_pct }}"><div class="hint">Of the load's pay; milder weather pays part of it.</div></div>
     <div class="field"><label>Hazard XP per load</label><input name="hazard_xp" type="number" min="0" max="10000" value="{{ S.hazard_xp }}"></div>
   </div>
-  {{ check('world_events_on', 'World Events', "Hurricanes, port strikes, fuel shortages and more hit parts of the map, with a warning first. They run on the Owner's in-game clock.") }}
+  {{ check('world_events_on', 'World Events', "Hurricanes, earthquakes, tornadoes, port strikes and more hit parts of the map, with a warning first. They run on the Owner's in-game clock.") }}
   <div class="fields">
     <div class="field"><label>How often big events happen</label><select name="world_events_often">{% for k, l in (('rare', 'Rarely'), ('normal', 'Now and then'), ('often', 'Often')) %}<option value="{{ k }}" {{ 'selected' if (S.world_events_often or 'normal') == k }}>{{ l }}</option>{% endfor %}</select><div class="hint">Now and then: about one every 12 game days in each game.</div></div>
   </div>

@@ -3,7 +3,8 @@
 brokers offer fewer premium loads on lanes starting there, and pay less for them. Every load the company delivers
 from a rival's region takes some of that share back. Once a week each rival earns from its share and pays for its
 trucks; one that runs out of money goes broke, and the Owner can buy it out (its trucks join the fleet) for a few
-weeks before it closes for good. The Rivals page shows everyone's market share week by week."""
+weeks before it closes for good. A big world event (worldevents.py) in a rival's home region costs it share and cash once,
+its share doesn't grow while the event lasts, and loads delivered from there take twice as much of it. The Rivals page shows everyone's market share week by week."""
 import random
 import time
 
@@ -27,6 +28,8 @@ FEWEST, MOST = 3, 10        # rivals per game
 DAY = 86400
 WEEK = 7 * DAY
 PUSH = 0.01                # share a rival loses for each load the company delivers from its home region
+HIT = 0.02                 # share a world event at its home costs a rival, for each step of its strength
+HIT_CASH = 400.0           # and money, for each truck
 DRIFT = (0.005, 0.03)      # share a rival wins back each week
 SHARE_MIN, SHARE_MAX = 0.02, 0.6
 DOMINATES = 0.3            # from this share up, broker offers there get rarer and cheaper
@@ -48,6 +51,11 @@ def init():
     db.conn().executescript(SCHEMA)
     db.conn().commit()
     from . import rivalsites
+    c = db.conn()
+    if "event_id" not in {r[1] for r in c.execute("PRAGMA table_info(rivals)")}:
+        c.execute("ALTER TABLE rivals ADD COLUMN event_id INTEGER")      # the world event that slowed it down last
+        c.execute("ALTER TABLE rivals ADD COLUMN event_share REAL NOT NULL DEFAULT 0")
+        c.commit()
     rivalsites.init()                                   # adds a column
 
 
@@ -159,6 +167,33 @@ def premium_factor(game, city):
     return max(0.6, 1.0 - (s - DOMINATES + 0.1)) if s >= DOMINATES else 1.0
 
 
+def hit(e):
+    """A big world event begins: the rivals at home in its area lose part of their share and pay for the damage. Returns how many."""
+    if not on():
+        return 0
+    from . import worldevents as we
+    places = {we.SAME.get(p, p).lower() for p in we.json.loads(e["places"])}
+    rows = [r for r in active(e["game"]) if we.SAME.get(r["home"], r["home"]).lower() in places]
+    for r in rows:
+        lost = round(min(HIT * e["strength"], max(0.0, r["share"] - SHARE_MIN)), 4)
+        db.update("rivals", r["id"], share=round(r["share"] - lost, 4), cash=round(r["cash"] - HIT_CASH * e["strength"] * r["fleet"], 2), event_id=e["id"], event_share=lost)
+    if rows:
+        _tell_owner(f"{we.KINDS[e['kind']]['icon']} {', '.join(r['name'] for r in rows)}: slowed down by the {we.KINDS[e['kind']]['name'].lower()} in {we.area(e)}. Loads you deliver from there take twice as much of their share.", "info")
+    return len(rows)
+
+
+def slowed(eid):
+    """The rivals an event slowed down: [{id, name, lost: share in percent}]."""
+    return [{"id": r["id"], "name": r["name"], "lost": round(r["event_share"] * 100, 1)} for r in db.q("SELECT id, name, event_share FROM rivals WHERE event_id=? AND status!='closed' ORDER BY name", (eid,))]
+
+
+def held_up():
+    """{rival id: the event} of the rivals whose home a big world event is in right now."""
+    from . import worldevents as we
+    now = {e["id"]: e for e in we._going() if e["big"] and e["stage"] == "on"}
+    return {r["id"]: now[r["event_id"]] for r in db.q("SELECT id, event_id FROM rivals WHERE status='active' AND event_id IS NOT NULL") if r["event_id"] in now} if now else {}
+
+
 def on_delivery(job):
     """A delivered load from a rival's home region takes share from it. Returns the rivals pushed back."""
     if not on() or not job:
@@ -167,10 +202,11 @@ def on_delivery(job):
     reg = region_of(game, job.get("source_city") or "")
     if not reg:
         return []
-    hit = db.q("SELECT * FROM rivals WHERE status='active' AND game=? AND LOWER(home)=LOWER(?)", (game, reg))
-    for r in hit:
-        db.update("rivals", r["id"], share=round(max(SHARE_MIN, r["share"] - PUSH), 4))
-    return [r["id"] for r in hit]
+    near = db.q("SELECT * FROM rivals WHERE status='active' AND game=? AND LOWER(home)=LOWER(?)", (game, reg))
+    slow = held_up() if near else {}
+    for r in near:
+        db.update("rivals", r["id"], share=round(max(SHARE_MIN, r["share"] - PUSH * (2 if r["id"] in slow else 1)), 4))
+    return [r["id"] for r in near]
 
 
 def _our_loads(game, home, since, until):
@@ -190,6 +226,7 @@ def week(now=None, rng=None):
     key = week_key(now)
     moved = 0
     from . import reports, rivalshares, rivalsites
+    slow = held_up()
     for r in db.q("SELECT * FROM rivals WHERE status IN ('active','broke') ORDER BY id"):
         if r["status"] == "broke":
             if now - (r["broke_at"] or now) >= GRACE_WEEKS * WEEK:
@@ -199,7 +236,8 @@ def week(now=None, rng=None):
                 _tell_owner(f"{r['name']} has closed down. Its trucks were sold at auction."
                             + (f" Your shares in it are worth nothing: {reports.money_txt(lost)} lost." if lost else ""), "warn" if lost else "info")
             continue
-        share = min(SHARE_MAX, r["share"] + rng.uniform(*DRIFT))
+        drift = rng.uniform(*DRIFT)
+        share = min(SHARE_MAX, r["share"] + (0 if r["id"] in slow else drift))
         cash = r["cash"] + r["fleet"] * (WEEK_REV * share - WEEK_COST)
         fleet = r["fleet"]
         if cash > TRUCK_PRICE * 1.5 and fleet < 60:
@@ -294,8 +332,8 @@ def history(rid, weeks=12):
 @bp.route("/rivals")
 @login_required
 def page():
-    from . import rivalshares, rivalsites
-    games = {}
+    from . import rivalshares, rivalsites, worldevents
+    games, slow = {}, held_up()
     scope = game_scope()     # ATS only / ETS2 only in the top bar shows just that game's rivals
     for g in ((scope,) if scope else ("ats", "ets2")):
         rows = db.q("SELECT * FROM rivals WHERE game=? AND status!='closed' ORDER BY status='active' DESC, share DESC",
@@ -305,6 +343,8 @@ def page():
             r["sites"] = rivalsites.of(r["id"])
             r["price"] = rivalshares.rest(r, buyout_price(r)) if r["status"] == "broke" else None
             r["stock"] = rivalshares.view(r) if r["status"] in ("active", "broke") else None
+            e = slow.get(r["id"])
+            r["event"] = {"icon": worldevents.KINDS[e["kind"]]["icon"], "name": worldevents.KINDS[e["kind"]]["name"], "lost": round(r["event_share"] * 100, 1)} if e else None
             r["dominates"] = r["status"] == "active" and r["share"] >= DOMINATES
         if rows:
             games[g] = rows

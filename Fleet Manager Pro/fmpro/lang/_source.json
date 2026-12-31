@@ -40432,5 +40432,383 @@
 ],
 "Relief: {0}": [
 "relief.py"
+],
+"Stay out of the area": [
+"templates/_event_crew.html"
+],
+"No loads into it. Drivers based there stay parked.": [
+"templates/_event_crew.html"
+],
+"Carry on": [
+"templates/_event_crew.html"
+],
+"They earn the event's extra pay too, but trouble is half as likely again.": [
+"templates/_event_crew.html"
+],
+"Triple pay": [
+"templates/_event_crew.html"
+],
+"They look for loads there. Trouble is three times as likely and costs twice as much, and the truck wears twice as fast.": [
+"templates/_event_crew.html"
+],
+"Loads delivered: {0}": [
+"templates/_event_crew.html"
+],
+"Extra pay: {0}": [
+"templates/_event_crew.html"
+],
+"Trouble: {0}": [
+"templates/_event_crew.html"
+],
+"Open World Events": [
+"templates/crew.html"
+],
+"It hasn't started yet. Pick what the crew does once it does.": [
+"templates/crew.html"
+],
+"Pick what the crew does until it's over. It counts from their next load.": [
+"templates/crew.html"
+],
+"+{0}% pay": [
+"templates/crew.html"
+],
+"§Parked until the event is over": [
+"templates/crew.html"
+],
+"Parked until the event is over": [
+"templates/crew.html"
+],
+"the hurricane": [
+"templates/crew.html"
+],
+"the flood": [
+"templates/crew.html"
+],
+"the strike": [
+"templates/crew.html"
+],
+"the fuel shortage": [
+"templates/crew.html"
+],
+"the cold snap": [
+"templates/crew.html"
+],
+"the wildfires": [
+"templates/crew.html"
+],
+"Up for bids: {0} loads.": [
+"templates/worldevents.html"
+],
+"Your project: {0} of {1} loads delivered.": [
+"templates/worldevents.html"
+],
+"You rebuilt it. Thank you!": [
+"templates/worldevents.html"
+],
+"Another company is on it.": [
+"templates/worldevents.html"
+],
+"Rivals it slowed down:": [
+"templates/worldevents.html"
+],
+"Slowed down": [
+"templates/rivals.html"
+],
+"Its share doesn't grow while this lasts, and your loads from there take twice as much of it": [
+"templates/rivals.html"
+],
+"Rebuilding, pays more": [
+"templates/bigprojects.html"
+],
+"Clearing up": [
+"bigprojects.py"
+],
+"Rebuilding a town": [
+"bigprojects.py"
+],
+"Rebuilding homes": [
+"bigprojects.py"
+],
+"Rebuilding roads": [
+"bigprojects.py"
+],
+"@Homes": [
+"bigprojects.py"
+],
+"@Roads": [
+"bigprojects.py"
+],
+"🏗️ {0} has to be rebuilt. A project is up for bids: {1}, {2} loads.": [
+"bigprojects.py"
+],
+"🌀 {0}: slowed down by the hurricane in {1}. Loads you deliver from there take twice as much of their share.": [
+"rivals.py"
+],
+"🌊 {0}: slowed down by the flood in {1}. Loads you deliver from there take twice as much of their share.": [
+"rivals.py"
+],
+"✊ {0}: slowed down by the port strike in {1}. Loads you deliver from there take twice as much of their share.": [
+"rivals.py"
+],
+"⛽ {0}: slowed down by the fuel shortage in {1}. Loads you deliver from there take twice as much of their share.": [
+"rivals.py"
+],
+"🥶 {0}: slowed down by the cold snap in {1}. Loads you deliver from there take twice as much of their share.": [
+"rivals.py"
+],
+"🔥 {0}: slowed down by the wildfire in {1}. Loads you deliver from there take twice as much of their share.": [
+"rivals.py"
+],
+"That event has ended.": [
+"eventcrew.py"
+],
+"Pick one of the choices.": [
+"eventcrew.py"
+],
+"The crew stays out of the area. A load that's already on the road is still brought in.": [
+"eventcrew.py"
+],
+"The crew drives as usual.": [
+"eventcrew.py"
+],
+"The crew looks for loads in the area, for triple pay. More can go wrong, so keep an eye on them.": [
+"eventcrew.py"
+],
+"With a crew, pick what they do while a bad event lasts: stay out of the area, carry on, or haul there for triple pay. Triple pay means far more trouble and wear.": [
+"howto.py"
+],
+"Rivals based in the area lose part of their share and money, and don't win any back while it lasts. Loads you deliver from there take twice as much from them.": [
+"howto.py"
+],
+"After a hurricane, a flood or a wildfire, part of the area has to be rebuilt. With Big Projects on, that job is put up for bids and pays more than usual.": [
+"howto.py"
+],
+"When a bad world event is on, this page asks what the crew should do: stay out of the area, carry on, or haul there for triple pay.": [
+"howto.py"
+],
+"A bad world event at a rival's home slows it down: it loses share and money, and you can take twice as much from it there.": [
+"howto.py"
+],
+"Homes": [
+"bigprojects.py"
+],
+"Roads": [
+"bigprojects.py"
+],
+"Tornadoes": [
+"worldevents.py"
+],
+"@Tornadoes": [
+"worldevents.py"
+],
+"The weather service warns of tornadoes in {0} in a day or two.": [
+"worldevents.py"
+],
+"Tornadoes have touched down in {0}.": [
+"worldevents.py"
+],
+"The storms have moved on. Cleaning up has begun in {0}.": [
+"worldevents.py"
+],
+"Life is back to normal in {0} after the tornadoes.": [
+"worldevents.py"
+],
+"The storms broke up over {0}. No tornado touched down.": [
+"worldevents.py"
+],
+"Bring trucks home or send them elsewhere before the storms arrive.": [
+"worldevents.py"
+],
+"Earthquake": [
+"worldevents.py"
+],
+"@Earthquake": [
+"worldevents.py"
+],
+"Small tremors were felt in {0}. A bigger earthquake may follow in a day or two.": [
+"worldevents.py"
+],
+"A strong earthquake has hit {0}. The aftershocks go on.": [
+"worldevents.py"
+],
+"The ground is quiet again. Rebuilding has begun in {0}.": [
+"worldevents.py"
+],
+"Life is back to normal in {0} after the earthquake.": [
+"worldevents.py"
+],
+"The tremors in {0} died down. There was no big earthquake.": [
+"worldevents.py"
+],
+"Keep trucks and cargo you need out of the area for now.": [
+"worldevents.py"
+],
+"Blizzard": [
+"worldevents.py"
+],
+"@Blizzard": [
+"worldevents.py"
+],
+"Heavy snow and strong wind are on their way to {0}. The blizzard should arrive in a day or two.": [
+"worldevents.py"
+],
+"A blizzard is raging in {0}.": [
+"worldevents.py"
+],
+"The snowplows are getting through in {0}.": [
+"worldevents.py"
+],
+"The roads in {0} are clear again after the blizzard.": [
+"worldevents.py"
+],
+"The blizzard passed by {0}. Only a little snow fell.": [
+"worldevents.py"
+],
+"Bring trucks home before the snow arrives.": [
+"worldevents.py"
+],
+"Landslides": [
+"worldevents.py"
+],
+"@Landslides": [
+"worldevents.py"
+],
+"After days of rain, the slopes in {0} are soaked. Landslides are expected in a day or two.": [
+"worldevents.py"
+],
+"Landslides have buried roads in {0}.": [
+"worldevents.py"
+],
+"Crews are clearing the last roads in {0}.": [
+"worldevents.py"
+],
+"All roads in {0} are open again after the landslides.": [
+"worldevents.py"
+],
+"The rain in {0} stopped in time. The slopes held.": [
+"worldevents.py"
+],
+"Get what you need across the mountains before it starts.": [
+"worldevents.py"
+],
+"Volcanic eruption": [
+"worldevents.py"
+],
+"A volcano in {0} is rumbling. It may erupt in a day or two.": [
+"worldevents.py"
+],
+"A volcano has erupted in {0}. Ash is falling everywhere.": [
+"worldevents.py"
+],
+"The volcano has gone quiet. The ash is being cleared away in {0}.": [
+"worldevents.py"
+],
+"Life is back to normal in {0} after the eruption.": [
+"worldevents.py"
+],
+"The volcano in {0} went back to sleep.": [
+"worldevents.py"
+],
+"Bring trucks home or send them elsewhere before it erupts.": [
+"worldevents.py"
+],
+"the tornadoes": [
+"eventcrew.py"
+],
+"the earthquake": [
+"eventcrew.py"
+],
+"the blizzard": [
+"eventcrew.py"
+],
+"the landslides": [
+"eventcrew.py"
+],
+"the eruption": [
+"eventcrew.py"
+],
+"🌪️ {0}: slowed down by the tornadoes in {1}. Loads you deliver from there take twice as much of their share.": [
+"rivals.py"
+],
+"🫨 {0}: slowed down by the earthquake in {1}. Loads you deliver from there take twice as much of their share.": [
+"rivals.py"
+],
+"❄️ {0}: slowed down by the blizzard in {1}. Loads you deliver from there take twice as much of their share.": [
+"rivals.py"
+],
+"⛰️ {0}: slowed down by the landslides in {1}. Loads you deliver from there take twice as much of their share.": [
+"rivals.py"
+],
+"🌋 {0}: slowed down by the volcanic eruption in {1}. Loads you deliver from there take twice as much of their share.": [
+"rivals.py"
+],
+"§Hurricanes, earthquakes, tornadoes, port strikes and more hit parts of the map, with a warning first. They run on the Owner's in-game clock.": [
+"templates/settings.html"
+],
+"World Events are big things that happen on the map: a hurricane, an earthquake, a tornado, a port strike or a record harvest.": [
+"howto.py"
+],
+"After a disaster like a hurricane, an earthquake or a wildfire, part of the area has to be rebuilt. With Big Projects on, that job is put up for bids and pays more than usual.": [
+"howto.py"
+],
+"🌪️ The weather service warns of tornadoes in {0} in a day or two.": [
+"worldevents.py"
+],
+"🌪️ Tornadoes have touched down in {0}.": [
+"worldevents.py"
+],
+"🌪️ Life is back to normal in {0} after the tornadoes.": [
+"worldevents.py"
+],
+"🌪️ The storms broke up over {0}. No tornado touched down.": [
+"worldevents.py"
+],
+"🫨 Small tremors were felt in {0}. A bigger earthquake may follow in a day or two.": [
+"worldevents.py"
+],
+"🫨 A strong earthquake has hit {0}. The aftershocks go on.": [
+"worldevents.py"
+],
+"🫨 Life is back to normal in {0} after the earthquake.": [
+"worldevents.py"
+],
+"🫨 The tremors in {0} died down. There was no big earthquake.": [
+"worldevents.py"
+],
+"❄️ Heavy snow and strong wind are on their way to {0}. The blizzard should arrive in a day or two.": [
+"worldevents.py"
+],
+"❄️ A blizzard is raging in {0}.": [
+"worldevents.py"
+],
+"❄️ The roads in {0} are clear again after the blizzard.": [
+"worldevents.py"
+],
+"❄️ The blizzard passed by {0}. Only a little snow fell.": [
+"worldevents.py"
+],
+"⛰️ After days of rain, the slopes in {0} are soaked. Landslides are expected in a day or two.": [
+"worldevents.py"
+],
+"⛰️ Landslides have buried roads in {0}.": [
+"worldevents.py"
+],
+"⛰️ All roads in {0} are open again after the landslides.": [
+"worldevents.py"
+],
+"⛰️ The rain in {0} stopped in time. The slopes held.": [
+"worldevents.py"
+],
+"🌋 A volcano in {0} is rumbling. It may erupt in a day or two.": [
+"worldevents.py"
+],
+"🌋 A volcano has erupted in {0}. Ash is falling everywhere.": [
+"worldevents.py"
+],
+"🌋 Life is back to normal in {0} after the eruption.": [
+"worldevents.py"
+],
+"🌋 The volcano in {0} went back to sleep.": [
+"worldevents.py"
 ]
 }

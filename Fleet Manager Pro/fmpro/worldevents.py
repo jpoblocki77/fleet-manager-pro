@@ -8,11 +8,13 @@ Owner turns it on (Settings, Economy).
 * Each game has at most one big event and one small one at a time. After one is over, it's quiet for a while (QUIET, by how often the
   Owner wants them). What's left of the quiet is worked out from the setting each time, so a change counts at once.
 * Some warnings come out milder, or to nothing (MILDER). The forecast is what the page shows until the event starts.
-* Storms, cold, fire and harvest keep to their months of the in-game calendar.
+* Hurricanes, tornadoes, blizzards, cold, fire and harvest keep to their months of the in-game calendar.
 * What an event changes is in EFFECTS: pay of loads into or out of the area, diesel there, and cargo on the Cargo Market,
   everywhere and in the area's own cities. A weaker one changes less (SCALE), and CAP is the most for any of it. Pay is a line of
   its own on a load (event pay), going by what was going on when it was picked up or delivered, whichever is better, so a load
   never loses what it was taken for. Prices ease back during the recovery. On the Cargo Market they follow the market's days.
+* A big one also needs relief loads (relief.py), changes how the crew drives (eventcrew.py) and costs the rivals at home there
+  part of their trade (rivals.hit). After one that breaks things (bigprojects.RUINS) a customer wants part of the area rebuilt (bigprojects.rebuild).
 """
 import functools
 import json
@@ -93,6 +95,34 @@ KINDS = {
         "warning": "It's bone dry in {0}. Fire crews are on alert.", "on": "Wildfires are burning in {0}.",
         "recovery": "The fires in {0} are under control.", "over": "The last fires in {0} are out.",
         "calm": "Rain came to {0} just in time. No fires broke out.", "tips": ("Bring trucks home or send them elsewhere before the fires spread.", "Plan routes around the area.")},
+    "tornado": {"big": 1, "icon": "🌪️", "name": "Tornadoes", "months": (3, 4, 5, 6, 7, 8), "where": "area", "regions": {
+            "ats": ("Texas", "Oklahoma", "Kansas", "Nebraska", "Iowa", "Missouri", "Arkansas", "Illinois", "South Dakota", "Louisiana", "Mississippi", "Alabama", "Tennessee", "Kentucky", "Indiana", "Minnesota"),
+            "ets2": ("Poland", "Germany", "France", "Italy", "Netherlands", "Belgium", "Czech Republic")},
+        "warning": "The weather service warns of tornadoes in {0} in a day or two.", "on": "Tornadoes have touched down in {0}.",
+        "recovery": "The storms have moved on. Cleaning up has begun in {0}.", "over": "Life is back to normal in {0} after the tornadoes.",
+        "calm": "The storms broke up over {0}. No tornado touched down.", "tips": ("Bring trucks home or send them elsewhere before the storms arrive.", "Plan routes around the area.")},
+    "earthquake": {"big": 1, "icon": "🫨", "name": "Earthquake", "months": None, "where": "area", "regions": {
+            "ats": ("California", "Nevada", "Oregon", "Washington", "Utah", "Idaho", "Montana", "Alaska"),
+            "ets2": ("Italy", "Turkey", "Romania", "Bulgaria", "Greece", "Croatia", "Albania", "Serbia", "Montenegro", "North Macedonia", "Bosnia and Herzegovina", "Portugal")},
+        "warning": "Small tremors were felt in {0}. A bigger earthquake may follow in a day or two.", "on": "A strong earthquake has hit {0}. The aftershocks go on.",
+        "recovery": "The ground is quiet again. Rebuilding has begun in {0}.", "over": "Life is back to normal in {0} after the earthquake.",
+        "calm": "The tremors in {0} died down. There was no big earthquake.", "tips": ("Keep trucks and cargo you need out of the area for now.", "Plan routes around the area.")},
+    "blizzard": {"big": 1, "icon": "❄️", "name": "Blizzard", "months": (11, 12, 1, 2, 3), "where": "area", "regions": {
+            "ats": ("Colorado", "Wyoming", "Montana", "Utah", "Idaho", "Nebraska", "South Dakota", "North Dakota", "Iowa", "Kansas", "Illinois", "Minnesota", "Wisconsin", "Michigan"),
+            "ets2": ("Norway", "Sweden", "Finland", "Austria", "Switzerland", "Poland", "Estonia", "Latvia", "Lithuania", "Russia", "Slovakia", "Romania")},
+        "warning": "Heavy snow and strong wind are on their way to {0}. The blizzard should arrive in a day or two.", "on": "A blizzard is raging in {0}.",
+        "recovery": "The snowplows are getting through in {0}.", "over": "The roads in {0} are clear again after the blizzard.",
+        "calm": "The blizzard passed by {0}. Only a little snow fell.", "tips": ("Bring trucks home before the snow arrives.", "Plan routes around the area.")},
+    "landslide": {"big": 1, "icon": "⛰️", "name": "Landslides", "months": None, "where": "area", "regions": {
+            "ats": ("California", "Oregon", "Washington", "Colorado", "Idaho", "Montana", "Utah"),
+            "ets2": ("Switzerland", "Austria", "Italy", "Norway", "Slovenia", "Bosnia and Herzegovina", "Slovakia", "Turkey")},
+        "warning": "After days of rain, the slopes in {0} are soaked. Landslides are expected in a day or two.", "on": "Landslides have buried roads in {0}.",
+        "recovery": "Crews are clearing the last roads in {0}.", "over": "All roads in {0} are open again after the landslides.",
+        "calm": "The rain in {0} stopped in time. The slopes held.", "tips": ("Get what you need across the mountains before it starts.", "Plan routes around the area.")},
+    "volcano": {"big": 1, "icon": "🌋", "name": "Volcanic eruption", "months": None, "where": "area", "regions": {"ats": ("Washington", "Oregon", "California", "Alaska"), "ets2": ("Italy", "Iceland")},
+        "warning": "A volcano in {0} is rumbling. It may erupt in a day or two.", "on": "A volcano has erupted in {0}. Ash is falling everywhere.",
+        "recovery": "The volcano has gone quiet. The ash is being cleared away in {0}.", "over": "Life is back to normal in {0} after the eruption.",
+        "calm": "The volcano in {0} went back to sleep.", "tips": ("Bring trucks home or send them elsewhere before it erupts.", "Plan routes around the area.")},
     "harvest": {"big": 0, "icon": "🌾", "name": "Record harvest", "months": (7, 8, 9, 10), "where": "area", "regions": {
             "ats": ("Kansas", "Nebraska", "Iowa", "Illinois", "Missouri", "Oklahoma", "South Dakota", "North Dakota", "Montana", "Arkansas", "Minnesota"),
             "ets2": ("France", "Germany", "Poland", "Romania", "Hungary", "Spain", "Bulgaria", "United Kingdom", "Italy", "Lithuania")},
@@ -115,12 +145,18 @@ EFFECTS = {
     "fuel": {"in": 12, "out": 12, "after": (6, 6), "fuel": 30, "cargo": {"diesel": 18, "gasoline": 18, "crude": 10}, "here": {"diesel": 10, "gasoline": 10}},
     "cold": {"in": 18, "out": 0, "after": (8, 0), "fuel": 10, "cargo": {"propane": 18, "fruit": 12, "diesel": 10, "food": 10}, "here": {"propane": 10, "food": 10}},
     "wildfire": {"in": 22, "out": 0, "after": (10, 0), "fuel": 5, "cargo": {"lumber": 12}, "here": {"food": 12, "lumber": 8}},
+    "tornado": {"in": 25, "out": 0, "after": (14, 6), "fuel": 5, "cargo": {"lumber": 12, "wheat": 6}, "here": {"lumber": 10, "food": 12}},
+    "earthquake": {"in": 30, "out": 0, "after": (18, 6), "fuel": 12, "cargo": {"steel": 14, "lumber": 12, "food": 6}, "here": {"food": 14, "lumber": 10, "steel": 8}},
+    "blizzard": {"in": 25, "out": 6, "after": (10, 0), "fuel": 10, "cargo": {"propane": 12, "milk": 8, "diesel": 8}, "here": {"food": 14, "propane": 10}},
+    "landslide": {"in": 24, "out": 8, "after": (12, 0), "fuel": 6, "cargo": {"lumber": 8}, "here": {"food": 10, "gasoline": 8}},
+    "volcano": {"in": 28, "out": 0, "after": (15, 0), "fuel": 8, "cargo": {"fruit": 14, "wheat": 8, "food": 8}, "here": {"food": 14, "fruit": 10}},
     "harvest": {"in": 0, "out": 20, "after": (0, 10), "fuel": 0, "cargo": {"wheat": -15, "barley": -15, "corn": -15, "soybeans": -12, "rye": -12}, "here": {"wheat": -10, "barley": -10, "corn": -10, "soybeans": -8, "rye": -8}},
     "factory": {"in": 15, "out": 15, "after": (8, 8), "fuel": 0, "cargo": {"steel": 12}, "here": {"steel": 12}},
 }
+NARROW = ("fuel", "tornado", "landslide", "volcano")       # two regions at the most
 SCALE = {0: 0.0, 1: .6, 2: .8, 3: 1.0}
 CAP = .3
-SHUT = ("hurricane", "flood", "strike")                   # brokers have little to offer out of there while it lasts
+SHUT = ("hurricane", "flood", "strike", "tornado", "earthquake", "blizzard", "landslide", "volcano")                   # brokers have little to offer out of there while it lasts
 FEWER = .3
 
 
@@ -131,6 +167,8 @@ def init():
     for col in COLUMNS:
         if col not in have:
             c.execute(f"ALTER TABLE world_events ADD COLUMN {col} REAL")
+    if "project" not in have:                              # the Big Project that rebuilds it; 0: no city could take one
+        c.execute("ALTER TABLE world_events ADD COLUMN project INTEGER")
     c.execute("UPDATE world_events SET on_at=created_at WHERE on_at IS NULL AND stage IN ('on','recovery')")
     c.commit()
 
@@ -243,7 +281,7 @@ def post(game, big, minute, rng, kind=None):
     strength = forecast - (1 if k["big"] and rng.random() < MILDER else 0)
     city = ""
     if k["where"] == "area":
-        places = _neighbours(game, rng.choice(spots), spots, min(2, forecast) if kind == "fuel" else forecast)
+        places = _neighbours(game, rng.choice(spots), spots, min(2, forecast) if kind in NARROW else forecast)
     else:
         city, *places = rng.choice(spots)
     start = minute + rng.uniform(*WARN) * DAY
@@ -290,6 +328,9 @@ def _move(e, minute):
     db.update("world_events", e["id"], **new)
     if stage != "recovery":
         _tell(dict(e, **new), stage)
+    if "on_at" in new and e["big"]:
+        from . import rivals
+        rivals.hit(dict(e, **new))
 
 
 def _due(game, big, minute, rng):
@@ -329,6 +370,9 @@ def process(rng=None):
                     if eid:
                         _tell(_get(eid), "warning")
         relief.process(rng)
+        from . import bigprojects
+        for e in db.q("SELECT * FROM world_events WHERE stage='recovery' AND project IS NULL ORDER BY id"):
+            bigprojects.rebuild(e, rng)
 
 
 # ------------------------------------------------------------------------------------------------ what they change
@@ -577,7 +621,7 @@ def _cities(e):
 @bp.route("/world-events")
 @login_required
 def page():
-    from . import relief
+    from . import bigprojects, eventcrew, relief, rivals
     process()
     gw, ga = game_sql()
     scope, minute = game_scope(), cm.state()["minute"]
@@ -588,6 +632,7 @@ def page():
     past = [_dress(e, minute) for e in db.q("SELECT * FROM world_events WHERE stage IN ('over','calm')" + gw + " ORDER BY id DESC LIMIT ?", (*ga, PAST))]  # nosec B608  # game_sql() is a fixed fragment
     for e in rows + past:
         e["paid"], e["relief"] = paid.get(e["id"]), relief.of(e["id"])
+        e["crew_view"], e["rivals"], e["build"] = eventcrew.of(e), rivals.slowed(e["id"]), bigprojects.rebuilding(e)
     return render_template("worldevents.html", on=on(), now=[e for e in rows if e["stage"] != "warning"], soon=[e for e in rows if e["stage"] == "warning"], past=past, often=_often())
 
 
@@ -601,6 +646,18 @@ def relief_act(eid):
     ok, msg = relief.stop(eid, request.form.get("stop") == "1", user()["id"])
     flash(msg, "success" if ok else "error")
     return redirect(url_for("worldevents.page"))
+
+
+@bp.route("/world-events/<int:eid>/crew", methods=["POST"])
+@login_required
+def crew_act(eid):
+    """What the crew does while an event lasts (eventcrew.py)."""
+    from . import eventcrew
+    if not can("dispatcher"):
+        abort(403)
+    ok, msg = eventcrew.pick(eid, request.form.get("what"), user()["id"])
+    flash(msg, "success" if ok else "error")
+    return redirect(url_for("crew.page" if request.form.get("back") == "crew" else "worldevents.page"))
 
 
 @bp.route("/world-events/map")
