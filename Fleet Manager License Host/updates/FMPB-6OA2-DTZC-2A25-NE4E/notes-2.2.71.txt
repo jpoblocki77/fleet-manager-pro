@@ -1,0 +1,9 @@
+- Best Next Load and Best Short Loads: a new Weight column shows what each job's cargo weighs, in pounds or tonnes to match your settings. The Cargo Market list on those pages has it too
+
+- The weight is the cargo only, without the trailer. It counts the mods you have switched on, since some of them change what cargo weighs. There's no scan to run, and a dash means no weight was found
+
+- Tablets: keeping the screen on now also works by itself on tablets that report a small screen. If your tablet still went dark with 2.2.70, this is the version to try
+
+- Phone App page: under Keep the screen on, it now says whether the screen is being kept on right now, or that the device refused and what to do about it
+
+- After your PC has updated, close the app on the tablet and open it again to get the new version
