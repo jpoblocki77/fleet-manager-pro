@@ -13063,5 +13063,7 @@
 "§Describe a defect": "Opisz usterkę",
 "Reminders (fuel, papers and parking) are only kept on the report. They never hold the truck or cost anything.": "Uwagi (paliwo, dokumenty i parkowanie) są tylko zapisywane w raporcie. Nigdy nie wstrzymują ciężarówki i nic nie kosztują.",
 "The checks start on OK. Where the game shows a problem, like wear, low fuel or a warning lamp, the check is marked for you. Look at it before you sign.": "Wszystkie punkty są na początku ustawione na OK. Gdy gra pokazuje problem, np. zużycie, mało paliwa lub kontrolkę, punkt zostaje zaznaczony za ciebie. Sprawdź go przed podpisem.",
-"Fuel, papers and parking are only reminders: they never hold the truck or cost anything.": "Paliwo, dokumenty i parkowanie to tylko uwagi: nigdy nie wstrzymują ciężarówki i nic nie kosztują."
+"Fuel, papers and parking are only reminders: they never hold the truck or cost anything.": "Paliwo, dokumenty i parkowanie to tylko uwagi: nigdy nie wstrzymują ciężarówki i nic nie kosztują.",
+"Updates every 15 seconds": "Odświeża się co 15 sekund",
+"The clocks and the daily log update every 15 seconds while the page is open, on computers, tablets and phones.": "Liczniki i dziennik dnia odświeżają się co 15 sekund, gdy strona jest otwarta, na komputerach, tabletach i telefonach."
 }

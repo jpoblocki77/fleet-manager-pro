@@ -206,6 +206,7 @@ GUIDES = {
     ],
     "compliance": [
         "The logbook records your duty status on in-game time: driving, on duty, off duty and sleeper berth.",
+        "The clocks and the daily log update every 15 seconds while the page is open, on computers, tablets and phones.",
         "Use Change duty status when you stop or start work; driving is recorded by itself from telemetry.",
         "Simulate rest gives you a break, a sleeper berth or a full restart without waiting in the game.",
         "Fill in a DVIR (inspection report) before and after trips, and mark defects Repaired once they are fixed.",

@@ -92,6 +92,20 @@ def main():
         check(b"No valid driver" in c.get("/compliance?tab=dvir").data, "and on the page")
         db.set_setting("licence_enabled", "0")
 
+        print("The logbook's own refresh")
+        part = lambda: c.get("/compliance?tab=logbook&game=ats&part=log")  # noqa: E731
+        cv._live_values = lambda u: None
+        db.ex("DELETE FROM hos_logs")
+        check(part().status_code == 200 and not part().data, "nothing to show with an empty logbook")
+        lid = db.insert("hos_logs", user_id=boss, status="driving", start_min=600, end_min=660, game="ats", created_at=1)
+        one = part().get_data(as_text=True)
+        check("10:00<span" in one and "<html" not in one and "Change duty status" not in one, "only the clocks and the graph, so a note you're typing stays")
+        db.update("hos_logs", lid, end_min=720)
+        check("9:00<span" in part().get_data(as_text=True), "an hour more of driving shows at the next refresh")
+        full = c.get("/compliance?tab=logbook&game=ats").get_data(as_text=True)
+        check('id="eld-live"' in full and "EVERY = 15000" in full and "Change duty status" in full, "the page refreshes every 15 seconds")
+        check(app.test_client().get("/compliance?tab=logbook&part=log").status_code == 302, "not without signing in")
+
         print("Linked companies")
         rep = {"v": 1, "kind": "dvir", "uuid": linked.new_id(), "at": time.time(), "game": "ats", "abs": 100, "trip": "pre", "truck": {}, "src": "0123456789ab"}
         old = {k: {"state": "ok", "note": ""} for k in co.DVIR_FIRST}

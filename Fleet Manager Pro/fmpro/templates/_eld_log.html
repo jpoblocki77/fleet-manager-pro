@@ -1,0 +1,45 @@
+{# The live part of the ELD logbook: compliance.html shows it, then fetches it again every 15 seconds (?part=log) #}
+{% macro hm(m) -%}{{ '%d:%02d'|format((m or 0) // 60, (m or 0) % 60) }}{%- endmacro %}
+  {% if holds %}<div class="flash error">⛔ {{ holds|join(' · ') }}</div>{% endif %}
+  <div class="grid g4" style="margin-bottom:16px">
+    {% for key, label, sub in [('drive', 'Driving', 'until ' ~ hm(clocks.reset_len) ~ ' rest'), ('window', 'On-duty window', 'since first work after rest'), ('break', 'Since last break', clocks.break_len ~ '-min break resets'), ('cycle', 'Cycle', clocks.rules_label)] %}
+    {% set k = clocks[key] %}
+    <div class="card stat"><div class="label">{{ label }}</div>
+      <div class="value {{ 'neg' if k.over }}">{{ hm(k.left if k.left > 0 else 0) }}<span class="small muted"> left</span></div>
+      <div class="bar {{ 'ok' if k.pct < 75 else 'warn' if k.pct < 100 else '' }}" style="margin:6px 0 4px"><i style="width:{{ k.pct }}%"></i></div>
+      <div class="sub">{{ hm(k.used) }} of {{ hm(k.limit) }} · {{ sub }}</div></div>
+    {% endfor %}
+  </div>
+  <div class="card" style="margin-bottom:16px">
+    <div class="card-head"><h2>Daily log · {{ (day * 1440)|gametime }}</h2>
+      <div class="right row">
+        <span class="small muted">Updates every 15 seconds</span>
+        <span class="badge {{ 'ok' if clocks.status == 'driving' else 'info' }}">{{ STATUSES[clocks.status] }}</span>
+        <a class="btn sm" href="?tab=logbook&amp;driver={{ who.id }}&amp;game={{ game }}&amp;day={{ day - 1 }}">◀ Previous day</a>
+        <a class="btn sm" href="?tab=logbook&amp;driver={{ who.id }}&amp;game={{ game }}&amp;day={{ day + 1 }}">Next day ▶</a></div></div>
+    {% set W, rowh, lab = 960, 34, 150 %}
+    <div class="log-graph">
+    <svg viewBox="0 0 {{ W + lab + 70 }} {{ rowh * 4 + 30 }}" font-family="Segoe UI, sans-serif">
+      {% for st in ['off','sleeper','driving','on'] %}
+        {% set y = loop.index0 * rowh %}
+        <rect x="{{ lab }}" y="{{ y }}" width="{{ W }}" height="{{ rowh }}" fill="{{ 'rgba(143,168,204,.05)' if loop.index0 % 2 else 'transparent' }}" stroke="var(--line)"/>
+        <text x="8" y="{{ y + 22 }}" fill="var(--muted)" font-size="13">{{ STATUSES[st] }}</text>
+        <text x="{{ lab + W + 8 }}" y="{{ y + 22 }}" fill="var(--text)" font-size="13" font-weight="700">{{ hm(totals[st]) }}</text>
+      {% endfor %}
+      {% for h in range(25) %}
+        <line x1="{{ lab + h * W / 24 }}" x2="{{ lab + h * W / 24 }}" y1="0" y2="{{ rowh * 4 }}" stroke="var(--line)" stroke-width="{{ 1.5 if h % 6 == 0 else 0.6 }}"/>
+        {% if h < 24 %}<text x="{{ lab + h * W / 24 + 2 }}" y="{{ rowh * 4 + 16 }}" fill="var(--faint)" font-size="11">{{ 'M' if h == 0 else ('N' if h == 12 else h % 12) }}</text>{% endif %}
+      {% endfor %}
+      {% set rowy = {'off': 0, 'sleeper': 1, 'driving': 2, 'on': 3} %}
+      {% set ns = namespace(px=None, py=None) %}
+      {% for b in bars %}
+        {% set y = rowy[b.status] * rowh + rowh / 2 %}
+        {% set x1 = lab + b.a * W / 1440 %}{% set x2 = lab + b.b * W / 1440 %}
+        {% if ns.px is not none %}<line x1="{{ x1 }}" x2="{{ x1 }}" y1="{{ ns.py }}" y2="{{ y }}" stroke="#e23552" stroke-width="2"/>{% endif %}
+        <line x1="{{ x1 }}" x2="{{ x2 }}" y1="{{ y }}" y2="{{ y }}" stroke="{{ '#e23552' if b.status == 'driving' else '#2fb67c' if b.sim else '#4d8fe0' }}" stroke-width="5" stroke-linecap="round"><title>{{ b.note if b.sim else STATUSES[b.status] }} {{ hm(b.a) }}–{{ hm(b.b) }}{{ ' (manual)' if not b.auto and not b.sim }}</title></line>
+        {% if b.sim and x2 - x1 > 34 %}<text x="{{ (x1 + x2) / 2 }}" y="{{ y - 7 }}" fill="#2fb67c" font-size="11" font-weight="700" text-anchor="middle">{{ 'Sleeper (simulated)' if b.status == 'sleeper' else 'Break (simulated)' if b.b - b.a <= 60 else 'Restart (simulated)' }}</text>{% endif %}
+        {% set ns.px = x2 %}{% set ns.py = y %}
+      {% endfor %}
+    </svg></div>
+    {% if day_viol %}<div style="margin-top:10px">{% for x in day_viol %}<div class="small neg">⚠ {{ x.game_min|gametime }} — {{ x.rule }}: {{ x.detail }}</div>{% endfor %}</div>{% endif %}
+  </div>

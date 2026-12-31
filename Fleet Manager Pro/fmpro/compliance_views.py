@@ -167,6 +167,8 @@ def page():
                     "ORDER BY game_min", (uid, game, start, end))
         ctx.update(clocks=c, day=day, bars=bars, totals=totals, segs=segs, day_viol=viol,
                    holds=compliance.holds(uid, game))
+        if request.args.get("part") == "log":              # the page's own refresh, every 15 seconds
+            return render_template("_eld_log.html", **ctx) if c else ""
     elif tab == "dvir":
         truck = db.one("SELECT * FROM trucks WHERE assigned_user_id=? AND status NOT IN ('sold','returned') ORDER BY last_seen DESC", (uid,))
         live = _live_values(uid)

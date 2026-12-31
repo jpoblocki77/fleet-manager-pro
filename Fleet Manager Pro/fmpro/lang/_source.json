@@ -41173,5 +41173,11 @@
 ],
 "Fuel, papers and parking are only reminders: they never hold the truck or cost anything.": [
 "howto.py"
+],
+"Updates every 15 seconds": [
+"templates/_eld_log.html"
+],
+"The clocks and the daily log update every 15 seconds while the page is open, on computers, tablets and phones.": [
+"howto.py"
 ]
 }
