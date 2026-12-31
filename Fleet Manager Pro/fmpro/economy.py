@@ -405,6 +405,8 @@ ACHIEVEMENTS = [
     ("season_1", "Podium Finish", "Finish in the top 3 of a season category.", "🥉", "season_podium", 1),
     ("season_gold", "Season Champion", "Win a season category.", "🥇", "season_gold", 1),
     ("storm_5", "Storm Chaser", "Deliver 5 loads through fog, snow or storms.", "⛈️", "hazard", 5),
+    ("relief_3", "Helping Hand", "Deliver 3 relief loads for a world event.", "🚨", "relief", 3),
+    ("relief_15", "Lifeline", "Deliver 15 relief loads for world events.", "🛟", "relief", 15),
 ]
 
 
@@ -416,6 +418,8 @@ def _metric(uid, m):
         return db.val("SELECT COUNT(*) FROM kudos WHERE to_id=?", (uid,), 0) or 0
     if m == "dotm":
         return db.val("SELECT COUNT(*) FROM dotm_winners WHERE user_id=?", (uid,), 0) or 0
+    if m == "relief":
+        return db.val("SELECT COUNT(*) FROM relief_loads WHERE user_id=? AND done=1", (uid,), 0) or 0
     if m == "hazard":
         return db.val("SELECT COUNT(*) FROM weather_pay WHERE user_id=? AND kind IN ('fog','snow','storm')", (uid,), 0) or 0
     if m in ("season_podium", "season_gold"):

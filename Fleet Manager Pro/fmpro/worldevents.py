@@ -25,10 +25,10 @@ import threading
 import time
 import uuid
 
-from flask import Blueprint, render_template, request
+from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from . import RES, bank, cargomarket as cm, db, gametime
-from .auth import game_scope, game_sql, login_required
+from .auth import can, game_scope, game_sql, login_required, user
 
 bp = Blueprint("worldevents", __name__)
 log = logging.getLogger("fmpro.worldevents")
@@ -313,7 +313,10 @@ def _due(game, big, minute, rng):
 
 def process(rng=None):
     """From the background loop, after the market moved its clock on."""
+    from . import relief
     if not on():
+        with bank.lock:                                    # its relief loads that were on the road still count
+            relief.process(rng)
         return
     with bank.lock:                                        # a page and the background loop never do this at once
         rng, minute = rng or random.Random(), cm.state()["minute"]  # nosec B311  # game randomness, not security
@@ -325,6 +328,7 @@ def process(rng=None):
                     eid = post(game, big, minute, rng)
                     if eid:
                         _tell(_get(eid), "warning")
+        relief.process(rng)
 
 
 # ------------------------------------------------------------------------------------------------ what they change
@@ -573,6 +577,7 @@ def _cities(e):
 @bp.route("/world-events")
 @login_required
 def page():
+    from . import relief
     process()
     gw, ga = game_sql()
     scope, minute = game_scope(), cm.state()["minute"]
@@ -582,8 +587,20 @@ def page():
     paid = {r["event_id"]: r for r in db.q("SELECT event_id, SUM(amount) amount, COUNT(*) loads FROM event_pay GROUP BY event_id")}
     past = [_dress(e, minute) for e in db.q("SELECT * FROM world_events WHERE stage IN ('over','calm')" + gw + " ORDER BY id DESC LIMIT ?", (*ga, PAST))]  # nosec B608  # game_sql() is a fixed fragment
     for e in rows + past:
-        e["paid"] = paid.get(e["id"])
+        e["paid"], e["relief"] = paid.get(e["id"]), relief.of(e["id"])
     return render_template("worldevents.html", on=on(), now=[e for e in rows if e["stage"] != "warning"], soon=[e for e in rows if e["stage"] == "warning"], past=past, often=_often())
+
+
+@bp.route("/world-events/<int:eid>/relief", methods=["POST"])
+@login_required
+def relief_act(eid):
+    """Stop an event's relief loads, or start them again (relief.py)."""
+    from . import relief
+    if not can("dispatcher"):
+        abort(403)
+    ok, msg = relief.stop(eid, request.form.get("stop") == "1", user()["id"])
+    flash(msg, "success" if ok else "error")
+    return redirect(url_for("worldevents.page"))
 
 
 @bp.route("/world-events/map")

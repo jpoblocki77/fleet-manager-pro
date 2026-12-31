@@ -69,7 +69,7 @@ KEPT = ("maintenance", "repairs", "compliance fine", "inspection fine", "licence
         "rival acquisition", "acquisition hidden costs", "acquisition integration", "trucks sold to a rival",
         "share issue", "shareholder dividend", "stock options",
         # 2.2.12: money a load earns on top that the game never pays (they used to be undone at the next save)
-        "hazard pay", "terminal bonus", "market premium", "event pay", "event fuel",
+        "hazard pay", "terminal bonus", "market premium", "event pay", "event fuel", "relief bonus",
         # 2.2.66: terminal upgrades and their upkeep (buildings.py)
         "terminal building", "terminal upkeep",
         # 2.2.16: the delivery reputation's bonus or penalty on every load
@@ -106,7 +106,7 @@ DRIVER_ACCOUNTS = "('driver','savings','retirement')"
 # pay, insurance paid back, a driver's holiday bonus...) is never netted against its fees: it goes into the Fees
 # Received slot in full, and the fees come out through the Fees paid slot on their own. Earnings of these kinds from
 # the BACKPAY_DAYS before the company's save was linked never reached the game's bank: they're put in once too.
-EARNED = ("broker premium", "contract bonus", "customer bonus", "hazard pay", "terminal bonus", "market premium", "event pay",
+EARNED = ("broker premium", "contract bonus", "customer bonus", "hazard pay", "terminal bonus", "market premium", "event pay", "relief bonus",
           "fuel savings", "fuel card", "fuel bonus", "safety rating", "safe trip bonus", "investment return", "cargo trading", "supply deals", "project pay", "share trading", "crew freight",
           "dividend", "cargo claim", "warranty", "shop repair credit", "reputation bonus", "green bonus", "tender rate")
 BACKPAY_DAYS = 30

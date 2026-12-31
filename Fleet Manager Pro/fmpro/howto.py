@@ -668,6 +668,7 @@ GUIDES = {
         "You get a warning a day or two ahead. Then the event lasts about a week of game time, and things ease back to normal.",
         "Some warnings turn out weaker than expected, or come to nothing.",
         "Loads into or out of the area can pay extra. It's booked when you deliver, and a load keeps the extra it had when you picked it up.",
+        "Bad events need relief loads. They wait in Dispatch and pay a bonus each. Reach the goal in time for one big bonus, a better delivery reputation, and XP for everyone who hauled.",
         "Diesel can cost more in the area, and prices on the Cargo Market move. Each card says what changes and by how much.",
         "The Fleet Map shows each area as a colored circle. The Owner's in-game calendar shows when an event starts and ends.",
         "Only the Owner's in-game days count. Nothing happens while the game is closed.",

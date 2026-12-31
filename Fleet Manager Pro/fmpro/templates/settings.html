@@ -684,6 +684,7 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
   <div class="fields">
     <div class="field"><label>How often big events happen</label><select name="world_events_often">{% for k, l in (('rare', 'Rarely'), ('normal', 'Now and then'), ('often', 'Often')) %}<option value="{{ k }}" {{ 'selected' if (S.world_events_often or 'normal') == k }}>{{ l }}</option>{% endfor %}</select><div class="hint">Now and then: about one every 12 game days in each game.</div></div>
   </div>
+  {{ check('world_relief_on', 'Relief loads', "Bad events post loads in Dispatch that pay a bonus, with a goal to reach together.") }}
   {{ check('emissions_on', 'Emissions and green bonus', "Works out each load's CO2 from the fuel it burnt and reports it per tonne-kilometre. Loads at or under the target earn a green bonus.") }}
   <div class="fields">
     <div class="field"><label>CO2 target (g per tonne-km)</label><input name="co2_target" type="number" min="5" max="500" step="1" value="{{ S.co2_target }}"></div>

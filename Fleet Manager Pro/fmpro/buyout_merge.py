@@ -213,7 +213,7 @@ TABLES = {
     "big_project_bids": (SKIP, {}),
     "big_project_pays": (SKIP, {}),
     "world_events": (SKIP, {}),                     # each company has its own news
-    "event_pay": (SKIP, {}),
+    "event_pay": (SKIP, {}), "relief": (SKIP, {}), "relief_loads": (SKIP, {}),      # its waiting loads are called off: relief.leave_behind
     "big_project_loads": (SKIP, {}),                # its waiting loads are called off: bigprojects.leave_behind
     "terminal_bonuses": (SKIP, {}),
     "terminal_buildings": (SKIP, {}),
@@ -469,6 +469,9 @@ def merge(path, price, company, buyer_uid=None, now=None, marker=None):
         if "big_project_loads" in src_tables:
             from . import bigprojects
             bigprojects.leave_behind(c, src, off.get("contracts", 0))
+        if "relief_loads" in src_tables:
+            from . import relief
+            relief.leave_behind(c, src, off.get("contracts", 0))
         for old, new, uid in renamed:
             c.execute("INSERT INTO notifications(user_id, kind, text, link, read, created_at) VALUES (?,?,?,?,0,?)",
                       (uid, "info", f"Your company joined {db.setting('company_name', '') or 'a new company'}. "

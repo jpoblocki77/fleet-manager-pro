@@ -420,11 +420,16 @@ def _process(rng):
 def _loads(pid):
     """A project's loads that aren't counted yet, each with now: "waiting" (nobody has it), "claimed", "moving", "review" (delivered,
     a manager has to approve it), "done" (delivered, to be counted) or "off" (cancelled, lost or rejected)."""
+    return waiting("big_project_loads l", "l.project_id=? AND l.done=0", (pid,))
+
+
+def waiting(table, where, args):
+    """The same for any table (l) that keeps loads by their contract_id: relief loads too (relief.py)."""
     from . import crewloads
-    rows = db.q("""SELECT l.*, c.status, c.job_id, c.assigned_user_id, c.crew_id, c.cargo, c.source_city, c.game_slot, c.link_by, c.link_taken, j.status job, t.id trip, COALESCE(u.display_name, k.name) who
-                   FROM big_project_loads l JOIN contracts c ON c.id=l.contract_id LEFT JOIN jobs j ON j.id=c.job_id LEFT JOIN users u ON u.id=c.assigned_user_id
+    rows = db.q(f"""SELECT l.*, c.status, c.job_id, c.assigned_user_id, c.crew_id, c.cargo, c.source_city, c.game_slot, c.link_by, c.link_taken, j.status job, t.id trip, COALESCE(u.display_name, k.name) who
+                   FROM {table} JOIN contracts c ON c.id=l.contract_id LEFT JOIN jobs j ON j.id=c.job_id LEFT JOIN users u ON u.id=c.assigned_user_id
                    LEFT JOIN crew k ON k.id=c.crew_id LEFT JOIN crew_trips t ON t.contract_id=c.id AND t.status='going'
-                   WHERE l.project_id=? AND l.done=0 ORDER BY l.contract_id""", (pid,))
+                   WHERE {where} ORDER BY l.contract_id""", args)  # nosec B608  # fixed fragments from the code; every value is a ? parameter
     for x in rows:
         waits = x["status"] in ("open", "assigned")
         if x["job"] == "in_progress" or x["trip"]:

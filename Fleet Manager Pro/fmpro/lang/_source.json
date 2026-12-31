@@ -40336,5 +40336,101 @@
 ],
 "A world event moves prices too, everywhere and even more in its own area. The page lists the ones going on now.": [
 "howto.py"
+],
+"Bad events need relief loads. They wait in Dispatch and pay a bonus each. Reach the goal in time for one big bonus, a better delivery reputation, and XP for everyone who hauled.": [
+"howto.py"
+],
+"Deliver 15 relief loads for world events.": [
+"economy.py"
+],
+"Deliver 3 relief loads for a world event.": [
+"economy.py"
+],
+"Helping Hand": [
+"economy.py"
+],
+"@Lifeline": [
+"economy.py"
+],
+"Events run on the Owner's in-game clock, so nothing happens while the game is closed. Weaker events change less, and no pay or price moves by more than 30% because of one. Relief loads pay a bonus on top.": [
+"templates/worldevents.html"
+],
+"Goal reached": [
+"templates/worldevents.html"
+],
+"Hauled by": [
+"templates/worldevents.html"
+],
+"In Dispatch: {0}": [
+"templates/worldevents.html"
+],
+"On the road: {0}": [
+"templates/worldevents.html"
+],
+"It paid a bonus of": [
+"templates/worldevents.html"
+],
+"Reach the goal before things are back to normal for a bonus of": [
+"templates/worldevents.html"
+],
+"Relief loads": [
+"templates/worldevents.html"
+],
+"Start relief loads": [
+"templates/worldevents.html"
+],
+"Stop relief loads": [
+"templates/worldevents.html"
+],
+"Stopped: no loads are posted.": [
+"templates/worldevents.html"
+],
+"Time ran out. You keep what the loads paid.": [
+"templates/worldevents.html"
+],
+"Relief load:": [
+"templates/dispatch.html"
+],
+"{0} of {1} loads made it": [
+"templates/dispatch.html"
+],
+"That's a relief load, so another one is posted in its place. To stop them, use Stop relief loads on the World Events page.": [
+"pages.py"
+],
+"§Bad events post loads in Dispatch that pay a bonus, with a goal to reach together.": [
+"templates/settings.html"
+],
+"§Relief loads": [
+"templates/settings.html"
+],
+"🚨 Relief loads needed: {0} in {1}. {2} loads are wanted, and they're in Dispatch.": [
+"relief.py"
+],
+"🚨 Relief goal reached: {0} in {1}. It paid a bonus of {2}, and your delivery reputation went up. Thank you!": [
+"relief.py"
+],
+"🚨 Relief goal reached: {0} in {1}. It paid a bonus of {2}. Thank you!": [
+"relief.py"
+],
+"The time for relief loads is over: {0} in {1}. {2} of {3} loads made it. You keep what they paid.": [
+"relief.py"
+],
+"Those relief loads have ended.": [
+"relief.py"
+],
+"Its relief loads are out of Dispatch. You can start them again any time before it's over.": [
+"relief.py"
+],
+"Its relief loads are in Dispatch again.": [
+"relief.py"
+],
+"Relief goal reached: {0} in {1}": [
+"relief.py"
+],
+"relief bonus": [
+"relief.py"
+],
+"Relief: {0}": [
+"relief.py"
 ]
 }

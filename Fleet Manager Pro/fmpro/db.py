@@ -309,7 +309,7 @@ DEFAULT_SETTINGS = {
     "terminal_transfer_cost": "1500", "terminal_win_xp": "250",  # terminals.py (branch offices 2.0)
     "terminal_buildings_on": "0", "terminal_fuel_price": "3000", "terminal_lounge_price": "5000", "terminal_wash_price": "3000", "terminal_sales_price": "15000", "terminal_gate_price": "1000",
     "terminal_building_upkeep": "3",                      # terminal upgrades (buildings.py)
-    "world_events_on": "0", "world_events_often": "normal",              # worldevents.py
+    "world_events_on": "0", "world_events_often": "normal", "world_relief_on": "1",      # worldevents.py, relief.py
     "bigprojects_on": "0",                                               # bigprojects.py
     "tenders_on": "1", "tender_base_rate": "1.8", "tender_penalty": "1500",  # tenders.py
     "shop_on": "1", "mechanic_wage": "900", "shop_parts_price": "20", "shop_bulk1_qty": "50", "shop_bulk1_pct": "10", "shop_bulk2_qty": "100", "shop_bulk2_pct": "15", "shop_bulk3_qty": "250", "shop_bulk3_pct": "20", "mechanic_train_cost": "2500", "mechanic_train_days": "2", "shop_reorder_at": "0", "shop_reorder_qty": "50",  # shop.py
@@ -473,9 +473,10 @@ def init(path):
     fuelcontracts.init()
     perks.init()
     investments.init()
-    from . import bigprojects, cargomarket, crew, industries, rivalshares, supplydeals, supplyruns, worldevents
+    from . import bigprojects, cargomarket, crew, industries, relief, rivalshares, supplydeals, supplyruns, worldevents
     bigprojects.init()
     worldevents.init()
+    relief.init()
     crew.init()
     cargomarket.init()
     industries.init()
