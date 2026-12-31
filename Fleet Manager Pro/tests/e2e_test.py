@@ -13104,6 +13104,9 @@ def main():
     db.set_setting("hos_enabled", "0")
     with app.test_request_context():
         check(_nl.hours_left(boss_id_, "ats") is None, "with the logbook off, Best next load doesn't check your hours")
+    db.set_setting("hos_enabled", "1")
+    empty_ = _nl.hours_left(10 ** 6, "ats")
+    check(empty_ and empty_["left"] == empty_["day"] > 0, "with an empty logbook (just reset), you count as fully rested")
     db.set_setting("hos_enabled", hos_was_)
     db.set_setting("nl_short_km", "1000")
     with app.test_request_context():

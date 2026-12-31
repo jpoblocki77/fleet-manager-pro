@@ -515,7 +515,7 @@ def in_state(uid, game):
 
 def hours_left(uid, game):
     """What the Hours of Service rules leave you to drive now: {left (minutes), day (a full day's driving),
-    label}, or None when the logbook is off or has nothing from you in this game yet."""
+    label}, or None when the logbook is off. An empty logbook (new, or just reset) means fully rested."""
     if db.setting("hos_enabled", "1") != "1":
         return None
     from . import compliance
@@ -524,9 +524,9 @@ def hours_left(uid, game):
     except Exception:  # noqa: BLE001  # the page works without it
         log.exception("next load: reading the Hours of Service clocks failed")
         return None
-    if not c:
-        return None
-    return {"left": max(0, int(c["available"])), "day": compliance.RULESETS[c["rules"]]["drive"], "label": c["rules_label"]}
+    rules = compliance.RULESETS[compliance.ruleset_for(game)]
+    left = c["available"] if c else min(rules["drive"], rules["window"], rules["cycle"])
+    return {"left": max(0, int(left)), "day": rules["drive"], "label": rules["label"]}
 
 
 def fit_hours(rows, hos):
