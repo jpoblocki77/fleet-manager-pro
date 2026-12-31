@@ -5516,7 +5516,9 @@
 "Cargo Market: bought {0} of {1} in {2}, to haul to {3}": [
 "python"
 ],
-"Cargo Market: bought {0} of {1} from {2}": ["linkup.py"],
+"Cargo Market: bought {0} of {1} from {2}": [
+"linkup.py"
+],
 "Cargo Market: bought {0} of {1}, stored in {2}": [
 "python"
 ],
@@ -39572,5 +39574,104 @@
 ],
 "Cargo Market: {0} couldn't sell {1} of {2}": [
 "linkup.py"
+],
+"Pick one of your storages for that cargo.": [
+"bigprojects.py"
+],
+"Saved. {0} comes from your storage in {1} when there's a full trailer of it.": [
+"bigprojects.py"
+],
+"Saved. {0} comes from {1} again.": [
+"bigprojects.py"
+],
+"Saved. These crew drivers haul for the project now: {0}.": [
+"bigprojects.py"
+],
+"Saved. No crew driver takes this project's loads by themselves.": [
+"bigprojects.py"
+],
+"Pick who hauls for this project. Each one takes a waiting load, and the next when it's delivered.": [
+"templates/bigproject.html"
+],
+"They drive in real time, about a load a day. The other loads stay open for your drivers.": [
+"templates/bigproject.html"
+],
+"Cargo from your storage": [
+"templates/bigproject.html"
+],
+"Open Cargo Market": [
+"templates/bigproject.html"
+],
+"The site also buys this cargo from you. It pays {0}% over the city's price, without the market's fee. You get that on top of the project's pay.": [
+"templates/bigproject.html"
+],
+"{0}, loads left: {1}": [
+"templates/bigproject.html"
+],
+"Supplier in {0}": [
+"templates/bigproject.html"
+],
+"Your storage": [
+"templates/bigproject.html"
+],
+"Your storage in {0} ({1})": [
+"templates/bigproject.html"
+],
+"You have no dry storage in another city. Rent some on the Cargo Market.": [
+"templates/bigproject.html"
+],
+"The site takes {0} for it.": [
+"templates/bigproject.html"
+],
+"A full trailer is {0}, and pays about {1} today.": [
+"templates/bigproject.html"
+],
+"Not enough in storage for a full trailer, so the supplier sends the loads for now.": [
+"templates/bigproject.html"
+],
+"From your own storage": [
+"templates/dispatch.html"
+],
+"project": [
+"templates/cargo_market.html"
+],
+"🏗️ Projects:": [
+"templates/map.html"
+],
+"being built": [
+"templates/map.html"
+],
+"Finished projects": [
+"templates/bigprojects.html"
+],
+"Projects: {0}": [
+"templates/bigprojects.html"
+],
+"Loads: {0}": [
+"templates/bigprojects.html"
+],
+"Paid: {0}": [
+"templates/bigprojects.html"
+],
+"Finished early": [
+"templates/bigprojects.html"
+],
+"Finished late": [
+"templates/bigprojects.html"
+],
+"Finished on time": [
+"templates/bigprojects.html"
+],
+"Most loads: {0} ({1})": [
+"templates/bigprojects.html"
+],
+"Finished projects hang on the wall further down, with who brought the most loads. The Fleet Map shows where you're building and where you're done.": [
+"howto.py"
+],
+"Under Crew, pick the crew drivers that haul for a running project. Each takes one load at a time by themselves.": [
+"howto.py"
+],
+"Under Cargo from your storage, sell the site lumber or metal coils you bought on the Cargo Market. With less than a full trailer in storage, the supplier sends the loads as before.": [
+"howto.py"
 ]
 }

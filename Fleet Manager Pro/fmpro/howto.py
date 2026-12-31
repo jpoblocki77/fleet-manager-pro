@@ -599,10 +599,13 @@ GUIDES = {
         "Bids stay open three game days on the Owner's in-game clock. Bigger projects open after you finish smaller ones.",
         "A project you win posts its own loads in Dispatch, one stage after the other. Claim one there, or send it into your game.",
         "10% of the price is paid when you win, and the rest as each stage is finished. Finish a game day early for 5% extra. Late days cost 2% of a stage's pay each, and after ten a rival gets the rest.",
+        "Finished projects hang on the wall further down, with who brought the most loads. The Fleet Map shows where you're building and where you're done.",
     ],
     "bigproject": [
         ("admin", "The suggested price gives the best mix of chance to win and money kept. Safer wins more often for less, and Higher pays more but wins less often."),
         ("admin", "Press the button under a price to bid it, or type your own. You can change or withdraw it until bidding closes."),
+        ("admin", "Under Crew, pick the crew drivers that haul for a running project. Each takes one load at a time by themselves."),
+        ("admin", "Under Cargo from your storage, sell the site lumber or metal coils you bought on the Cargo Market. With less than a full trailer in storage, the supplier sends the loads as before."),
         ("admin", "The costs are your own: what you paid for fuel and repairs, your tolls, and your drivers' pay. Change how much you drive back empty to see what it does to the price."),
     ],
     "crew": [

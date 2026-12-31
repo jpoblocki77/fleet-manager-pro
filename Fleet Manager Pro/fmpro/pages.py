@@ -369,7 +369,9 @@ def live_map():
     except Exception:
         logging.getLogger("fmpro").exception("terminal map pins")
         pins = []
-    return render_template("map.html", drivers=users_list(), game=game, scope=scope, plan=plan,
+    from . import bigprojects
+    sites, site_pins = bigprojects.on_map(game)
+    return render_template("map.html", projects=sites, site_pins=site_pins, drivers=users_list(), game=game, scope=scope, plan=plan,
                            plan_fuel=_plan_fuel(game, plan), unit=_units()[0], terminal_pins=pins)
 
 

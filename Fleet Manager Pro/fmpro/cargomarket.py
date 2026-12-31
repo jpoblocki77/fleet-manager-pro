@@ -180,7 +180,7 @@ def init():
             if col not in have:
                 c.execute(f"ALTER TABLE cargo_storage ADD COLUMN {col} {decl}")
     have = {r[1] for r in c.execute("PRAGMA table_info(cargo_orders)")}
-    for col in ("from_place", "run_id"):                 # out of the company's own storage, and the supply run it's for (supplyruns.py)
+    for col in ("from_place", "run_id", "project_line"):       # out of the company's own storage, the supply run (supplyruns.py) or the project's line (bigprojects.py) it's for
         if col not in have:
             c.execute(f"ALTER TABLE cargo_orders ADD COLUMN {col} INTEGER NOT NULL DEFAULT 0")
     c.execute("INSERT OR IGNORE INTO cargo_market(id, seed) VALUES (1, ?)", (secrets.token_hex(8),))
@@ -527,7 +527,7 @@ def send(uid, lot_id, tons, city, slack=0.0):
 
 def move(uid, src, dst, good, tons, run_id=0, deal=None):
     """Haul so many tons out of one storage of the company's into another one, the oldest first: one order, one trailer.
-    deal: {id, city_id, city, region, company} of the customer it goes to instead (supplydeals.py), so it's a sale. Called under the lock, with that much there and room for it. Returns the order's id."""
+    deal: {id, city_id, city, region, company} of the customer it goes to instead (supplydeals.py; line: a project's, bigprojects.py), so it's a sale. Called under the lock, with that much there and room for it. Returns the order's id."""
     c, left, paid, since, warned = db.conn(), tons, 0.0, time.time(), 1
     with c:
         for r in c.execute("SELECT * FROM cargo_lots WHERE place=? AND good=? ORDER BY since, id", (src["id"], good)).fetchall():
@@ -540,8 +540,8 @@ def move(uid, src, dst, good, tons, run_id=0, deal=None):
             else:
                 c.execute("UPDATE cargo_lots SET tons=ROUND(tons-?, 6) WHERE id=?", (take, r["id"]))
         n = round(tons - left, 6)
-        oid = c.execute("INSERT INTO cargo_orders(good, tons, price, since, game, city_id, city, region, company, place, warned, user_id, created_at, from_place, run_id, sale, deal_id, to_id, to_city, to_region, to_company) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                        (good, n, paid / n, since, src["game"], src["city_id"], src["city"], src["region"], src[KEEPER[GOODS[good]["kind"]]], src["id"] if deal else dst["id"], warned, uid, time.time(), 0 if deal else src["id"], run_id,
+        oid = c.execute("INSERT INTO cargo_orders(good, tons, price, since, game, city_id, city, region, company, place, warned, user_id, created_at, from_place, run_id, project_line, sale, deal_id, to_id, to_city, to_region, to_company) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (good, n, paid / n, since, src["game"], src["city_id"], src["city"], src["region"], src[KEEPER[GOODS[good]["kind"]]], src["id"] if deal else dst["id"], warned, uid, time.time(), 0 if deal else src["id"], run_id, (deal or {}).get("line", 0),
                          *((1, deal["id"], deal["city_id"], deal["city"], deal["region"], deal["company"]) if deal else (0, 0, "", "", "", "")))).lastrowid
     make_loads(uid, oid)
     return oid
@@ -566,7 +566,7 @@ def _order_loads(oid):
 
 def _missing(o, loads):
     """How many more loads the order needs."""
-    if o["run_id"] or o["deal_id"]:                      # a supply run's or deal's order is one trailer
+    if o["run_id"] or o["deal_id"] or o["project_line"]:       # a supply run's, deal's or project's order is one trailer
         return 0 if loads else 1
     each = trailer_tons(o["good"], o["game"])
     left = o["tons"] - sum(x["moving"] or each for x in loads)
@@ -580,15 +580,23 @@ def _post(o, n, uid):
     why = f"The company's own cargo, for a supply deal in {to[0]}." if o["deal_id"] else f"The company's own cargo, sold in {to[0]} when it's delivered." if o["sale"] else "The company's own cargo, for its storage."
     cid = GAME_CARGO[o["good"]][o["game"]][0]
     name = next((c["name"] for c in _lists().get(o["game"], []) if c["id"] == cid), g["name"])
-    note = f" The game has no {g['name'].lower()}, so in the game it's {name.lower()}." if (o["good"], o["game"]) in STAND_IN else ""
+    title = f"Our {g['name'].lower()} to {to[0]}"
+    site = None
+    if o["project_line"]:                                # a project's load: the cargo the site asked for, to the company that takes it in
+        from . import bigprojects
+        site = bigprojects.own_load(o["project_line"])
+        title, why, name, cid, to = site["title"], site["notes"], site["cargo"], site["cargo_id"], (to[0], to[1], site["to_company"])
+    note = "" if site else f" The game has no {g['name'].lower()}, so in the game it's {name.lower()}." if (o["good"], o["game"]) in STAND_IN else ""
     now, c = time.time(), db.conn()
     with c:
         for _ in range(n):
             k = c.execute("INSERT INTO contracts(title, game, source_city, source_city_id, source_company, destination_city, destination_city_id, destination_company, cargo, cargo_id, "
                           "bonus, notes, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,0,?,?,?)",
-                          (f"Our {g['name'].lower()} to {to[0]}", o["game"], o["city"], o["city_id"], o["company"], *to, name, cid,
+                          (title, o["game"], o["city"], o["city_id"], o["company"], *to, name, cid,
                            why + note, uid, now)).lastrowid
             c.execute("INSERT INTO cargo_loads(contract_id, order_id) VALUES (?,?)", (k, o["id"]))
+            if site:
+                c.execute("INSERT INTO big_project_loads(contract_id, project_id, line_id, own) VALUES (?,?,?,1)", (k, site["project_id"], o["project_line"]))
 
 
 def make_loads(uid, oid):
@@ -643,7 +651,7 @@ def _arrive(o, job, s):
     good = round(n - bad, 6)
     if o["sale"]:
         _sold(o, good, job, s, bad, lost)
-        if o["deal_id"] and o["tons"] >= CRUMB:          # as below: the next load takes the rest
+        if (o["deal_id"] or o["project_line"]) and o["tons"] >= CRUMB:          # as below: the next load takes the rest
             _put_back(o)
         return
     c = db.conn()
@@ -663,10 +671,20 @@ def _damaged(o, bad, lost):
     return f" {_wt(bad, o['game'])} arrived damaged{f': {_cur(lost)} lost' if lost else ''}." if bad else ""
 
 
+def _sells_at(o, s):
+    """What a ton of a sale brings where it goes: the city's price today, or what a project's site there pays."""
+    if o["project_line"]:
+        from . import bigprojects
+        p = bigprojects.site_price(o, s)
+        if p:
+            return p
+    return sale_price(o["good"], age(o), f"{o['game']}:{o['to_id']}", s)
+
+
 def _sold(o, n, job, s, bad, lost):
     """n tons of a sale arrived in good shape: they bring that city's price today."""
     name, now, c = GOODS[o["good"]]["name"].lower(), time.time(), db.conn()
-    p = sale_price(o["good"], age(o), f"{o['game']}:{o['to_id']}", s)
+    p = _sells_at(o, s)
     from . import supplydeals
     deal, want = supplydeals.takes(o)
     want = min(n, want)                                  # at the deal's price; more than that, or a deal that's over, at the city's
@@ -948,7 +966,7 @@ def orders(s):
     out, at = [], {p["id"]: p["city"] for p in places()}
     for o in db.q("SELECT * FROM cargo_orders ORDER BY id"):
         g, old, loads = GOODS[o["good"]], age(o), _order_loads(o["id"])
-        out.append(dict(o, g=g, to=o["to_city"] if o["sale"] else at.get(o["place"], ""), sells=round(sale_price(o["good"], age(o), f"{o['game']}:{o['to_id']}", s) * o["tons"], 2) if o["sale"] else None, loads=loads, moving=any(x["moving"] is not None for x in loads), needs=_missing(o, loads),
+        out.append(dict(o, g=g, to=o["to_city"] if o["sale"] else at.get(o["place"], ""), sells=round(_sells_at(o, s) * o["tons"], 2) if o["sale"] else None, loads=loads, moving=any(x["moving"] is not None for x in loads), needs=_missing(o, loads),
                         back=round(back_price(o, s) * o["tons"], 2), **_keeps(o, g, old)))
     return out
 

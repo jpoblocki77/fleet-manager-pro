@@ -18,6 +18,7 @@
            <i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#e23552;border:1.5px solid #fff"></i> Visited (exact)</div>
       <div class="small" id="fuel-legend" style="display:none;margin-top:4px"><span style="background:hsl(125,62%,36%);color:#fff;border-radius:8px;padding:0 6px">cheap</span> → <span style="background:hsl(0,62%,36%);color:#fff;border-radius:8px;padding:0 6px">dear</span> diesel per <span id="fuel-unit">litre</span>, the game's own prices</div>
       {% if terminal_pins %}<div class="small" id="terminal-legend" style="margin-top:4px">🏢 Terminals: <span style="color:#2fb67c">●</span> in profit this month <span style="color:#e23552">●</span> at a loss, bigger = more trucks · <a href="/terminals">Open Terminals</a></div>{% endif %}
+      <div class="small" id="site-legend" style="margin-top:4px"{{ '' if site_pins else ' hidden' }}>🏗️ Projects: <span style="color:#e0a23a">●</span> being built <span style="color:#2fb67c">●</span> finished</div>
       <div class="small" style="color:#93a7c6;margin-top:6px" id="map-note"></div>
     </div>
   </div>
@@ -32,6 +33,7 @@
     <div class="card"><div class="card-head"><h2>On the road</h2><span class="right badge" id="count">0</span></div><div id="list" class="stack"></div></div>
     <div class="card" id="crew-card" hidden><div class="card-head"><h2>Crew</h2><span class="right badge" id="crew-count">0</span></div><div id="crew-list" class="stack"></div>
       <p class="small muted" style="margin:8px 0 0">Computer-run drivers, in blue. They're drawn on the straight line between their cities, not on the road. <a href="/crew">Open Crew</a></p></div>
+    <div class="card" id="map-projects"{{ '' if projects else ' hidden' }}><div class="card-head"><h2>Big Projects</h2><a class="right small" href="/projects">All projects</a></div><div id="map-project-list" class="stack">{% include "_map_projects.html" %}</div></div>
     <div class="card"><h2>Map knowledge</h2><dl class="kv small"><dt>Road driven</dt><dd id="k-roads">—</dd><dt>Places visited</dt><dd id="k-places">—</dd></dl>
       <p class="small muted">Roads and exact city positions are learned as your drivers drive: the map fills in the more you haul.</p></div>
     <div class="card" id="explored"><div class="card-head"><h2>Explored</h2>
@@ -68,6 +70,18 @@ function terminalPins() {      // branch offices: a pin per terminal, sized by i
   return TERMINALS.map(t => { const p = byName.get(t.city.toLowerCase()); return p && { points: [{ x: p[0], z: p[1] }],
     labels: [{ x: p[0], z: p[1], r: Math.min(12, 5 + t.trucks), color: t.colour,
                text: "🏢 " + t.name + " · " + t.trucks + " truck" + (t.trucks === 1 ? "" : "s") + (t.net === null ? "" : " · " + FMP.money(t.net)) }] }; }).filter(Boolean);
+}
+let sitePins = {{ site_pins|tojson }};
+function siteTrails() {        // Big Projects: a pin per site, with the loads delivered so far
+  return sitePins.map(p => ({ points: [p], labels: [p] }));
+}
+function siteTick() {
+  FMP.get("/projects/map?game=" + GAME).then(d => {
+    sitePins = d.pins;
+    document.getElementById("map-project-list").innerHTML = d.html;
+    document.getElementById("map-projects").hidden = !d.html.trim();
+    document.getElementById("site-legend").hidden = !sitePins.length;
+  }).catch(() => {});
 }
 let crewNow = [];
 function crewTrails() {        // the way each crew truck still has to go
@@ -126,7 +140,7 @@ function tick() {
     const trails = d.drivers.map(x => ({ color: x.user.color, points: x.trail.concat([{ x: x.x, z: x.z }]) }));
     const markers = d.drivers.map(x => ({ id: x.user.id, x: x.x, z: x.z, heading: x.heading, color: x.user.color, label: x.user.display_name }))
       .concat(crewNow.filter(c => c.way).map(c => ({ id: c.id, x: c.x, z: c.z, heading: c.heading, color: "#4d8fe0", label: c.name })));
-    map.set(trails.concat(crewTrails(), planTrails(), terminalPins()), markers);
+    map.set(trails.concat(crewTrails(), planTrails(), terminalPins(), siteTrails()), markers);
     document.getElementById("count").textContent = d.drivers.length;
     document.getElementById("list").innerHTML = d.drivers.length ? d.drivers.map(x => `
       <div style="cursor:pointer" onclick="map.focus(${x.user.id})"><div class="who"><span class="avatar sm" style="background:${FMP.esc(x.user.color)}">${FMP.esc(x.user.display_name[0])}</span><b>${FMP.esc(x.user.display_name)}</b>
@@ -154,5 +168,6 @@ learned(); setInterval(learned, 30000);
 tick(); setInterval(tick, 2000);
 crewTick(); setInterval(crewTick, 30000);
 setInterval(tankTick, 30000);
+setInterval(siteTick, 60000);
 </script>
 {% endblock %}

@@ -17,6 +17,12 @@
   loses LATE_COST of its pay for each late day begun. LATE_MOST days late, a rival takes over what's left; what was paid
   stays. Each part is one row in big_project_pays, booked with its ledger lines, so it's never paid twice.
   While Big Projects is off, the deadline waits too.
+* Crew drivers can haul for a project (set_crew()): whoever is picked and has no load given to them takes a waiting one,
+  one at a time (_give_crew()). The rest stay open to everyone.
+* The site takes some cargo (OWN) from the company's own storage too (set_own()). Such a load is an order of the Cargo
+  Market (cargomarket.move, cargo_orders.project_line), and the site pays SITE_PLUS over the city's price for the cargo.
+  With less than a full trailer of it in storage, the supplier the project came with sends the load as usual.
+* The Fleet Map shows the sites (map_view()), and the projects page has a wall of the finished ones (wall()).
 """
 import logging
 import math
@@ -55,7 +61,10 @@ CREATE INDEX IF NOT EXISTS big_project_loads_p ON big_project_loads(project_id);
 # added with the loads. stage: the one being worked on. start_min, end_min: on the market's clock
 COLUMNS = (("big_projects", "stage", "INTEGER NOT NULL DEFAULT 0"), ("big_projects", "at_once", "INTEGER NOT NULL DEFAULT 3"), ("big_projects", "start_min", "REAL"),
            ("big_projects", "end_min", "REAL"), ("big_project_lines", "done", "INTEGER NOT NULL DEFAULT 0"),
-           ("big_projects", "warned", "INTEGER NOT NULL DEFAULT 0"))
+           ("big_projects", "warned", "INTEGER NOT NULL DEFAULT 0"),
+           # crew: the crew drivers that haul for it ("3,8"), crew_by: who picked them. own_from: the city of the storage a line comes from; own: a load out of it
+           ("big_projects", "crew", "TEXT NOT NULL DEFAULT ''"), ("big_projects", "crew_by", "INTEGER"), ("big_project_lines", "own_from", "TEXT NOT NULL DEFAULT ''"),
+           ("big_project_loads", "own", "INTEGER NOT NULL DEFAULT 0"))
 AT_ONCE = 10                                              # the most loads waiting in Dispatch for one project
 US = "us"
 OFFERS, OPEN_DAYS, MAX_ACTIVE, NEEDS = 3, 3, 2, 2         # projects up for bids, game days bids stay open, ours at once
@@ -88,6 +97,9 @@ CARGO = {
     "power": {"ats": "generator_c", "ets2": "diesel_gen"}, "digger": {"ats": "excavator", "ets2": "excavator"},
     "loader": {"ats": "digger500", "ets2": "digger500"}, "tower": {"ats": "windml_tube", "ets2": "windml_tube"}, "nacelle": {"ats": "windml_eng", "ets2": "windml_eng"},
 }
+OWN = {(game, CARGO[need][game]): good for need, good in (("lumber", "lumber"), ("steel", "steel")) for game in ("ats", "ets2")}      # cargo of a line -> what the Cargo Market calls it
+SITE_PLUS = .05                                           # what a site pays for it over the city's price, and there's no market fee
+WALL = 60                                                 # finished projects on the wall
 # kind -> (size, icon, name, ((stage, what it needs), ...))
 KINDS = {
     "warehouse": (1, "🏬", "Warehouse", (("Groundwork", ("digger", "gravel", "cement")), ("Building", ("steel", "panels")))),
@@ -404,7 +416,7 @@ def _loads(pid):
     """A project's loads that aren't counted yet, each with now: "waiting" (nobody has it), "claimed", "moving", "review" (delivered,
     a manager has to approve it), "done" (delivered, to be counted) or "off" (cancelled, lost or rejected)."""
     from . import crewloads
-    rows = db.q("""SELECT l.*, c.status, c.job_id, c.assigned_user_id, c.crew_id, c.cargo, c.source_city, j.status job, t.id trip, COALESCE(u.display_name, k.name) who
+    rows = db.q("""SELECT l.*, c.status, c.job_id, c.assigned_user_id, c.crew_id, c.cargo, c.source_city, c.game_slot, j.status job, t.id trip, COALESCE(u.display_name, k.name) who
                    FROM big_project_loads l JOIN contracts c ON c.id=l.contract_id LEFT JOIN jobs j ON j.id=c.job_id LEFT JOIN users u ON u.id=c.assigned_user_id
                    LEFT JOIN crew k ON k.id=c.crew_id LEFT JOIN crew_trips t ON t.contract_id=c.id AND t.status='going'
                    WHERE l.project_id=? AND l.done=0 ORDER BY l.contract_id""", (pid,))
@@ -427,7 +439,11 @@ def begun(pid):
 
 
 def _drop(x):
-    """Take back a load nobody is driving."""
+    """Take back a load nobody is driving. The company's own cargo goes back into storage."""
+    o = _own_order(x["contract_id"])
+    if o:
+        cm._put_back(o)                                    # calls the contract off too, and tells its driver
+        return
     db.ex("UPDATE contracts SET status='cancelled' WHERE id=? AND status IN ('open','assigned')", (x["contract_id"],))
     if x["assigned_user_id"] and x["status"] == "assigned":
         db.notify(x["assigned_user_id"], f"Contract #{x['contract_id']} isn't needed any more: the cargo is all taken care of.", "/dispatch", "info")
@@ -482,20 +498,148 @@ def _settle(p, lines, stage, minute):
     return [x for x in (_pay(p, f"stage{i}", each[i], f"Project stage {i + 1} of {n}: {title(p)}", late) for i in range(min(stage, n))) if x]
 
 
+# ------------------------------------------------------------------------------------------------ the company's own cargo
+def _own_order(cid):
+    return db.one("SELECT o.* FROM cargo_loads l JOIN cargo_orders o ON o.id=l.order_id WHERE l.contract_id=? AND o.project_line!=0", (cid,))
+
+
+def own_sources(p, x):
+    """The company's storage a line's cargo could come from: [{city_id, city, have}], the fullest first. Empty when it isn't cargo it can keep."""
+    from . import supplydeals
+    good = OWN.get((p["game"], x["cargo_id"]))
+    return supplydeals.sources({"good": good, "game": p["game"], "city_id": p["city_id"]}) if good else []
+
+
+def _own_next(p, x):
+    """(the storage the next load of a line comes from, its tons), or (None, 0) when the supplier sends it."""
+    from . import supplyruns
+    good, src = OWN.get((p["game"], x["cargo_id"])), supplyruns._at(p["game"], x["own_from"]) if x["own_from"] else None
+    if not good or not src:
+        return None, 0
+    n = min(cm.trailer_tons(good, p["game"]), cm.room(src, cm.GOODS[good]["kind"]))
+    return (src, n) if n > cm.CRUMB and supplyruns._stock(src["id"], good) >= n - cm.CRUMB else (None, 0)
+
+
+def own_load(line_id):
+    """What a contract for a line's own cargo says (cargomarket._post)."""
+    x = db.one("SELECT * FROM big_project_lines WHERE id=?", (line_id,))
+    p = db.one("SELECT * FROM big_projects WHERE id=?", (x["project_id"],))
+    return {"project_id": p["id"], "title": title(p), "notes": _stage_note(p, x), "cargo": x["cargo"], "cargo_id": x["cargo_id"], "to_company": x["to_company"]}
+
+
+def site_price(o, s):
+    """What a ton of an order brings at its site today, or None when the project is over."""
+    if not db.val("SELECT 1 FROM big_project_lines x JOIN big_projects p ON p.id=x.project_id WHERE x.id=? AND p.status='won'", (o["project_line"],)):
+        return None
+    return round(cm.city_price(o["good"], f"{o['game']}:{o['to_id']}", s) * cm.quality(o["good"], cm.age(o)) * (1 + SITE_PLUS), 2)
+
+
+def _tidy_own():
+    """Own cargo whose load was cancelled, or closed without a delivery, goes back into storage. One on the road, or delivered
+    but not sold yet (cargomarket._follow does that), stays."""
+    for o in db.q("SELECT * FROM cargo_orders WHERE project_line!=0"):
+        if not db.val("""SELECT 1 FROM cargo_loads l JOIN contracts c ON c.id=l.contract_id LEFT JOIN jobs j ON j.id=c.job_id LEFT JOIN crew_trips t ON t.contract_id=c.id AND t.status='going'
+                         WHERE l.order_id=? AND (c.status IN ('open','assigned') OR j.status='in_progress' OR t.id IS NOT NULL OR (c.status='completed' AND l.state='open'))""", (o["id"],)):
+            cm._put_back(o)
+
+
+def set_own(pid, line_id, city_id, uid):
+    """Where a line's cargo comes from: the company's storage in a city, or "" for the supplier. Returns (ok, message)."""
+    with bank.lock:
+        p = db.one("SELECT * FROM big_projects WHERE id=? AND status='won'", (pid,))
+        x = db.one("SELECT * FROM big_project_lines WHERE id=? AND project_id=?", (line_id, pid))
+        if not p or not x:
+            return False, "That project isn't running."
+        at = next((s for s in own_sources(p, x) if s["city_id"] == city_id), None)
+        if city_id and not at:
+            return False, "Pick one of your storages for that cargo."
+        db.update("big_project_lines", line_id, own_from=city_id)
+        for load in _loads(pid):
+            if load["line_id"] == line_id and load["now"] == "waiting" and not load["game_slot"]:
+                _drop(load)                                # posted again from the new place
+        _work_one(pid, on())
+    db.audit(uid, "project cargo", f"#{pid}: {x['cargo']} from {at['city'] if at else x['from_city']}")
+    return True, f"Saved. {x['cargo']} comes from your storage in {at['city']} when there's a full trailer of it." if at else f"Saved. {x['cargo']} comes from {x['from_city']} again."
+
+
+# ------------------------------------------------------------------------------------------------ the crew
+def crew_ids(p):
+    return [int(v) for v in (p["crew"] or "").split(",") if v.isdecimal()]
+
+
+def crew_choices(p):
+    """The crew drivers with a truck in the project's game: [{id, name, on}]."""
+    from . import crewloads
+    has = set(crew_ids(p))
+    return [{"id": d["id"], "name": d["name"], "on": d["id"] in has} for d in crewloads.choices() if d["game"] == p["game"]]
+
+
+def _give_crew(p):
+    """Waiting loads for the picked crew drivers who have none given to them. Returns how many were given."""
+    from . import crewloads, crewtrips
+    given, picked = 0, set(crew_ids(p))
+    if not picked:
+        return 0
+    waits = [x["contract_id"] for x in _loads(p["id"]) if x["now"] == "waiting" and not x["game_slot"]]      # not one somebody has in their game
+    for d in crewloads.choices():
+        if not waits:
+            break
+        if d["id"] not in picked or d["game"] != p["game"] or db.val("SELECT 1 FROM contracts WHERE crew_id=? AND status='assigned'", (d["id"],)):
+            continue
+        if crewtrips._blocked(db.val("SELECT truck_id FROM crew WHERE id=?", (d["id"],)))[1] in ("home", "truck", "shop"):
+            continue
+        for cid in waits:
+            if crewloads.give(cid, d["id"], p["crew_by"])[0]:
+                waits.remove(cid)
+                given += 1
+                break
+    return given
+
+
+def set_crew(pid, ids, uid):
+    """The crew drivers that haul for a project. Returns (ok, message)."""
+    from . import crewloads
+    with bank.lock:
+        p = db.one("SELECT * FROM big_projects WHERE id=? AND status='won'", (pid,))
+        if not p:
+            return False, "That project isn't running."
+        can = {d["id"]: d["name"] for d in crew_choices(p)}
+        ids = [i for i in can if i in ids]
+        gone = set(crew_ids(p)) - set(ids)
+        db.update("big_projects", pid, crew=",".join(map(str, ids)), crew_by=uid)
+        for x in _loads(pid):
+            if x["now"] == "claimed" and x["crew_id"] in gone:
+                crewloads.release(x["contract_id"])
+        _work_one(pid, on())
+    db.audit(uid, "project crew", f"#{pid}: {', '.join(can[i] for i in ids) or 'nobody'}")
+    return True, f"Saved. These crew drivers haul for the project now: {', '.join(can[i] for i in ids)}." if ids else "Saved. No crew driver takes this project's loads by themselves."
+
+
+# ------------------------------------------------------------------------------------------------ posting
+def _stage_note(p, x):
+    stages = KINDS[p["kind"]][3]
+    return f"Stage {x['stage'] + 1} of {len(stages)}: {stages[x['stage']][0]}"
+
+
 def _post_load(p, x):
-    """One load of a line, as a contract in Dispatch."""
-    stages, c = KINDS[p["kind"]][3], db.conn()
+    """One load of a line, as a contract in Dispatch: out of the company's own storage when that's picked and has a trailer of it."""
+    src, tons = _own_next(p, x)
+    if src:
+        cm.move(None, src, None, OWN[(p["game"], x["cargo_id"])], tons, deal={"id": 0, "line": x["id"], "city_id": p["city_id"], "city": p["city"], "region": p["region"], "company": x["to_company"]})
+        return
+    c = db.conn()
     with c:
         k = c.execute("INSERT INTO contracts(title, game, source_city, source_city_id, source_company, destination_city, destination_city_id, destination_company, cargo, cargo_id, bonus, notes, created_at) "
                       "VALUES (?,?,?,?,?,?,?,?,?,?,0,?,?)",
                       (title(p), p["game"], x["from_city"], x["from_city_id"], x["from_company"], p["city"], p["city_id"], x["to_company"], x["cargo"], x["cargo_id"],
-                       f"Stage {x['stage'] + 1} of {len(stages)}: {stages[x['stage']][0]}", time.time())).lastrowid
+                       _stage_note(p, x), time.time())).lastrowid
         c.execute("INSERT INTO big_project_loads(contract_id, project_id, line_id) VALUES (?,?,?)", (k, p["id"], x["id"]))
 
 
 def work():
     """See what became of every won project's loads, move on to the next stage, and post what's due. Called under the lock."""
     db.ex("DELETE FROM big_project_loads WHERE contract_id NOT IN (SELECT id FROM contracts)")      # all data cleared: their numbers are used again
+    _tidy_own()
     minute, seen = cm.state()["minute"], db.setting_f("bigprojects_clock", -1)
     if not on() and 0 <= seen < minute:                        # off: no loads are posted, so the deadline waits
         db.ex("UPDATE big_projects SET start_min=start_min+? WHERE status='won'", (minute - seen,))
@@ -515,6 +659,9 @@ def _work_one(pid, posting):
         db.update("big_projects", pid, start_min=p["start_min"])
     c, loads = db.conn(), _loads(pid)
     for x in loads:
+        if x["own"] and x["now"] in ("waiting", "claimed") and not _own_order(x["contract_id"]):
+            _drop(x)                                           # opened again after its cargo went back into storage
+            x["now"] = "off"
         if x["now"] == "done":
             with c:
                 if c.execute("UPDATE big_project_loads SET done=1 WHERE contract_id=? AND done=0", (x["contract_id"],)).rowcount:
@@ -545,6 +692,14 @@ def _work_one(pid, posting):
     if not posting:
         return
     here = [x for x in lines if x["stage"] == stage]
+    _post_due(p, here)
+    if _give_crew(p):
+        _post_due(p, here)                                     # what the crew took makes room for the next ones
+
+
+def _post_due(p, here):
+    """Post loads of the current stage until so many wait as the project should have."""
+    out = [x for x in _loads(p["id"]) if x["now"] in ("waiting", "claimed", "moving", "review")]
     n = {x["id"]: sum(o["line_id"] == x["id"] for o in out) for x in here}
     for _ in range(p["at_once"] - sum(o["now"] == "waiting" for o in out)):
         due = [x for x in here if x["done"] + n[x["id"]] < x["loads"]]
@@ -705,6 +860,55 @@ def review(p, lines=None, c=None, empty=EMPTY, keep=0.0):
             "low": min(usuals, default=0) * (1 - 1.5 * SPREAD), "high": max(usuals, default=0) * (1 + 1.5 * SPREAD), "empty": empty, "keep": keep}
 
 
+# ------------------------------------------------------------------------------------------------ the wall, and the map
+def wall():
+    """The finished projects, the last one first, each with who brought most of its loads: [{..., early, late, top, top_n}]."""
+    gw, ga = game_sql("p.game")
+    rows = db.q("SELECT p.*, (SELECT 1 FROM big_project_pays y WHERE y.project_id=p.id AND y.part='early') early FROM big_projects p WHERE p.status='done'" + gw + " ORDER BY p.end_min DESC, p.id DESC LIMIT ?", (*ga, WALL))  # nosec B608  # game_sql() is a fixed fragment
+    top = {}
+    for r in db.q("""SELECT l.project_id, COALESCE(u.display_name, k.name) who, COUNT(*) n FROM big_project_loads l JOIN contracts c ON c.id=l.contract_id LEFT JOIN jobs j ON j.id=c.job_id
+                     LEFT JOIN users u ON u.id=j.user_id LEFT JOIN crew k ON k.id=c.crew_id AND c.job_id IS NULL WHERE l.done=1 AND COALESCE(u.id, k.id) IS NOT NULL
+                     GROUP BY l.project_id, u.id, k.id ORDER BY n DESC, who"""):
+        top.setdefault(r["project_id"], r)
+    when = {r["project_id"]: r["at"] for r in db.q("SELECT project_id, MAX(created_at) at FROM big_project_pays GROUP BY project_id")}
+    minute = cm.state()["minute"]
+    for p in rows:
+        _dress(p, minute)
+        p.update(early=bool(p["early"]), late=p["to_go"] < 0, ended=when.get(p["id"]), top=(top.get(p["id"]) or {}).get("who"), top_n=(top.get(p["id"]) or {}).get("n", 0))
+    return rows
+
+
+def on_map(game):
+    """The sites for the Fleet Map of one game: (running projects, [pins]). A pin: {x, z, text, r, color}."""
+    from . import cargoroutes
+    from .i18n import tr
+    try:
+        xy = cargoroutes._table(game).xy
+    except Exception:  # noqa: BLE001  # no map of that game
+        log.debug("big projects: no map", exc_info=True)
+        return [], []
+    minute, pins, running_ = cm.state()["minute"], [], []
+    for p in db.q("SELECT * FROM big_projects WHERE game=? AND status IN ('won','done') ORDER BY status, id DESC LIMIT ?", (game, WALL)):
+        at = xy.get(p["city_id"])
+        _dress(p, minute)
+        if p["status"] == "won":
+            running_.append(p)
+        if at:
+            name = f"{p['icon']} {tr(p['name'])}"
+            pins.append({"x": round(at[0]), "z": round(at[1]), **({"text": f"{name} · {p['got']}/{p['loads']}", "r": 9, "color": "#e0a23a"} if p["status"] == "won" else {"text": p["icon"], "r": 4, "color": "#2fb67c"})})
+    return running_, pins
+
+
+@bp.route("/projects/map")
+@login_required
+def map_view():
+    """The Fleet Map's sites, again (every minute while the page is open): {html, pins}."""
+    from .auth import game_scope
+    game = game_scope() or (request.args.get("game") if request.args.get("game") in ("ats", "ets2") else db.setting("default_game", "ats"))
+    rows, pins = on_map(game)
+    return {"html": render_template("_map_projects.html", projects=rows), "pins": pins}
+
+
 # ------------------------------------------------------------------------------------------------ pages
 def _dress(p, minute):
     size, icon, name, stages = KINDS[p["kind"]]
@@ -750,8 +954,8 @@ def page():
         order = {"good": 0, "careful": 1, "leave": 2}
         # best first: what the suggested price adds, times how likely it wins
         offers.sort(key=lambda p: (order[p["r"]["verdict"]], -((p["r"]["pick"]["amount"] - p["r"]["need"]) * p["r"]["pick"]["chance"] if p["r"]["pick"] else 0)))
-    next_ = next((s for s in (2, 3) if s not in sizes()), None)
-    return render_template("bigprojects.html", on=on(), offers=offers, won=[p for p in rows if p["status"] == "won"], past=[p for p in rows if p["status"] in ("lost", "missed", "returned", "done", "failed")][:20],
+    next_, done = next((s for s in (2, 3) if s not in sizes()), None), wall()
+    return render_template("bigprojects.html", on=on(), offers=offers, won=[p for p in rows if p["status"] == "won"], past=[p for p in rows if p["status"] in ("lost", "missed", "returned", "failed")][:20], wall=done, wall_loads=sum(p["loads"] for p in done), wall_paid=sum(p["paid"] for p in done),
                            next_size=SIZES[next_][0] if next_ else "", left=NEEDS - finished(next_ - 1) if next_ else 0,
                            OPEN_DAYS=OPEN_DAYS, MAX_ACTIVE=MAX_ACTIVE)
 
@@ -779,8 +983,20 @@ def project(pid):
     is_open = p["status"] == "open" and p["left"] > 0
     r = review(p, lines, empty=_num("empty", 0, 100, EMPTY), keep=_num("keep", 0, 1e9, 0)) if can("admin") and is_open else None
     running_ = p["status"] == "won"
-    return render_template("bigproject.html", loads=[x for x in _loads(pid) if x["now"] != "off"] if running_ else [], begun=running_ and begun(pid), AT_ONCE=AT_ONCE, LATE_MOST=LATE_MOST, p=p, lines=lines, r=r, on=on(), is_open=is_open, unit=unit, per=per, who=rivals_on(p), full=won() >= MAX_ACTIVE, MAX_ACTIVE=MAX_ACTIVE,
+    own = _own_rows(p, lines) if running_ and can("admin") else []
+    return render_template("bigproject.html", own=own, wt=cm._wt, SITE_PLUS=SITE_PLUS, crew=crew_choices(p) if running_ and can("admin") else [], loads=[x for x in _loads(pid) if x["now"] != "off"] if running_ else [], begun=running_ and begun(pid), AT_ONCE=AT_ONCE, LATE_MOST=LATE_MOST, p=p, lines=lines, r=r, on=on(), is_open=is_open, unit=unit, per=per, who=rivals_on(p), full=won() >= MAX_ACTIVE, MAX_ACTIVE=MAX_ACTIVE,
                            bids=db.q("SELECT * FROM big_project_bids WHERE project_id=? AND amount IS NOT NULL ORDER BY amount", (pid,)) if p["status"] != "open" else [], US=US)
+
+
+def _own_rows(p, lines):
+    """The lines of a running project the site takes from the company's storage too, with what it pays now."""
+    s, out = cm.state(), []
+    for x in lines:
+        good = OWN.get((p["game"], x["cargo_id"]))
+        if good and x["done"] < x["loads"]:
+            out.append(dict(x, good=cm.GOODS[good]["name"], sources=own_sources(p, x), full=cm.trailer_tons(good, p["game"]), now=bool(_own_next(p, x)[0]),
+                            price=round(cm.city_price(good, f"{p['game']}:{p['city_id']}", s) * (1 + SITE_PLUS), 2)))
+    return out
 
 
 def _done(pid, ok, msg):
@@ -788,7 +1004,7 @@ def _done(pid, ok, msg):
     return redirect(url_for("bigprojects.project", pid=pid))
 
 
-@bp.route("/projects/<int:pid>/<any(bid, withdraw, back, loads):what>", methods=["POST"])
+@bp.route("/projects/<int:pid>/<any(bid, withdraw, back, loads, crew, own):what>", methods=["POST"])
 @login_required(role="admin")
 def act(pid, what):
     if not db.val("SELECT 1 FROM big_projects WHERE id=?", (pid,)):
@@ -799,4 +1015,9 @@ def act(pid, what):
     if what == "loads":
         n = request.form.get("at_once", "")
         return _done(pid, *set_at_once(pid, int(n) if n.isdecimal() and len(n) < 3 else abort(400), me))
+    if what == "crew":
+        return _done(pid, *set_crew(pid, {int(v) for v in request.form.getlist("crew") if v.isdecimal() and len(v) < 10}, me))
+    if what == "own":
+        line = request.form.get("line", "")
+        return _done(pid, *set_own(pid, int(line) if line.isdecimal() and len(line) < 13 else abort(400), request.form.get("from", ""), me))
     return _done(pid, *(withdraw if what == "withdraw" else give_back)(pid, me))
