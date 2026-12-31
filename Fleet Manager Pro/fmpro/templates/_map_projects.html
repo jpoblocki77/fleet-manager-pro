@@ -1,4 +1,4 @@
-{% for p in projects %}<div data-project="{{ p.id }}"><div class="between small"><a href="/projects/{{ p.id }}"><b>{{ p.icon }} {{ p.name|tr }}, {{ p.city }}</b></a><span>{{ p.got }} of {{ p.loads }} delivered</span></div>
+{% for p in projects %}<div data-project="{{ p.id }}"><div class="between small"><a href="{{ p.url or '/projects/%d' % p.id }}"><b>{{ p.icon }} {{ p.name|tr }}, {{ p.city }}</b></a><span>{{ p.got }} of {{ p.loads }} delivered</span></div>
   <div class="bar" style="margin:4px 0"><i style="width:{{ p.got / p.loads * 100 }}%"></i></div>
   <div class="small muted">Stage {{ p.stage + 1 }} of {{ p.steps|length }}: {{ p.stages[p.stage]|tr }}</div>
-  <div class="small {{ 'neg' if p.to_go < 0 else 'muted' }}">{% if p.to_go < 0 %}{{ (0 - p.to_go)|round(1) }} game days over the {{ p.days }} you had{% else %}{{ p.to_go|round(1) }} of {{ p.days }} game days left{% endif %}</div></div>{% endfor %}
+  <div class="small {{ 'neg' if p.to_go < 0 else 'muted' }}">{% if p.to_go < 0 %}{{ (0 - p.to_go)|round(1) }} game days over the {{ p.days }} you had{% else %}{{ p.to_go|round(1) }} of {{ p.days }} game days left{% endif %}</div>{% if p.url %}<div class="small muted">Joint project with {{ p.company }}</div>{% endif %}</div>{% endfor %}

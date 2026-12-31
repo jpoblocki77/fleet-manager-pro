@@ -10,6 +10,7 @@ or late puts itself right.
 * A load or cargo offered belongs to the company that posted it, and only that company decides who gets it: another one asks,
   and nobody hauls or pays for good before the answer. Whoever hauls the load gets its bonus, nobody else.
 * What was done or bought in the other company is never charged here.
+* A building project can be hauled together (joint.py): its loads go only to the companies that joined it.
 """
 import datetime
 import hashlib
@@ -28,10 +29,10 @@ log = logging.getLogger("fmpro.linked")
 bp = Blueprint("linkup", __name__)
 
 DAY = 86400
-KINDS = ("hello", "vehicle", "timeoff", "load", "loadask", "offer", "offerask", "chat")
-DIRECT = ("hello", "load", "loadask", "offer", "offerask", "chat")       # between two companies: never passed on
+KINDS = ("hello", "vehicle", "timeoff", "load", "loadask", "offer", "offerask", "chat", "project", "projectask")
+DIRECT = ("hello", "load", "loadask", "offer", "offerask", "chat", "project", "projectask")       # between two companies: never passed on
 ACCEPT = {"load": "loads_link_accept", "loadask": "loads_link_accept", "offer": "trade_link_accept", "offerask": "trade_link_accept",
-          "chat": "chat_link_accept", "timeoff": "timeoff_link_accept"}
+          "chat": "chat_link_accept", "timeoff": "timeoff_link_accept", "project": "projects_link_accept", "projectask": "projects_link_accept"}
 PAPERS, WEAR = "papers_link_accept", "wear_link_accept"
 LOG_ROWS, NEAR = 30, 120            # rows of maintenance history sent for one vehicle; seconds: the same work told twice
 VEHICLES_EVERY = 60                 # seconds between two looks at the vehicles
@@ -60,7 +61,7 @@ CREATE TABLE IF NOT EXISTS link_offers (id INTEGER PRIMARY KEY, uuid TEXT NOT NU
 def init():
     c = db.conn()
     c.executescript(SCHEMA)
-    adds = {"contracts": ("link_uuid", "link_from", "link_src", "link_state", "link_taken", "link_by"),
+    adds = {"contracts": ("link_uuid", "link_from", "link_src", "link_state", "link_taken", "link_by", "link_project"),
             "maintenance": ("link_uuid", "link_from"), "truck_permits": ("link_uuid", "link_from"),
             "trailer_permits": ("link_uuid", "link_from"), "time_off": ("link_uuid", "link_from", "link_src")}
     for table, cols in adds.items():
@@ -131,12 +132,14 @@ def sync(now=None):
     now, d = now or time.time(), relay.load()
     if db.setting("initialized") != "1" or not (d["joined"] or d["links"] or db.val(
             "SELECT 1 FROM link_peers UNION ALL SELECT 1 FROM link_offers WHERE state IN ('open','asked') "
-            "UNION ALL SELECT 1 FROM contracts WHERE link_from!='' AND status IN ('open','assigned') LIMIT 1")):
+            "UNION ALL SELECT 1 FROM contracts WHERE link_from!='' AND status IN ('open','assigned') UNION ALL SELECT 1 FROM big_joint WHERE state IN ('open','joined','left') "
+            "UNION ALL SELECT 1 FROM big_project_partners WHERE state!='off' LIMIT 1")):
         return
     _hello(d, now)
-    for part, kind in ((_sync_loads, "load"), (_sync_offers, "offer"), (_sync_time_off, "timeoff"), (_sync_vehicles, "vehicle")):
+    from . import joint
+    for part, kind in ((lambda _d, t: joint.sync(t), "project"), (_sync_loads, "load"), (_sync_offers, "offer"), (_sync_time_off, "timeoff"), (_sync_vehicles, "vehicle")):
         try:
-            if accepts(kind) or part is _sync_offers:        # an offer that's paid for is still seen through
+            if accepts(kind) or kind in ("offer", "project", "load"):        # an offer that's paid for is still seen through; loads look for themselves
                 part(d, now)
         except Exception:  # noqa: BLE001  # one of them never stops the others
             log.exception("%s could not be shared with the linked companies", kind)
@@ -226,7 +229,7 @@ def clean(p, out, text):
         if p["state"] not in ("open", "taken", "done", "off"):
             return None
         f = p["load"]
-        out.update(ref=_id(p["ref"]), state=p["state"], by=_src(p.get("by"), True), load={
+        out.update(ref=_id(p["ref"]), state=p["state"], by=_src(p.get("by"), True), project=_id(p.get("project"), True), load={
             **{k: text(f.get(k), n) for k, n in (("title", 100), ("source_city", 64), ("destination_city", 64), ("cargo", 64), ("source_company", 64),
                                                  ("destination_company", 64), ("notes", 1000))},
             **{k: _key(f.get(k)) for k in ("cargo_id", "source_city_id", "destination_city_id")},
@@ -252,6 +255,9 @@ def clean(p, out, text):
             return None
     elif kind == "offerask":
         out["ref"] = _id(p["ref"])
+    elif kind in ("project", "projectask"):
+        from . import joint
+        return joint.clean(p, out, text, _num, _id, _key)
     elif kind == "chat":
         out.update(author=text(p.get("author"), 60), body=str(p["body"]).strip()[:CHAT_LEN])
         if not out["body"]:
@@ -269,8 +275,11 @@ def take(uid, p, link=None):
         return _take_hello(uid, p, link)
     if kind in DIRECT and not peer(p["src"]):
         _take_hello(uid, p, link)                    # it knows this company, so it can share
-    if not accepts(kind) and kind not in ("offer", "offerask"):
+    if not accepts(kind) and kind not in ("offer", "offerask", "load", "loadask", "project", "projectask"):       # these look for themselves
         return "off"
+    if kind in ("project", "projectask"):
+        from . import joint
+        return joint.take(p)
     return {"vehicle": _take_vehicle, "timeoff": _take_time_off, "load": _take_load, "loadask": _take_loadask, "offer": _take_offer,
             "offerask": _take_offerask, "chat": _take_chat}[kind](uid, p)
 
@@ -515,6 +524,8 @@ def share_load(cid, on, uid):
         c = db.one("SELECT * FROM contracts WHERE id=?", (cid,))
         if not c or c["link_from"]:
             return False, "That load can't be shared."
+        if c["link_project"] or db.val("SELECT 1 FROM big_project_loads WHERE contract_id=? AND done=0", (cid,)):
+            return False, "That load is for a project. Share the whole project on its page instead."
         if not on:
             if c["link_by"]:
                 return False, f"{c['link_taken']} has taken load #{cid}. Cancel it first if they shouldn't haul it."
@@ -543,24 +554,39 @@ def _load_state(c):
     return ("done" if c["status"] == "completed" else "taken"), c["link_by"] or linked.source()
 
 
+def _state_for(x, c):
+    """How a load of ours stands for one company: (state, by, its fields). One of a joint project is only there for those who joined."""
+    from . import joint
+    (state, by), f = _load_state(c), {k: c[k] for k in LOAD_FIELDS}
+    if c["link_project"]:
+        f["bonus"] = joint.load_pay(c)
+        if state == "open" and not joint.may(c, x["src"]):
+            state = "off"
+    elif not accepts("load") and state == "open":
+        state = "off"
+    return state, by, f
+
+
 def _tell_load(x, c, now):
     """Tell one company how a load of ours stands, if it hasn't heard."""
-    state, by = _load_state(c)
+    state, by, f = _state_for(x, c)
     slot = "load:" + c["link_uuid"]
     if state != "open" and c["link_by"] != x["src"] and not db.val("SELECT 1 FROM link_sent WHERE slot=? AND dest=?", (slot, x["src"])):
         return                                                       # it never saw it
-    f = {k: c[k] for k in LOAD_FIELDS}
     if _due(slot, x["src"], [state, by, f], now, daily=state in ("open", "taken")):
-        to(x, "load", game=c["game"] or "ats", slot=slot, ref=c["link_uuid"], state=state, by=by, load=f)
+        to(x, "load", game=c["game"] or "ats", slot=slot, ref=c["link_uuid"], state=state, by=by, project=c["link_project"], load=f)
 
 
 def _sync_loads(d, now):
     with _loads:
         for c in db.q("SELECT * FROM contracts WHERE link_uuid!='' AND link_from=''"):
+            if not c["link_project"] and not accepts("load"):
+                continue
             for x in peers():
                 _tell_load(x, c, now)
         for c in db.q("SELECT * FROM contracts WHERE link_from!='' AND (link_state IN ('','asked','ok') OR status IN ('open','assigned'))"):
-            _follow(c, now)
+            if c["link_project"] or accepts("load"):
+                _follow(c, now)
 
 
 def _follow(c, now):
@@ -577,6 +603,15 @@ def _follow(c, now):
         ask("release")
         db.update("contracts", c["id"], link_state="gone")
     elif st == "completed" and was == "ok":
+        if c["link_project"]:                                            # a project only counts what was really brought
+            from . import bigprojects
+            how = bigprojects.brought(c)
+            if how == "review":
+                return
+            if how == "no":
+                ask("release")
+                db.update("contracts", c["id"], status="cancelled", link_state="gone")
+                return
         ask("done")
         db.update("contracts", c["id"], link_state="sent")
     elif st in ("open", "assigned") and was != "ok" and (now - c["link_at"] > GONE_DAYS * DAY or not x):
@@ -602,6 +637,12 @@ def _take_load(uid, p):
     with _loads:
         c = db.one("SELECT * FROM contracts WHERE link_uuid=? AND link_src=?", (p["ref"], p["src"]))
         f = dict(p["load"], game=p["game"])
+        if not p["project"] and not accepts("load"):
+            return "off"
+        if not c and p["project"]:
+            if p["state"] == "open" and db.val("SELECT 1 FROM big_joint WHERE uuid=? AND src=? AND state='joined'", (p["project"], p["src"])):
+                db.insert("contracts", **f, status="open", created_at=now, link_uuid=p["ref"], link_from=p["company"], link_src=p["src"], link_at=p["at"], link_project=p["project"])
+            return "saved"
         if not c:
             if p["state"] == "open":
                 cid = db.insert("contracts", **f, status="open", created_at=now, link_uuid=p["ref"], link_from=p["company"], link_src=p["src"], link_at=p["at"])
@@ -611,7 +652,9 @@ def _take_load(uid, p):
             return "have"                                               # an older message, late
         db.update("contracts", c["id"], link_at=p["at"])
         lost = f"Load #{c['id']} to {c['destination_city']} is gone: {c['link_from']} gave it to someone else or took it back."
-        if p["state"] == "open":
+        if p["state"] == "open" and c["link_project"] and not db.val("SELECT 1 FROM big_joint WHERE uuid=? AND state='joined'", (c["link_project"],)):
+            pass                                                        # we left that project
+        elif p["state"] == "open":
             if c["link_state"] in ("lost", "gone") and c["status"] == "cancelled":
                 db.update("contracts", c["id"], **f, status="open", link_state="", assigned_user_id=None, completed_at=None)
             elif c["status"] == "open" and not c["link_state"]:
@@ -620,7 +663,7 @@ def _take_load(uid, p):
                 db.update("contracts", c["id"], status="open", link_state="", assigned_user_id=None, crew_id=None)
         elif p["state"] == "taken" and p["by"] == me:
             if c["link_state"] == "asked":
-                db.update("contracts", c["id"], link_state="ok")
+                db.update("contracts", c["id"], link_state="ok", **({"bonus": f["bonus"]} if c["link_project"] else {}))
                 if c["assigned_user_id"]:
                     db.notify(c["assigned_user_id"], f"{c['link_from']} confirmed load #{c['id']} to {c['destination_city']}. You can haul it now.", "/dispatch", "success")
         elif c["status"] in ("open", "assigned") and not (_on_road(c) and c["link_state"] == "ok"):
@@ -634,23 +677,29 @@ def _take_loadask(uid, p):
         c, x = db.one("SELECT * FROM contracts WHERE link_uuid=? AND link_from=''", (p["ref"],)), peer(p["src"])
         if not c or not x:
             return "off"
-        mine = c["link_by"] == p["src"]
-        if p["act"] == "claim" and c["status"] == "open" and c["link_state"] != "off":
-            db.update("contracts", c["id"], status="assigned", assigned_user_id=None, link_taken=p["company"], link_by=p["src"])
-            db.notify_staff(f"{p['company']} took load #{c['id']} to {c['destination_city']}.", "/dispatch")
+        from . import joint
+        mine, job = c["link_by"] == p["src"], bool(c["link_project"])
+        if not job and not accepts("load"):
+            return "off"
+        if p["act"] == "claim" and c["status"] == "open" and c["link_state"] != "off" and (not job or joint.may(c, p["src"])):
+            if db.conn().execute("UPDATE contracts SET status='assigned', assigned_user_id=NULL, link_taken=?, link_by=? WHERE id=? AND status='open'", (p["company"], p["src"], c["id"])).rowcount:
+                if job:
+                    joint.claimed(c)
+                else:
+                    db.notify_staff(f"{p['company']} took load #{c['id']} to {c['destination_city']}.", "/dispatch")
+            db.conn().commit()
         elif p["act"] == "release" and mine and c["status"] == "assigned":
             db.update("contracts", c["id"], status="open", link_taken="", link_by="")
             db.notify_staff(f"{p['company']} gave load #{c['id']} to {c['destination_city']} back. It's open again.", "/dispatch")
-        elif p["act"] == "done" and mine and c["status"] == "assigned":
+        elif p["act"] == "done" and mine and (c["status"] == "assigned" or (job and c["status"] == "cancelled" and joint.counts(c))):
             db.update("contracts", c["id"], status="completed", completed_at=now)
             db.notify_staff(f"{p['company']} delivered load #{c['id']} to {c['destination_city']}.", "/dispatch", "success")
         _again("load:" + c["link_uuid"], p["src"])                       # whatever happened, they hear how it stands
         for y in peers():
             _tell_load(y, dict(db.one("SELECT * FROM contracts WHERE id=?", (c["id"],))), now)
         if p["act"] == "claim" and db.val("SELECT 1 FROM link_sent WHERE slot=? AND dest=?", ("load:" + c["link_uuid"], p["src"])) is None:
-            f = {k: c[k] for k in LOAD_FIELDS}                            # refused, and closed long ago: say so all the same
-            state, by = _load_state(c)
-            to(x, "load", game=c["game"] or "ats", ref=c["link_uuid"], state=state, by=by, load=f)
+            state, by, f = _state_for(x, dict(db.one("SELECT * FROM contracts WHERE id=?", (c["id"],))))      # refused, and closed long ago: say so all the same
+            to(x, "load", game=c["game"] or "ats", ref=c["link_uuid"], state=state, by=by, project=c["link_project"], load=f)
     return "saved"
 
 

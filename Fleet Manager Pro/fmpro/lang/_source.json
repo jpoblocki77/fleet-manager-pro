@@ -39673,5 +39673,170 @@
 ],
 "Under Cargo from your storage, sell the site lumber or metal coils you bought on the Cargo Market. With less than a full trailer in storage, the supplier sends the loads as before.": [
 "howto.py"
+],
+"A linked company won this project and hauls it with others. It keeps the clock and the deadline.": [
+"howto.py"
+],
+"Press Join the project, and its loads come to your Dispatch by themselves.": [
+"howto.py"
+],
+"Claim a load there and wait until the other company confirms it. Then haul it like any other: it pays when it's delivered.": [
+"howto.py"
+],
+"You can leave at any time. A load you already claimed is still yours to deliver.": [
+"howto.py"
+],
+"Under Joint projects are the ones a linked company asks you to haul with it. Open one to see what a load pays, and press Join the project.": [
+"howto.py"
+],
+"Under Share with linked companies, tick who hauls with you. They need a join code with you and this version. Each is paid for the loads it delivers.": [
+"howto.py"
+],
+"Share with linked companies": [
+"templates/bigproject.html"
+],
+"Haul this project together. A company that joins sees its loads in its own Dispatch, and gets {0} for each one it delivers. That comes off what the stage pays you. The part paid at the start and the extra for finishing early stay yours.": [
+"templates/bigproject.html"
+],
+"These companies hauled for this project too.": [
+"templates/bigproject.html"
+],
+"Asked, no answer yet": [
+"templates/bigproject.html"
+],
+"Not shared": [
+"templates/bigproject.html"
+],
+"Paid to them": [
+"templates/bigproject.html"
+],
+"Linked companies got {0}.": [
+"templates/bigproject.html"
+],
+"Loads out of your own storage stay with your drivers. To take back a load a company claimed, cancel it on Dispatch. Everyone who joins sees which companies haul, and how many loads each brought.": [
+"templates/bigproject.html"
+],
+"Joint projects": [
+"templates/bigprojects.html"
+],
+"With {0}.": [
+"templates/bigprojects.html"
+],
+"Each load you deliver pays {0}, on top of its freight.": [
+"templates/bigprojects.html"
+],
+"You delivered {0} loads for {1}.": [
+"templates/bigprojects.html"
+],
+"You're asked to join": [
+"templates/bigprojects.html"
+],
+"You left": [
+"templates/bigprojects.html"
+],
+"Too late": [
+"templates/bigprojects.html"
+],
+"Join the project": [
+"templates/jointproject.html"
+],
+"Leave the project": [
+"templates/jointproject.html"
+],
+"Leave this project? Loads nobody here has claimed go away.": [
+"templates/jointproject.html"
+],
+"Joint project with {0}": [
+"templates/jointproject.html"
+],
+"Your part": [
+"templates/jointproject.html"
+],
+"Not shared any more": [
+"templates/jointproject.html"
+],
+"Its loads are in your Dispatch. The first to claim one hauls it, and it pays your company {0} when it's delivered, on top of its freight.": [
+"templates/jointproject.html"
+],
+"{0} won this project and wants to haul it with you. Each load you deliver pays your company {1}, on top of its freight. You owe nothing if you don't haul any.": [
+"templates/jointproject.html"
+],
+"This project is finished: all {0} loads were delivered.": [
+"templates/jointproject.html"
+],
+"{0} was too late, so a rival hauls the rest. You keep what your loads paid.": [
+"templates/jointproject.html"
+],
+"A load you already claimed is still yours to deliver.": [
+"templates/jointproject.html"
+],
+"Loads you delivered": [
+"templates/jointproject.html"
+],
+"Paid to you": [
+"templates/jointproject.html"
+],
+"{0} game days late": [
+"templates/jointproject.html"
+],
+"The days count on {0}'s in-game clock. When the project is late, loads claimed from then on pay 2% less for each late day.": [
+"templates/jointproject.html"
+],
+"Loads in your company": [
+"templates/jointproject.html"
+],
+"Pays": [
+"templates/jointproject.html"
+],
+"Waiting for {0} to confirm": [
+"templates/jointproject.html"
+],
+"§Joint projects": [
+"templates/settings.html"
+],
+"§Haul a Big Project together. The company that won it asks the others, and each is paid for the loads it delivers.": [
+"templates/settings.html"
+],
+"{0} joined your project: {1}.": [
+"joint.py"
+],
+"{0} left your project: {1}.": [
+"joint.py"
+],
+"Joint projects are turned off in Settings, under Compliance.": [
+"joint.py"
+],
+"Saved. This project is shared with: {0}. A company gets its loads once it joins.": [
+"joint.py"
+],
+"Saved. This project is only yours again. A load another company has claimed is still theirs to deliver.": [
+"joint.py"
+],
+"That project isn't shared any more.": [
+"joint.py"
+],
+"You joined {0}'s project. Its loads come to your Dispatch in a moment.": [
+"joint.py"
+],
+"You left the project. A load you already claimed is still yours to deliver.": [
+"joint.py"
+],
+"That load is for a project. Share the whole project on its page instead.": [
+"joint.py"
+],
+"🏗️ {0} asks you to join a project: {1}. It pays {2} for each load you deliver.": [
+"joint.py"
+],
+"🏗️ The joint project with {0} is finished: {1}. You delivered {2} of its {3} loads for {4}.": [
+"joint.py"
+],
+"🏗️ {0} was too late with the joint project: {1}. A rival hauls the rest, and you keep what your loads paid.": [
+"joint.py"
+],
+"{0} doesn't share this project any more: {1}. A load you already claimed is still yours to deliver.": [
+"joint.py"
+],
+"The joint project with {0} is over here: {1}. That company hasn't been heard from.": [
+"joint.py"
 ]
 }

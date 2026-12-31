@@ -2676,7 +2676,7 @@ SETTING_FIELDS = {
     "hos_enabled": ("bool", None), "hos_rules_ats": ("choice", ("us70", "us60")), "hos_rules_ets2": ("choice", ("eu",)),
     "hos_fine": ("num", (0, 1e6)), "dvir_required": ("bool", None), "dvir_fine": ("num", (0, 1e6)), "dvir_grace_min": ("num", (0, 1440)), "inspect_link_accept": ("bool", None), "licence_link_accept": ("bool", None),
     "hos_link_accept": ("bool", None), "medical_link_accept": ("bool", None), "records_link_accept": ("bool", None), "xp_link_accept": ("bool", None), "work_link_accept": ("bool", None),
-    "papers_link_accept": ("bool", None), "wear_link_accept": ("bool", None), "timeoff_link_accept": ("bool", None), "loads_link_accept": ("bool", None), "trade_link_accept": ("bool", None), "chat_link_accept": ("bool", None),
+    "papers_link_accept": ("bool", None), "wear_link_accept": ("bool", None), "timeoff_link_accept": ("bool", None), "loads_link_accept": ("bool", None), "trade_link_accept": ("bool", None), "chat_link_accept": ("bool", None), "projects_link_accept": ("bool", None),
     "fluid_alerts": ("bool", None), "inspections_enabled": ("bool", None), "inspection_chance_pct": ("num", (0, 100)), "oos_fine": ("num", (0, 1e6)),
     "licence_enabled": ("bool", None), "licence_block": ("bool", None), "licence_tickets": ("bool", None),
     "medcard_on": ("bool", None), "medcard_block": ("bool", None), "medcard_company": ("bool", None), "medcard_cost": ("num", (0, 10000)),

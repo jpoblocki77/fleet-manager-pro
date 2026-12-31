@@ -17,6 +17,13 @@
   <div class="bar" style="margin:6px 0 8px"><i style="width:{{ p.got / p.loads * 100 }}%"></i></div>
   <p class="small {{ 'neg' if p.to_go < 0 else 'muted' }}" style="margin:0 0 12px">{% if p.to_go < 0 %}{{ (0 - p.to_go)|round(1) }} game days over the {{ p.days }} you had{% else %}{{ p.to_go|round(1) }} of {{ p.days }} game days left{% endif %}</p>
   <a class="btn sm" href="/projects/{{ p.id }}">Open project</a></div>{% endfor %}</div>{% endif %}
+{% if joint or joint_past %}<h2 style="margin:0 0 10px">Joint projects</h2>
+<div class="grid g2" style="margin-bottom:16px" id="bp-joint">
+{% for p in joint + joint_past %}<div class="card" data-joint="{{ p.id }}"><div class="card-head"><h2>{{ p.icon }} {{ p.name|tr }}, {{ p.city }}</h2><span class="right">{% if p.state == 'joined' %}<span class="badge ok">Joined</span>{% elif p.state == 'open' %}<span class="badge info">You're asked to join</span>{% elif p.state == 'left' %}<span class="badge">You left</span>{% elif p.state == 'done' %}<span class="badge ok">Finished</span>{% else %}<span class="badge bad">Too late</span>{% endif %}</span></div>
+  <p style="margin:0 0 10px"><span>With {{ p.company }}.</span> {% if p.mine %}<span>You delivered {{ p.mine }} loads for {{ p.earned|money }}.</span>{% elif p.state in ('open', 'joined', 'left') %}<span>Each load you deliver pays {{ p.pay|money }}, on top of its freight.</span>{% endif %}</p>
+  <div class="between small"><span>Stage {{ p.stage + 1 }} of {{ p.steps|length }}: {{ p.stages[p.stage]|tr }}</span><b>{{ p.got }} of {{ p.loads }} delivered</b></div>
+  <div class="bar" style="margin:6px 0 12px"><i style="width:{{ p.got / p.loads * 100 }}%"></i></div>
+  <a class="btn sm{{ ' primary' if p.state == 'open' and can('admin') }}" href="{{ p.url }}">Open project</a></div>{% endfor %}</div>{% endif %}
 {% if on %}<h2 style="margin:0 0 10px">Up for bids</h2>
 <div class="grid g3" style="margin-bottom:8px" id="bp-offers">
 {% for p in offers %}<div class="card" data-project="{{ p.id }}" style="display:flex;flex-direction:column"><div class="card-head"><h2>{{ p.icon }} {{ p.name|tr }}</h2><span class="right small muted">{{ p.size_name|tr }}</span></div>

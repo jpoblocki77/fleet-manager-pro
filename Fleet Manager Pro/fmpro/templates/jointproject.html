@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf %}
+{% block title %}{{ p.name|tr }}, {{ p.city }}{% endblock %}
+{% block head %}<style>.bp-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}</style>{% endblock %}
+{% block content %}
+{% set running = p.state in ('open', 'joined', 'left') %}
+<div class="page-head"><div><h1>{{ p.icon }} {{ p.name|tr }}, {{ p.city }}</h1>
+  <p><span>Joint project with {{ p.company }}</span> · <span>{{ p.client }}{% if p.region %} · {{ p.region }}{% endif %}</span> · <span>{{ p.loads }} loads in {{ p.days }} game days</span></p></div>
+  <div class="actions"><a class="btn" href="/projects">All projects</a></div></div>
+<div class="card" id="bj-part" data-state="{{ p.state }}" style="margin-bottom:16px"><div class="card-head"><h2>Your part</h2><span class="right">{% if p.state == 'joined' %}<span class="badge ok">Joined</span>{% elif p.state == 'open' %}<span class="badge info">You're asked to join</span>{% elif p.state == 'left' %}<span class="badge">You left</span>{% elif p.state == 'done' %}<span class="badge ok">Finished</span>{% elif p.state == 'failed' %}<span class="badge bad">Too late</span>{% else %}<span class="badge">Not shared any more</span>{% endif %}</span></div>
+  {% if p.state == 'joined' %}<p style="margin:0 0 10px">Its loads are in your Dispatch. The first to claim one hauls it, and it pays your company {{ p.pay|money }} when it's delivered, on top of its freight.</p>
+  {% elif running %}<p style="margin:0 0 10px">{{ p.company }} won this project and wants to haul it with you. Each load you deliver pays your company {{ p.pay|money }}, on top of its freight. You owe nothing if you don't haul any.</p>
+  {% elif p.state == 'done' %}<p style="margin:0 0 10px">This project is finished: all {{ p.loads }} loads were delivered.</p>
+  {% elif p.state == 'failed' %}<p style="margin:0 0 10px">{{ p.company }} was too late, so a rival hauls the rest. You keep what your loads paid.</p>
+  {% else %}<p style="margin:0 0 10px">A load you already claimed is still yours to deliver.</p>{% endif %}
+  <dl class="kv" style="margin:0 0 12px"><dt>Loads you delivered</dt><dd>{{ p.mine }}</dd><dt>Paid to you</dt><dd>{{ p.earned|money }}</dd></dl>
+  {% if can('admin') and running %}{% if p.state == 'joined' %}<form method="post" action="/projects/joint/{{ p.id }}/leave" data-confirm="Leave this project? Loads nobody here has claimed go away.">{{ csrf() }}<a class="btn primary" href="/dispatch">Open Dispatch</a> <button class="btn ghost">Leave the project</button></form>
+  {% else %}<form method="post" action="/projects/joint/{{ p.id }}/join">{{ csrf() }}<button class="btn primary">Join the project</button></form>{% endif %}{% endif %}</div>
+<div class="card" id="bp-steps" style="margin-bottom:16px"><div class="card-head"><h2>Progress</h2>{% if running %}<span class="right small {{ 'neg' if p.to_go < 0 else 'muted' }}">{% if p.to_go < 0 %}{{ (0 - p.to_go)|round(1) }} game days late{% else %}{{ p.to_go|round(1) }} of {{ p.days }} game days left{% endif %}</span>{% endif %}</div>
+  <div class="bp-steps">{% for s in p.steps %}<div><div class="between small"><span{% if running and loop.index0 == p.stage %} style="font-weight:700"{% elif s.pct < 100 %} class="muted"{% endif %}>{{ loop.index }}. {{ s.name|tr }}</span><span>{{ s.done }} of {{ s.loads }}</span></div>
+    <div class="bar{{ ' ok' if s.pct == 100 }}" style="margin-top:6px"><i style="width:{{ s.pct }}%"></i></div></div>{% endfor %}</div>
+  {% if running %}<p class="small muted" style="margin:14px 0 0">The days count on {{ p.company }}'s in-game clock. When the project is late, loads claimed from then on pay 2% less for each late day.</p>{% endif %}</div>
+<div class="card flush" id="bj-firms" style="margin-bottom:16px"><div class="card-head" style="padding:16px 18px 12px;margin:0"><h2>Who hauls it</h2></div><div class="table-wrap"><table><thead><tr><th>Company</th><th class="num">Delivered</th></tr></thead><tbody>
+{% for f in p.firms %}<tr><td>{{ f.company }}</td><td class="num">{{ f.loads }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% if loads %}<div class="card flush" id="bp-loads"><div class="card-head" style="padding:16px 18px 12px;margin:0"><h2>Loads in your company</h2><span class="right"><a class="btn sm" href="/dispatch">Open Dispatch</a></span></div>
+  <div class="table-wrap"><table><thead><tr><th>Load</th><th>Cargo</th><th>From</th><th>Driver</th><th class="num">Pays</th><th>Status</th></tr></thead><tbody>
+  {% for x in loads %}<tr><td>#{{ x.id }}</td><td>{{ x.cargo }}</td><td>{{ x.source_city }}</td><td>{{ x.who or '' }}</td><td class="num">{{ x.bonus|money }}</td><td>{% if x.status == 'completed' %}Delivered{% elif x.link_state == 'asked' %}Waiting for {{ p.company }} to confirm{% elif x.status == 'assigned' %}Claimed{% else %}Waiting in Dispatch{% endif %}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+{% endblock %}

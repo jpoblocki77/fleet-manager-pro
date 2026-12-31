@@ -207,6 +207,8 @@ TABLES = {
     "tender_loads": (SKIP, {}),
     "tenders": (SKIP, {}),
     "big_projects": (SKIP, {}),
+    "big_project_partners": (SKIP, {}),             # shared over the seller's own join-code links
+    "big_joint": (SKIP, {}),
     "big_project_lines": (SKIP, {}),
     "big_project_bids": (SKIP, {}),
     "big_project_pays": (SKIP, {}),
@@ -451,7 +453,7 @@ def merge(path, price, company, buyer_uid=None, now=None, marker=None):
                 if t == "contracts" and r.get("link_uuid"):              # shared with a linked company (linkup.py): the link stays behind
                     if r["status"] in ("open", "assigned") and (r["link_from"] or r["link_by"]):
                         r["status"] = "cancelled"
-                    r.update({k: "" for k in ("link_uuid", "link_from", "link_src", "link_state", "link_taken", "link_by")})
+                    r.update({k: "" for k in ("link_uuid", "link_from", "link_src", "link_state", "link_taken", "link_by", "link_project")})
                 if t == "maint_plans":
                     r["active"] = 0                     # "every truck" would now mean the buyer's too: they turn it on
                 cur = c.execute(ins, tuple(r[k] for k in cols))

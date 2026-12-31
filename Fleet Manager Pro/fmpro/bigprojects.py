@@ -22,6 +22,7 @@
 * The site takes some cargo (OWN) from the company's own storage too (set_own()). Such a load is an order of the Cargo
   Market (cargomarket.move, cargo_orders.project_line), and the site pays SITE_PLUS over the city's price for the cargo.
   With less than a full trailer of it in storage, the supplier the project came with sends the load as usual.
+* A project can be hauled together with linked companies (joint.py): what they delivered is paid to them, and comes off the stage's pay.
 * The Fleet Map shows the sites (map_view()), and the projects page has a wall of the finished ones (wall()).
 """
 import logging
@@ -64,7 +65,9 @@ COLUMNS = (("big_projects", "stage", "INTEGER NOT NULL DEFAULT 0"), ("big_projec
            ("big_projects", "warned", "INTEGER NOT NULL DEFAULT 0"),
            # crew: the crew drivers that haul for it ("3,8"), crew_by: who picked them. own_from: the city of the storage a line comes from; own: a load out of it
            ("big_projects", "crew", "TEXT NOT NULL DEFAULT ''"), ("big_projects", "crew_by", "INTEGER"), ("big_project_lines", "own_from", "TEXT NOT NULL DEFAULT ''"),
-           ("big_project_loads", "own", "INTEGER NOT NULL DEFAULT 0"))
+           ("big_project_loads", "own", "INTEGER NOT NULL DEFAULT 0"),
+           # joint.py. link_uuid: the project's number for the companies it's shared with; share: what one of them gets for a load
+           ("big_projects", "link_uuid", "TEXT NOT NULL DEFAULT ''"), ("big_project_loads", "share", "REAL NOT NULL DEFAULT 0"))
 AT_ONCE = 10                                              # the most loads waiting in Dispatch for one project
 US = "us"
 OFFERS, OPEN_DAYS, MAX_ACTIVE, NEEDS = 3, 3, 2, 2         # projects up for bids, game days bids stay open, ours at once
@@ -121,6 +124,8 @@ def init():
         if col not in {r[1] for r in c.execute(f"PRAGMA table_info({table})")}:
             c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
     c.commit()
+    from . import joint
+    joint.init()
 
 
 def on():
@@ -416,7 +421,7 @@ def _loads(pid):
     """A project's loads that aren't counted yet, each with now: "waiting" (nobody has it), "claimed", "moving", "review" (delivered,
     a manager has to approve it), "done" (delivered, to be counted) or "off" (cancelled, lost or rejected)."""
     from . import crewloads
-    rows = db.q("""SELECT l.*, c.status, c.job_id, c.assigned_user_id, c.crew_id, c.cargo, c.source_city, c.game_slot, j.status job, t.id trip, COALESCE(u.display_name, k.name) who
+    rows = db.q("""SELECT l.*, c.status, c.job_id, c.assigned_user_id, c.crew_id, c.cargo, c.source_city, c.game_slot, c.link_by, c.link_taken, j.status job, t.id trip, COALESCE(u.display_name, k.name) who
                    FROM big_project_loads l JOIN contracts c ON c.id=l.contract_id LEFT JOIN jobs j ON j.id=c.job_id LEFT JOIN users u ON u.id=c.assigned_user_id
                    LEFT JOIN crew k ON k.id=c.crew_id LEFT JOIN crew_trips t ON t.contract_id=c.id AND t.status='going'
                    WHERE l.project_id=? AND l.done=0 ORDER BY l.contract_id""", (pid,))
@@ -429,13 +434,20 @@ def _loads(pid):
         elif x["job"] in ("delivered", "pending_review"):
             x["now"] = "done" if x["job"] == "delivered" else "review"
         else:
-            x["now"] = "done" if x["status"] == "completed" and not x["job_id"] and crewloads.job(x["contract_id"]) else "off"
+            x["now"] = "done" if x["status"] == "completed" and not x["job_id"] and (x["link_by"] or crewloads.job(x["contract_id"])) else "off"
     return rows
 
 
+def brought(c):
+    """Whether a closed contract was really hauled: "done", "review" (waiting for approval) or "no"."""
+    from . import crewloads
+    st = db.val("SELECT status FROM jobs WHERE id=?", (c["job_id"],)) if c["job_id"] else None
+    return "done" if st == "delivered" or (not c["job_id"] and crewloads.job(c["id"])) else "review" if st in ("pending_review", "in_progress") else "no"
+
+
 def begun(pid):
-    """Whether a load of a project was delivered or is on the road."""
-    return bool(db.val("SELECT 1 FROM big_project_lines WHERE project_id=? AND done>0", (pid,))) or any(x["now"] in ("moving", "review", "done") for x in _loads(pid))
+    """Whether a load of a project was delivered or is on the road, or a linked company has one."""
+    return bool(db.val("SELECT 1 FROM big_project_lines WHERE project_id=? AND done>0", (pid,))) or any(x["now"] in ("moving", "review", "done") or (x["now"] == "claimed" and x["link_by"]) for x in _loads(pid))
 
 
 def _drop(x):
@@ -477,9 +489,9 @@ def paid(pid):
     return round(db.val("SELECT SUM(amount - taken) FROM big_project_pays WHERE project_id=?", (pid,), 0) or 0, 2)
 
 
-def _pay(p, part, amount, text, late=0):
+def _pay(p, part, amount, text, late=0, always=False):
     """Book one part of a project's price, once. Returns (what came in, what lateness took), or None when it was booked before."""
-    if not amount:
+    if not amount and not always:
         return None
     c, now, taken = db.conn(), time.time(), round(amount * min(1, late * LATE_COST), 2)
     with c:
@@ -492,10 +504,12 @@ def _pay(p, part, amount, text, late=0):
 
 def _settle(p, lines, stage, minute):
     """Pay what's due: the part at the start, and every finished stage. Returns [(came in, taken)] of the stages paid just now."""
+    from . import joint
     first, each, _early = shares(p, lines)
+    theirs = joint.given(p["id"])                                       # what linked companies were paid for their loads
     _pay(p, "start", first, f"Project start: {title(p)}")
     late, n = late_days(p, minute), len(each)
-    return [x for x in (_pay(p, f"stage{i}", each[i], f"Project stage {i + 1} of {n}: {title(p)}", late) for i in range(min(stage, n))) if x]
+    return [x for x in (_pay(p, f"stage{i}", max(0, round(each[i] - theirs.get(i, 0), 2)), f"Project stage {i + 1} of {n}: {title(p)}", late, i in theirs) for i in range(min(stage, n))) if x]
 
 
 # ------------------------------------------------------------------------------------------------ the company's own cargo
@@ -767,6 +781,7 @@ def mark(rows):
         r = at.get(c["id"])
         kind = KINDS[r["kind"]] if r else None
         c["project"] = {"id": r["id"], "icon": kind[1], "name": kind[2], "city": r["city"], "stage": r["stage"] + 1, "of": len(kind[3]), "stage_name": kind[3][r["stage"]][0]} if r else None
+        c["joint"] = db.val("SELECT id FROM big_joint WHERE uuid=? AND src=?", (c["link_project"], c["link_src"])) if c.get("link_project") and c["link_from"] else None
 
 
 def running(cid):
@@ -866,9 +881,9 @@ def wall():
     gw, ga = game_sql("p.game")
     rows = db.q("SELECT p.*, (SELECT 1 FROM big_project_pays y WHERE y.project_id=p.id AND y.part='early') early FROM big_projects p WHERE p.status='done'" + gw + " ORDER BY p.end_min DESC, p.id DESC LIMIT ?", (*ga, WALL))  # nosec B608  # game_sql() is a fixed fragment
     top = {}
-    for r in db.q("""SELECT l.project_id, COALESCE(u.display_name, k.name) who, COUNT(*) n FROM big_project_loads l JOIN contracts c ON c.id=l.contract_id LEFT JOIN jobs j ON j.id=c.job_id
-                     LEFT JOIN users u ON u.id=j.user_id LEFT JOIN crew k ON k.id=c.crew_id AND c.job_id IS NULL WHERE l.done=1 AND COALESCE(u.id, k.id) IS NOT NULL
-                     GROUP BY l.project_id, u.id, k.id ORDER BY n DESC, who"""):
+    for r in db.q("""SELECT l.project_id, COALESCE(u.display_name, k.name, c.link_taken) who, COUNT(*) n FROM big_project_loads l JOIN contracts c ON c.id=l.contract_id LEFT JOIN jobs j ON j.id=c.job_id
+                     LEFT JOIN users u ON u.id=j.user_id LEFT JOIN crew k ON k.id=c.crew_id AND c.job_id IS NULL WHERE l.done=1 AND (COALESCE(u.id, k.id) IS NOT NULL OR c.link_by!='')
+                     GROUP BY l.project_id, u.id, k.id, c.link_by ORDER BY n DESC, who"""):
         top.setdefault(r["project_id"], r)
     when = {r["project_id"]: r["at"] for r in db.q("SELECT project_id, MAX(created_at) at FROM big_project_pays GROUP BY project_id")}
     minute = cm.state()["minute"]
@@ -896,6 +911,12 @@ def on_map(game):
         if at:
             name = f"{p['icon']} {tr(p['name'])}"
             pins.append({"x": round(at[0]), "z": round(at[1]), **({"text": f"{name} · {p['got']}/{p['loads']}", "r": 9, "color": "#e0a23a"} if p["status"] == "won" else {"text": p["icon"], "r": 4, "color": "#2fb67c"})})
+    from . import joint
+    for p in joint.joined(game):
+        at = xy.get(p["city_id"])
+        running_.append(p)
+        if at:
+            pins.append({"x": round(at[0]), "z": round(at[1]), "text": f"{p['icon']} {tr(p['name'])} · {p['got']}/{p['loads']}", "r": 9, "color": "#e0a23a"})
     return running_, pins
 
 
@@ -923,9 +944,11 @@ def _dress(p, minute):
         had = {r["part"]: r for r in db.q("SELECT * FROM big_project_pays WHERE project_id=?", (p["id"],))}
         p["first"], each, p["bonus"] = shares(p)
         off = late_days(p, minute) * LATE_COST if p["status"] == "won" and p["start_min"] is not None else 0
+        from . import joint
+        theirs = joint.given(p["id"])
         for i, s in enumerate(p["steps"]):                        # every stage has loads, so this is its number
             b = had.get(f"stage{i}")
-            s.update(paid=bool(b), taken=b["taken"] if b else 0, pay=round(b["amount"] - b["taken"] if b else each[i] * (1 - off), 2))
+            s.update(paid=bool(b), taken=b["taken"] if b else 0, theirs=theirs.get(i, 0), pay=round(b["amount"] - b["taken"] if b else max(0, each[i] - theirs.get(i, 0)) * (1 - off), 2))
         p["paid"] = paid(p["id"])
         p["to_come"] = round(sum(s["pay"] for s in p["steps"] if not s["paid"]), 2) if p["status"] == "won" else 0
         p["lost_in"] = LATE_MOST + p["to_go"]
@@ -955,7 +978,8 @@ def page():
         # best first: what the suggested price adds, times how likely it wins
         offers.sort(key=lambda p: (order[p["r"]["verdict"]], -((p["r"]["pick"]["amount"] - p["r"]["need"]) * p["r"]["pick"]["chance"] if p["r"]["pick"] else 0)))
     next_, done = next((s for s in (2, 3) if s not in sizes()), None), wall()
-    return render_template("bigprojects.html", on=on(), offers=offers, won=[p for p in rows if p["status"] == "won"], past=[p for p in rows if p["status"] in ("lost", "missed", "returned", "failed")][:20], wall=done, wall_loads=sum(p["loads"] for p in done), wall_paid=sum(p["paid"] for p in done),
+    from . import joint
+    return render_template("bigprojects.html", joint=joint.rows(), joint_past=joint.rows(("done", "failed"), 6), on=on(), offers=offers, won=[p for p in rows if p["status"] == "won"], past=[p for p in rows if p["status"] in ("lost", "missed", "returned", "failed")][:20], wall=done, wall_loads=sum(p["loads"] for p in done), wall_paid=sum(p["paid"] for p in done),
                            next_size=SIZES[next_][0] if next_ else "", left=NEEDS - finished(next_ - 1) if next_ else 0,
                            OPEN_DAYS=OPEN_DAYS, MAX_ACTIVE=MAX_ACTIVE)
 
@@ -984,7 +1008,11 @@ def project(pid):
     r = review(p, lines, empty=_num("empty", 0, 100, EMPTY), keep=_num("keep", 0, 1e9, 0)) if can("admin") and is_open else None
     running_ = p["status"] == "won"
     own = _own_rows(p, lines) if running_ and can("admin") else []
-    return render_template("bigproject.html", own=own, wt=cm._wt, SITE_PLUS=SITE_PLUS, crew=crew_choices(p) if running_ and can("admin") else [], loads=[x for x in _loads(pid) if x["now"] != "off"] if running_ else [], begun=running_ and begun(pid), AT_ONCE=AT_ONCE, LATE_MOST=LATE_MOST, p=p, lines=lines, r=r, on=on(), is_open=is_open, unit=unit, per=per, who=rivals_on(p), full=won() >= MAX_ACTIVE, MAX_ACTIVE=MAX_ACTIVE,
+    from . import joint, linkup
+    asked = {x["src"]: x for x in joint.partners(pid)}
+    firms = [dict(asked.get(x["src"]) or {"state": "off", "loads": 0, "paid": 0}, src=x["src"], company=x["company"]) for x in linkup.peers()] if running_ and joint.on() else []
+    firms += [x for x in asked.values() if x["loads"] and x["src"] not in {f["src"] for f in firms}]
+    return render_template("bigproject.html", firms=firms, load_pay=joint.per_load(p) if running_ else 0, own=own, wt=cm._wt, SITE_PLUS=SITE_PLUS, crew=crew_choices(p) if running_ and can("admin") else [], loads=[x for x in _loads(pid) if x["now"] != "off"] if running_ else [], begun=running_ and begun(pid), AT_ONCE=AT_ONCE, LATE_MOST=LATE_MOST, p=p, lines=lines, r=r, on=on(), is_open=is_open, unit=unit, per=per, who=rivals_on(p), full=won() >= MAX_ACTIVE, MAX_ACTIVE=MAX_ACTIVE,
                            bids=db.q("SELECT * FROM big_project_bids WHERE project_id=? AND amount IS NOT NULL ORDER BY amount", (pid,)) if p["status"] != "open" else [], US=US)
 
 
