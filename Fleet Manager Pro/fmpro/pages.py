@@ -394,7 +394,7 @@ def _plan_fuel(game, plan, step=4000, live=None):
     from . import fuel_prices, nextload, savegame
     if len(plan) < 2 or game not in ("ats", "ets2") or db.setting("fuel_price_game", "1") != "1":
         return None
-    prices = fuel_prices._data()[0].get(game, {})
+    prices = fuel_prices.prices(game)
     per_unit = savegame.MAP_SCALE[game] / 1000 * savegame.ROAD_FACTOR      # game metres -> road km (a typical detour)
     seen, km = {}, 0.0
     for a, b in zip(plan, plan[1:]):
@@ -866,9 +866,10 @@ def dispatch():
     rows = [c for s in ("assigned", "open") for c in contracts.soonest([r for r in rows if r["status"] == s])] + [
         r for r in rows if r["status"] not in ("assigned", "open")]
     latecheck.mark(rows)
-    from . import bigprojects, crewloads, distance, linkup
+    from . import bigprojects, crewloads, distance, linkup, worldevents
     distance.mark(rows)
     bigprojects.mark(rows)
+    worldevents.mark(rows)
     own = {r["contract_id"] for r in db.q("SELECT contract_id FROM cargo_loads WHERE state='open'")}
     for c in rows:
         c["own_cargo"] = c["id"] in own

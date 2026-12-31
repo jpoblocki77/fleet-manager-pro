@@ -149,7 +149,7 @@ def fuel_price_layer():
     if db.setting("fuel_price_game", "1") != "1":
         return jsonify({"prices": {}, "company": db.setting_f("fuel_price", 1.25)})
     alias = {"Czech Republic": "Czechia", "Bosnia": "Bosnia and Herz."}
-    prices = {alias.get(k, k): v for k, v in fuel_prices._data()[0].get(game, {}).items()}
+    prices = {alias.get(k, k): v for k, v in fuel_prices.prices(game).items()}
     return jsonify({"prices": prices, "company": None})
 
 

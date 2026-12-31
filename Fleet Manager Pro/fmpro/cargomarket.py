@@ -11,7 +11,7 @@ cold storage, bulk storage or tanks, and sells it when the price is up.
 * So many tons of each cargo are offered every day (offered). An order over BULK tons gets BULK_OFF off all of it.
   Selling has no limit, but costs FEE of the price: more than BULK_OFF, so buying in bulk to sell at once never pays.
 * Every city has its own prices, near the market's (CITY_MOST either way at most): what cargo costs or brings when it's
-  hauled from or to there. Trades on the page itself are at the market's price.
+  hauled from or to there. A world event (worldevents.py) moves prices too, there and everywhere. Trades on the page itself are at the market's price.
 * Cargo can be bought in a city at that city's price and hauled to storage in another one: an order. It's paid at once and
   waits in its city, split into dispatch contracts (cargo_loads), one per trailer. _follow looks at what became of each
   contract, however it was closed, and puts what was delivered into storage: the weight the game reported, less the damaged
@@ -252,7 +252,8 @@ def _walk(seed, key, day):
 
 
 def price(key, day, seed=None):
-    return float(round(GOODS[key]["usual"] * _walk(seed or state()["seed"], key, day)[0]))
+    from . import worldevents
+    return float(round(GOODS[key]["usual"] * _walk(seed or state()["seed"], key, day)[0] * worldevents.cargo(key, day)))
 
 
 # ------------------------------------------------------------------------------------------------ the cities
@@ -300,7 +301,8 @@ def city_level(key, city, day, seed):
     n, part = divmod(day, CITY_STEP)
     part /= CITY_STEP
     x = r("usual", CITY_USUAL) + r(n, CITY_MOVE) * (1 - part) + r(n + 1, CITY_MOVE) * part
-    return 1 + CITY_MOST * math.tanh(x / CITY_MOST)        # never past the most, and never stuck at it
+    from . import worldevents
+    return (1 + CITY_MOST * math.tanh(x / CITY_MOST)) * worldevents.cargo_in(key, city, day)        # never past the most, and never stuck at it; a world event there comes on top
 
 
 def city_price(key, city, s):
@@ -1022,7 +1024,8 @@ def page():
     for t in trades:
         t["g"], t["ago"] = GOODS[t["good"]], s["day"] - t["day"]
     made = round(db.val("SELECT SUM(gain) FROM cargo_trades", (), 0.0) or 0.0, 2)
-    return render_template("cargo_market.html", on=enabled(), offers=linkup.offers(s), peers=linkup.peers() if linkup.accepts("offer") else [], s=s, goods=goods(s), stock=stock, places=here, cities=[dict(x, kinds=" ".join(k for k in RENT if x["stores"][k])) for x in all_.values()], board=city_board(s, good, all_), city=city, RENT=RENT, KIND_NAMES=KIND_NAMES, renters={k: sum(1 for x in all_.values() if x["stores"][k]) for k in RENT}, trades=trades, news=news(s), made=made,
+    from . import worldevents
+    return render_template("cargo_market.html", events=worldevents.on_market(), on=enabled(), offers=linkup.offers(s), peers=linkup.peers() if linkup.accepts("offer") else [], s=s, goods=goods(s), stock=stock, places=here, cities=[dict(x, kinds=" ".join(k for k in RENT if x["stores"][k])) for x in all_.values()], board=city_board(s, good, all_), city=city, RENT=RENT, KIND_NAMES=KIND_NAMES, renters={k: sum(1 for x in all_.values() if x["stores"][k]) for k in RENT}, trades=trades, news=news(s), made=made,
                            value=round(sum(x["worth"] for x in stock), 2), cash=growth.company_cash(), next_h=math.ceil((gametime.DAY - s["minute"] % gametime.DAY) / 60),
                            orders=orders(s), drivers=cargoroutes.drivers() if can("dispatcher") else [], crew=crewloads.choices() if can("dispatcher") else [], W=_unit(), wt=_wt, shown=_shown, LOAD=LOAD, day_of=lambda ts: calview.short_date(datetime.date.fromtimestamp(ts)),
                            ROOM=ROOM, BULK=BULK, off=round(BULK_OFF * 100), MOST=MOST_UNITS, fee=round(FEE * 100), spoil=round(SPOIL * 100))

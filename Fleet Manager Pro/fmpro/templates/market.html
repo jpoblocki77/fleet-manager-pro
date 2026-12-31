@@ -1,10 +1,14 @@
 {% extends "base.html" %}
+{% import "_event_changes.html" as ch %}
 {% block title %}Freight Market{% endblock %}
 {% block content %}
 <div class="page-head">
   <div><h1>📈 Freight market</h1><p>Each region's rate index for the week, from {{ low }} (quiet) to {{ high }} (busy). Loads picked up in a busy region earn a market premium of {{ (share * 100)|int }}% of the index over 1.00. Hauling a lot in one region cools it down the week after.{% if not on %} The market is off in Settings.{% endif %}</p></div>
   <div class="right"><a class="btn sm {{ 'primary' if game == 'ats' }}" href="/market?game=ats">ATS</a> <a class="btn sm {{ 'primary' if game == 'ets2' }}" href="/market?game=ets2">ETS2</a></div>
 </div>
+{% if events %}<div class="card" id="market-events" style="margin-bottom:16px"><div class="card-head"><h2>World Events</h2><a class="right small" href="/world-events">All events</a></div>
+  {% for e in events %}<div style="margin-top:{{ 0 if loop.first else 12 }}px"><b>{{ e.icon }} {{ e.name|tr }}</b> <span class="small muted">{{ e.area }}</span><ul class="small" style="margin:4px 0 0;padding-left:18px">{{ ch.lines(e.changes, 'pay') }}</ul></div>{% endfor %}
+  <p class="small muted" style="margin:10px 0 0">This comes on top of the rates below.</p></div>{% endif %}
 <div class="grid g3" style="margin-bottom:16px">
   {% set cur = rows[0][1].get(weeks[-1]) if rows else None %}
   <div class="card stat"><div class="label">Busiest region this week</div><div class="value">{{ rows[0][0] if cur else '—' }}</div><div class="small muted">{% if cur %}Index {{ '%.2f'|format(cur.factor) }}{% endif %}</div></div>

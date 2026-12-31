@@ -40276,5 +40276,65 @@
 ],
 "🏭 Factories in {0} are back to their usual pace.": [
 "worldevents.py"
+],
+"Loads going there or picked up there pay {0}% more.": [
+"templates/_event_changes.html"
+],
+"Loads going there pay {0}% more.": [
+"templates/_event_changes.html"
+],
+"Loads picked up there pay {0}% more.": [
+"templates/_event_changes.html"
+],
+"When it's over, loads picked up there pay {0}% more for a few days.": [
+"templates/_event_changes.html"
+],
+"Diesel costs {0}% more there.": [
+"templates/_event_changes.html"
+],
+"On the Cargo Market:": [
+"templates/_event_changes.html"
+],
+"In the area's cities, on top of that:": [
+"templates/_event_changes.html"
+],
+"Events run on the Owner's in-game clock, so nothing happens while the game is closed. Weaker events change less, and no pay or price moves by more than 30% because of one.": [
+"templates/worldevents.html"
+],
+"Extra pay so far:": [
+"templates/worldevents.html"
+],
+"What it changes": [
+"templates/worldevents.html"
+],
+"What it should change": [
+"templates/worldevents.html"
+],
+"What you can do": [
+"templates/worldevents.html"
+],
+"event pay": [
+"templates/worldevents.html"
+],
+"They pay more because of a world event:": [
+"templates/brokers.html"
+],
+"This comes on top of the rates below.": [
+"templates/market.html"
+],
+"{0} +{1}% pay": [
+"templates/dispatch.html"
+],
+"Loads into or out of the area can pay extra. It's booked when you deliver, and a load keeps the extra it had when you picked it up.": [
+"howto.py"
+],
+"Diesel can cost more in the area, and prices on the Cargo Market move. Each card says what changes and by how much.": [
+"howto.py"
+],
+"event fuel": [
+"templates/worldevents.html"
+],
+"A world event moves prices too, everywhere and even more in its own area. The page lists the ones going on now.": [
+"howto.py"
 ]
 }

@@ -110,7 +110,7 @@ def _growth_bonuses(job):
     stops the load being paid."""
     import importlib
     total = 0.0
-    for name in ("terminals", "tenders", "weather", "market", "companyrep", "emissions"):
+    for name in ("terminals", "tenders", "weather", "market", "worldevents", "companyrep", "emissions"):
         try:
             total += importlib.import_module(f".{name}", __package__).on_delivery(job) or 0
         except Exception:  # noqa: BLE001

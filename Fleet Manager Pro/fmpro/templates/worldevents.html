@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_event_changes.html" as ch %}
 {% block title %}World Events{% endblock %}
 {% block head %}<style>
 .we-line{position:relative;height:8px;border-radius:999px;background:var(--panel-2);border:1px solid var(--line-soft);margin:12px 0 4px}
@@ -14,7 +15,9 @@
   <div class="we-line" role="img" aria-label="{{ left(e) }}"><i style="width:{{ e.pct }}%"></i>{% for m in e.marks %}<b style="left:{{ m }}%"></b>{% endfor %}</div>
   <div class="we-names small muted"><span style="left:0">Warning</span><span style="left:{{ e.marks[0] }}%">Event</span><span style="right:0">Recovery</span></div>
   <p style="margin:0 0 10px"><b>{{ left(e) }}</b></p>
-  {% if e.stage != 'recovery' %}<ul class="we-tips small">{% for t in e.tips %}<li>{{ t|tr }}</li>{% endfor %}</ul>{% endif %}
+  {% set what = ch.lines(e.changes) %}{% if what|trim %}<div class="small muted" style="margin-bottom:2px">{% if e.stage == 'warning' %}What it should change{% else %}What it changes{% endif %}</div><ul class="we-tips small" data-changes>{{ what }}</ul>{% endif %}
+  {% if e.paid %}<p class="small" style="margin:0 0 12px">Extra pay so far: <b class="pos">{{ e.paid.amount|money }}</b></p>{% endif %}
+  {% if e.stage != 'recovery' %}<div class="small muted" style="margin-bottom:2px">What you can do</div><ul class="we-tips small">{% for t in e.tips %}<li>{{ t|tr }}</li>{% endfor %}</ul>{% endif %}
   {% if e.cities %}<details class="small" style="margin-bottom:12px"><summary>Cities in the area ({{ e.cities|length }})</summary><p style="margin:6px 0 0">{{ e.cities|join(', ') }}</p></details>{% endif %}
   <div style="margin-top:auto"><a class="btn sm" href="/map?game={{ e.game }}">Show on the Fleet Map</a></div></div>{% endmacro %}
 {% block content %}
@@ -25,13 +28,14 @@
 {% if now %}<h2 style="margin:0 0 10px">Happening now</h2><div class="grid g2" style="margin-bottom:16px" id="we-now">{% for e in now %}{{ card(e) }}{% endfor %}</div>{% endif %}
 {% if soon %}<h2 style="margin:0 0 10px">On the way</h2><div class="grid g2" style="margin-bottom:16px" id="we-soon">{% for e in soon %}{{ card(e) }}{% endfor %}</div>{% endif %}
 {% if not now and not soon %}<div class="card" id="we-quiet" style="margin-bottom:16px"><h2>All quiet</h2><p class="muted" style="margin:0">Nothing is going on right now. You get a notification when something is on the way.</p></div>{% endif %}
-<p class="small muted" id="we-note" style="margin:0 0 16px">Events run on the Owner's in-game clock, so nothing happens while the game is closed. For now they are news: they don't change pay or prices yet.</p>
+<p class="small muted" id="we-note" style="margin:0 0 16px">Events run on the Owner's in-game clock, so nothing happens while the game is closed. Weaker events change less, and no pay or price moves by more than 30% because of one.</p>
 {% endif %}
 {% if past %}<div class="card flush" id="we-past"><div class="card-head pad"><h2>Earlier events</h2></div>
-  <div class="table-wrap"><table><thead><tr><th>Event</th><th>Where</th><th>How strong</th><th>How long</th><th>Ended</th></tr></thead><tbody>
+  <div class="table-wrap"><table><thead><tr><th>Event</th><th>Where</th><th>How strong</th><th>How long</th><th class="num">Extra pay</th><th>Ended</th></tr></thead><tbody>
   {% for e in past %}<tr><td>{{ e.icon }} {{ e.name|tr }} <span class="small muted">{{ e.game|upper }}</span></td><td>{{ e.area }}</td>
     <td>{% if e.stage == 'calm' %}<span class="muted">Came to nothing</span>{% elif e.big %}{{ e.strength_name|tr }}{% else %}—{% endif %}</td>
     <td>{% if e.stage == 'calm' %}—{% elif e.days == 1 %}1 game day{% else %}{{ e.days }} game days{% endif %}</td>
+    <td class="num">{% if e.paid %}{{ e.paid.amount|money }}{% else %}—{% endif %}</td>
     <td>{% if not e.ago %}Today{% elif e.ago == 1 %}1 game day ago{% else %}{{ e.ago }} game days ago{% endif %}</td></tr>{% endfor %}
   </tbody></table></div></div>{% endif %}
 {% endblock %}

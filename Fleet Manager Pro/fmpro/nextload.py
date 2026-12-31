@@ -347,8 +347,8 @@ def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, place
     from . import customers
     deals = customers.running(game)
     reps = customers.reps(game)
-    from . import market, weather
-    wx_boost, mk_boost = weather.booster(game), market.booster(game)
+    from . import market, weather, worldevents
+    wx_boost, mk_boost, ev_boost = weather.booster(game), market.booster(game), worldevents.booster(game)
     out = []
     if states:
         st_ids, st_names = city_states(game)
@@ -412,7 +412,9 @@ def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, place
         pay += bonus
         wx = pay * wx_boost(src_name, dst_name)                         # hazard pay for bad weather at either end
         mk = (pay - bonus) * mk_boost(src_name)                         # market premium for a busy pickup region
-        pay += wx + mk
+        share, event = ev_boost(src_name, dst_name)                     # a hurricane, a port that opens again
+        ev = (pay - bonus) * share
+        pay += wx + mk + ev
         cost = loaded * (r["fuel"] + r["wear"] + r["pay"]) + empty * (r["fuel"] + r["wear"])
         profit = pay - cost
         try:
@@ -434,7 +436,7 @@ def rank(game, offers, here=None, r=None, limit=15, skipped=None, xy=None, place
                "loaded_km": loaded, "empty_km": empty, "pay": round(pay, 2), "cost": round(cost, 2),
                "profit": round(profit, 2), "per_km": profit / (loaded + empty), "basis": basis, "loads": n, "hired": nh,
                "rough": rough, "deal": {"company": deal["company"], "pct": deal["bonus_pct"], "bonus": round(bonus, 2)} if deal else None,
-               "urgency": urgency, "hours": hours, "key": key, "hazard": round(wx, 2), "market": round(mk, 2),
+               "urgency": urgency, "hours": hours, "key": key, "hazard": round(wx, 2), "market": round(mk, 2), "event": worldevents.badge(share, event),
                "rep_from": customers.rep_of(reps, game, companies.get(src_co) or nice(src_co)),
                "rep_to": customers.rep_of(reps, game, companies.get(dst_co) or nice(dst_co)),
                "raw_pay": round(raw * (1 + (deal["bonus_pct"] if deal else 0) / 100), 2)}
@@ -550,7 +552,7 @@ def cheapest_diesel(game, xy, names, at=None):
     pts = [xy.get(n) for n in names]
     if len(pts) < 2 or any(p is None for p in pts):
         return None
-    prices = fuel_prices._data()[0].get(game, {})
+    prices = fuel_prices.prices(game)
     at = at or fuel_prices.finder(game)
     per_unit = savegame.MAP_SCALE[game] / 1000 * savegame.ROAD_FACTOR
     seen = {}

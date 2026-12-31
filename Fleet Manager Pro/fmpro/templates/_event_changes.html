@@ -1,0 +1,8 @@
+{# What a world event changes (worldevents.changes). part: "pay", "fuel", "cargo" or everything. #}
+{% macro goods(rows) %}{% for g in rows %}<span style="white-space:nowrap">{{ g.icon }} {{ g.name }} <b>{{ '%+d'|format(g.pct) }}%</b></span>{{ ', ' if not loop.last }}{% endfor %}{% endmacro %}
+{% macro lines(c, part='') %}
+{% if part in ('', 'pay') %}{% if c.in and c.in == c.out %}<li>Loads going there or picked up there pay {{ c.in }}% more.</li>{% else %}{% if c.in %}<li>Loads going there pay {{ c.in }}% more.</li>{% endif %}{% if c.out %}<li>Loads picked up there pay {{ c.out }}% more.</li>{% endif %}{% endif %}
+{% if c.after %}<li>When it's over, loads picked up there pay {{ c.after }}% more for a few days.</li>{% endif %}{% endif %}
+{% if part in ('', 'fuel') and c.fuel %}<li>Diesel costs {{ c.fuel }}% more there.</li>{% endif %}
+{% if part in ('', 'cargo') %}{% if c.cargo %}<li><span>On the Cargo Market:</span> {{ goods(c.cargo) }}</li>{% endif %}{% if c.here %}<li><span>In the area's cities, on top of that:</span> {{ goods(c.here) }}</li>{% endif %}{% endif %}
+{% endmacro %}

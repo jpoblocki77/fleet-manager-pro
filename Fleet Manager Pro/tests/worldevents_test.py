@@ -1,4 +1,4 @@
-"""World Events, step 1: the events, their stages, the page, the Fleet Map and the in-game calendar (fmpro/worldevents.py).
+"""World Events: the events, their stages, the page, the Fleet Map, the in-game calendar, and what they do to pay and prices (fmpro/worldevents.py).
 
     python tests/worldevents_test.py
 """
@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import buyout_test as bt  # noqa: E402
-from fmpro import auth, cargomarket as cm, compliance_views as cv, db, i18n, worldevents as we  # noqa: E402
+from fmpro import auth, brokers, cargomarket as cm, compliance_views as cv, db, economy, fuel_prices as fp, i18n, market, nextload, savemoney, trips, worldevents as we  # noqa: E402
 
 FAILS = []
 DAY = 1440
@@ -43,6 +43,8 @@ def main():
         notes = lambda uid=boss: [n["text"] for n in db.q("SELECT text FROM notifications WHERE user_id=? AND link='/world-events' ORDER BY id", (uid,))]  # noqa: E731
         count = lambda: db.val("SELECT COUNT(*) FROM world_events", (), 0)  # noqa: E731
         one = lambda e: db.one("SELECT * FROM world_events WHERE id=?", (e,))  # noqa: E731
+
+        led = lambda j: round(db.val("SELECT SUM(amount) FROM ledger WHERE job_id=? AND category='event pay'", (j,), 0) or 0, 2)  # noqa: E731
 
         def wipe():
             db.ex("DELETE FROM world_events"), db.ex("DELETE FROM notifications"), db.ex("DELETE FROM settings WHERE key LIKE 'world_quiet_%'")
@@ -111,6 +113,7 @@ def main():
 
         print("its stages")
         wipe(), clock(5000)
+        db.set_setting("world_quiet_ats_0", "999999:0.5")     # opening the page moves events on too: no small one may turn up by chance
         eid = we.post("ats", 1, 5000, rng, "fuel")
         db.update("world_events", eid, forecast=2, strength=2, places='["Texas", "Oklahoma"]', start_min=5000 + 1.5 * DAY, end_min=5000 + 6 * DAY, over_min=5000 + 8.5 * DAY)
         html = page("/world-events")
@@ -179,9 +182,107 @@ def main():
         html = page("/world-events")
         check("Weltereignisse" in html and "Waldbrand" in html and "Beginnt innerhalb von 2 Spieltagen" in html, "the page in German")
 
+        print("what they change")
+        wipe()
+        db.ex("UPDATE users SET lang='en' WHERE id=?", (boss,))
+        db.set_setting("market_on", "0"), db.set_setting("weather_on", "0"), db.set_setting("cargo_market_on", "1")
+        seed, M = cm.state()["seed"], 100 * DAY
+        clock(M)
+        base = {k: cm.price(k, 100, seed) for k in cm.GOODS}
+        old_price = fp.prices("ats")["Texas"]
+        db.set_setting("world_quiet_ats_1", "999999:0.5"), db.set_setting("world_quiet_ats_0", "999999:0.5")
+
+        def event(kind, places=None, strength=3, start=-2, end=4, over=6, stage="on", **more):
+            e = we.post("ats", we.KINDS[kind]["big"], cm.state()["minute"], rng, kind)
+            db.update("world_events", e, forecast=strength, strength=strength, start_min=M + start * DAY, end_min=M + end * DAY, over_min=M + over * DAY, stage=stage,
+                      on_at=now - 5000 if stage != "warning" else None, **({"places": json.dumps(places)} if places else {}), **more)
+            return e
+
+        def load(a, b, **k):
+            j = db.insert("jobs", **{**dict(user_id=mia, game="ats", status="delivered", cargo="Gravel", source_city=a, destination_city=b, revenue=1000, income=1000, driven_km=300, planned_km=300,
+                                            started_at=now - 3000, finished_at=now), **k})
+            return j, we.on_delivery(db.one("SELECT * FROM jobs WHERE id=?", (j,)))
+
+        soon = event("fuel", ["Texas"], stage="warning", start=1, end=5)
+        check(fp.prices("ats")["Texas"] == old_price and cm.price("diesel", 100, seed) == base["diesel"] and load("Houston", "Denver")[1] == 0, "a warning changes nothing yet")
+        html = page("/world-events")
+        check("What it should change" in html and "Diesel costs 30% more there." in html and "going there or picked up there pay 12% more" in html, "but its card says what to expect")
+        check(we.cargo("diesel", 100) == 1 and abs(we.cargo("diesel", 101) - 1.18) < .001, "the market's price goes up on the day it starts")
+        db.ex("DELETE FROM world_events WHERE id=?", (soon,))
+
+        fuel = event("fuel", ["Texas"])
+        check(abs(fp.prices("ats")["Texas"] / old_price - 1.3) < .001 and fp.prices("ats")["Nevada"] == fp._data()[0]["ats"]["Nevada"], "a severe fuel shortage: diesel 30% up in its area only")
+        x, z = next((cx, cz) for n, cx, cz in fp._data()[2]["ats"] if n == "dallas")
+        check(abs(fp.diesel("ats", x, z)[0] / old_price - 1.3) < .001 and "+30%" in we.diesel_why("ats", "Texas") and not we.diesel_why("ats", "Nevada"), "the pump charges it, and the Fuel page says why")
+        fp.book(boss, "fuel", 100, "ats", x, z)
+        paid = {r["category"]: r["amount"] for r in db.q("SELECT category, amount FROM ledger ORDER BY id DESC LIMIT 2")}
+        check(paid == {"fuel": -round(old_price * 100, 2), "event fuel": -round(fp.prices("ats")["Texas"] * 100 - old_price * 100, 2)} and {"event fuel", "event pay"} <= set(savemoney.KEPT), "a fill-up books the extra on its own line, and a linked save keeps it")
+        db.set_setting("fuel_price_game", "0")
+        check(fp.diesel("ats", x, z)[0] == db.setting_f("fuel_price", 1.25), "the company's own fixed price stays put")
+        db.set_setting("fuel_price_game", "1")
+        s = cm.state()
+        check(abs(cm.price("diesel", 100, seed) / base["diesel"] - 1.18) < .002, "diesel on the Cargo Market 18% up")
+        there = cm.city_level("diesel", "ats:houston", 100, seed)
+        check(all(cm.price(k, 100, seed) == base[k] for k in base if k not in ("diesel", "gasoline", "crude")), "and no other cargo")
+        db.update("world_events", fuel, strength=1)
+        check(abs(fp.prices("ats")["Texas"] / old_price - 1.18) < .001, "a small one does 60% of that")
+        db.update("world_events", fuel, strength=3, stage="recovery", end_min=M - DAY, over_min=M + DAY, recovery_at=now - 100)
+        check(abs(fp.prices("ats")["Texas"] / old_price - 1.15) < .001, "and it eases off in the recovery")
+        db.set_setting("world_events_on", "0")
+        check(fp.prices("ats")["Texas"] == old_price and cm.price("diesel", 100, seed) == base["diesel"] and there > cm.city_level("diesel", "ats:houston", 100, seed) * 1.09, "turned off: everything as before")
+        db.set_setting("world_events_on", "1")
+        db.ex("DELETE FROM world_events")
+
+        for kind, k in we.EFFECTS.items():
+            both = [abs((1 + k["cargo"].get(g, 0) / 100) * (1 + k["here"].get(g, 0) / 100) - 1) for g in {*k["cargo"], *k["here"]}]
+            check(max([*both, k["in"] / 100, k["out"] / 100, k["fuel"] / 100, *(a / 100 for a in k["after"])]) <= .3 and {*k["cargo"], *k["here"]} <= set(cm.GOODS), f"{kind}: nothing over 30%")
+        check(set(we.EFFECTS) == set(we.KINDS), "every kind changes something")
+
+        print("pay")
+        storm = event("hurricane", ["Texas", "Louisiana"])
+        j, got = load("Denver", "Houston")
+        check(got == 300 and led(j) == 300 and we.on_delivery(db.one("SELECT * FROM jobs WHERE id=?", (j,))) == 0, "a load into a severe hurricane: 30% more, once")
+        check(load("Houston", "Denver")[1] == 0 and load("Reno", "Denver")[1] == 0, "not one out of it, or somewhere else")
+        db.update("world_events", storm, stage="over", recovery_at=now - 2000, over_at=now - 1000)
+        check(load("Denver", "Houston")[1] == 300, "a load picked up before it ended keeps what it was promised")
+        check(load("Denver", "Houston", started_at=now - 1500)[1] == 150 and load("Denver", "Houston", started_at=now - 500)[1] == 0, "half in the recovery, nothing after")
+        check("$750" in page("/world-events"), "the page adds up what it earned")
+        event("strike", ["Houston", "Texas"], city_id="houston", stage="recovery", end=-1, over=2, recovery_at=now - 4000)
+        check(load("Houston", "Denver")[1] == 300 and load("Dallas", "Denver")[1] == 0, "after a port strike the port's own loads pay")
+        full = db.insert("jobs", user_id=mia, game="ats", status="delivered", cargo="Gravel", source_city="Houston", destination_city="Denver", revenue=1000, income=1000, driven_km=300, planned_km=300, started_at=now - 3000, finished_at=now)
+        economy.settle_job(full)
+        check(led(full) == 300, "a delivered load is paid it with the rest")
+
+        print("where it shows")
+        f = we.booster("ats")
+        check(f("Houston", "Denver")[0] == .3 and f("houston", "denver")[1]["kind"] == "strike" and f("Dallas", "Denver") == (0.0, None), "what a load would earn now")
+        db.insert("contracts", title="Port run", game="ats", source_city="Houston", destination_city="Denver", status="open", created_at=now)
+        check("+30% pay" in page("/dispatch"), "Dispatch has it on the load")
+        check("picked up there pay 30% more" in page("/market?game=ats") and "World Events" in page("/market?game=ats") and 'id="market-events"' not in page("/market?game=ets2"), "the Freight Market explains it, in that game")
+        event("cold", ["Montana"])
+        html = page("/cargo-market")
+        check('id="cm-events"' in html and "Propane <b>+18%</b>" in html, "and the Cargo Market its prices")
+        legs = [{"source_city": "Houston", "destination_city": "Denver", "cargo": "Gravel"}]
+        rates = {"cargo": {}, "avg": 2.0, "fuel": 0, "wear": 0, "pay": 0}
+        with_ = trips.plan("ats", "Houston", legs, rates=rates)["revenue"]
+        db.set_setting("world_events_on", "0")
+        without = trips.plan("ats", "Houston", legs, rates=rates)["revenue"]
+        db.set_setting("world_events_on", "1")
+        check(without > 0 and abs(with_ / without - 1.3) < .01, "the trip planner counts it")
+        check("worldevents.booster" in open(nextload.__file__, encoding="utf-8").read() and market.on() is False, "without the freight market too")
+        db.set_setting("brokers_on", "1")
+        db.ex("UPDATE jobs SET source_city='Houston', destination_city='Denver'")
+        brokers.make_offers(now, force=True)
+        o = db.one("SELECT * FROM broker_offers ORDER BY id DESC LIMIT 1")
+        check(o and o["event"] == "strike" and "because of a world event" in page("/brokers"), "brokers pay more for it, and the offer says why")
+        w = we.lanes("ats")
+        db.ex("DELETE FROM world_events"), event("hurricane", ["Texas"])
+        w2 = we.lanes("ats")
+        check(w("Houston", "Denver") > 2 and w("Reno", "Denver") == 1 and w2("Houston", "Denver") == we.FEWER and w2("Denver", "Houston") > 2, "and offer such lanes more often, but few out of a storm")
+
         print("turned off again")
         db.set_setting("world_events_on", "0")
-        n = len(notes())
+        sid, n = event("strike", ["Houston", "Texas"], stage="warning", start=1), len(notes())
         clock(5000 + 30 * DAY), we.process(rng)
         check(one(sid)["stage"] == "warning" and len(notes()) == n and not we.live() and we.on_map("ats") == [], "events stop and leave the map")
         check(json.loads(one(sid)["places"]), "and are kept")

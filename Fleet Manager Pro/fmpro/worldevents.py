@@ -9,6 +9,10 @@ Owner turns it on (Settings, Economy).
   Owner wants them). What's left of the quiet is worked out from the setting each time, so a change counts at once.
 * Some warnings come out milder, or to nothing (MILDER). The forecast is what the page shows until the event starts.
 * Storms, cold, fire and harvest keep to their months of the in-game calendar.
+* What an event changes is in EFFECTS: pay of loads into or out of the area, diesel there, and cargo on the Cargo Market,
+  everywhere and in the area's own cities. A weaker one changes less (SCALE), and CAP is the most for any of it. Pay is a line of
+  its own on a load (event pay), going by what was going on when it was picked up or delivered, whichever is better, so a load
+  never loses what it was taken for. Prices ease back during the recovery. On the Cargo Market they follow the market's days.
 """
 import functools
 import json
@@ -17,6 +21,7 @@ import math
 import os
 import random
 import re
+import threading
 import time
 import uuid
 
@@ -34,7 +39,11 @@ CREATE TABLE IF NOT EXISTS world_events (
     city_id TEXT NOT NULL DEFAULT '', forecast INTEGER NOT NULL, strength INTEGER NOT NULL, stage TEXT NOT NULL DEFAULT 'warning',
     said_min REAL NOT NULL, start_min REAL NOT NULL, end_min REAL NOT NULL, over_min REAL NOT NULL, created_at REAL NOT NULL);
 CREATE INDEX IF NOT EXISTS world_events_live ON world_events(game, stage);
+CREATE TABLE IF NOT EXISTS event_pay (
+    job_id INTEGER PRIMARY KEY, event_id INTEGER NOT NULL, pct REAL NOT NULL, amount REAL NOT NULL, created_at REAL NOT NULL);
 """
+# added in step 2: when each stage began in real time, for loads that were under way
+COLUMNS = ("on_at", "recovery_at", "over_at")
 # places: the regions it hits, as JSON, the first one the worst; for an event in one city (city_id), that city's name and its region
 STAGES = ("warning", "on", "recovery", "over")            # and "calm": a warning that came to nothing
 LIVE = STAGES[:3]
@@ -97,8 +106,33 @@ KINDS = {
 }
 
 
+# what a severe one changes, in percent. in, out: the pay of loads going there, and from there; after: the same during the recovery.
+# fuel: diesel in the area. cargo: its price everywhere on the Cargo Market; here: in the area's own cities, on top of that
+EFFECTS = {
+    "hurricane": {"in": 30, "out": 0, "after": (15, 10), "fuel": 12, "cargo": {"lumber": 18, "food": 10, "gasoline": 10, "diesel": 10}, "here": {"lumber": 10, "food": 12}},
+    "flood": {"in": 25, "out": 0, "after": (12, 0), "fuel": 6, "cargo": {"lumber": 10, "wheat": 10, "corn": 10}, "here": {"food": 12, "lumber": 8}},
+    "strike": {"in": 0, "out": 0, "after": (10, 30), "fuel": 0, "cargo": {"electronics": 14, "tires": 10, "fruit": 8}, "here": {"electronics": -15, "tires": -15, "steel": -12, "food": -12}},
+    "fuel": {"in": 12, "out": 12, "after": (6, 6), "fuel": 30, "cargo": {"diesel": 18, "gasoline": 18, "crude": 10}, "here": {"diesel": 10, "gasoline": 10}},
+    "cold": {"in": 18, "out": 0, "after": (8, 0), "fuel": 10, "cargo": {"propane": 18, "fruit": 12, "diesel": 10, "food": 10}, "here": {"propane": 10, "food": 10}},
+    "wildfire": {"in": 22, "out": 0, "after": (10, 0), "fuel": 5, "cargo": {"lumber": 12}, "here": {"food": 12, "lumber": 8}},
+    "harvest": {"in": 0, "out": 20, "after": (0, 10), "fuel": 0, "cargo": {"wheat": -15, "barley": -15, "corn": -15, "soybeans": -12, "rye": -12}, "here": {"wheat": -10, "barley": -10, "corn": -10, "soybeans": -8, "rye": -8}},
+    "factory": {"in": 15, "out": 15, "after": (8, 8), "fuel": 0, "cargo": {"steel": 12}, "here": {"steel": 12}},
+}
+SCALE = {0: 0.0, 1: .6, 2: .8, 3: 1.0}
+CAP = .3
+SHUT = ("hurricane", "flood", "strike")                   # brokers have little to offer out of there while it lasts
+FEWER = .3
+
+
 def init():
-    db.conn().executescript(SCHEMA)
+    c = db.conn()
+    c.executescript(SCHEMA)
+    have = {r[1] for r in c.execute("PRAGMA table_info(world_events)")}
+    for col in COLUMNS:
+        if col not in have:
+            c.execute(f"ALTER TABLE world_events ADD COLUMN {col} REAL")
+    c.execute("UPDATE world_events SET on_at=created_at WHERE on_at IS NULL AND stage IN ('on','recovery')")
+    c.commit()
 
 
 def on():
@@ -248,6 +282,9 @@ def _move(e, minute):
     if stage == e["stage"]:
         return
     new = {"stage": stage}
+    if stage != "calm":                                    # a clock that jumped past a stage began it now
+        reached = STAGES.index(stage)
+        new.update({f"{s}_at": time.time() for i, s in enumerate(STAGES) if 0 < i <= reached and not e.get(f"{s}_at")})
     if e["stage"] == "warning" and 0 < e["strength"] < e["forecast"] and not e["city_id"]:
         new["places"] = json.dumps(json.loads(e["places"])[:e["strength"]])        # milder than expected: a smaller area
     db.update("world_events", e["id"], **new)
@@ -288,6 +325,197 @@ def process(rng=None):
                     eid = post(game, big, minute, rng)
                     if eid:
                         _tell(_get(eid), "warning")
+
+
+# ------------------------------------------------------------------------------------------------ what they change
+_seen = threading.local()
+
+
+def _going():
+    """The events that ever started, kept until anything in the database changes: prices are asked for by the thousand."""
+    c = db.conn()
+    sig = (id(c), db._gen[0], c.total_changes, c.execute("PRAGMA data_version").fetchone()[0])
+    if getattr(_seen, "sig", None) != sig:
+        rows = db.q("SELECT * FROM world_events WHERE strength>0 AND stage!='calm'") if on() else []
+        _seen.sig, _seen.rows, _seen.days = sig, rows, {}
+    return _seen.rows
+
+
+def _level(e, minute):
+    """How much of an event's effect on prices there is: all of it while it lasts, less and less in the recovery."""
+    if not e["start_min"] <= minute < e["over_min"]:
+        return 0.0
+    left = 1.0 if minute < e["end_min"] else (e["over_min"] - minute) / (e["over_min"] - e["end_min"])
+    return left * SCALE[e["strength"]]
+
+
+def _capped(x):
+    return 1 + max(-CAP, min(CAP, x))
+
+
+def _area_cities(e):
+    return {f"{e['game']}:{e['city_id']}"} if e["city_id"] else {c["key"] for r in json.loads(e["places"]) for c in _by_region(e["game"]).get(r, [])}
+
+
+def _day(day):
+    """({cargo: change everywhere}, [(cities, {cargo: change there})]) on a day of the Cargo Market. An event counts from the day it
+    starts on; that's told at least a day ahead, so a day's price never changes once it's there."""
+    rows = _going()
+    if day not in _seen.days:
+        everywhere, here = {}, []
+        for e in rows:
+            n = _level(e, (day + 1) * DAY - 1)
+            if n:
+                for k, pct in EFFECTS[e["kind"]]["cargo"].items():
+                    everywhere[k] = everywhere.get(k, 0) + n * pct / 100
+                here.append((_area_cities(e), {k: n * pct / 100 for k, pct in EFFECTS[e["kind"]]["here"].items()}))
+        _seen.days[day] = everywhere, here
+    return _seen.days[day]
+
+
+def cargo(key, day):
+    """What a cargo's price is multiplied by everywhere on a day."""
+    return _capped(_day(day)[0].get(key, 0.0))
+
+
+def cargo_in(key, city, day):
+    """And by in one city ("ats:houston"), on top of that."""
+    return _capped(sum(x.get(key, 0.0) for cities, x in _day(day)[1] if city in cities))
+
+
+def diesel(game):
+    """{region: what its diesel price is multiplied by} now, only the regions where it isn't 1."""
+    rows, out = [e for e in _going() if e["game"] == game and EFFECTS[e["kind"]]["fuel"]], {}
+    minute = cm.state()["minute"] if rows else 0
+    for e in rows:
+        x = _level(e, minute) * EFFECTS[e["kind"]]["fuel"] / 100
+        for r in json.loads(e["places"]) if x else ():
+            out[r] = out.get(r, 0.0) + x
+    return {r: _capped(x) for r, x in out.items()}
+
+
+def diesel_why(game, region):
+    """"⛽ Fuel shortage: +24%" for a region where events move the diesel price, else ""."""
+    from .i18n import tr
+    now = diesel(game).get(region)
+    if not now or round(now * 100) == 100:
+        return ""
+    e = max((e for e in _going() if e["game"] == game and region in json.loads(e["places"]) and e["stage"] in ("on", "recovery")), key=lambda e: EFFECTS[e["kind"]]["fuel"], default=None)
+    return f"{KINDS[e['kind']]['icon']} {tr(KINDS[e['kind']]['name'])}: {(now - 1) * 100:+.0f}%" if e else ""
+
+
+def on_market():
+    """The events that move prices on the Cargo Market today, with their changes."""
+    minute = cm.state()["minute"]
+    rows = [dict(e, changes=changes(e, minute)) for e in live() if e["stage"] != "warning"]
+    return [e for e in rows if e["changes"]["cargo"] or e["changes"]["here"]]
+
+
+def on_freight(game):
+    """The events that change what loads pay in a game now, with their changes."""
+    minute = cm.state()["minute"]
+    rows = [dict(e, changes=changes(e, minute)) for e in live(game) if e["stage"] != "warning"]
+    return [e for e in rows if e["changes"]["in"] or e["changes"]["out"]]
+
+
+def _pays(e, stage):
+    """(share of the pay of loads into the area, and out of it) added in a stage."""
+    x = EFFECTS[e["kind"]]
+    both = (x["in"], x["out"]) if stage == "on" else x["after"] if stage == "recovery" else (0, 0)
+    return tuple(min(CAP, p * SCALE[e["strength"]] / 100) for p in both)
+
+
+def _is_in(game):
+    """f(event, city name): whether that city is in the event's area."""
+    from . import rivals
+    regions, names = None, {}
+
+    def f(e, city):
+        nonlocal regions
+        city = (city or "").strip().lower()
+        if not city:
+            return False
+        if e["city_id"]:
+            return city == json.loads(e["places"])[0].lower()
+        if e["id"] not in names:
+            regions = _by_region(game) if regions is None else regions
+            names[e["id"]] = {c["city"].lower() for r in json.loads(e["places"]) for c in regions.get(r, [])}
+        return city in names[e["id"]] and rivals.region_of(game, city) in ("", None, *json.loads(e["places"]))
+    return f
+
+
+def booster(game):
+    """f(from, to) -> (share added to a load's pay for what's going on now, the event) for many loads at once. The best event counts."""
+    rows, inside = [(e, _pays(e, e["stage"])) for e in _going() if e["game"] == game and e["stage"] in ("on", "recovery")], _is_in(game)
+
+    def f(src, dst):
+        best = (0.0, None)
+        for e, (in_, out) in rows:
+            x = max(in_ if in_ and inside(e, dst) else 0.0, out if out and inside(e, src) else 0.0)
+            if x > best[0]:
+                best = (x, e)
+        return best
+    return f
+
+
+def lanes(game):
+    """f(from, to): how much more often a broker offers that lane now."""
+    boost, inside = booster(game), _is_in(game)
+    shut = [e for e in _going() if e["game"] == game and e["stage"] == "on" and e["kind"] in SHUT]
+    return lambda src, dst: FEWER if any(inside(e, src) for e in shut) else 1 + 4 * boost(src, dst)[0]
+
+
+def badge(x, e):
+    """What the pages show on a load: {icon, name, pct}, or None."""
+    return {"icon": KINDS[e["kind"]]["icon"], "name": KINDS[e["kind"]]["name"], "pct": round(x * 100)} if e and round(x * 100) else None
+
+
+def mark(rows):
+    """Put event on Dispatch's open loads: what they'd earn on top for an event going on now."""
+    by = {}
+    for r in rows:
+        game = r.get("game") or "ats"
+        if r["status"] in ("open", "assigned"):
+            by.setdefault(game, booster(game))
+            r["event"] = badge(*by[game](r["source_city"], r["destination_city"]))
+
+
+def on_delivery(job):
+    """Extra pay for a load into or out of an event's area. Returns the amount booked."""
+    if not on() or not job or db.val("SELECT 1 FROM event_pay WHERE job_id=?", (job["id"],)):
+        return 0.0
+    from . import economy
+    game, done = job.get("game") or "ats", job.get("finished_at") or time.time()
+    inside, best = _is_in(game), (0.0, None)
+    for e in _going():
+        if e["game"] != game or not e["on_at"]:
+            continue
+        for t in (job.get("started_at") or done, done):
+            stage = "over" if e["over_at"] and t >= e["over_at"] else "recovery" if e["recovery_at"] and t >= e["recovery_at"] else "on" if t >= e["on_at"] else "warning"
+            in_, out = _pays(e, stage)
+            x = max(in_ if in_ and inside(e, job.get("destination_city")) else 0.0, out if out and inside(e, job.get("source_city")) else 0.0)
+            if x > best[0]:
+                best = (x, e)
+    x, e = best
+    amt = round((job.get("revenue") or job.get("income") or 0) * x, 2)
+    if amt <= 0:
+        return 0.0
+    db.ex("INSERT INTO event_pay(job_id, event_id, pct, amount, created_at) VALUES (?,?,?,?,?)", (job["id"], e["id"], x * 100, amt, time.time()))
+    economy.post("event pay", amt, f"{KINDS[e['kind']]['name']} in {area(e)}, job #{job['id']}", job_id=job["id"])
+    return amt
+
+
+def changes(e, minute):
+    """What an event changes now (a warning: what it should change), for the pages: {in, out, after, fuel, cargo: [{icon, name, pct}],
+    here: the same for the area's cities}. In whole percents, and nothing that's 0."""
+    x, soon = EFFECTS[e["kind"]], e["stage"] == "warning"
+    seen = dict(e, strength=e["forecast"]) if soon else e
+    pay = [round(p * 100) for p in _pays(seen, "on" if soon else e["stage"])]
+    later = [round(p * 100) for p in _pays(seen, "recovery")]
+    now = SCALE[e["forecast"]] if soon else _level(e, minute)
+    day = SCALE[e["forecast"]] if soon else _level(e, (int(minute // DAY) + 1) * DAY - 1)
+    goods = lambda d: [{"icon": cm.GOODS[k]["icon"], "name": cm.GOODS[k]["name"], "pct": p} for k, v in d.items() for p in [round(v * day)] if p]  # noqa: E731
+    return {"in": pay[0], "out": pay[1], "after": later[1] if e["stage"] != "recovery" and later[1] > pay[1] else 0, "fuel": round(now * x["fuel"]), "cargo": goods(x["cargo"]), "here": goods(x["here"])}
 
 
 # ------------------------------------------------------------------------------------------------ the map, the calendar and the page
@@ -350,8 +578,11 @@ def page():
     scope, minute = game_scope(), cm.state()["minute"]
     rows = live(scope or None)
     for e in rows:
-        e["cities"] = _cities(e)
+        e["cities"], e["changes"] = _cities(e), changes(e, minute)
+    paid = {r["event_id"]: r for r in db.q("SELECT event_id, SUM(amount) amount, COUNT(*) loads FROM event_pay GROUP BY event_id")}
     past = [_dress(e, minute) for e in db.q("SELECT * FROM world_events WHERE stage IN ('over','calm')" + gw + " ORDER BY id DESC LIMIT ?", (*ga, PAST))]  # nosec B608  # game_sql() is a fixed fragment
+    for e in rows + past:
+        e["paid"] = paid.get(e["id"])
     return render_template("worldevents.html", on=on(), now=[e for e in rows if e["stage"] != "warning"], soon=[e for e in rows if e["stage"] == "warning"], past=past, often=_often())
 
 

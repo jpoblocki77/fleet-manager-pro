@@ -2,6 +2,7 @@
 
   * Diesel: the game's own price in the state or country the truck is in (bundled, tools/build_fuel_prices.py), or the
     company's price (Settings, Economy) where the game has none or the switch is off.
+  * A fuel shortage or another world event raises the game's price in its area (prices). The company's own price stays put.
   * AdBlue: the games fill it for free, so the company sets its price.
 
 The telemetry doesn't say which state the truck is in: it is the state of the nearest city, from the bundled map and
@@ -119,10 +120,17 @@ def finder(game):
     return at
 
 
+def prices(game):
+    """{state or country: diesel per litre} today: the game's own prices, moved by what's going on there (worldevents.py)."""
+    from . import worldevents
+    base, moved = _data()[0].get(game, {}), worldevents.diesel(game)
+    return {k: round(p * moved[k], 4) if p and k in moved else p for k, p in base.items()} if moved else base
+
+
 def diesel(game, x, z):
     """(price per litre, state or country, "game" or "company")."""
     place = state_at(game, x, z)
-    p = _data()[0].get(game, {}).get(place)
+    p = prices(game).get(place)
     if p and db.setting("fuel_price_game", "1") == "1":
         return p, place, "game"
     return db.setting_f("fuel_price", 1.25), place, "company"
@@ -169,10 +177,13 @@ def card(uid, now=None):
 def book(uid, kind, litres, game, x, z, job_id=None, from_pct=None, to_pct=None, game_t=None):
     """Price one fill-up and charge it to the company. Every row it writes is kept with the fill, so loading a save
     from before it can take it all back (rewind)."""
-    price, place, _src = diesel(game, x, z)
+    price, place, source = diesel(game, x, z)
+    own = _data()[0].get(game, {}).get(place) if source == "game" and kind == "fuel" else None
     if kind == "adblue":
         price = adblue()
     now, cost, litres = time.time(), round(litres * price, 2), round(litres, 1)
+    # what a world event put on top of the game's price: a line of its own that a linked save keeps (savemoney.KEPT), as the game never charged it
+    extra = max(0.0, round(litres * (price - own), 2)) if own else 0.0
     before = card_spent(uid, now) if card_limit() else 0.0
     undo = {"ledger": [], "job_events": [], "upgrade_savings": [], "terminal_gains": [], "contracts": []}
     led = undo["ledger"]
@@ -185,9 +196,13 @@ def book(uid, kind, litres, game, x, z, job_id=None, from_pct=None, to_pct=None,
     text = f"{'Refuel' if kind == 'fuel' else 'AdBlue'} {(game or 'ats').upper()}: {detail} ({economy.user_name(uid)})"
     from . import owneroperator
     if owneroperator.active(uid):          # an owner-operator buys their own fuel
-        led.append(economy.post(kind, -cost, text + " - own truck", account="driver", user_id=uid, job_id=job_id))
+        led.append(economy.post(kind, -round(cost - extra, 2), text + " - own truck", account="driver", user_id=uid, job_id=job_id))
+        if extra:
+            led.append(economy.post("event fuel", -extra, text + " - own truck", account="driver", user_id=uid, job_id=job_id))
     else:
-        led.append(economy.post(kind, -cost, text, job_id=job_id))
+        led.append(economy.post(kind, -round(cost - extra, 2), text, job_id=job_id))
+        if extra:
+            led.append(economy.post("event fuel", -extra, text, job_id=job_id))
         from . import fuelcontracts, upgrades
         covered = 0.0
         if kind == "fuel":                 # litres bought ahead: already paid for, so never the driver's to pay

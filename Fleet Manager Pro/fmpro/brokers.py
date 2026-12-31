@@ -60,8 +60,11 @@ CREATE TABLE IF NOT EXISTS broker_relations (
 
 
 def init():
-    db.conn().executescript(SCHEMA)
-    db.conn().commit()
+    c = db.conn()
+    c.executescript(SCHEMA)
+    if "event" not in {r[1] for r in c.execute("PRAGMA table_info(broker_offers)")}:      # the world event (worldevents.KINDS) that raised it
+        c.execute("ALTER TABLE broker_offers ADD COLUMN event TEXT NOT NULL DEFAULT ''")
+    c.commit()
 
 
 def on():
@@ -107,7 +110,7 @@ def make_offers(now=None, force=False):
     now = now or time.time()
     if not on():
         return 0
-    from . import careers, market, marketing, rivals, training, upgrades, weather
+    from . import careers, market, marketing, rivals, training, upgrades, weather, worldevents
     every = min(upgrades.offer_every(EVERY_H), min([marketing.offer_every(g, EVERY_H, now) for g in ("ats", "ets2")]))
     if not force and now - db.setting_f("brokers_last_offer", 0.0) < every * HOUR:
         return 0
@@ -131,8 +134,9 @@ def make_offers(now=None, force=False):
         if not pool or not brokers:
             continue
         # a marketing campaign makes the lanes from its area come up more often
+        often = worldevents.lanes(game)                      # so do the ones into or out of a world event's area
         lane = rng.choices(pool, weights=[r["n"] * marketing.weight(game, r["a"], now)
-                                     * rivals.offer_weight(game, r["a"]) for r in pool])[0]
+                                     * rivals.offer_weight(game, r["a"]) * often(r["a"], r["b"]) for r in pool])[0]
         name, _days, _late, generous, room = rng.choice(brokers)
         s = score(name)
         premium = max(100.0, round(lane["rev"] * rng.uniform(0.08, 0.18) * generous / 10) * 10)
@@ -146,12 +150,14 @@ def make_offers(now=None, force=False):
         premium *= rivals.premium_factor(game, lane["a"])    # a rival that holds the region keeps rates down
         premium *= market.factor(game, lane["a"]) if market.on() else 1.0   # busy regions pay more
         premium *= 1 + weather.pay_boost(game, lane["a"], lane["b"])          # brokers pay extra to move it in a storm
+        extra, event = worldevents.booster(game)(lane["a"], lane["b"])
+        premium *= 1 + extra                                                  # and into a disaster area
         premium *= companyrep.broker_factor(game)                             # a reliable company is paid more
         premium = max(100.0, round(premium * (1 + boost) * (1 + rep) / 10) * 10)
         lim = round(premium * (1 + room * rng.uniform(0.4, 1.0) + (s - 50) / 500) * (1 + rep), 2)
         oid = db.insert("broker_offers", game=game, broker=name, from_city=lane["a"], to_city=lane["b"],
                         premium=premium, first_premium=premium, lim=max(premium, lim), status="offer", created_at=now,
-                        expires_at=now + OFFER_H * HOUR, campaign_id=campaign if boost else None, needs=needs)
+                        expires_at=now + OFFER_H * HOUR, campaign_id=campaign if boost else None, needs=needs, event=event["kind"] if event else "")
         busy.add((game, lane["a"].lower(), lane["b"].lower()))
         made.append((oid, name, lane, premium, game))
     db.set_setting("brokers_last_offer", str(now))
@@ -295,6 +301,9 @@ def page():
         process(now)
     gw, ga = game_sql()     # ATS only / ETS2 only in the top bar shows just that game's offers
     offers = [dict(o) for o in db.q(f"SELECT * FROM broker_offers WHERE status='offer'{gw} ORDER BY expires_at", ga)]  # nosec B608  # game_sql() is a fixed fragment
+    from .worldevents import KINDS
+    for o in offers:
+        o["why"] = KINDS.get(o["event"])
     _break_even(offers, now)
     booked = db.q(f"SELECT * FROM broker_offers WHERE status='accepted'{gw} ORDER BY deadline", ga)  # nosec B608  # game_sql() is a fixed fragment
     past = db.q(f"SELECT * FROM broker_offers WHERE status NOT IN ('offer','accepted'){gw} ORDER BY COALESCE(ended_at, "  # nosec B608  # game_sql() is a fixed fragment

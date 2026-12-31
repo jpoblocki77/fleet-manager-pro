@@ -40,7 +40,7 @@ def alerts(uid):
 
 def cheapest(game, n=5):
     """[(state, price per litre)] cheapest first, from the game's own prices."""
-    prices = fuel_prices._data()[0].get(game, {})
+    prices = fuel_prices.prices(game)
     return sorted(((s, p) for s, p in prices.items() if p), key=lambda sp: sp[1])[:n]
 
 
@@ -76,7 +76,7 @@ def check(uid, game, x, z, now=None):
     _last[uid] = (now, state)
     if not state or state == prev:
         return None                         # only on entering a state
-    price = fuel_prices._data()[0].get(game, {}).get(state)
+    price = fuel_prices.prices(game).get(state)
     if not price or price > want + 1e-9:
         return None
     sent = db.val("SELECT at FROM fuel_alert_sent WHERE user_id=? AND game=? AND state=?", (uid, game, state))

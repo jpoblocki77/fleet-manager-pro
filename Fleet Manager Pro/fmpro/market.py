@@ -191,5 +191,6 @@ def page():
         grid.setdefault(r["region"], {})[r["week"]] = r
     rows = sorted(grid.items(), key=lambda kv: -(kv[1].get(weeks[-1], {}).get("factor") or 0))
     paid = db.val("SELECT SUM(amount) FROM market_pay WHERE created_at>=?", (now - 30 * 86400,), 0) or 0
-    return render_template("market.html", game=game, weeks=weeks, rows=rows, lanes=best_lanes(game, 10, now), on=on(),
+    from . import worldevents
+    return render_template("market.html", events=worldevents.on_freight(game), game=game, weeks=weeks, rows=rows, lanes=best_lanes(game, 10, now), on=on(),
                            low=LOW, high=HIGH, share=SHARE, paid=paid)

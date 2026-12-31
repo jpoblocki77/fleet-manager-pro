@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf, stat %}
+{% import "_event_changes.html" as ch %}
 {% block title %}Cargo Market{% endblock %}
 {% block head %}<style>
 .cm-qty{width:84px;padding:6px 8px}.cm-place{flex:1 0 100%;width:auto;padding:6px 8px}.cm-buy{flex-wrap:wrap;width:164px;margin-left:auto}
@@ -18,6 +19,8 @@
   {{ stat('Made so far', made|money, 'on cargo sold, before rent') }}
 </div>
 
+{% if events %}<div class="card" id="cm-events" style="margin-bottom:16px"><div class="card-head"><h2>World Events</h2><a class="right small" href="/world-events">All events</a></div>
+  {% for e in events %}<div style="margin-top:{{ 0 if loop.first else 12 }}px"><b>{{ e.icon }} {{ e.name|tr }}</b> <span class="small muted">{{ e.area }}, {{ e.game|upper }}</span><ul class="small" style="margin:4px 0 0;padding-left:18px">{{ ch.lines(e.changes, 'cargo') }}</ul></div>{% endfor %}</div>{% endif %}
 {% if news %}<div class="card" id="cm-news" style="margin-bottom:16px"><h2>Market news</h2><ul class="feed">{% for n in news %}
   <li><span class="ic">{{ n.icon }}</span><span>{{ n.text }}. <b>{{ 'Price up' if n.up else 'Price down' }}</b></span><span class="small muted" style="margin-left:auto">{{ 'today' if not n.ago else 'yesterday' if n.ago == 1 else (n.ago ~ ' game days ago')|tr }}</span></li>{% endfor %}</ul></div>{% endif %}
 

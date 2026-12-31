@@ -140,8 +140,8 @@ def plan(game, start_city, legs, driver_id=None, rates=None):
             per = (rates.get("cargo") or {}).get((lg.get("cargo") or "").lower())
             per = per[0] if per else rates.get("avg")
             if per:
-                from . import market
-                rev, estimated = round(per * loaded * (1 + market.premium_pct(game, src)), 2), True
+                from . import market, worldevents
+                rev, estimated = round(per * loaded * (1 + market.premium_pct(game, src) + worldevents.booster(game)(src, dst)[0]), 2), True
         dl = lg.get("deadline_h")
         eta_h = state["clock"] / 60
         out.append({**lg, "seq": i + 1, "deadhead": round(dead, 1), "loaded": round(loaded, 1),

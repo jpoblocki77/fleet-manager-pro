@@ -46,7 +46,7 @@ def on():
 def pump_price(game):
     """Today's average diesel price in the game (the game's own prices when they are used), per litre."""
     from . import fuel_prices
-    prices = fuel_prices._data()[0].get(game, {}) if db.setting("fuel_price_game", "1") == "1" else {}
+    prices = fuel_prices.prices(game) if db.setting("fuel_price_game", "1") == "1" else {}
     vals = [p for p in prices.values() if isinstance(p, (int, float)) and p > 0]
     return round(sum(vals) / len(vals), 4) if vals else round(db.setting_f("fuel_price", 1.25), 4)
 

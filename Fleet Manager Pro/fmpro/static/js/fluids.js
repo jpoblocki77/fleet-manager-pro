@@ -58,7 +58,7 @@
   // the price where the truck is now, and what filling this tank to the top would cost
   function priceRows(prices, price, room, isFuel) {
     if (!prices) return [];
-    const where = isFuel ? (prices.source === "game" ? " in " + prices.place : " (company price)") : "";
+    const where = isFuel ? (prices.source === "game" ? " in " + prices.place + (prices.event ? " · " + prices.event : "") : " (company price)") : "";
     const left = Math.max(0, room || 0);
     return [[isFuel ? "Diesel price" : "Price", esc(perUnit(price) + where)],
       ["Fill it up", left < 0.5 ? "Full" : FMP.fill("{0} for <b>{1}</b>", esc(FMP.liq(left, isFuel ? 0 : 1)), esc(cents(left * price)))]];

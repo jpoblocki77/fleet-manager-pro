@@ -53,6 +53,8 @@ def data():
     if e:
         v = e["frame"]["values"]
         out["live"] = {k: v.get(k) for k in _LIVE_KEYS}
+        from . import worldevents
         price, place, source = fuel_prices.diesel(v.get("game"), v.get("x") or 0, v.get("z") or 0)
-        out["prices"] = {"fuel": price, "place": place, "source": source, "adblue": fuel_prices.adblue()}
+        out["prices"] = {"fuel": price, "place": place, "source": source, "adblue": fuel_prices.adblue(),
+                         "event": worldevents.diesel_why(v.get("game"), place) if source == "game" else ""}
     return jsonify(out)

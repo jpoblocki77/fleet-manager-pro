@@ -46,7 +46,7 @@ def _cities(game):
 def cheapest_stops(game, x, z, destination, n=3):
     """The cheapest states/countries for diesel between the truck and the destination city (a corridor around the
     straight line): [{"place", "city", "price", "km_away"}], cheapest first."""
-    prices = fuel_prices._data()[0].get(game, {})
+    prices = fuel_prices.prices(game)
     if not prices or not (math.isfinite(x) and math.isfinite(z)):
         return []
     cs = _cities(game)
