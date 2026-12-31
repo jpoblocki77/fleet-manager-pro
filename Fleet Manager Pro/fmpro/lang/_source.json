@@ -40810,5 +40810,50 @@
 ],
 "🌋 The volcano in {0} went back to sleep.": [
 "worldevents.py"
+],
+"By company:": [
+"templates/worldevents.html"
+],
+"Each company has it on its own game clock.": [
+"templates/worldevents.html"
+],
+"It's one goal for all your linked companies. You get the bonus if you bring at least one load.": [
+"templates/worldevents.html"
+],
+"Shared by {0}.": [
+"templates/worldevents.html"
+],
+"Shared with linked companies": [
+"templates/worldevents.html"
+],
+"Shared with {0}.": [
+"templates/worldevents.html"
+],
+"Your linked companies brought all the loads, so there's no bonus for you.": [
+"templates/worldevents.html"
+],
+"Your time ran out. If your linked companies still reach the goal, you get the bonus too.": [
+"templates/worldevents.html"
+],
+"you ({0})": [
+"templates/worldevents.html"
+],
+"§Share World Events": [
+"templates/settings.html"
+],
+"Share World Events": [
+"templates/settings.html"
+],
+"§You all get the same events and bring relief loads to one goal together. Events come as often as in the company that has the most of them. World Events has to be on in both.": [
+"templates/settings.html"
+],
+"Companies linked with a join code get the same events, each on its own game clock. Everyone's relief loads count toward one goal, and each company that brings at least one gets the bonus.": [
+"howto.py"
+],
+"🚨 Relief loads needed: {0} in {1}. You and your linked companies need {2} loads together, and yours are in Dispatch.": [
+"relief.py"
+],
+"🚨 Relief goal reached: {0} in {1}. Your linked companies brought all the loads, so there's no bonus for you.": [
+"relief.py"
 ]
 }

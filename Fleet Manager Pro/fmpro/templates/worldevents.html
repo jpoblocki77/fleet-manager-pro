@@ -15,16 +15,20 @@
 {% macro card(e) %}<div class="card" data-event="{{ e.id }}" data-kind="{{ e.kind }}" style="display:flex;flex-direction:column"><div class="card-head"><h2>{{ e.icon }} {{ e.name|tr }}</h2><span class="right row">{% if e.big %}<span class="badge {{ {1: 'info', 2: 'warn', 3: 'bad'}[[1, e.level]|max] }}">{{ e.strength_name|tr }}</span>{% endif %}<span class="small muted">{{ e.game|upper }}</span></span></div>
   <p style="margin:0 0 4px"><b>{{ e.area }}</b></p>
   <p style="margin:0">{{ e.text|tr }}{% if e.milder %} <span class="muted">It's weaker than expected.</span>{% endif %}</p>
+  {% if e.shared %}<p class="small muted" style="margin:6px 0 0" data-shared>🤝 {% if e.link_src %}<span>Shared by {{ e.link_from }}.</span>{% else %}<span>Shared with {{ e.shared.firms|map('first')|join(', ') }}.</span>{% endif %} <span>Each company has it on its own game clock.</span></p>{% endif %}
   <div class="we-line" role="img" aria-label="{{ left(e) }}"><i style="width:{{ e.pct }}%"></i>{% for m in e.marks %}<b style="left:{{ m }}%"></b>{% endfor %}</div>
   <div class="we-names small muted"><span style="left:0">Warning</span><span style="left:{{ e.marks[0] }}%">Event</span><span style="right:0">Recovery</span></div>
   <p style="margin:0 0 10px"><b>{{ left(e) }}</b></p>
   {% set what = ch.lines(e.changes) %}{% if what|trim %}<div class="small muted" style="margin-bottom:2px">{% if e.stage == 'warning' %}What it should change{% else %}What it changes{% endif %}</div><ul class="we-tips small" data-changes>{{ what }}</ul>{% endif %}
   {% if e.paid %}<p class="small" style="margin:0 0 12px">Extra pay so far: <b class="pos">{{ e.paid.amount|money }}</b></p>{% endif %}
-  {% if e.relief %}{% set r = e.relief %}<div class="we-relief" data-relief="{{ r.status }}"><div class="row" style="justify-content:space-between;gap:8px"><b>🚨 <span>Relief loads</span></b><span class="small">{{ r.done }} of {{ r.goal }} delivered</span></div>
+  {% if e.relief %}{% set r = e.relief %}<div class="we-relief" data-relief="{{ r.status }}"><div class="row" style="justify-content:space-between;gap:8px"><b>🚨 <span>Relief loads</span></b><span class="small">{{ r.total }} of {{ r.goal }} delivered</span></div>
     <div class="bar navy" style="margin:6px 0"><i style="width:{{ r.pct }}%"></i></div>
-    {% if r.status == 'done' %}<p class="small" style="margin:0 0 6px"><span class="badge ok">Goal reached</span> It paid a bonus of <b class="pos">{{ r.bonus|money }}</b>.</p>
+    {% if r.joint == 1 and e.shared %}<p class="small muted" style="margin:0 0 6px" data-firms><span>By company:</span> <span>you ({{ r.done }})</span>{% for n, k in e.shared.firms %}, {{ n }} ({{ k }}){% endfor %}</p>{% endif %}
+    {% if r.status == 'done' and not r.done %}<p class="small" style="margin:0 0 6px"><span class="badge ok">Goal reached</span> <span>Your linked companies brought all the loads, so there's no bonus for you.</span></p>
+    {% elif r.status == 'done' %}<p class="small" style="margin:0 0 6px"><span class="badge ok">Goal reached</span> It paid a bonus of <b class="pos">{{ r.bonus|money }}</b>.</p>
+    {% elif r.status == 'missed' and r.joint == 1 and r.done %}<p class="small muted" style="margin:0 0 6px">Your time ran out. If your linked companies still reach the goal, you get the bonus too.</p>
     {% elif r.status == 'missed' %}<p class="small muted" style="margin:0 0 6px">Time ran out. You keep what the loads paid.</p>
-    {% else %}<p class="small" style="margin:0 0 6px">Reach the goal before things are back to normal for a bonus of <b>{{ r.bonus|money }}</b>.</p>
+    {% else %}<p class="small" style="margin:0 0 6px">Reach the goal before things are back to normal for a bonus of <b>{{ r.bonus|money }}</b>.{% if r.joint == 1 %} <span>It's one goal for all your linked companies. You get the bonus if you bring at least one load.</span>{% endif %}</p>
     {% if r.stopped %}<p class="small muted" style="margin:0 0 6px">Stopped: no loads are posted.</p>{% else %}<p class="small muted" style="margin:0 0 6px"><span>In Dispatch: {{ r.waiting }}</span> · <span>On the road: {{ r.moving }}</span></p>{% endif %}{% endif %}
     {% if r.who %}<p class="small muted" style="margin:0 0 6px"><span>Hauled by</span> {% for n, k in r.who %}{{ n }} ({{ k }}){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
     {% if r.status == 'going' %}<div class="row" style="gap:8px">{% if not r.stopped %}<a class="btn sm primary" href="/dispatch">Open Dispatch</a>{% endif %}{% if can('dispatcher') %}<form method="post" action="/world-events/{{ e.id }}/relief">{{ csrf() }}<input type="hidden" name="stop" value="{{ 0 if r.stopped else 1 }}"><button class="btn sm">{% if r.stopped %}Start relief loads{% else %}Stop relief loads{% endif %}</button></form>{% endif %}</div>{% endif %}</div>{% endif %}
@@ -46,11 +50,11 @@
 {% endif %}
 {% if past %}<div class="card flush" id="we-past"><div class="card-head pad"><h2>Earlier events</h2></div>
   <div class="table-wrap"><table><thead><tr><th>Event</th><th>Where</th><th>How strong</th><th>How long</th><th class="num">Extra pay</th><th>Relief loads</th><th>Ended</th></tr></thead><tbody>
-  {% for e in past %}<tr><td>{{ e.icon }} {{ e.name|tr }} <span class="small muted">{{ e.game|upper }}</span></td><td>{{ e.area }}</td>
+  {% for e in past %}<tr><td>{{ e.icon }} {{ e.name|tr }} <span class="small muted">{{ e.game|upper }}</span>{% if e.shared %} <span title="Shared with linked companies">🤝</span>{% endif %}</td><td>{{ e.area }}</td>
     <td>{% if e.stage == 'calm' %}<span class="muted">Came to nothing</span>{% elif e.big %}{{ e.strength_name|tr }}{% else %}—{% endif %}</td>
     <td>{% if e.stage == 'calm' %}—{% elif e.days == 1 %}1 game day{% else %}{{ e.days }} game days{% endif %}</td>
     <td class="num">{% if e.paid %}{{ e.paid.amount|money }}{% else %}—{% endif %}</td>
-    <td>{% if e.relief %}{{ e.relief.done }} / {{ e.relief.goal }}{% if e.relief.status == 'done' %} <span class="badge ok">Goal reached</span>{% endif %}{% else %}—{% endif %}</td>
+    <td>{% if e.relief %}{{ e.relief.total }} / {{ e.relief.goal }}{% if e.relief.status == 'done' %} <span class="badge ok">Goal reached</span>{% endif %}{% else %}—{% endif %}</td>
     <td>{% if not e.ago %}Today{% elif e.ago == 1 %}1 game day ago{% else %}{{ e.ago }} game days ago{% endif %}</td></tr>{% endfor %}
   </tbody></table></div></div>{% endif %}
 {% endblock %}

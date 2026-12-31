@@ -11,6 +11,7 @@ or late puts itself right.
   and nobody hauls or pays for good before the answer. Whoever hauls the load gets its bonus, nobody else.
 * What was done or bought in the other company is never charged here.
 * A building project can be hauled together (joint.py): its loads go only to the companies that joined it.
+* World Events happen in all of them, with one relief goal (jointevents.py).
 """
 import datetime
 import hashlib
@@ -29,10 +30,11 @@ log = logging.getLogger("fmpro.linked")
 bp = Blueprint("linkup", __name__)
 
 DAY = 86400
-KINDS = ("hello", "vehicle", "timeoff", "load", "loadask", "offer", "offerask", "chat", "project", "projectask")
-DIRECT = ("hello", "load", "loadask", "offer", "offerask", "chat", "project", "projectask")       # between two companies: never passed on
+KINDS = ("hello", "vehicle", "timeoff", "load", "loadask", "offer", "offerask", "chat", "project", "projectask", "event", "eventask")
+DIRECT = ("hello", "load", "loadask", "offer", "offerask", "chat", "project", "projectask", "event", "eventask")       # between two companies: never passed on
 ACCEPT = {"load": "loads_link_accept", "loadask": "loads_link_accept", "offer": "trade_link_accept", "offerask": "trade_link_accept",
-          "chat": "chat_link_accept", "timeoff": "timeoff_link_accept", "project": "projects_link_accept", "projectask": "projects_link_accept"}
+          "chat": "chat_link_accept", "timeoff": "timeoff_link_accept", "project": "projects_link_accept", "projectask": "projects_link_accept",
+          "event": "events_link_accept", "eventask": "events_link_accept"}
 PAPERS, WEAR = "papers_link_accept", "wear_link_accept"
 LOG_ROWS, NEAR = 30, 120            # rows of maintenance history sent for one vehicle; seconds: the same work told twice
 VEHICLES_EVERY = 60                 # seconds between two looks at the vehicles
@@ -133,13 +135,13 @@ def sync(now=None):
     if db.setting("initialized") != "1" or not (d["joined"] or d["links"] or db.val(
             "SELECT 1 FROM link_peers UNION ALL SELECT 1 FROM link_offers WHERE state IN ('open','asked') "
             "UNION ALL SELECT 1 FROM contracts WHERE link_from!='' AND status IN ('open','assigned') UNION ALL SELECT 1 FROM big_joint WHERE state IN ('open','joined','left') "
-            "UNION ALL SELECT 1 FROM big_project_partners WHERE state!='off' LIMIT 1")):
+            "UNION ALL SELECT 1 FROM big_project_partners WHERE state!='off' UNION ALL SELECT 1 FROM event_news LIMIT 1")):
         return
     _hello(d, now)
-    from . import joint
-    for part, kind in ((lambda _d, t: joint.sync(t), "project"), (_sync_loads, "load"), (_sync_offers, "offer"), (_sync_time_off, "timeoff"), (_sync_vehicles, "vehicle")):
+    from . import joint, jointevents
+    for part, kind in ((lambda _d, t: joint.sync(t), "project"), (lambda _d, t: jointevents.sync(t), "event"), (_sync_loads, "load"), (_sync_offers, "offer"), (_sync_time_off, "timeoff"), (_sync_vehicles, "vehicle")):
         try:
-            if accepts(kind) or kind in ("offer", "project", "load"):        # an offer that's paid for is still seen through; loads look for themselves
+            if accepts(kind) or kind in ("offer", "project", "load", "event"):        # an offer that's paid for is still seen through; loads look for themselves
                 part(d, now)
         except Exception:  # noqa: BLE001  # one of them never stops the others
             log.exception("%s could not be shared with the linked companies", kind)
@@ -258,6 +260,9 @@ def clean(p, out, text):
     elif kind in ("project", "projectask"):
         from . import joint
         return joint.clean(p, out, text, _num, _id, _key)
+    elif kind in ("event", "eventask"):
+        from . import jointevents
+        return jointevents.clean(p, out, text, _num, _id, _key)
     elif kind == "chat":
         out.update(author=text(p.get("author"), 60), body=str(p["body"]).strip()[:CHAT_LEN])
         if not out["body"]:
@@ -275,11 +280,14 @@ def take(uid, p, link=None):
         return _take_hello(uid, p, link)
     if kind in DIRECT and not peer(p["src"]):
         _take_hello(uid, p, link)                    # it knows this company, so it can share
-    if not accepts(kind) and kind not in ("offer", "offerask", "load", "loadask", "project", "projectask"):       # these look for themselves
+    if not accepts(kind) and kind not in ("offer", "offerask", "load", "loadask", "project", "projectask", "event", "eventask"):       # these look for themselves
         return "off"
     if kind in ("project", "projectask"):
         from . import joint
         return joint.take(p)
+    if kind in ("event", "eventask"):
+        from . import jointevents
+        return jointevents.take(p)
     return {"vehicle": _take_vehicle, "timeoff": _take_time_off, "load": _take_load, "loadask": _take_loadask, "offer": _take_offer,
             "offerask": _take_offerask, "chat": _take_chat}[kind](uid, p)
 

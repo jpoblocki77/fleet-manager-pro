@@ -14,7 +14,7 @@ Owner turns it on (Settings, Economy).
   its own on a load (event pay), going by what was going on when it was picked up or delivered, whichever is better, so a load
   never loses what it was taken for. Prices ease back during the recovery. On the Cargo Market they follow the market's days.
 * A big one also needs relief loads (relief.py), changes how the crew drives (eventcrew.py) and costs the rivals at home there
-  part of their trade (rivals.hit). After one that breaks things (bigprojects.RUINS) a customer wants part of the area rebuilt (bigprojects.rebuild).
+  part of their trade (rivals.hit). Companies linked with a join code get the same events (jointevents.py). After one that breaks things (bigprojects.RUINS) a customer wants part of the area rebuilt (bigprojects.rebuild).
 """
 import functools
 import json
@@ -354,7 +354,7 @@ def _due(game, big, minute, rng):
 
 def process(rng=None):
     """From the background loop, after the market moved its clock on."""
-    from . import relief
+    from . import jointevents, relief
     if not on():
         with bank.lock:                                    # its relief loads that were on the road still count
             relief.process(rng)
@@ -365,7 +365,10 @@ def process(rng=None):
             _move(e, minute)
         for game in cm.games():
             for big in (1, 0):
-                if _due(game, big, minute, rng):
+                eid = jointevents.waiting(game, big, minute)       # a linked company's comes before one of our own
+                if eid:
+                    _tell(_get(eid), "warning")
+                elif _due(game, big, minute, rng):
                     eid = post(game, big, minute, rng)
                     if eid:
                         _tell(_get(eid), "warning")
@@ -621,7 +624,7 @@ def _cities(e):
 @bp.route("/world-events")
 @login_required
 def page():
-    from . import bigprojects, eventcrew, relief, rivals
+    from . import bigprojects, eventcrew, jointevents, relief, rivals
     process()
     gw, ga = game_sql()
     scope, minute = game_scope(), cm.state()["minute"]
@@ -631,7 +634,7 @@ def page():
     paid = {r["event_id"]: r for r in db.q("SELECT event_id, SUM(amount) amount, COUNT(*) loads FROM event_pay GROUP BY event_id")}
     past = [_dress(e, minute) for e in db.q("SELECT * FROM world_events WHERE stage IN ('over','calm')" + gw + " ORDER BY id DESC LIMIT ?", (*ga, PAST))]  # nosec B608  # game_sql() is a fixed fragment
     for e in rows + past:
-        e["paid"], e["relief"] = paid.get(e["id"]), relief.of(e["id"])
+        e["paid"], e["relief"], e["shared"] = paid.get(e["id"]), relief.of(e["id"]), jointevents.shared(e)
         e["crew_view"], e["rivals"], e["build"] = eventcrew.of(e), rivals.slowed(e["id"]), bigprojects.rebuilding(e)
     return render_template("worldevents.html", on=on(), now=[e for e in rows if e["stage"] != "warning"], soon=[e for e in rows if e["stage"] == "warning"], past=past, often=_often())
 

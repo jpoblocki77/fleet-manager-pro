@@ -12942,5 +12942,20 @@
 "🌋 A volcano in {0} is rumbling. It may erupt in a day or two.": "🌋 Ein Vulkan in {0} grollt. Er könnte in ein bis zwei Tagen ausbrechen.",
 "🌋 A volcano has erupted in {0}. Ash is falling everywhere.": "🌋 In {0} ist ein Vulkan ausgebrochen. Überall fällt Asche.",
 "🌋 Life is back to normal in {0} after the eruption.": "🌋 Nach dem Ausbruch ist in {0} wieder Alltag.",
-"🌋 The volcano in {0} went back to sleep.": "🌋 Der Vulkan in {0} ist wieder eingeschlafen."
+"🌋 The volcano in {0} went back to sleep.": "🌋 Der Vulkan in {0} ist wieder eingeschlafen.",
+"By company:": "Nach Firma:",
+"Each company has it on its own game clock.": "Bei jeder Firma läuft es nach ihrer eigenen Spieluhr.",
+"It's one goal for all your linked companies. You get the bonus if you bring at least one load.": "Es ist ein Ziel für alle eure verbundenen Firmen. Den Bonus bekommt ihr, wenn ihr mindestens eine Ladung bringt.",
+"Shared by {0}.": "Geteilt von {0}.",
+"Shared with linked companies": "Mit verbundenen Firmen geteilt",
+"Shared with {0}.": "Geteilt mit {0}.",
+"Your linked companies brought all the loads, so there's no bonus for you.": "Eure verbundenen Firmen haben alle Ladungen gebracht, deshalb gibt es für euch keinen Bonus.",
+"Your time ran out. If your linked companies still reach the goal, you get the bonus too.": "Eure Zeit ist um. Wenn eure verbundenen Firmen das Ziel noch erreichen, bekommt ihr den Bonus auch.",
+"you ({0})": "ihr ({0})",
+"§Share World Events": "Weltereignisse teilen",
+"Share World Events": "Weltereignisse teilen",
+"§You all get the same events and bring relief loads to one goal together. Events come as often as in the company that has the most of them. World Events has to be on in both.": "Ihr bekommt alle dieselben Ereignisse und fahrt Hilfslieferungen für ein gemeinsames Ziel. Ereignisse kommen so oft wie in der Firma, die die meisten hat. Weltereignisse müssen in beiden Firmen eingeschaltet sein.",
+"Companies linked with a join code get the same events, each on its own game clock. Everyone's relief loads count toward one goal, and each company that brings at least one gets the bonus.": "Firmen, die per Beitrittscode verbunden sind, bekommen dieselben Ereignisse, jede nach ihrer eigenen Spieluhr. Die Hilfslieferungen aller zählen für ein Ziel, und jede Firma, die mindestens eine bringt, bekommt den Bonus.",
+"🚨 Relief loads needed: {0} in {1}. You and your linked companies need {2} loads together, and yours are in Dispatch.": "🚨 Hilfslieferungen gebraucht: {0} in {1}. Ihr und eure verbundenen Firmen braucht zusammen {2} Ladungen, eure stehen in der Disposition.",
+"🚨 Relief goal reached: {0} in {1}. Your linked companies brought all the loads, so there's no bonus for you.": "🚨 Hilfsziel erreicht: {0} in {1}. Eure verbundenen Firmen haben alle Ladungen gebracht, deshalb gibt es für euch keinen Bonus."
 }

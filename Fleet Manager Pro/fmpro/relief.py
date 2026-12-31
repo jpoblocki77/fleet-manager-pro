@@ -7,6 +7,8 @@
   on top of the event's own pay.
 * Reaching the goal pays a bonus once ("relief bonus"), raises the delivery reputation and gives everyone who hauled for it XP.
   Running out of time costs nothing: what was hauled stays paid, and the loads nobody drives are taken back.
+* An event shared with linked companies has one goal for all of them (jointevents.py): joint is 1, and others is what they brought. Each
+  posts and hauls its own loads. Reaching it pays everyone who brought at least one, also when their own time was up (missed) by then.
 * A manager can stop a drive and start it again. A load that's cancelled goes back on the list and is posted again, as with projects.
 """
 import json
@@ -55,6 +57,10 @@ SHORT = 1.0                                                # game days left an e
 
 def init():
     db.conn().executescript(SCHEMA)
+    have = {r[1] for r in db.conn().execute("PRAGMA table_info(relief)")}
+    for col in ("joint", "others"):                        # joint: 1 one goal with linked companies, 0 ours, -1 ours for good
+        if col not in have:
+            db.conn().execute(f"ALTER TABLE relief ADD COLUMN {col} INTEGER NOT NULL DEFAULT 0")
     db.conn().commit()
 
 
@@ -63,8 +69,13 @@ def on():
     return worldevents.on() and db.setting("world_relief_on", "1") == "1"
 
 
+def base(e):
+    """The goal a company has for an event by itself, 0 when it needs no relief."""
+    return (GOAL_OUT if e["kind"] in OUT else GOAL).get(e["strength"], 0) if e["kind"] in NEEDS else 0
+
+
 def _get(eid):
-    return db.one("SELECT r.*, e.kind, e.game, e.places, e.city_id, e.stage, e.strength, e.over_min FROM relief r JOIN world_events e ON e.id=r.event_id WHERE r.event_id=?", (eid,))
+    return db.one("SELECT r.*, e.kind, e.game, e.places, e.city_id, e.stage, e.strength, e.over_min, e.uuid, e.link_src, e.link_goal, r.done + r.others total FROM relief r JOIN world_events e ON e.id=r.event_id WHERE r.event_id=?", (eid,))
 
 
 def name(r):
@@ -152,17 +163,20 @@ def _call_off(eid):
 # ------------------------------------------------------------------------------------------------ the drive
 def _begin(minute):
     """A drive for every event that needs one now and has none."""
-    from . import tenders
+    from . import jointevents, tenders
     for e in db.q("SELECT * FROM world_events WHERE stage IN ('on','recovery') AND strength>0 AND id NOT IN (SELECT event_id FROM relief)"):
         if e["kind"] not in NEEDS or (e["kind"] in OUT and e["stage"] == "on") or e["over_min"] - minute < SHORT * gametime.DAY:
             continue
-        goal = (GOAL_OUT if e["kind"] in OUT else GOAL)[e["strength"]]
-        db.insert("relief", event_id=e["id"], goal=goal, bonus=max(500, round(goal * BONUS_KM * tenders.base_rate(e["game"]) * BONUS, -2)), ends_min=e["over_min"], created_at=time.time())
+        goal, x = base(e), jointevents.shared(e)
+        late = bool(x and x["goal"] and x["others"] >= x["goal"])          # the others are done already
+        db.insert("relief", event_id=e["id"], goal=goal, joint=-1 if late else 0, bonus=max(500, round(goal * BONUS_KM * tenders.base_rate(e["game"]) * BONUS, -2)), ends_min=e["over_min"], created_at=time.time())
+        _tally(e["id"])
         r = _get(e["id"])
         if not _post_load(r, random):                      # no company there takes any of it: no drive
             db.ex("UPDATE relief SET status='none' WHERE event_id=?", (e["id"],))
             continue
-        _tell(f"🚨 Relief loads needed: {name(r)}. {goal} loads are wanted, and they're in Dispatch.", "warning", everyone=True, link="/dispatch")
+        _tell(f"🚨 Relief loads needed: {name(r)}. You and your linked companies need {r['goal']} loads together, and yours are in Dispatch." if r["joint"] == 1 else
+              f"🚨 Relief loads needed: {name(r)}. {goal} loads are wanted, and they're in Dispatch.", "warning", everyone=True, link="/dispatch")
 
 
 def _count(r):
@@ -182,10 +196,32 @@ def _count(r):
             economy.check_achievements(uid)
 
 
+def _tally(eid):
+    """What the linked companies brought, and the goal with them. Back to our own once the event isn't shared any more."""
+    from . import jointevents
+    r = _get(eid)
+    if not r or r["joint"] < 0:
+        return
+    x = jointevents.shared(dict(r, id=eid))
+    if x and x["goal"]:
+        new = (1, x["goal"], x["others"])
+    elif r["joint"]:
+        new = (0, base(r), 0)
+    else:
+        return
+    if new != (r["joint"], r["goal"], r["others"]):
+        db.ex("UPDATE relief SET joint=?, goal=?, others=? WHERE event_id=?", (*new, eid))
+
+
 def _finish(r):
     from . import companyrep, economy
     from .reports import money_txt
-    if not bp._claim("UPDATE relief SET status='done', ended_at=? WHERE event_id=? AND status='going'", (time.time(), r["event_id"])):
+    if not bp._claim("UPDATE relief SET status='done', ended_at=? WHERE event_id=? AND status IN ('going','missed')", (time.time(), r["event_id"])):
+        return
+    if not r["done"]:                                      # the linked companies brought all of it
+        db.ex("UPDATE relief SET bonus=0 WHERE event_id=?", (r["event_id"],))
+        _call_off(r["event_id"])
+        _tell(f"🚨 Relief goal reached: {name(r)}. Your linked companies brought all the loads, so there's no bonus for you.", "success", everyone=True)
         return
     economy.post("relief bonus", r["bonus"], f"Relief goal reached: {name(r)}")
     rep = companyrep.adjust(r["game"], REP)
@@ -202,6 +238,11 @@ def process(rng=None):
     minute, rng = cm.state()["minute"], rng or random.Random()  # nosec B311  # game randomness, not security
     if on():
         _begin(minute)
+    for x in db.q("SELECT event_id FROM relief WHERE status='missed' AND joint=1 AND done>0"):       # the others may still get there
+        _tally(x["event_id"])
+        r = _get(x["event_id"])
+        if r and r["joint"] == 1 and r["total"] >= r["goal"]:
+            _finish(r)
     for x in db.q("SELECT event_id FROM relief WHERE status='going' ORDER BY event_id"):
         _work(x["event_id"], minute, rng)
 
@@ -212,8 +253,9 @@ def _work(eid, minute, rng):
         db.ex("UPDATE relief SET status='none' WHERE event_id=?", (eid,))
         return
     _count(r)
+    _tally(eid)
     r = _get(eid)
-    if r["done"] >= r["goal"]:
+    if r["total"] >= r["goal"]:
         _finish(r)
         return
     out = [x for x in _loads(eid) if x["now"] != "off"]
@@ -225,15 +267,15 @@ def _work(eid, minute, rng):
             return
         if bp._claim("UPDATE relief SET status='missed', ended_at=? WHERE event_id=? AND status='going'", (time.time(), eid)):
             _call_off(eid)
-            _tell(f"The time for relief loads is over: {name(r)}. {r['done']} of {r['goal']} loads made it. You keep what they paid.", "info")
+            _tell(f"The time for relief loads is over: {name(r)}. {r['total']} of {r['goal']} loads made it. You keep what they paid.", "info")
         return
-    spare = len(out) - (r["goal"] - r["done"])
+    spare = len(out) - (r["goal"] - r["total"])
     for x in sorted((x for x in out if x["now"] == "waiting"), key=lambda x: -x["contract_id"])[:max(0, spare)]:      # a cancelled one that was opened again
         bp._drop(x)
         out.remove(x)
     if r["stopped"] or not on() or minute >= r["ends_min"]:
         return
-    for _ in range(min(AT_ONCE - sum(x["now"] == "waiting" for x in out), r["goal"] - r["done"] - len(out))):
+    for _ in range(min(AT_ONCE - sum(x["now"] == "waiting" for x in out), r["goal"] - r["total"] - len(out))):
         if not _post_load(r, rng):
             break
 
@@ -264,7 +306,8 @@ def of(eid):
     if not r:
         return None
     now = [x["now"] for x in _loads(eid)] if r["status"] == "going" else []
-    return dict(r, pct=min(100, round(r["done"] / r["goal"] * 100)), waiting=sum(n in ("waiting", "claimed") for n in now), moving=sum(n in ("moving", "review") for n in now),
+    total = r["done"] + r["others"]
+    return dict(r, total=total, pct=min(100, round(total / r["goal"] * 100)), waiting=sum(n in ("waiting", "claimed") for n in now), moving=sum(n in ("moving", "review") for n in now),
                 who=[(x["who"], x["n"]) for x in db.q("SELECT hauler who, COUNT(*) n FROM relief_loads WHERE event_id=? AND done=1 AND hauler!='' GROUP BY hauler ORDER BY n DESC, hauler", (eid,))])
 
 
@@ -275,7 +318,7 @@ def mark(rows):
     for c in rows:
         r = at.get(c["id"])
         k = worldevents.KINDS[r["kind"]] if r else None
-        c["relief"] = {"icon": k["icon"], "name": k["name"], "area": worldevents.area(r), "done": r["done"], "goal": r["goal"], "status": r["status"]} if r else None
+        c["relief"] = {"icon": k["icon"], "name": k["name"], "area": worldevents.area(r), "done": r["done"] + r["others"], "goal": r["goal"], "status": r["status"]} if r else None
 
 
 def leave_behind(c, src, contracts_off):

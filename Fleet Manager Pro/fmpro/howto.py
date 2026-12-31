@@ -676,6 +676,7 @@ GUIDES = {
         "After a disaster like a hurricane, an earthquake or a wildfire, part of the area has to be rebuilt. With Big Projects on, that job is put up for bids and pays more than usual.",
         "Diesel can cost more in the area, and prices on the Cargo Market move. Each card says what changes and by how much.",
         "The Fleet Map shows each area as a colored circle. The Owner's in-game calendar shows when an event starts and ends.",
+        "Companies linked with a join code get the same events, each on its own game clock. Everyone's relief loads count toward one goal, and each company that brings at least one gets the bonus.",
         "Only the Owner's in-game days count. Nothing happens while the game is closed.",
         ("owner", "Turn World Events on in Settings, Recruitment, under Freight market. You also set there how often big events happen."),
     ],
