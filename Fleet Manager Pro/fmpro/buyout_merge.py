@@ -204,6 +204,7 @@ TABLES = {
     "big_projects": (SKIP, {}),
     "big_project_lines": (SKIP, {}),
     "big_project_bids": (SKIP, {}),
+    "big_project_loads": (SKIP, {}),                # its waiting loads are called off: bigprojects.leave_behind
     "terminal_bonuses": (SKIP, {}),
     "terminal_buildings": (SKIP, {}),
     "terminal_gains": (SKIP, {}),
@@ -451,6 +452,9 @@ def merge(path, price, company, buyer_uid=None, now=None, marker=None):
             if "industry_sites" in src_tables:                              # before the cargo: it may be in their yards
                 counts["sites"] = industries.take_over(c, src, now)
             counts["cargo"] = cargomarket.take_over(c, src, now, off.get("contracts", 0))
+        if "big_project_loads" in src_tables:
+            from . import bigprojects
+            bigprojects.leave_behind(c, src, off.get("contracts", 0))
         for old, new, uid in renamed:
             c.execute("INSERT INTO notifications(user_id, kind, text, link, read, created_at) VALUES (?,?,?,?,0,?)",
                       (uid, "info", f"Your company joined {db.setting('company_name', '') or 'a new company'}. "

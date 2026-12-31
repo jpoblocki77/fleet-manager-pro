@@ -37,7 +37,7 @@ def lines(pid):
 
 
 def drop(where, args=()):
-    for t in ("big_project_lines", "big_project_bids"):
+    for t in ("big_project_lines", "big_project_bids", "big_project_loads"):
         db.ex(f"DELETE FROM {t} WHERE project_id IN (SELECT id FROM big_projects WHERE {where})", args)
     db.ex(f"DELETE FROM big_projects WHERE {where}", args)
 
@@ -50,6 +50,172 @@ def fake(est=10000, n_days=20, km=500, loads=10, rivals=("A", "B"), game="ats"):
     for r in rivals:
         db.insert("big_project_bids", project_id=pid, bidder=r, created_at=time.time())
     return pid
+
+
+def hauling(c, post, boss, rng, folder):
+    """A won project's loads, driven with the real tracker."""
+    from fmpro import auth, contracts, crewloads
+    from fmpro.telemetry import reader, service
+    odo, ft = [20_000.0], [0]
+
+    def feed(tr, v):
+        ft[0] += 1
+        tr.feed(reader.parse(reader.pack(dict(v, render_time=ft[0], simulated_time=ft[0]))))
+
+    def drive(cid, end="delivered", during=None, who=boss, km=0):
+        k = db.one("SELECT * FROM contracts WHERE id=?", (cid,))
+        tr = service.JobTracker(who)
+        v = {"sdk_active": True, "game_id": 2, "plugin_revision": 12, "truck_id": "vehicle.kw.w900", "truck_brand": "Kenworth", "truck_name": "W900", "license_plate": "PROJ1",
+             "truck_wheel_count": 6, "fuel_capacity": 900.0, "fuel": 700.0, "odometer": odo[0], "x": 100.0, "z": 200.0, "game_time_abs": int(5000 + odo[0])}
+        feed(tr, v)
+        v.update(on_job=True, cargo=k["cargo"], cargo_id=k["cargo_id"], cargo_mass=20000, source_city=k["source_city"], source_city_id=k["source_city_id"], source_company=k["source_company"],
+                 destination_city=k["destination_city"], destination_city_id=k["destination_city_id"], destination_company=k["destination_company"], job_income=4000, planned_distance_km=km,
+                 job_market="freight_market", cargo_loaded=True, job_starting_time=int(5000 + odo[0]))
+        feed(tr, v)
+        jid = tr.job_id
+        if during:
+            during()
+        odo[0] += 3
+        v.update(on_job=False, odometer=odo[0], cargo="", cargo_mass=0)
+        if end == "delivered":
+            v.update(job_delivered=True, job_delivered_revenue=4000, job_delivered_earned_xp=10, job_delivered_distance_km=3.0, job_finished_time=int(5000 + odo[0]))
+        else:
+            v.update(job_cancelled=True, job_cancelled_penalty=500, job_finished_time=int(5000 + odo[0]))
+        feed(tr, v)
+        bp.process(rng)
+        return jid
+
+    def win(size=1, game="ats"):
+        pid = bp.post(game, cm.state()["minute"], rng, size)
+        db.update("big_projects", pid, status="won", winner="us", our_bid=9000, win_bid=9000, start_min=cm.state()["minute"])
+        bp.process(rng)
+        return pid
+    here = lambda pid: [x for x in bp._loads(pid) if x["now"] != "off"]  # noqa: E731
+    waits = lambda pid: [x["contract_id"] for x in here(pid) if x["now"] == "waiting"]  # noqa: E731
+    got = lambda pid: sum(x["done"] for x in lines(pid))  # noqa: E731
+    page = lambda url: " ".join(c.get(url).get_data(as_text=True).split())  # noqa: E731
+    told = lambda text: db.val("SELECT COUNT(*) FROM notifications WHERE text LIKE ?", (f"%{text}%",))  # noqa: E731
+
+    pid = win()
+    first = waits(pid)
+    k = db.one("SELECT * FROM contracts WHERE id=?", (first[0],))
+    line = lines(pid)[0]
+    check(len(first) == 3 and all(x["stage"] == 0 for x in lines(pid) if x["id"] in {y["line_id"] for y in here(pid)}), "a won project has three loads in Dispatch, all of its first stage")
+    check((k["cargo_id"], k["source_city_id"], k["source_company"], k["destination_company"], k["bonus"]) == (line["cargo_id"], line["from_city_id"], line["from_company"], line["to_company"], 0), "each is an ordinary contract with the line's cargo, companies and cities")
+    if len([x for x in lines(pid) if x["stage"] == 0]) > 1:
+        check(len({x["line_id"] for x in here(pid)}) > 1, "and every cargo gets its turn")
+    bp.process(rng)
+    check(waits(pid) == first, "looking again posts nothing more")
+    check(f'href="/projects/{pid}"' in page("/dispatch") and "Stage 1 of" in page("/dispatch"), "Dispatch says which project and stage it's for")
+    check("Loads now" in page(f"/projects/{pid}") and "Waiting in Dispatch" in page(f"/projects/{pid}") and "Give it back" in page(f"/projects/{pid}") and f"0 of {one(pid)['loads']} delivered" in page("/projects"), "the project's pages show its loads and progress")
+    post(f"/dispatch/{first[0]}/claim")
+    bp.process(rng)
+    check(len(waits(pid)) == 3 and len(here(pid)) == 4, "once one is claimed, the next is posted")
+
+    def on_road():
+        bp.process(rng)
+        check("On the road" in page(f"/projects/{pid}") and "Give it back" not in page(f"/projects/{pid}") and not bp.give_back(pid, boss)[0], "with a load on the road, the project can't be given back any more")
+    cash = db.val("SELECT COALESCE(SUM(amount),0) FROM ledger WHERE account='company'")
+    drive(first[0], during=on_road)
+    check(got(pid) == 1 and len(waits(pid)) == 3, "delivered: it counts for the stage")
+    check(db.val("SELECT COALESCE(SUM(amount),0) FROM ledger WHERE account='company'") > cash and not db.val("SELECT 1 FROM ledger WHERE amount=9000"), "it paid its freight, and the project's price isn't paid yet")
+    bp.process(rng)
+    check(got(pid) == 1, "and only once")
+
+    cid = waits(pid)[0]
+    drive(cid, end="cancelled")
+    check(got(pid) == 1 and cid in waits(pid), "cancelled in the game: the same load waits again")
+    html = post(f"/dispatch/{cid}/cancel")
+    bp.process(rng)
+    check(html.status_code == 302 and cid not in waits(pid) and len(waits(pid)) == 3 and "goes back on the project" in page("/dispatch"), "cancelled in Dispatch: another one takes its place, and it says so")
+    post(f"/dispatch/{cid}/reopen")
+    bp.process(rng)
+    s0 = [x for x in lines(pid) if x["stage"] == 0]
+    check(all(x["done"] + sum(y["line_id"] == x["id"] for y in here(pid)) <= x["loads"] for x in s0), "opened again: never more loads than the project needs")
+    cid = waits(pid)[0]
+    contracts.complete(db.one("SELECT * FROM contracts WHERE id=?", (cid,)), boss)
+    bp.process(rng)
+    check(got(pid) == 1 and cid not in [x["contract_id"] for x in here(pid)], "closed by hand without a delivery: it doesn't count and goes back on the list")
+
+    jid = drive(waits(pid)[0], km=100)                         # too fast for that distance: held for a manager
+    check(got(pid) == 1 and db.val("SELECT status FROM jobs WHERE id=?", (jid,)) == "pending_review" and "Waiting for approval" in page(f"/projects/{pid}"), "a delivery that needs approval waits for it")
+    post(f"/jobs/{jid}/review", {"action": "reject"})
+    bp.process(rng)
+    check(got(pid) == 1 and "Waiting for approval" not in page(f"/projects/{pid}"), "rejected: it goes back on the list")
+    jid = drive(waits(pid)[0], km=100)
+    post(f"/jobs/{jid}/review", {"action": "approve"})
+    bp.process(rng)
+    check(got(pid) == 2, "approved: it counts")
+
+    post(f"/projects/{pid}/loads", {"at_once": "0"})
+    check(not waits(pid) and "No loads are posted" in page(f"/projects/{pid}") and "Loads stopped" in page("/projects"), "set to 0, the waiting loads are taken back and none are posted")
+    post(f"/projects/{pid}/loads", {"at_once": "1"})
+    check(len(waits(pid)) == 1, "set to 1, there's one")
+    post(f"/projects/{pid}/loads", {"at_once": "10"})
+    check(len(waits(pid)) == min(10, sum(x["loads"] - x["done"] for x in lines(pid) if x["stage"] == 0)), "set to 10, all that's left of the stage, and nothing of the next one")
+    check(post(f"/projects/{pid}/loads", {"at_once": "11"}).status_code == 302 and one(pid)["at_once"] == 10 and post(f"/projects/{pid}/loads", {"at_once": "x"}).status_code == 400, "more than ten, or nonsense, is refused")
+    db.set_setting("bigprojects_on", "0")
+    n = len(here(pid))
+    drive(waits(pid)[0])
+    check(got(pid) == 3 and len(here(pid)) == n - 1, "turned off in Settings, a delivery still counts but nothing new is posted")
+    db.set_setting("bigprojects_on", "1")
+
+    print("Stages")
+    while one(pid)["stage"] == 0 and waits(pid):
+        drive(waits(pid)[0])
+    st = {s: sum(x["done"] for x in lines(pid) if x["stage"] == s) for s in (0, 1)}
+    check(one(pid)["stage"] == 1 and st[1] == 0 and waits(pid) and {x["stage"] for x in lines(pid) if x["id"] in {y["line_id"] for y in here(pid)}} == {1} and told("A stage is finished") == 1, "the next stage begins when the last load of this one is delivered, and managers hear about it")
+    mia = auth.create_user("mia", "Mia", "preview12", "driver")
+    cid = waits(pid)[0]
+    contracts.assign(cid, mia, boss)
+    db.ex("UPDATE contracts SET status='completed', assigned_user_id=NULL, crew_id=NULL WHERE id=?", (cid,))
+    db.insert("crew_trips", crew_id=1, name="Bo", contract_id=cid, game="ats", src="A", dst="B", cargo="C", km=500, tons=20, truck_id=1, pay=1, fuel=1, wear=0, status="delivered", started_at=time.time() - 9, arrive_at=time.time() - 5)
+    before = got(pid)
+    check(crewloads.job(cid) and (bp.process(rng) or got(pid) == before + 1), "a load the crew brought counts too")
+    guard = 0
+    while one(pid)["status"] == "won" and guard < 60:
+        guard += 1
+        drive(waits(pid)[0])
+    p = one(pid)
+    check(p["status"] == "done" and got(pid) == p["loads"] and p["end_min"] is not None and not [x for x in here(pid)] and told("A project is finished") == 1, "after the last load the project is finished")
+    check("This project is finished: all" in page(f"/projects/{pid}") and "Finished" in page("/projects") and bp.finished(1) == 1, "the pages say so, and it counts toward the bigger ones")
+
+    print("Around it")
+    pid = win()
+    cid = waits(pid)[0]
+    contracts.assign(cid, mia, boss)
+    post(f"/projects/{pid}/back")
+    check(one(pid)["status"] == "returned" and not db.val("SELECT 1 FROM contracts c JOIN big_project_loads l ON l.contract_id=c.id WHERE l.project_id=? AND c.status IN ('open','assigned')", (pid,))
+          and db.val("SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE ?", (mia, f"Contract #{cid} isn't needed%")) == 1, "given back before the work begins: its loads are gone, and the driver who had one hears it")
+    db.insert("jobs", user_id=boss, game="ets2", status="delivered", cargo="Gravel", source_city="Berlin", destination_city="Praha", started_at=time.time(), finished_at=time.time())
+    for game in ("ats", "ets2"):
+        for size in (1, 2, 3):
+            pid = win(size, game)
+            check(all(db.one("SELECT * FROM contracts WHERE id=?", (x,))["game"] == game for x in waits(pid)) and len(waits(pid)) == 3, f"{game}, {bp.SIZES[size][0]}: {bp.title(one(pid))} posts its loads")
+            db.update("big_projects", pid, status="returned")
+            for x in here(pid):
+                bp._drop(x)
+    pid = win()
+    for lang in ("de", "pl", "es", "fr"):
+        db.ex("UPDATE users SET lang=? WHERE id=?", (lang, boss))
+        text = page(f"/projects/{pid}") + page("/projects") + page("/dispatch")
+        english = [w for w in ("Loads now", "Waiting in Dispatch", "game days left", "When a driver takes", "Stage 1", " delivered<", "Groundwork", "Foundations", "Running<", "(stopped)") if w in text]
+        check(not english, f"the project's loads are in {lang} {english or ''}")
+    db.ex("UPDATE users SET lang='en' WHERE id=?", (boss,))
+    from fmpro import i18n
+    said = [r["text"] for r in db.q("SELECT DISTINCT text FROM notifications WHERE text LIKE '%A stage is%' OR text LIKE '%A project is%'")]
+    check(len(said) == 2 and all(i18n.tr(t, lang) != t for t in said for lang in ("de", "pl", "es", "fr")), "and the notices")
+    from fmpro import buyout_merge as bm
+    copy = os.path.join(folder, "copy.db")
+    with open(copy, "wb") as fh:
+        fh.write(bm.snapshot())
+    top, n = db.val("SELECT MAX(id) FROM contracts"), len(waits(pid))
+    bm.merge(copy, 1, "Twin Freight")
+    check(n == 3 and not db.val("SELECT 1 FROM contracts WHERE id>? AND status IN ('open','assigned')", (top,)) and len(waits(pid)) == 3, "a company that's bought brings none of its project's waiting loads, and ours stay")
+    db.ex("DELETE FROM contracts WHERE status='open'")
+    bp.process(rng)
+    check(len(waits(pid)) == 3, "contracts wiped away are posted again")
+    db.ex("UPDATE contracts SET status='cancelled' WHERE status IN ('open','assigned')")
 
 
 def main():
@@ -184,6 +350,12 @@ def main():
             days(1)
             bp.process(rng)
         check(db.val("SELECT COUNT(*) FROM big_projects WHERE status='open'") == 3, "new projects come up again, three at most")
+
+        print("The loads of a won project")
+        db.ex("UPDATE big_projects SET status='returned' WHERE status IN ('open','won')")
+        db.ex("UPDATE contracts SET status='cancelled'")
+        db.set_setting("bigprojects_day", str(cm.state()["day"]))
+        hauling(c, post, boss, rng, folder)
     finally:
         try:
             db.conn().close()

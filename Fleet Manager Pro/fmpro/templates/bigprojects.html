@@ -7,8 +7,11 @@
 {% if not on %}<div class="flash info" id="bp-off" style="margin-bottom:16px">Big Projects is off in this company. {% if can('owner') %}<a href="/settings?tab=recruitment#rec-planning">Turn it on in Settings</a>.{% else %}The Owner can turn it on in Settings.{% endif %}</div>{% endif %}
 {% if won %}<h2 style="margin:0 0 10px">Your projects</h2>
 <div class="grid g2" style="margin-bottom:16px" id="bp-won">
-{% for p in won %}<div class="card" data-project="{{ p.id }}"><div class="card-head"><h2>{{ p.icon }} {{ p.name|tr }}, {{ p.city }}</h2><span class="right"><span class="badge ok">Won</span></span></div>
-  <p style="margin:0 0 12px">{{ p.loads }} loads for {{ p.client }}. Your price: {{ p.our_bid|money }}.<br>The work hasn't begun: its loads come with the next update of the program.</p>
+{% for p in won %}<div class="card" data-project="{{ p.id }}"><div class="card-head"><h2>{{ p.icon }} {{ p.name|tr }}, {{ p.city }}</h2><span class="right">{% if not p.at_once %}<span class="badge warn">Loads stopped</span>{% else %}<span class="badge ok">Running</span>{% endif %}</span></div>
+  <p style="margin:0 0 10px">{{ p.loads }} loads for {{ p.client }}. Your price: {{ p.our_bid|money }}.</p>
+  <div class="between small"><span>Stage {{ p.stage + 1 }} of {{ p.steps|length }}: {{ p.stages[p.stage]|tr }}</span><b>{{ p.got }} of {{ p.loads }} delivered</b></div>
+  <div class="bar" style="margin:6px 0 8px"><i style="width:{{ p.got / p.loads * 100 }}%"></i></div>
+  <p class="small {{ 'neg' if p.to_go < 0 else 'muted' }}" style="margin:0 0 12px">{% if p.to_go < 0 %}{{ (0 - p.to_go)|round(1) }} game days over the {{ p.days }} you had{% else %}{{ p.to_go|round(1) }} of {{ p.days }} game days left{% endif %}</p>
   <a class="btn sm" href="/projects/{{ p.id }}">Open project</a></div>{% endfor %}</div>{% endif %}
 {% if on %}<h2 style="margin:0 0 10px">Up for bids</h2>
 <div class="grid g3" style="margin-bottom:8px" id="bp-offers">

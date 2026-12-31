@@ -16,6 +16,8 @@ sys.path.insert(0, os.path.dirname(HERE))
 from depots import Archive  # noqa: E402
 from fmpro.bigprojects import CARGO  # noqa: E402
 
+GONE = {"mcs_con_sit"}                                  # Mud Creek slide: a roadworks site the map lists but no save has
+
 
 def main(folders):
     if not folders:
@@ -27,7 +29,7 @@ def main(folders):
     for folder in folders:
         game = "ets2" if "euro" in folder.lower() else "ats"
         want = {ids[game] for ids in CARGO.values()}
-        companies = sorted({c["id"] for c in data["companies"][game]} | {c for v in data["depots"][game].values() for c in v})
+        companies = sorted({c["id"] for c in data["companies"][game]} | {c for v in data["depots"][game].values() for c in v} - GONE)
         found = {c: {"out": set(), "in": set()} for c in want}
         for name in sorted(os.listdir(folder)):
             if not name.endswith(".scs") or not (name == "def.scs" or name.startswith("dlc_")):

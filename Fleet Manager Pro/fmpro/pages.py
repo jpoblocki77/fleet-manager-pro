@@ -864,8 +864,9 @@ def dispatch():
     rows = [c for s in ("assigned", "open") for c in contracts.soonest([r for r in rows if r["status"] == s])] + [
         r for r in rows if r["status"] not in ("assigned", "open")]
     latecheck.mark(rows)
-    from . import crewloads, distance
+    from . import bigprojects, crewloads, distance
     distance.mark(rows)
+    bigprojects.mark(rows)
     return render_template("dispatch.html", rows=rows, drivers=users_list(), cargo=cargo_options(), off_ids=timeoff.off_ids(), crew=crewloads.choices(),
                            form_game=game_scope() or db.setting("default_game", "ats"), profiles=profiles)
 
@@ -1180,6 +1181,9 @@ def dispatch_action(cid, action):
             flash(*contracts.complete(c, u["id"]))       # pays the bonus if a delivery earned it
         else:
             db.update("contracts", cid, status="cancelled" if action == "cancel" else "open", completed_at=None, deadline=None, crew_id=None)
+            from . import bigprojects
+            if action == "cancel" and bigprojects.running(cid):
+                flash("That load is for a project, so it goes back on the project's list and is posted again. To stop that, set the project's loads to 0 on its page.", "info")
     else:
         abort(403)
     return redirect(url_for("pages.dispatch"))

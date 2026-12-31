@@ -39124,5 +39124,83 @@
 ],
 "§Customers put building projects up for bids. Managers get a review of each one with a price to bid. It runs on the Owner's in-game clock.": [
 "templates/settings.html"
+],
+"The work on that project has begun, so it can't be given back.": [
+"bigprojects.py"
+],
+"Pick 0 to {0} loads.": [
+"bigprojects.py"
+],
+"That project isn't running.": [
+"bigprojects.py"
+],
+"No more loads are posted for this project until you change it back.": [
+"bigprojects.py"
+],
+"Saved. Its loads are in Dispatch.": [
+"bigprojects.py"
+],
+"🏗️ A stage is finished: {0}, {1}. Stage {2} of {3} begins: {4}.": [
+"bigprojects.py"
+],
+"🏗️ A project is finished: {0}, {1}. All {2} loads are delivered.": [
+"bigprojects.py"
+],
+"A project you win posts its own loads in Dispatch, one stage after the other. Claim one there, or send it into your game.": [
+"howto.py"
+],
+"That load is for a project, so it goes back on the project's list and is posted again. To stop that, set the project's loads to 0 on its page.": [
+"pages.py"
+],
+"0 (stopped)": [
+"templates/bigproject.html"
+],
+"Big Projects is off in this company, so no new loads are posted.": [
+"templates/bigproject.html"
+],
+"Claimed": [
+"templates/bigproject.html"
+],
+"Costs nothing before the first load is picked up.": [
+"templates/bigproject.html"
+],
+"Loads now": [
+"templates/bigproject.html"
+],
+"Loads waiting in Dispatch at a time": [
+"templates/bigproject.html"
+],
+"No loads are posted, because this project is set to 0 at a time.": [
+"templates/bigproject.html"
+],
+"No loads in Dispatch right now.": [
+"templates/bigproject.html"
+],
+"This project is finished: all {0} loads were delivered in {1} game days.": [
+"templates/bigproject.html"
+],
+"Waiting for approval": [
+"templates/bigproject.html"
+],
+"Waiting in Dispatch": [
+"templates/bigproject.html"
+],
+"When a driver takes one, the next is posted. A cancelled load goes back on the list. The next stage begins when every load of this one is delivered.": [
+"templates/bigproject.html"
+],
+"You won this project at {0}. Each load pays its freight when it's delivered. The project's price isn't paid yet: that comes with the next update of the program.": [
+"templates/bigproject.html"
+],
+"{0} game days over the {1} you had": [
+"templates/bigproject.html"
+],
+"{0} of {1} game days left": [
+"templates/bigproject.html"
+],
+"Loads stopped": [
+"templates/bigprojects.html"
+],
+"Stage {0} of {1}: {2}": [
+"templates/bigprojects.html"
 ]
 }

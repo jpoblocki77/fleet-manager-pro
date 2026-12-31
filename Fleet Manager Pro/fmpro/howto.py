@@ -596,6 +596,7 @@ GUIDES = {
         "Customers put building projects up for bids. The lowest price wins, and it comes on top of what each load pays.",
         ("admin", "Press Review and bid on a project. The review shows what it costs you, who else is bidding, whether you have the time, and what to bid."),
         "Bids stay open three game days on the Owner's in-game clock. Bigger projects open after you finish smaller ones.",
+        "A project you win posts its own loads in Dispatch, one stage after the other. Claim one there, or send it into your game.",
     ],
     "bigproject": [
         ("admin", "The suggested price gives the best mix of chance to win and money kept. Safer wins more often for less, and Higher pays more but wins less often."),

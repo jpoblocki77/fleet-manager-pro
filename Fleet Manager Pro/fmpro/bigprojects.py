@@ -8,6 +8,10 @@
   is the best one to bid. It never bids by itself.
 * Everything runs on the market's clock (cargo_market.minute): it only moves while the Owner's game does.
 * Medium projects open after NEEDS small ones, large ones after NEEDS medium ones.
+* A won project posts its own loads (work()): ordinary contracts in Dispatch, for the stage it's in, so many waiting at a
+  time (at_once). A driver claims them, sends them into the game or gives them to the crew like any other. What became of a
+  load is read from its contract and job (_loads()), so one that's cancelled, lost or rejected is posted again by itself.
+  The next stage begins when every load of the one before is delivered, and after the last one the project is finished.
 """
 import logging
 import math
@@ -35,8 +39,15 @@ CREATE TABLE IF NOT EXISTS big_project_lines (
 CREATE TABLE IF NOT EXISTS big_project_bids (
     project_id INTEGER NOT NULL, bidder TEXT NOT NULL, amount REAL, created_at REAL NOT NULL,
     PRIMARY KEY (project_id, bidder));
+CREATE TABLE IF NOT EXISTS big_project_loads (
+    contract_id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL, line_id INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS big_project_lines_p ON big_project_lines(project_id);
+CREATE INDEX IF NOT EXISTS big_project_loads_p ON big_project_loads(project_id);
 """
+# added with the loads. stage: the one being worked on. start_min, end_min: on the market's clock
+COLUMNS = (("big_projects", "stage", "INTEGER NOT NULL DEFAULT 0"), ("big_projects", "at_once", "INTEGER NOT NULL DEFAULT 3"), ("big_projects", "start_min", "REAL"),
+           ("big_projects", "end_min", "REAL"), ("big_project_lines", "done", "INTEGER NOT NULL DEFAULT 0"))
+AT_ONCE = 10                                              # the most loads waiting in Dispatch for one project
 US = "us"
 OFFERS, OPEN_DAYS, MAX_ACTIVE, NEEDS = 3, 3, 2, 2         # projects up for bids, game days bids stay open, ours at once
 BID_RANGE = (.4, 1.6)                                     # of the customer's estimate
@@ -81,8 +92,12 @@ KINDS = {
 
 
 def init():
-    db.conn().executescript(SCHEMA)
-    db.conn().commit()
+    c = db.conn()
+    c.executescript(SCHEMA)
+    for table, col, kind in COLUMNS:
+        if col not in {r[1] for r in c.execute(f"PRAGMA table_info({table})")}:
+            c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
+    c.commit()
 
 
 def on():
@@ -293,9 +308,16 @@ def withdraw(pid, uid):
 
 def give_back(pid, uid):
     """A won project whose work hasn't begun goes back to the customer. It costs nothing."""
-    p = db.one("SELECT * FROM big_projects WHERE id=?", (pid,))
-    if not p or not _claim("UPDATE big_projects SET status='returned' WHERE id=? AND status='won'", (pid,)):
-        return False, "That project can't be given back."
+    with bank.lock:
+        _work_one(pid, False)
+        p = db.one("SELECT * FROM big_projects WHERE id=?", (pid,))
+        if p and p["status"] == "won" and begun(pid):
+            return False, "The work on that project has begun, so it can't be given back."
+        if not p or not _claim("UPDATE big_projects SET status='returned' WHERE id=? AND status='won'", (pid,)):
+            return False, "That project can't be given back."
+        for x in _loads(pid):
+            if x["now"] in ("waiting", "claimed"):
+                _drop(x)
     db.audit(uid, "project given back", title(p))
     return True, "Project given back. It cost nothing, because the work hadn't begun."
 
@@ -332,6 +354,7 @@ def _close(p, rng):
     if not _claim("UPDATE big_projects SET status=?, winner=?, our_bid=?, win_bid=?, decided_at=? WHERE id=? AND status='open'", (status, best[2], ours, best[1], now, p["id"])):
         return
     if status == "won":
+        db.update("big_projects", p["id"], start_min=cm.state()["minute"])
         _tell(f"🏗️ You won a project: {title(p)}, for {money_txt(ours)}.", "success")
         from .economy import webhook
         webhook("achievement", f"🏗️ Won a big project: **{title(p)}**, {p['loads']} loads")
@@ -342,9 +365,10 @@ def _close(p, rng):
 def process(rng=None):
     """From the background loop, after the market moved its clock on: close bidding, and one new project a game day until
     OFFERS are up (all at once the first time)."""
-    if on():
-        with bank.lock:                                    # a page and the background loop never do this at once
+    with bank.lock:                                        # a page and the background loop never do this at once
+        if on():
             _process(rng or random.Random())  # nosec B311  # game randomness, not security
+        work()
 
 
 def _process(rng):
@@ -363,6 +387,144 @@ def _process(rng):
         _tell(f"🏗️ A new project is up for bids: {title(new[0])}, {new[0]['loads']} loads.", "info")
     elif new:
         _tell(f"🏗️ {len(new)} projects are up for bids.", "info")
+
+
+# ------------------------------------------------------------------------------------------------ the work
+def _loads(pid):
+    """A project's loads that aren't counted yet, each with now: "waiting" (nobody has it), "claimed", "moving", "review" (delivered,
+    a manager has to approve it), "done" (delivered, to be counted) or "off" (cancelled, lost or rejected)."""
+    from . import crewloads
+    rows = db.q("""SELECT l.*, c.status, c.job_id, c.assigned_user_id, c.crew_id, c.cargo, c.source_city, j.status job, t.id trip, COALESCE(u.display_name, k.name) who
+                   FROM big_project_loads l JOIN contracts c ON c.id=l.contract_id LEFT JOIN jobs j ON j.id=c.job_id LEFT JOIN users u ON u.id=c.assigned_user_id
+                   LEFT JOIN crew k ON k.id=c.crew_id LEFT JOIN crew_trips t ON t.contract_id=c.id AND t.status='going'
+                   WHERE l.project_id=? AND l.done=0 ORDER BY l.contract_id""", (pid,))
+    for x in rows:
+        waits = x["status"] in ("open", "assigned")
+        if x["job"] == "in_progress" or x["trip"]:
+            x["now"] = "moving"                                # also one whose contract was cancelled or closed on the way
+        elif waits:
+            x["now"] = "claimed" if x["status"] == "assigned" else "waiting"
+        elif x["job"] in ("delivered", "pending_review"):
+            x["now"] = "done" if x["job"] == "delivered" else "review"
+        else:
+            x["now"] = "done" if x["status"] == "completed" and not x["job_id"] and crewloads.job(x["contract_id"]) else "off"
+    return rows
+
+
+def begun(pid):
+    """Whether a load of a project was delivered or is on the road."""
+    return bool(db.val("SELECT 1 FROM big_project_lines WHERE project_id=? AND done>0", (pid,))) or any(x["now"] in ("moving", "review", "done") for x in _loads(pid))
+
+
+def _drop(x):
+    """Take back a load nobody is driving."""
+    db.ex("UPDATE contracts SET status='cancelled' WHERE id=? AND status IN ('open','assigned')", (x["contract_id"],))
+    if x["assigned_user_id"] and x["status"] == "assigned":
+        db.notify(x["assigned_user_id"], f"Contract #{x['contract_id']} isn't needed any more: the cargo is all taken care of.", "/dispatch", "info")
+
+
+def _post_load(p, x):
+    """One load of a line, as a contract in Dispatch."""
+    stages, c = KINDS[p["kind"]][3], db.conn()
+    with c:
+        k = c.execute("INSERT INTO contracts(title, game, source_city, source_city_id, source_company, destination_city, destination_city_id, destination_company, cargo, cargo_id, bonus, notes, created_at) "
+                      "VALUES (?,?,?,?,?,?,?,?,?,?,0,?,?)",
+                      (title(p), p["game"], x["from_city"], x["from_city_id"], x["from_company"], p["city"], p["city_id"], x["to_company"], x["cargo"], x["cargo_id"],
+                       f"Stage {x['stage'] + 1} of {len(stages)}: {stages[x['stage']][0]}", time.time())).lastrowid
+        c.execute("INSERT INTO big_project_loads(contract_id, project_id, line_id) VALUES (?,?,?)", (k, p["id"], x["id"]))
+
+
+def work():
+    """See what became of every won project's loads, move on to the next stage, and post what's due. Called under the lock."""
+    db.ex("DELETE FROM big_project_loads WHERE contract_id NOT IN (SELECT id FROM contracts)")      # all data cleared: their numbers are used again
+    for r in db.q("SELECT id FROM big_projects WHERE status='won' ORDER BY id"):
+        _work_one(r["id"], on())
+
+
+def _work_one(pid, posting):
+    p = db.one("SELECT * FROM big_projects WHERE id=? AND status='won'", (pid,))
+    if not p:
+        return
+    if p["start_min"] is None:                                 # won before the loads were there
+        p["start_min"] = cm.state()["minute"]
+        db.update("big_projects", pid, start_min=p["start_min"])
+    c, loads = db.conn(), _loads(pid)
+    for x in loads:
+        if x["now"] == "done":
+            with c:
+                if c.execute("UPDATE big_project_loads SET done=1 WHERE contract_id=? AND done=0", (x["contract_id"],)).rowcount:
+                    c.execute("UPDATE big_project_lines SET done=MIN(loads, done+1) WHERE id=?", (x["line_id"],))
+    lines = db.q("SELECT * FROM big_project_lines WHERE project_id=? ORDER BY stage, id", (pid,))
+    out = [x for x in loads if x["now"] in ("waiting", "claimed", "moving", "review")]
+    for line in lines:                                         # a cancelled load that was opened again after another took its place
+        have = [x for x in out if x["line_id"] == line["id"]]
+        spare = len(have) - (line["loads"] - line["done"])
+        for x in sorted((x for x in have if x["now"] in ("waiting", "claimed")), key=lambda x: (x["now"] == "claimed", -x["contract_id"]))[:max(0, spare)]:
+            _drop(x)
+            out.remove(x)
+    stages = KINDS[p["kind"]][3]
+    stage = min((x["stage"] for x in lines if x["done"] < x["loads"]), default=len(stages))
+    if stage >= len(stages):
+        _finish(p)
+        return
+    if stage > p["stage"]:
+        db.update("big_projects", pid, stage=stage)
+        _tell(f"🏗️ A stage is finished: {title(p)}. Stage {stage + 1} of {len(stages)} begins: {stages[stage][0]}.", "success")
+    if not posting:
+        return
+    here = [x for x in lines if x["stage"] == stage]
+    n = {x["id"]: sum(o["line_id"] == x["id"] for o in out) for x in here}
+    for _ in range(p["at_once"] - sum(o["now"] == "waiting" for o in out)):
+        due = [x for x in here if x["done"] + n[x["id"]] < x["loads"]]
+        if not due:
+            break
+        x = min(due, key=lambda x: (x["done"] + n[x["id"]]) / x["loads"])       # every cargo of the stage gets its turn
+        _post_load(p, x)
+        n[x["id"]] += 1
+
+
+def _finish(p):
+    if not _claim("UPDATE big_projects SET status='done', end_min=?, stage=? WHERE id=? AND status='won'", (cm.state()["minute"], len(KINDS[p["kind"]][3]), p["id"])):
+        return
+    _tell(f"🏗️ A project is finished: {title(p)}. All {p['loads']} loads are delivered.", "success")
+    from .economy import webhook
+    webhook("achievement", f"🏗️ Finished a big project: **{title(p)}**, {p['loads']} loads")
+
+
+def set_at_once(pid, n, uid):
+    """How many of a project's loads wait in Dispatch at a time; 0 stops it. Returns (ok, message)."""
+    if not 0 <= n <= AT_ONCE:
+        return False, f"Pick 0 to {AT_ONCE} loads."
+    with bank.lock:
+        if not _claim("UPDATE big_projects SET at_once=? WHERE id=? AND status='won'", (n, pid)):
+            return False, "That project isn't running."
+        for x in [x for x in reversed(_loads(pid)) if x["now"] == "waiting"][:-n or None]:
+            _drop(x)
+        _work_one(pid, on())
+    db.audit(uid, "project loads", f"#{pid}: {n} at a time")
+    return True, "No more loads are posted for this project until you change it back." if not n else "Saved. Its loads are in Dispatch."
+
+
+def mark(rows):
+    """Set project on each contract that hauls for a running one: {id, icon, name, city, stage, of, stage_name}. For the Dispatch page."""
+    at = {r["contract_id"]: r for r in db.q("""SELECT l.contract_id, p.id, p.kind, p.city, x.stage FROM big_project_loads l JOIN big_projects p ON p.id=l.project_id AND p.status IN ('won','done')
+                                               JOIN big_project_lines x ON x.id=l.line_id""")}
+    for c in rows:
+        r = at.get(c["id"])
+        kind = KINDS[r["kind"]] if r else None
+        c["project"] = {"id": r["id"], "icon": kind[1], "name": kind[2], "city": r["city"], "stage": r["stage"] + 1, "of": len(kind[3]), "stage_name": kind[3][r["stage"]][0]} if r else None
+
+
+def running(cid):
+    """Whether a contract is a load of a project that's under way, and nobody is driving it."""
+    return bool(db.val("""SELECT 1 FROM big_project_loads l JOIN big_projects p ON p.id=l.project_id JOIN contracts c ON c.id=l.contract_id LEFT JOIN jobs j ON j.id=c.job_id
+                          WHERE l.contract_id=? AND l.done=0 AND p.status='won' AND COALESCE(j.status,'')!='in_progress'""", (cid,)))
+
+
+def leave_behind(c, src, contracts_off):
+    """The company is bought by another one (buyout_merge.py): its projects stay behind, so their loads aren't wanted any more."""
+    for r in src.execute("SELECT contract_id FROM big_project_loads WHERE done=0").fetchall():
+        c.execute("UPDATE contracts SET status='cancelled' WHERE id=? AND status IN ('open','assigned') AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.id=contracts.job_id AND j.status='in_progress')", (r[0] + contracts_off,))
 
 
 # ------------------------------------------------------------------------------------------------ the review
@@ -445,6 +607,12 @@ def _dress(p, minute):
     size, icon, name, stages = KINDS[p["kind"]]
     p.update(icon=icon, name=name, stages=[s for s, _w in stages], size_name=SIZES[size][0], left=max(0, (p["closes"] - minute) / gametime.DAY),
              mine=db.val("SELECT amount FROM big_project_bids WHERE project_id=? AND bidder=?", (p["id"], US)))
+    if p["status"] in ("won", "done"):
+        parts = {r["stage"]: r for r in db.q("SELECT stage, SUM(loads) loads, SUM(done) done FROM big_project_lines WHERE project_id=? GROUP BY stage", (p["id"],))}
+        p["steps"] = [{"name": s, "loads": parts[i]["loads"], "done": parts[i]["done"], "pct": round(100 * parts[i]["done"] / parts[i]["loads"])} for i, s in enumerate(p["stages"]) if i in parts]
+        p["got"] = sum(s["done"] for s in p["steps"])
+        p["spent"] = max(0, ((p["end_min"] or minute) - (minute if p["start_min"] is None else p["start_min"])) / gametime.DAY)
+        p["to_go"] = p["days"] - p["spent"]
     return p
 
 
@@ -483,6 +651,7 @@ def _num(name, low, high, usual):
 def project(pid):
     from .auth import can
     from .reports import _units
+    process()                                              # as fresh as the projects page
     p = db.one("SELECT * FROM big_projects WHERE id=?", (pid,))
     if not p:
         abort(404)
@@ -491,7 +660,8 @@ def project(pid):
     unit, per = _units()
     is_open = p["status"] == "open" and p["left"] > 0
     r = review(p, lines, empty=_num("empty", 0, 100, EMPTY), keep=_num("keep", 0, 1e9, 0)) if can("admin") and is_open else None
-    return render_template("bigproject.html", p=p, lines=lines, r=r, on=on(), is_open=is_open, unit=unit, per=per, who=rivals_on(p), full=won() >= MAX_ACTIVE, MAX_ACTIVE=MAX_ACTIVE,
+    running_ = p["status"] == "won"
+    return render_template("bigproject.html", loads=[x for x in _loads(pid) if x["now"] != "off"] if running_ else [], begun=running_ and begun(pid), AT_ONCE=AT_ONCE, p=p, lines=lines, r=r, on=on(), is_open=is_open, unit=unit, per=per, who=rivals_on(p), full=won() >= MAX_ACTIVE, MAX_ACTIVE=MAX_ACTIVE,
                            bids=db.q("SELECT * FROM big_project_bids WHERE project_id=? AND amount IS NOT NULL ORDER BY amount", (pid,)) if p["status"] != "open" else [], US=US)
 
 
@@ -500,7 +670,7 @@ def _done(pid, ok, msg):
     return redirect(url_for("bigprojects.project", pid=pid))
 
 
-@bp.route("/projects/<int:pid>/<any(bid, withdraw, back):what>", methods=["POST"])
+@bp.route("/projects/<int:pid>/<any(bid, withdraw, back, loads):what>", methods=["POST"])
 @login_required(role="admin")
 def act(pid, what):
     if not db.val("SELECT 1 FROM big_projects WHERE id=?", (pid,)):
@@ -508,4 +678,7 @@ def act(pid, what):
     me = user()["id"]
     if what == "bid":
         return _done(pid, *bid(pid, (request.form.get("amount") or "").replace(",", ""), me))
+    if what == "loads":
+        n = request.form.get("at_once", "")
+        return _done(pid, *set_at_once(pid, int(n) if n.isdecimal() and len(n) < 3 else abort(400), me))
     return _done(pid, *(withdraw if what == "withdraw" else give_back)(pid, me))
