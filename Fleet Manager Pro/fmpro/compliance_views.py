@@ -65,7 +65,7 @@ GAME_EPOCH = _dt.date(2024, 1, 1)   # a Monday, like in-game day 0: the save's f
 
 def load_deadlines(uid, game, now_min):
     """This driver's load deadlines in this game, soonest first: the game's own for the load under way, and its dispatch
-    contract's; for the Owner also the running projects'. {min (in-game), what, by, url, late}; min is None for a contract whose load isn't picked up yet, with
+    contract's; for the Owner also the running projects' and the world events' dates (those have "event": starts or ends). {min (in-game), what, by, url, late}; min is None for a contract whose load isn't picked up yet, with
     hours (they start at the pickup)."""
     from . import contracts
     now = contracts._clock(uid, game, {}) or now_min
@@ -80,8 +80,9 @@ def load_deadlines(uid, game, now_min):
         out.append({"min": int(c["s"] + c["deadline_h"] * 60) if c["s"] else None, "hours": c["deadline_h"],
                     "what": f"{c['cargo'] or 'Load'} to {c['destination_city']}", "by": f"contract #{c['id']}", "url": "/dispatch"})
     if db.val("SELECT role FROM users WHERE id=?", (uid,)) == "owner":      # projects run on the Owner's clock: another driver's calendar shows another date
-        from . import bigprojects
+        from . import bigprojects, worldevents
         out += [{"min": int(now_min + p["to_go"] * 1440), "what": bigprojects.title(p), "by": "the project", "url": f"/projects/{p['id']}"} for p in bigprojects.under_way(game)]
+        out += worldevents.dates(game, now_min)
     for d in out:
         d["late"] = d["min"] is not None and d["min"] < now
     return sorted(out, key=lambda d: (d["min"] is None, d["min"] or 0))

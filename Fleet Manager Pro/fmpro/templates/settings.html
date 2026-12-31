@@ -535,7 +535,7 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
 
 {% elif tab == 'recruitment' %}
 <form method="post" class="card" style="max-width:820px">{{ csrf() }}<input type="hidden" name="section" value="recruitment"><input type="hidden" name="units" value="{{ current_units() }}">
-  <nav class="eco-jump" aria-label="Recruitment settings"><a href="#rec-apply">Applications</a><a href="#rec-trainees">Trainees and mentors</a><a href="#rec-members">New members and the handbook</a><a href="#rec-referral">Referral bonus</a><a href="#rec-awards">Driver of the Month and seasons</a><a href="#rec-crew">Crew</a><a href="#rec-shop">Repair Shop</a><a href="#rec-terminals">Terminals and garages</a><a href="#rec-registration">Registration and permits</a><a href="#rec-safety">Driving score and roadside events</a><a href="#rec-accidents">Accidents</a><a href="#rec-market">Freight market, weather and emissions</a><a href="#rec-planning">Trips, tenders, projects and budgets</a><a href="#rec-rivals">Rivals, buyouts and shares</a><a href="#rec-news">Newsletter</a></nav>
+  <nav class="eco-jump" aria-label="Recruitment settings"><a href="#rec-apply">Applications</a><a href="#rec-trainees">Trainees and mentors</a><a href="#rec-members">New members and the handbook</a><a href="#rec-referral">Referral bonus</a><a href="#rec-awards">Driver of the Month and seasons</a><a href="#rec-crew">Crew</a><a href="#rec-shop">Repair Shop</a><a href="#rec-terminals">Terminals and garages</a><a href="#rec-registration">Registration and permits</a><a href="#rec-safety">Driving score and roadside events</a><a href="#rec-accidents">Accidents</a><a href="#rec-market">Freight market, weather, events and emissions</a><a href="#rec-planning">Trips, tenders, projects and budgets</a><a href="#rec-rivals">Rivals, buyouts and shares</a><a href="#rec-news">Newsletter</a></nav>
   <section class="eco-group" id="rec-apply"><h2>Applications</h2>
   {{ check('recruitment_open', 'Accept applications on your online Apply page (link on the Recruitment page)') }}
   <div class="fields">
@@ -672,13 +672,17 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
   </div>
   {{ check('accident_safety', 'At-fault accidents lower the Safety score', "A load whose accident report found the driver at fault counts as an unsafe load on the Leaderboard and the Driver of the Month ballot.") }}
   </section>
-  <section class="eco-group" id="rec-market"><h2>Freight market, weather and emissions</h2><p class="small muted">What changes the pay of a load.</p>
+  <section class="eco-group" id="rec-market"><h2>Freight market, weather, events and emissions</h2><p class="small muted">What changes the pay of a load.</p>
   {{ check('market_on', 'Freight market rates', "Each region's demand moves week to week. Busy regions pay more on the job board, Next Load, the trip planner and the budget.") }}
   {{ check('delivery_rep_on', 'Delivery reputation', "Perfect loads (on time, no damage, no accident) raise it, with a bonus every 5 in a row and double gains under 50; clean roadside inspections raise it too; late or damaged loads, accidents, failed inspections, overweight loads at weigh stations and cargo claims lower it. It adds up to 8% to every delivery's pay (or takes up to 8% off), and changes the customer contract and broker deals you're offered. Shown on Best Loads.") }}
   {{ check('weather_on', 'Weather and road events', "A weekly forecast per region. Loads through bad weather earn hazard pay and XP but are more likely to run late.") }}
   <div class="fields">
     <div class="field"><label>Hazard pay at the worst weather (%)</label><input name="hazard_pay_pct" type="number" min="0" max="50" value="{{ S.hazard_pay_pct }}"><div class="hint">Of the load's pay; milder weather pays part of it.</div></div>
     <div class="field"><label>Hazard XP per load</label><input name="hazard_xp" type="number" min="0" max="10000" value="{{ S.hazard_xp }}"></div>
+  </div>
+  {{ check('world_events_on', 'World Events', "Hurricanes, port strikes, fuel shortages and more hit parts of the map, with a warning first. They run on the Owner's in-game clock.") }}
+  <div class="fields">
+    <div class="field"><label>How often big events happen</label><select name="world_events_often">{% for k, l in (('rare', 'Rarely'), ('normal', 'Now and then'), ('often', 'Often')) %}<option value="{{ k }}" {{ 'selected' if (S.world_events_often or 'normal') == k }}>{{ l }}</option>{% endfor %}</select><div class="hint">Now and then: about one every 12 game days in each game.</div></div>
   </div>
   {{ check('emissions_on', 'Emissions and green bonus', "Works out each load's CO2 from the fuel it burnt and reports it per tonne-kilometre. Loads at or under the target earn a green bonus.") }}
   <div class="fields">

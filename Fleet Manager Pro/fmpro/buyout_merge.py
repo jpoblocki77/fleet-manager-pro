@@ -212,6 +212,7 @@ TABLES = {
     "big_project_lines": (SKIP, {}),
     "big_project_bids": (SKIP, {}),
     "big_project_pays": (SKIP, {}),
+    "world_events": (SKIP, {}),                     # each company has its own news
     "big_project_loads": (SKIP, {}),                # its waiting loads are called off: bigprojects.leave_behind
     "terminal_bonuses": (SKIP, {}),
     "terminal_buildings": (SKIP, {}),

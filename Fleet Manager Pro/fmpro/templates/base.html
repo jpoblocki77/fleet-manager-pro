@@ -56,6 +56,7 @@
         ('/distance', ep.startswith('distance.'), 'route', 'Distance', true, ''),
         ('/company-finder', ep == 'pages.company_finder', 'map', 'Company &amp; City Finder', true, ''),
         ('/weather', ep.startswith('weather.'), 'route', 'Weather &amp; Roads', S.weather_on != '0', ''),
+        ('/world-events', ep.startswith('worldevents.'), 'megaphone', 'World Events', S.world_events_on == '1' or can('owner'), ''),
       ]),
       ('Fleet', [
         ('/fleet', ep in ('pages.fleet', 'pages.truck_detail'), 'truck', 'Fleet &amp; Garages', true, ''),

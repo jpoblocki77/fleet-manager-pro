@@ -70,7 +70,7 @@ def main():
     folder = tempfile.mkdtemp(prefix="fmp-eco-")
     try:
         c, post = bt.setup(bt.open_company(folder), "Eco Freight", "EF")
-        for tab, units, groups, n in (("economy", "imperial", 12, 83), ("economy", "metric", 12, 83), ("recruitment", "imperial", 15, 108), ("recruitment", "metric", 15, 108)):
+        for tab, units, groups, n in (("economy", "imperial", 12, 83), ("economy", "metric", 12, 83), ("recruitment", "imperial", 15, 110), ("recruitment", "metric", 15, 110)):
             say = f"{tab}, {units}"
             db.set_setting("units", units)
             page = c.get(f"/settings?tab={tab}").get_data(as_text=True)

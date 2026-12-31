@@ -1,0 +1,2 @@
+{% for e in events %}<div data-event="{{ e.id }}"><div class="between small"><a href="/world-events"><b>{{ e.icon }} {{ e.name|tr }}</b></a><span>{% if e.stage == 'warning' %}On the way{% elif e.stage == 'on' %}Happening now{% else %}Recovering{% endif %}</span></div>
+  <div class="small muted">{{ e.area }}</div></div>{% endfor %}

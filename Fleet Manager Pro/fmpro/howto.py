@@ -663,6 +663,14 @@ GUIDES = {
         "Lower is better. Heavy loads, steady speeds and fewer empty kilometres bring it down.",
         "A load at or under the company's target earns a green bonus on top of its pay (set the target and the bonus in Settings).",
     ],
+    "worldevents": [
+        "World Events are big things that happen on the map: a hurricane, a port strike, a fuel shortage or a record harvest.",
+        "You get a warning a day or two ahead. Then the event lasts about a week of game time, and things ease back to normal.",
+        "Some warnings turn out weaker than expected, or come to nothing.",
+        "The Fleet Map shows each area as a colored circle. The Owner's in-game calendar shows when an event starts and ends.",
+        "Only the Owner's in-game days count. Nothing happens while the game is closed.",
+        ("owner", "Turn World Events on in Settings, Recruitment, under Freight market. You also set there how often big events happen."),
+    ],
     "weather": [
         "Each region gets a forecast every week: clear, rain, fog, snow, storms or roadworks.",
         "Loads that start or end in bad weather earn hazard pay and XP, but are more likely to run late. The trip planner warns about them.",

@@ -972,13 +972,14 @@ class LocalSampler(threading.Thread):
                             fn()
                         except Exception:  # noqa: BLE001  # never stop the tracker over it
                             logging.getLogger(__name__).exception(name)
-                    from .. import bigprojects, budget, cargomarket, crew, market, medcard, registration, rivals, seasons, shop, tenders, terminals, weather
+                    from .. import bigprojects, budget, cargomarket, crew, market, medcard, registration, rivals, seasons, shop, tenders, terminals, weather, worldevents
                     for name, fn in (("budget alerts", budget.process), ("season close", seasons.process),
                                      ("rivals", rivals.process), ("terminals", terminals.process),
                                      ("tenders", tenders.process), ("repair shop", shop.process), ("registration", registration.remind),
                                      ("medical cards", medcard.process),
                                      ("weather", weather.process), ("market", market.process),
-                                     ("crew", crew.process), ("cargo market", cargomarket.process), ("big projects", bigprojects.process)):
+                                     ("crew", crew.process), ("cargo market", cargomarket.process), ("big projects", bigprojects.process),
+                                     ("world events", worldevents.process)):
                         try:
                             fn()
                         except Exception:  # noqa: BLE001  # never stop the tracker over it

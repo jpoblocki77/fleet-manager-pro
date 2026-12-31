@@ -478,6 +478,12 @@
         const [sx, sy] = toScreen(r.p[0], r.p[1]);
         if (sx > 0 && sy > 0 && sx < W && sy < H) ctx.fillText(r.n.toUpperCase(), sx, sy);
       });
+      (b.areas || []).forEach((a) => {                       // world events: a colored circle over each area
+        const [sx, sy] = toScreen(a.x, a.z), r = Math.max(14, a.r * st.scale) * dpr;
+        if (sx < -r || sy < -r || sx > W + r || sy > H + r) return;
+        ctx.fillStyle = `rgba(${a.color},.2)`; ctx.strokeStyle = `rgba(${a.color},.85)`; ctx.lineWidth = 1.5 * dpr;
+        ctx.beginPath(); ctx.arc(sx, sy, r, 0, 7); ctx.fill(); ctx.stroke();
+      });
       if (b.fuel && Object.keys(b.fuel).length) {           // diesel price layer: a price tag per state / country
         const vals = Object.values(b.fuel), lo = Math.min(...vals), hi = Math.max(...vals);
         ctx.font = `700 ${10.5 * dpr}px Segoe UI, sans-serif`; ctx.textAlign = "center";
@@ -518,6 +524,13 @@
         ctx.font = `700 ${fs}px Segoe UI, sans-serif`; ctx.fillStyle = "#fff";
         ctx.fillText(p.n, sx + 8 * dpr, sy + 4 * dpr);
       });
+      ctx.textAlign = "center"; ctx.font = `700 ${13 * dpr}px Segoe UI, sans-serif`;
+      (b.areas || []).forEach((a) => {                       // their names, over the cities'
+        const [sx, sy] = toScreen(a.x, a.z), y = sy - Math.max(14, a.r * st.scale) * dpr - 5 * dpr;
+        ctx.strokeStyle = "rgba(6,12,28,.9)"; ctx.lineWidth = 4 * dpr; ctx.strokeText(a.text, sx, y);
+        ctx.fillStyle = "#fff"; ctx.fillText(a.text, sx, y);
+      });
+      ctx.textAlign = "left";
     }
     function draw() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);

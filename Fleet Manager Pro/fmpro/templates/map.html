@@ -18,6 +18,7 @@
            <i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#e23552;border:1.5px solid #fff"></i> Visited (exact)</div>
       <div class="small" id="fuel-legend" style="display:none;margin-top:4px"><span style="background:hsl(125,62%,36%);color:#fff;border-radius:8px;padding:0 6px">cheap</span> → <span style="background:hsl(0,62%,36%);color:#fff;border-radius:8px;padding:0 6px">dear</span> diesel per <span id="fuel-unit">litre</span>, the game's own prices</div>
       {% if terminal_pins %}<div class="small" id="terminal-legend" style="margin-top:4px">🏢 Terminals: <span style="color:#2fb67c">●</span> in profit this month <span style="color:#e23552">●</span> at a loss, bigger = more trucks · <a href="/terminals">Open Terminals</a></div>{% endif %}
+      <div class="small" id="event-legend" style="margin-top:4px"{{ '' if areas else ' hidden' }}>🌍 World events: <span style="color:#f0a92e">●</span> coming up <span style="color:#e23552">●</span> happening now <span style="color:#4d8fe0">●</span> recovering <span style="color:#2fb67c">●</span> good news</div>
       <div class="small" id="site-legend" style="margin-top:4px"{{ '' if site_pins else ' hidden' }}>🏗️ Projects: <span style="color:#e0a23a">●</span> being built <span style="color:#2fb67c">●</span> finished</div>
       <div class="small" style="color:#93a7c6;margin-top:6px" id="map-note"></div>
     </div>
@@ -33,6 +34,7 @@
     <div class="card"><div class="card-head"><h2>On the road</h2><span class="right badge" id="count">0</span></div><div id="list" class="stack"></div></div>
     <div class="card" id="crew-card" hidden><div class="card-head"><h2>Crew</h2><span class="right badge" id="crew-count">0</span></div><div id="crew-list" class="stack"></div>
       <p class="small muted" style="margin:8px 0 0">Computer-run drivers, in blue. They're drawn on the straight line between their cities, not on the road. <a href="/crew">Open Crew</a></p></div>
+    <div class="card" id="map-events"{{ '' if events else ' hidden' }}><div class="card-head"><h2>World Events</h2><a class="right small" href="/world-events">All events</a></div><div id="map-event-list" class="stack">{% include "_map_events.html" %}</div></div>
     <div class="card" id="map-projects"{{ '' if projects else ' hidden' }}><div class="card-head"><h2>Big Projects</h2><a class="right small" href="/projects">All projects</a></div><div id="map-project-list" class="stack">{% include "_map_projects.html" %}</div></div>
     <div class="card"><h2>Map knowledge</h2><dl class="kv small"><dt>Road driven</dt><dd id="k-roads">—</dd><dt>Places visited</dt><dd id="k-places">—</dd></dl>
       <p class="small muted">Roads and exact city positions are learned as your drivers drive: the map fills in the more you haul.</p></div>
@@ -83,6 +85,14 @@ function siteTick() {
     document.getElementById("site-legend").hidden = !sitePins.length;
   }).catch(() => {});
 }
+function eventTick() {         // World Events: a colored circle over each area
+  FMP.get("/world-events/map?game=" + GAME).then(d => {
+    bg.areas = d.areas; map.background(bg);
+    document.getElementById("map-event-list").innerHTML = d.html;
+    document.getElementById("map-events").hidden = !d.html.trim();
+    document.getElementById("event-legend").hidden = !d.areas.length;
+  }).catch(() => {});
+}
 let crewNow = [];
 function crewTrails() {        // the way each crew truck still has to go
   return crewNow.filter(c => c.way).map(c => ({ color: "rgba(77,143,224,.55)", dash: true, points: [{ x: c.x, z: c.z }].concat(c.way) }));
@@ -104,7 +114,7 @@ function crewTick() {
   }).catch(() => {});
 }
 const map = FMP.WorldMap(document.getElementById("map"));
-const bg = { lines: [], regions: [], cities: [], roads: [], places: [] };
+const bg = { lines: [], regions: [], cities: [], roads: [], places: [], areas: {{ areas|tojson }} };
 document.getElementById("fit").onclick = () => map.refit();
 document.getElementById("overview").onclick = () => map.overview();
 fetch("/static/map/" + GAME + ".json?v={{ VERSION }}").then(r => r.json()).then(d => {
@@ -169,5 +179,6 @@ tick(); setInterval(tick, 2000);
 crewTick(); setInterval(crewTick, 30000);
 setInterval(tankTick, 30000);
 setInterval(siteTick, 60000);
+setInterval(eventTick, 60000);
 </script>
 {% endblock %}

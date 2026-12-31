@@ -39838,5 +39838,443 @@
 ],
 "The joint project with {0} is over here: {1}. That company hasn't been heard from.": [
 "joint.py"
+],
+"A hurricane is heading for {0}. It should make landfall in a day or two.": [
+"worldevents.py"
+],
+"The hurricane has reached {0}.": [
+"worldevents.py"
+],
+"The hurricane has passed. Cleaning up has begun in {0}.": [
+"worldevents.py"
+],
+"Life is back to normal in {0} after the hurricane.": [
+"worldevents.py"
+],
+"The hurricane turned away. {0} got off lightly.": [
+"worldevents.py"
+],
+"Bring trucks home or send them inland before it arrives.": [
+"worldevents.py"
+],
+"Plan routes around the area.": [
+"worldevents.py"
+],
+"Rivers are rising in {0}. A flood is expected in a day or two.": [
+"worldevents.py"
+],
+"Rivers have burst their banks in {0}.": [
+"worldevents.py"
+],
+"The water is going down in {0}.": [
+"worldevents.py"
+],
+"The flood in {0} is over.": [
+"worldevents.py"
+],
+"The rivers in {0} stayed within their banks. There was no flood.": [
+"worldevents.py"
+],
+"Bring trucks home or send them to higher ground before it arrives.": [
+"worldevents.py"
+],
+"Dockworkers in {0} are threatening to strike in a day or two.": [
+"worldevents.py"
+],
+"Dockworkers in {0} are on strike. The port is shut.": [
+"worldevents.py"
+],
+"The strike in {0} is over. The port is working through a mountain of cargo.": [
+"worldevents.py"
+],
+"The port in {0} is running normally again.": [
+"worldevents.py"
+],
+"The dockworkers in {0} reached a deal. There is no strike.": [
+"worldevents.py"
+],
+"Pick up what you need from the port before the strike starts.": [
+"worldevents.py"
+],
+"Keep a truck near the port for when it opens again.": [
+"worldevents.py"
+],
+"Fuel is running low in {0}. Stations may be short of it in a day or two.": [
+"worldevents.py"
+],
+"Fuel is short in {0}.": [
+"worldevents.py"
+],
+"Fuel trucks are getting through to {0} again.": [
+"worldevents.py"
+],
+"Stations in {0} are full again.": [
+"worldevents.py"
+],
+"The fuel deliveries made it to {0} in time. There is no shortage.": [
+"worldevents.py"
+],
+"Fill up before you drive in.": [
+"worldevents.py"
+],
+"Fuel in your own tanks is worth holding on to.": [
+"worldevents.py"
+],
+"Freezing air is on its way to {0}. It should arrive in a day or two.": [
+"worldevents.py"
+],
+"{0} is frozen solid.": [
+"worldevents.py"
+],
+"It's thawing in {0}.": [
+"worldevents.py"
+],
+"The cold snap in {0} is over.": [
+"worldevents.py"
+],
+"The cold passed by {0}. It stayed mild.": [
+"worldevents.py"
+],
+"People will want food and heating fuel. Stock up while it's cheap.": [
+"worldevents.py"
+],
+"It's bone dry in {0}. Fire crews are on alert.": [
+"worldevents.py"
+],
+"Wildfires are burning in {0}.": [
+"worldevents.py"
+],
+"The fires in {0} are under control.": [
+"worldevents.py"
+],
+"The last fires in {0} are out.": [
+"worldevents.py"
+],
+"Rain came to {0} just in time. No fires broke out.": [
+"worldevents.py"
+],
+"Bring trucks home or send them elsewhere before the fires spread.": [
+"worldevents.py"
+],
+"Farmers in {0} expect a record harvest. It starts in a day or two.": [
+"worldevents.py"
+],
+"The harvest is in full swing in {0}.": [
+"worldevents.py"
+],
+"The last fields are being cut in {0}.": [
+"worldevents.py"
+],
+"The harvest in {0} is in.": [
+"worldevents.py"
+],
+"Have a grain trailer ready.": [
+"worldevents.py"
+],
+"Make room in your bulk storage.": [
+"worldevents.py"
+],
+"Factories in {0} landed a huge order. They start on it in a day or two.": [
+"worldevents.py"
+],
+"Factories in {0} are working around the clock.": [
+"worldevents.py"
+],
+"The rush in {0} is slowing down.": [
+"worldevents.py"
+],
+"Factories in {0} are back to their usual pace.": [
+"worldevents.py"
+],
+"Look for loads of metal, machines and parts there.": [
+"worldevents.py"
+],
+"Base a truck near the city while it lasts.": [
+"worldevents.py"
+],
+"@Hurricane": [
+"worldevents.py"
+],
+"Hurricane": [
+"worldevents.py"
+],
+"@Flood": [
+"worldevents.py"
+],
+"Flood": [
+"worldevents.py"
+],
+"@Wildfire": [
+"worldevents.py"
+],
+"Wildfire": [
+"worldevents.py"
+],
+"Port strike": [
+"worldevents.py"
+],
+"Fuel shortage": [
+"worldevents.py"
+],
+"Cold snap": [
+"worldevents.py"
+],
+"Record harvest": [
+"worldevents.py"
+],
+"Factory boom": [
+"worldevents.py"
+],
+"@Strong": [
+"worldevents.py"
+],
+"Strong": [
+"worldevents.py"
+],
+"@Severe": [
+"worldevents.py"
+],
+"Severe": [
+"worldevents.py"
+],
+"World Events": [
+"templates/worldevents.html"
+],
+"§World Events": [
+"templates/worldevents.html"
+],
+"World Events is off in this company.": [
+"templates/worldevents.html"
+],
+"Storms, strikes, shortages and good news from around the map. You hear about most of them a day or two before they start.": [
+"templates/worldevents.html"
+],
+"Starts within a game day": [
+"templates/worldevents.html"
+],
+"Starts within {0} game days": [
+"templates/worldevents.html"
+],
+"Ends within a game day": [
+"templates/worldevents.html"
+],
+"Ends within {0} game days": [
+"templates/worldevents.html"
+],
+"Back to normal within a game day": [
+"templates/worldevents.html"
+],
+"Back to normal within {0} game days": [
+"templates/worldevents.html"
+],
+"It's weaker than expected.": [
+"templates/worldevents.html"
+],
+"Warning": [
+"templates/worldevents.html"
+],
+"Recovery": [
+"templates/worldevents.html"
+],
+"Recovering": [
+"templates/worldevents.html"
+],
+"Cities in the area ({0})": [
+"templates/worldevents.html"
+],
+"Show on the Fleet Map": [
+"templates/worldevents.html"
+],
+"Happening now": [
+"templates/worldevents.html"
+],
+"On the way": [
+"templates/worldevents.html"
+],
+"All quiet": [
+"templates/worldevents.html"
+],
+"Nothing is going on right now. You get a notification when something is on the way.": [
+"templates/worldevents.html"
+],
+"Events run on the Owner's in-game clock, so nothing happens while the game is closed. For now they are news: they don't change pay or prices yet.": [
+"templates/worldevents.html"
+],
+"Earlier events": [
+"templates/worldevents.html"
+],
+"How strong": [
+"templates/worldevents.html"
+],
+"How long": [
+"templates/worldevents.html"
+],
+"Came to nothing": [
+"templates/worldevents.html"
+],
+"1 game day": [
+"templates/worldevents.html"
+],
+"1 game day ago": [
+"templates/worldevents.html"
+],
+"All events": [
+"templates/map.html"
+],
+"🌍 World events:": [
+"templates/map.html"
+],
+"coming up": [
+"templates/map.html"
+],
+"happening now": [
+"templates/map.html"
+],
+"recovering": [
+"templates/map.html"
+],
+"good news": [
+"templates/map.html"
+],
+"starts {0}": [
+"templates/dashboard.html"
+],
+"{0} starts {1}": [
+"templates/dashboard.html"
+],
+"{0} ends {1}": [
+"templates/dashboard.html"
+],
+"{0} due {1} ({2})": [
+"templates/dashboard.html"
+],
+"Freight market, weather, events and emissions": [
+"templates/settings.html"
+],
+"§Hurricanes, port strikes, fuel shortages and more hit parts of the map, with a warning first. They run on the Owner's in-game clock.": [
+"templates/settings.html"
+],
+"How often big events happen": [
+"templates/settings.html"
+],
+"§Rarely": [
+"templates/settings.html"
+],
+"§Now and then": [
+"templates/settings.html"
+],
+"§Often": [
+"templates/settings.html"
+],
+"Now and then: about one every 12 game days in each game.": [
+"templates/settings.html"
+],
+"World Events are big things that happen on the map: a hurricane, a port strike, a fuel shortage or a record harvest.": [
+"howto.py"
+],
+"You get a warning a day or two ahead. Then the event lasts about a week of game time, and things ease back to normal.": [
+"howto.py"
+],
+"Some warnings turn out weaker than expected, or come to nothing.": [
+"howto.py"
+],
+"The Fleet Map shows each area as a colored circle. The Owner's in-game calendar shows when an event starts and ends.": [
+"howto.py"
+],
+"Only the Owner's in-game days count. Nothing happens while the game is closed.": [
+"howto.py"
+],
+"Turn World Events on in Settings, Recruitment, under Freight market. You also set there how often big events happen.": [
+"howto.py"
+],
+"🌀 A hurricane is heading for {0}. It should make landfall in a day or two.": [
+"worldevents.py"
+],
+"🌀 The hurricane has reached {0}.": [
+"worldevents.py"
+],
+"🌀 Life is back to normal in {0} after the hurricane.": [
+"worldevents.py"
+],
+"🌀 The hurricane turned away. {0} got off lightly.": [
+"worldevents.py"
+],
+"🌊 Rivers are rising in {0}. A flood is expected in a day or two.": [
+"worldevents.py"
+],
+"🌊 Rivers have burst their banks in {0}.": [
+"worldevents.py"
+],
+"🌊 The flood in {0} is over.": [
+"worldevents.py"
+],
+"🌊 The rivers in {0} stayed within their banks. There was no flood.": [
+"worldevents.py"
+],
+"✊ Dockworkers in {0} are threatening to strike in a day or two.": [
+"worldevents.py"
+],
+"✊ Dockworkers in {0} are on strike. The port is shut.": [
+"worldevents.py"
+],
+"✊ The port in {0} is running normally again.": [
+"worldevents.py"
+],
+"✊ The dockworkers in {0} reached a deal. There is no strike.": [
+"worldevents.py"
+],
+"⛽ Fuel is running low in {0}. Stations may be short of it in a day or two.": [
+"worldevents.py"
+],
+"⛽ Fuel is short in {0}.": [
+"worldevents.py"
+],
+"⛽ Stations in {0} are full again.": [
+"worldevents.py"
+],
+"⛽ The fuel deliveries made it to {0} in time. There is no shortage.": [
+"worldevents.py"
+],
+"🥶 Freezing air is on its way to {0}. It should arrive in a day or two.": [
+"worldevents.py"
+],
+"🥶 {0} is frozen solid.": [
+"worldevents.py"
+],
+"🥶 The cold snap in {0} is over.": [
+"worldevents.py"
+],
+"🥶 The cold passed by {0}. It stayed mild.": [
+"worldevents.py"
+],
+"🔥 It's bone dry in {0}. Fire crews are on alert.": [
+"worldevents.py"
+],
+"🔥 Wildfires are burning in {0}.": [
+"worldevents.py"
+],
+"🔥 The last fires in {0} are out.": [
+"worldevents.py"
+],
+"🔥 Rain came to {0} just in time. No fires broke out.": [
+"worldevents.py"
+],
+"🌾 Farmers in {0} expect a record harvest. It starts in a day or two.": [
+"worldevents.py"
+],
+"🌾 The harvest is in full swing in {0}.": [
+"worldevents.py"
+],
+"🌾 The harvest in {0} is in.": [
+"worldevents.py"
+],
+"🏭 Factories in {0} landed a huge order. They start on it in a day or two.": [
+"worldevents.py"
+],
+"🏭 Factories in {0} are working around the clock.": [
+"worldevents.py"
+],
+"🏭 Factories in {0} are back to their usual pace.": [
+"worldevents.py"
 ]
 }
