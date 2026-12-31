@@ -226,6 +226,8 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     app.register_blueprint(supplyruns.bp)
     from . import supplydeals               # customers that take cargo every week at a fixed price
     app.register_blueprint(supplydeals.bp)
+    from . import bigprojects               # building projects, bid for against the rivals
+    app.register_blueprint(bigprojects.bp)
     from . import bankruptcy                # a way back for a company far below zero
     app.register_blueprint(bankruptcy.bp)
     from . import scorecard, roadside, mergers, shares, newsletter  # 2.2.07

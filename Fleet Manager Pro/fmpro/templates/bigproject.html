@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf, stat %}
+{% block title %}{{ p.name|tr }}, {{ p.city }}{% endblock %}
+{% block head %}<style>
+.bp-prices{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:0 0 14px}.bp-price{padding:14px;border:1px solid var(--line-soft);border-radius:10px}.bp-price.best{border-color:var(--crimson)}
+.bp-price .big{font-size:1.5rem;font-weight:700;margin:2px 0 8px}.bp-price .kv{margin:0 0 12px}
+.bp-form{display:flex;gap:10px;flex-wrap:wrap;align-items:end}.bp-form .field{margin:0;flex:0 1 210px;min-width:0}
+#bp-why{margin:0;padding-left:20px}#bp-why li{margin:0 0 6px}
+</style>{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ p.icon }} {{ p.name|tr }}, {{ p.city }}</h1>
+  <p><span>{{ p.size_name|tr }} · {{ p.client }}{% if p.region %} · {{ p.region }}{% endif %} · </span><span>{{ p.loads }} loads in {{ p.days }} game days</span></p></div>
+  <div class="actions"><a class="btn" href="/projects">All projects</a></div></div>
+{% if p.status == 'won' %}<div class="flash success" style="margin-bottom:16px">You won this project at {{ p.our_bid|money }}. The work hasn't begun: its loads come with the next update of the program.</div>
+{% if can('admin') %}<form method="post" action="/projects/{{ p.id }}/back" style="margin:0 0 16px" data-confirm="Give this project back to the customer?">{{ csrf() }}<button class="btn sm ghost">Give it back</button> <span class="small muted">Costs nothing before the work begins.</span></form>{% endif %}
+{% elif not is_open %}<div class="flash info" style="margin-bottom:16px">{% if p.status == 'open' %}Bidding has closed. The result comes in a moment.{% elif p.status == 'returned' %}You gave this project back.{% elif p.status == 'done' %}This project is finished.{% else %}This project went to {{ p.winner }} for {{ p.win_bid|money }}.{% endif %}</div>{% endif %}
+{% if r %}<div class="card" id="bp-review" data-verdict="{{ r.verdict }}" style="margin-bottom:16px"><div class="card-head"><h2>What to bid</h2><span class="right"><span class="badge {{ {'good': 'ok', 'careful': 'warn', 'leave': 'bad'}[r.verdict] }}">{% if r.verdict == 'good' %}Worth a bid{% elif r.verdict == 'careful' %}Be careful{% else %}Leave this one{% endif %}</span></span></div>
+  {% if r.prices %}<div class="bp-prices">{% for x in r.prices %}<div class="bp-price{{ ' best' if x.name == 'Suggested' and r.verdict != 'leave' }}" data-price="{{ x.name }}"><div class="small muted">{{ x.name|tr }}</div><div class="big">{{ x.amount|money }}</div>
+    <dl class="kv"><dt>Chance to win</dt><dd>{{ x.chance }}%</dd>{% if r.late %}<dt>Lost by being late</dt><dd class="neg">{{ x.late|money }}</dd>{% endif %}<dt>Left with the freight</dt><dd class="{{ 'pos' if x.profit > 0 else 'neg' }}">{{ x.profit|money }}</dd></dl>
+    {% if on and not full %}<form method="post" action="/projects/{{ p.id }}/bid">{{ csrf() }}<input type="hidden" name="amount" value="{{ x.amount }}"><button class="btn sm{{ ' primary' if x.name == 'Suggested' and r.verdict != 'leave' }}">Bid {{ x.amount|money }}</button></form>{% endif %}</div>{% endfor %}</div>
+  {% elif r.keep %}<p>No price the customer would accept covers your costs and what you want to keep.</p>{% else %}<p>No price the customer would accept covers your costs.</p>{% endif %}
+  <ul id="bp-why">
+    <li>{% if r.freight >= r.cost %}The loads pay {{ r.freight|money }} by themselves and cost about {{ r.cost|money }}, so the price you bid is extra.{% else %}The loads pay {{ r.freight|money }} by themselves but cost about {{ r.cost|money }}. Your price has to cover the difference.{% endif %}</li>
+    {% if r.need and r.keep %}<li>Don't bid under {{ r.need|money }}: that covers your costs and what you want to keep.</li>{% elif r.need %}<li>Don't bid under {{ r.need|money }}: that covers your costs.</li>{% endif %}
+    <li>{{ r.bidders }} rivals are bidding: {{ who|join(', ') }}. Most prices land between {{ r.low|money }} and {{ r.high|money }}. Losing a bid costs nothing.</li>
+    <li>{% if r.drivers == 1 %}One driver needs about {{ r.days|round(1) }} game days.{% else %}Your {{ r.drivers }} drivers need about {{ r.days|round(1) }} game days together.{% endif %} {% if r.late %}<b class="neg">That's about {{ r.late|round(1) }} too many.</b> Each late day costs 2% of the price.{% else %}You get {{ p.days }}, so there's {{ r.spare|round(1) }} to spare.{% endif %}</li>
+    {% if r.edge %}<li>The customer counts your bid as {{ r.edge }}% lower, for delivering on time and the projects you finished.</li>{% endif %}
+    {% if r.guess %}<li>You haven't driven enough in this game yet, so usual numbers are used for: {% for g in r.guess %}{{ g|tr }}{{ ', ' if not loop.last }}{% endfor %}.</li>{% endif %}
+  </ul></div>
+{% if on %}<div class="grid g2" style="margin-bottom:16px"><div class="card" id="bp-bid"><div class="card-head"><h2>Your bid</h2></div>
+  {% if full %}<p style="margin:0">The company already has {{ MAX_ACTIVE }} projects. Finish one or give one back first.</p>
+  {% else %}<form method="post" action="/projects/{{ p.id }}/bid" class="bp-form">{{ csrf() }}<div class="field"><label for="bp-amount">Price for the whole project ({{ S.currency or '$' }})</label><input id="bp-amount" name="amount" type="number" min="{{ r.lo }}" max="{{ r.hi }}" step="1" required value="{{ (p.mine or (r.pick.amount if r.pick else p.est))|round|int }}"></div>
+    <button class="btn primary">{% if p.mine %}Change bid{% else %}Place bid{% endif %}</button></form>
+  <p class="small muted" style="margin:10px 0 0">{% if p.mine %}Your bid now: {{ p.mine|money }}. {% endif %}The customer's estimate is {{ p.est|money }}. You can change your bid until bidding closes in {{ '%g'|format(p.left|round(1)) }} game days.</p>
+  {% if p.mine %}<form method="post" action="/projects/{{ p.id }}/withdraw" style="margin-top:10px">{{ csrf() }}<button class="btn sm ghost">Withdraw bid</button></form>{% endif %}{% endif %}</div>
+<div class="card"><div class="card-head"><h2>Work it out differently</h2></div>
+  <form method="get" class="bp-form"><div class="field"><label for="bp-empty">Driven back empty (%)</label><input id="bp-empty" name="empty" type="number" min="0" max="100" step="5" value="{{ r.empty|round|int }}"></div>
+    <div class="field"><label for="bp-keep">Least to keep after costs ({{ S.currency or '$' }})</label><input id="bp-keep" name="keep" type="number" min="0" step="100" value="{{ r.keep|round|int }}"></div>
+    <button class="btn">Work it out</button></form>
+  <p class="small muted" style="margin:10px 0 0">100% means every trip back is empty. 30% is usual when you pick up other loads on the way.</p></div></div>{% endif %}
+<div class="card" style="margin-bottom:16px" id="bp-costs"><div class="card-head"><h2>What it costs you</h2><span class="right small muted">{{ '{:,.0f}'.format(r.km / per) }} {{ unit }} loaded, {{ '{:,.0f}'.format((r.way - r.km) / per) }} {{ unit }} empty</span></div>
+  <dl class="kv" style="margin:0">{% for n, v in r.parts %}<dt>{{ n|tr }}</dt><dd>{{ v|money }}</dd>{% endfor %}<dt><b>Costs in all</b></dt><dd><b>{{ r.cost|money }}</b></dd><dt>Freight the loads pay</dt><dd>{{ r.freight|money }}</dd><dt>Left before your price</dt><dd class="{{ 'pos' if r.freight >= r.cost else 'neg' }}">{{ (r.freight - r.cost)|money }}</dd></dl></div>{% endif %}
+<div class="card flush" id="bp-lines"><div class="card-head" style="padding:16px 18px 12px;margin:0"><h2>What it needs</h2></div><div class="table-wrap"><table><thead><tr><th>Stage</th><th>Cargo</th><th class="num">Loads</th><th>From</th><th>To</th><th class="num">Distance</th>{% if r %}<th class="num">Freight</th><th class="num">Costs</th><th class="num">Left</th>{% endif %}</tr></thead><tbody>
+{% for x in (r.rows if r else lines) %}<tr><td>{% if loop.first or loop.previtem.stage != x.stage %}{{ x.stage + 1 }}. {{ p.stages[x.stage]|tr }}{% endif %}</td><td>{{ x.cargo }}</td><td class="num">{{ x.loads }}</td><td>{{ x.from_city }}<div class="small muted">{{ x.from_company }}</div></td><td>{{ x.to_company }}</td><td class="num">{{ '{:,.0f}'.format(x.km / per) }} {{ unit }}</td>
+  {% if r %}<td class="num">{{ x.freight|money }}</td><td class="num">{{ x.cost|money }}</td><td class="num {{ 'pos' if x.left >= 0 else 'neg' }}">{{ x.left|money }}</td>{% endif %}</tr>{% endfor %}
+</tbody></table></div></div>
+{% if bids %}<div class="card flush" style="margin-top:16px"><div class="card-head" style="padding:16px 18px 12px;margin:0"><h2>All bids</h2></div><div class="table-wrap"><table><tbody>{% for b in bids %}<tr><td>{% if b.bidder == US %}<b>Your company</b>{% else %}{{ b.bidder }}{% endif %}</td><td class="num">{{ b.amount|money }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+{% endblock %}

@@ -526,7 +526,7 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
 
 {% elif tab == 'recruitment' %}
 <form method="post" class="card" style="max-width:820px">{{ csrf() }}<input type="hidden" name="section" value="recruitment"><input type="hidden" name="units" value="{{ current_units() }}">
-  <nav class="eco-jump" aria-label="Recruitment settings"><a href="#rec-apply">Applications</a><a href="#rec-trainees">Trainees and mentors</a><a href="#rec-members">New members and the handbook</a><a href="#rec-referral">Referral bonus</a><a href="#rec-awards">Driver of the Month and seasons</a><a href="#rec-crew">Crew</a><a href="#rec-shop">Repair Shop</a><a href="#rec-terminals">Terminals and garages</a><a href="#rec-registration">Registration and permits</a><a href="#rec-safety">Driving score and roadside events</a><a href="#rec-accidents">Accidents</a><a href="#rec-market">Freight market, weather and emissions</a><a href="#rec-planning">Trips, tenders and budgets</a><a href="#rec-rivals">Rivals, buyouts and shares</a><a href="#rec-news">Newsletter</a></nav>
+  <nav class="eco-jump" aria-label="Recruitment settings"><a href="#rec-apply">Applications</a><a href="#rec-trainees">Trainees and mentors</a><a href="#rec-members">New members and the handbook</a><a href="#rec-referral">Referral bonus</a><a href="#rec-awards">Driver of the Month and seasons</a><a href="#rec-crew">Crew</a><a href="#rec-shop">Repair Shop</a><a href="#rec-terminals">Terminals and garages</a><a href="#rec-registration">Registration and permits</a><a href="#rec-safety">Driving score and roadside events</a><a href="#rec-accidents">Accidents</a><a href="#rec-market">Freight market, weather and emissions</a><a href="#rec-planning">Trips, tenders, projects and budgets</a><a href="#rec-rivals">Rivals, buyouts and shares</a><a href="#rec-news">Newsletter</a></nav>
   <section class="eco-group" id="rec-apply"><h2>Applications</h2>
   {{ check('recruitment_open', 'Accept applications on your online Apply page (link on the Recruitment page)') }}
   <div class="fields">
@@ -677,8 +677,9 @@ document.querySelectorAll("#game-start .copy-btn").forEach((b) => b.addEventList
     <div class="field"><label>Green bonus (% of the load's pay)</label><input name="green_bonus_pct" type="number" min="0" max="20" step="0.5" value="{{ S.green_bonus_pct }}"><div class="hint">0 = report only.</div></div>
   </div>
   </section>
-  <section class="eco-group" id="rec-planning"><h2>Trips, tenders and budgets</h2>
+  <section class="eco-group" id="rec-planning"><h2>Trips, tenders, projects and budgets</h2>
   {{ check('trips_on', 'Multi-stop trip planner', "Dispatchers chain 2 to 5 loads into one trip and assign it; each leg is ticked off as it's delivered.") }}
+  {{ check('bigprojects_on', 'Big Projects', "Customers put building projects up for bids. Managers get a review of each one with a price to bid. It runs on the Owner's in-game clock.") }}
   {{ check('tenders_on', 'Shipper tenders', "Shippers put lanes out to tender each week. Bid a rate against the rivals; the winner hauls the lane at that rate and owes a penalty for missed volume or late loads.") }}
   <div class="fields">
     <div class="field"><label>{{ uf.tender_base_rate.label }} ({{ S.currency or '$' }})</label><input name="tender_base_rate" type="number" min="0.1" max="33" step="0.001" value="{{ uf.tender_base_rate.value }}"></div>

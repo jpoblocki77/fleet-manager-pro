@@ -44,6 +44,7 @@
         ('/market', ep.startswith('market.'), 'chart', 'Freight Market', S.market_on != '0', ''),
         ('/brokers', ep.startswith('brokers.'), 'megaphone', 'Load Brokers', S.brokers_on != '0', ''),
         ('/tenders', ep.startswith('tenders.'), 'jobs', 'Shipper Tenders', S.tenders_on != '0', ''),
+        ('/projects', ep.startswith('bigprojects.'), 'home', 'Big Projects', S.bigprojects_on == '1' or can('owner'), ''),
         ('/customers', ep.startswith('customers.'), 'apply', 'Customer Contracts', true, ''),
         ('/next-load', ep == 'nextload.page', 'route', 'Best Next Load', true, ''),
         ('/short-loads', ep == 'nextload.short_page', 'route', 'Best Short Loads', true, ''),

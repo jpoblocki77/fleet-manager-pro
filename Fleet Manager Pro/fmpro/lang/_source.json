@@ -38731,5 +38731,398 @@
 ],
 "terminal upkeep": [
 "terminals"
+],
+"Small": [
+"bigprojects.py"
+],
+"Medium": [
+"bigprojects.py"
+],
+"Large": [
+"bigprojects.py"
+],
+"Warehouse": [
+"bigprojects.py"
+],
+"Road repair": [
+"bigprojects.py"
+],
+"Housing estate": [
+"bigprojects.py"
+],
+"Road bridge": [
+"bigprojects.py"
+],
+"Solar park": [
+"bigprojects.py"
+],
+"Hospital": [
+"bigprojects.py"
+],
+"Stadium": [
+"bigprojects.py"
+],
+"Wind farm": [
+"bigprojects.py"
+],
+"Airport terminal": [
+"bigprojects.py"
+],
+"Groundwork": [
+"bigprojects.py"
+],
+"Building": [
+"bigprojects.py"
+],
+"New surface": [
+"bigprojects.py"
+],
+"Foundations": [
+"bigprojects.py"
+],
+"Houses": [
+"bigprojects.py"
+],
+"Steelwork": [
+"bigprojects.py"
+],
+"Road deck": [
+"bigprojects.py"
+],
+"Frames": [
+"bigprojects.py"
+],
+"Power": [
+"bigprojects.py"
+],
+"Fitting out": [
+"bigprojects.py"
+],
+"Stands and roof": [
+"bigprojects.py"
+],
+"Access roads": [
+"bigprojects.py"
+],
+"Turbines": [
+"bigprojects.py"
+],
+"Roof and front": [
+"bigprojects.py"
+],
+"Safer": [
+"bigprojects.py"
+],
+"Suggested": [
+"bigprojects.py"
+],
+"Higher": [
+"bigprojects.py"
+],
+"Repairs and wear": [
+"bigprojects.py"
+],
+"fuel": [
+"bigprojects.py"
+],
+"pay per load": [
+"bigprojects.py"
+],
+"Bidding on that project has closed.": [
+"bigprojects.py"
+],
+"The company already has {0} projects. Finish one first.": [
+"bigprojects.py"
+],
+"Type your price as a number.": [
+"bigprojects.py"
+],
+"The customer only looks at prices from {0} to {1}.": [
+"bigprojects.py"
+],
+"Bid of {0} placed. You can change it until bidding closes.": [
+"bigprojects.py"
+],
+"That project can't be given back.": [
+"bigprojects.py"
+],
+"Project given back. It cost nothing, because the work hadn't begun.": [
+"bigprojects.py"
+],
+"🏗️ You won a project: {0}, {1}, for {2}.": [
+"bigprojects.py"
+],
+"You lost a project: {0}, {1}. It went to {2} for {3}, and your price was {4}.": [
+"bigprojects.py"
+],
+"🏗️ A new project is up for bids: {0}, {1}, {2} loads.": [
+"bigprojects.py"
+],
+"🏗️ {0} projects are up for bids.": [
+"bigprojects.py"
+],
+"Customers put building projects up for bids. The lowest price wins, and it comes on top of what each load pays.": [
+"howto.py"
+],
+"Press Review and bid on a project. The review shows what it costs you, who else is bidding, whether you have the time, and what to bid.": [
+"howto.py"
+],
+"Bids stay open three game days on the Owner's in-game clock. Bigger projects open after you finish smaller ones.": [
+"howto.py"
+],
+"The suggested price gives the best mix of chance to win and money kept. Safer wins more often for less, and Higher pays more but wins less often.": [
+"howto.py"
+],
+"Press the button under a price to bid it, or type your own. You can change or withdraw it until bidding closes.": [
+"howto.py"
+],
+"The costs are your own: what you paid for fuel and repairs, your tolls, and your drivers' pay. Change how much you drive back empty to see what it does to the price.": [
+"howto.py"
+],
+"Big Projects": [
+"templates/bigprojects.html"
+],
+"Customers put big jobs up for bids: a bridge, a housing estate, a wind farm. Name your price for the whole project. The lowest price wins, and it comes on top of what each load pays.": [
+"templates/bigprojects.html"
+],
+"Big Projects is off in this company.": [
+"templates/bigprojects.html"
+],
+"Turn it on in Settings": [
+"templates/bigprojects.html"
+],
+"The Owner can turn it on in Settings.": [
+"templates/bigprojects.html"
+],
+"Your projects": [
+"templates/bigprojects.html"
+],
+"Won": [
+"templates/bigprojects.html"
+],
+"{0} loads for {1}. Your price: {2}.": [
+"templates/bigprojects.html"
+],
+"The work hasn't begun: its loads come with the next update of the program.": [
+"templates/bigprojects.html"
+],
+"Open project": [
+"templates/bigprojects.html"
+],
+"Up for bids": [
+"templates/bigprojects.html"
+],
+"Time": [
+"templates/bigprojects.html"
+],
+"Customer's estimate": [
+"templates/bigprojects.html"
+],
+"Your bid": [
+"templates/bigprojects.html"
+],
+"Suggested bid": [
+"templates/bigprojects.html"
+],
+"Chance to win": [
+"templates/bigprojects.html"
+],
+"Worth a bid": [
+"templates/bigprojects.html"
+],
+"Be careful": [
+"templates/bigprojects.html"
+],
+"Leave this one": [
+"templates/bigprojects.html"
+],
+"Best of these": [
+"templates/bigprojects.html"
+],
+"Review and bid": [
+"templates/bigprojects.html"
+],
+"Bids close within a game day": [
+"templates/bigprojects.html"
+],
+"Bids close in {0} game days": [
+"templates/bigprojects.html"
+],
+"No projects right now. A new one comes up each game day you drive.": [
+"templates/bigprojects.html"
+],
+"Bids stay open {0} game days, and the company can run {1} projects at once.": [
+"templates/bigprojects.html"
+],
+"Medium projects open once you finish {0} more of the small ones.": [
+"templates/bigprojects.html"
+],
+"Large projects open once you finish {0} more of the medium ones.": [
+"templates/bigprojects.html"
+],
+"Earlier projects": [
+"templates/bigprojects.html"
+],
+"Project": [
+"templates/bigprojects.html"
+],
+"Winning bid": [
+"templates/bigprojects.html"
+],
+"Given back": [
+"templates/bigprojects.html"
+],
+"All projects": [
+"templates/bigproject.html"
+],
+"{0} loads in {1} game days": [
+"templates/bigproject.html"
+],
+"You won this project at {0}. The work hasn't begun: its loads come with the next update of the program.": [
+"templates/bigproject.html"
+],
+"Give this project back to the customer?": [
+"templates/bigproject.html"
+],
+"Give it back": [
+"templates/bigproject.html"
+],
+"Costs nothing before the work begins.": [
+"templates/bigproject.html"
+],
+"Bidding has closed. The result comes in a moment.": [
+"templates/bigproject.html"
+],
+"You gave this project back.": [
+"templates/bigproject.html"
+],
+"This project is finished.": [
+"templates/bigproject.html"
+],
+"This project went to {0} for {1}.": [
+"templates/bigproject.html"
+],
+"What to bid": [
+"templates/bigproject.html"
+],
+"Lost by being late": [
+"templates/bigproject.html"
+],
+"Left with the freight": [
+"templates/bigproject.html"
+],
+"Bid {0}": [
+"templates/bigproject.html"
+],
+"No price the customer would accept covers your costs and what you want to keep.": [
+"templates/bigproject.html"
+],
+"No price the customer would accept covers your costs.": [
+"templates/bigproject.html"
+],
+"The loads pay {0} by themselves and cost about {1}, so the price you bid is extra.": [
+"templates/bigproject.html"
+],
+"The loads pay {0} by themselves but cost about {1}. Your price has to cover the difference.": [
+"templates/bigproject.html"
+],
+"Don't bid under {0}: that covers your costs and what you want to keep.": [
+"templates/bigproject.html"
+],
+"Don't bid under {0}: that covers your costs.": [
+"templates/bigproject.html"
+],
+"{0} rivals are bidding: {1}. Most prices land between {2} and {3}. Losing a bid costs nothing.": [
+"templates/bigproject.html"
+],
+"One driver needs about {0} game days.": [
+"templates/bigproject.html"
+],
+"Your {0} drivers need about {1} game days together.": [
+"templates/bigproject.html"
+],
+"That's about {0} too many.": [
+"templates/bigproject.html"
+],
+"Each late day costs 2% of the price.": [
+"templates/bigproject.html"
+],
+"You get {0}, so there's {1} to spare.": [
+"templates/bigproject.html"
+],
+"The customer counts your bid as {0}% lower, for delivering on time and the projects you finished.": [
+"templates/bigproject.html"
+],
+"You haven't driven enough in this game yet, so usual numbers are used for:": [
+"templates/bigproject.html"
+],
+"The company already has {0} projects. Finish one or give one back first.": [
+"templates/bigproject.html"
+],
+"Price for the whole project ({0})": [
+"templates/bigproject.html"
+],
+"Change bid": [
+"templates/bigproject.html"
+],
+"Place bid": [
+"templates/bigproject.html"
+],
+"Withdraw bid": [
+"templates/bigproject.html"
+],
+"Your bid now: {0}.": [
+"templates/bigproject.html"
+],
+"The customer's estimate is {0}. You can change your bid until bidding closes in {1} game days.": [
+"templates/bigproject.html"
+],
+"Work it out differently": [
+"templates/bigproject.html"
+],
+"Driven back empty (%)": [
+"templates/bigproject.html"
+],
+"Least to keep after costs ({0})": [
+"templates/bigproject.html"
+],
+"100% means every trip back is empty. 30% is usual when you pick up other loads on the way.": [
+"templates/bigproject.html"
+],
+"What it costs you": [
+"templates/bigproject.html"
+],
+"{0} {1} loaded, {2} {3} empty": [
+"templates/bigproject.html"
+],
+"Costs in all": [
+"templates/bigproject.html"
+],
+"Freight the loads pay": [
+"templates/bigproject.html"
+],
+"Left before your price": [
+"templates/bigproject.html"
+],
+"What it needs": [
+"templates/bigproject.html"
+],
+"Stage": [
+"templates/bigproject.html"
+],
+"Freight": [
+"templates/bigproject.html"
+],
+"All bids": [
+"templates/bigproject.html"
+],
+"Trips, tenders, projects and budgets": [
+"templates/settings.html"
+],
+"§Big Projects": [
+"templates/settings.html"
+],
+"§Customers put building projects up for bids. Managers get a review of each one with a price to bid. It runs on the Owner's in-game clock.": [
+"templates/settings.html"
 ]
 }

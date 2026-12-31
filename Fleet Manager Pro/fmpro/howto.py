@@ -592,6 +592,16 @@ GUIDES = {
         "Won lanes pay at least your bid rate. At the end the company owes a penalty for each load short and for an on-time rate under the target.",
         ("dispatcher", "Type your rate per mile (or km) and press Bid. You can change or withdraw it until bidding closes."),
     ],
+    "bigprojects": [
+        "Customers put building projects up for bids. The lowest price wins, and it comes on top of what each load pays.",
+        ("admin", "Press Review and bid on a project. The review shows what it costs you, who else is bidding, whether you have the time, and what to bid."),
+        "Bids stay open three game days on the Owner's in-game clock. Bigger projects open after you finish smaller ones.",
+    ],
+    "bigproject": [
+        ("admin", "The suggested price gives the best mix of chance to win and money kept. Safer wins more often for less, and Higher pays more but wins less often."),
+        ("admin", "Press the button under a price to bid it, or type your own. You can change or withdraw it until bidding closes."),
+        ("admin", "The costs are your own: what you paid for fuel and repairs, your tolls, and your drivers' pay. Change how much you drive back empty to see what it does to the price."),
+    ],
     "crew": [
         "The crew are computer-run drivers for the company's spare trucks. They don't log in and don't count in the Logbook or on the leaderboard.",
         ("admin", "Hire from this week's applicants. More skill costs a higher weekly wage, and most are best at one kind of work."),
