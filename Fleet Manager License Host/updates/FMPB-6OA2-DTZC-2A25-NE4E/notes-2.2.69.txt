@@ -1,0 +1,17 @@
+- More checks on the pre-trip and post-trip reports: engine, cooling, transmission, battery and gauges, fuel and DEF, exhaust and frame, emergency gear, and the trailer. The list is now in groups
+
+- Pre-trip: your papers are checked too: registration, yearly inspections, licence and medical card, from the app's own records
+
+- Post-trip: new damage since your last pre-trip on that truck, and whether you parked properly. Have the game running for both reports so the wear can be compared
+
+- Every check starts on OK. Where the game shows a problem, like wear, a warning lamp or low fuel, it's marked for you with the reading filled in. Look at it before you sign
+
+- Engine, transmission and trailer wear over 10% is now marked as a defect, as wheel wear already was. A signed defect puts the truck on hold until it's repaired
+
+- Fuel, papers and parking are only reminders. They never hold the truck or cost anything
+
+- Linked companies: reports from a partner on an older version still count
+
+- On a phone, the notes box now sits under each check, so there's room to type
+
+- Fixed: a semicolon in a defect's note made its repair cost more
