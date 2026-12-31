@@ -1,4 +1,16 @@
 {
+ "2.2.67": [
+  "World Events: hurricanes, earthquakes, tornadoes, wildfires, port strikes and more hit parts of the map, with a warning first. They change load pay, diesel and Cargo Market prices. Relief loads pay a bonus each, and you pick what your crew does",
+  "Big Projects: bid on bridges, wind farms, stadiums and more. A review shows your costs and what to bid. Win, and the loads post themselves in Dispatch. Crew drivers can haul for a project too",
+  "Terminal upgrades: build a fuel island, driver lounge, truck wash, sales office and security gate at your terminals, in three levels each",
+  "All three are off until the Owner turns them on in Settings > Recruitment",
+  "Linked with another company by join code? Share Dispatch loads, haul a Big Project together, get the same World Events, trade Cargo Market stock and chat",
+  "Shared between those companies too: trailer work orders, registrations, inspections, overweight permits, wear and repair history, and time off. Every PC needs this version. Turn parts off in Settings > Compliance",
+  "Linked your game save? Your company balance may now be lower than you're used to. The next save used to hand many costs back, such as terminal rent, repair shop wages, training and bonuses. Now they stay paid. Costs from before this update aren't charged again",
+  "Drivers with their own linked save now keep their per diem, bonuses, profit share, paid time off and expense claims",
+  "Changed: a pre-trip now lasts 24 real hours, not game hours. Post-trips and the 15 minute grace period run on real time too",
+  "The guides and the FAQ on the website cover all of this"
+ ],
  "2.2.65": [
   "New Industries page (Trading > Industries): buy farms, sawmills and oil wells that make cargo every game day, and factories that turn it into something worth more. Farms follow the seasons, sites wear and break down, and you can upgrade them. It's off until the Owner turns it on in Settings > Economy, and it needs the Cargo Market",
   "Supply runs haul cargo from your farm in one city to your factory in another. Supply deals sell a customer cargo every week at a fixed price. The loads post themselves in Dispatch",
