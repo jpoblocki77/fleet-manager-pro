@@ -1,0 +1,19 @@
+- New: Talk to Dispatch (in the Driving menu). Hold a button on your wheel or keyboard, ask a question out loud, let go, and hear the answer. No typing, and it works with the game in front
+
+- It knows your live truck data: fuel and range, speed limit, load and weight, pay, route, deadline, damage and hours. Try "Do I have enough fuel to get there?" or "Will I make the deadline?"
+
+- It runs on your own PC and costs nothing. Your voice isn't sent anywhere, and the microphone records only while you hold the button
+
+- It only answers questions, in English. It can't change anything in your company
+
+- It's off until you set it up, and it needs free extra programs: Ollama with an AI model such as qwen3.5:9b (about 9 GB to download in all), and whisper-server.exe with a ggml speech model from whisper.cpp, both in one folder.
+
+- New setup guide with pictures and every download link: press Setting up Dispatch on the Talk to Dispatch page
+
+- In short: open Talk to Dispatch, enter the folder with those speech files, choose your microphone and press Save. Then Pick a button, and Turn on
+
+- The AI uses about 6 GB of graphics card memory with that model. If your game slows down, pick a smaller model
+
+- It speaks with the Windows voice. For a more natural one, put Piper and a Piper voice in the same folder, pick it under Voice, and press Hear the voice
+
+- This is the first version, so please tell us what you asked and what it said when it gets something wrong
