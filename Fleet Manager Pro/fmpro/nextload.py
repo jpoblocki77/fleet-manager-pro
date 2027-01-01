@@ -834,7 +834,7 @@ def _show(short_only):
     from . import breakeven
     be = breakeven.info(game) if d["rows"] or d["short"] or d["cargo"] else None      # loads below it lose the company money
     return render_template("next_load.html", game=game, games=games, cities=cities, unit=unit, per=per, max_dist=max_dist, be=be,
-                           local=_is_local(), alert_on=db.setting("nl_alert", "1") == "1", great=round((GREAT - 1) * 100),
+                           local=_is_local(), alert_on=db.setting("nl_short_alert" if short_only else "nl_alert", "1") == "1", great=round((GREAT - 1) * 100),
                            home_bad=home_bad, fit_asked=fit, only_state=only_state, calib_on=db.setting("nl_calibrate", "0") == "1",
                            calib_min=CALIB_MIN, gal=unit == "mi", kmh=EMPTY_KMH, short_view=short_only, crep=companyrep.info(game),
                            same_args=request.query_string.decode("latin-1"), **d)
@@ -850,6 +850,18 @@ def alert_switch():
         db.set_setting("nl_alert", "1" if on else "0")
         flash("You'll be told when a great load shows up in your save." if on else "Great-load alerts are off.", "success")
     return redirect("/next-load")
+
+
+@bp.route("/short-loads/alert", methods=["POST"])
+@login_required
+def short_alert_switch():
+    """The great-short-load alert on this PC: on or off."""
+    from .pages import _is_local
+    if _is_local():
+        on = request.form.get("on") == "1"
+        db.set_setting("nl_short_alert", "1" if on else "0")
+        flash("You'll be told when a great short load shows up in your save." if on else "Great short load alerts are off.", "success")
+    return redirect("/short-loads")
 
 
 @bp.route("/next-load/calibrate", methods=["POST"])
@@ -993,6 +1005,7 @@ def _keep_app(state):
 
 ALERT_EVERY = 60     # seconds between looks at the save
 GREAT = 1.25         # a great load earns this much more per distance than the company's average load
+SHORT_MIN = 5        # short loads delivered before they have an average of their own
 FRESH = 6 * 3600     # a save older than this isn't news
 _alert = {"t": 0.0}
 
@@ -1004,14 +1017,25 @@ def avg_profit_per_km(game):
     return r["p"] / r["k"] if r and r["k"] and r["k"] > 0 and r["p"] else None
 
 
+def avg_short_per_km(game, cap):
+    """(the same for loads driven under cap km, True), or (the average of all loads, False) before SHORT_MIN of them."""
+    r = db.one(f"SELECT COUNT(*) n, SUM(profit) p, SUM({KM}) k FROM jobs WHERE status='delivered' AND game=? AND {KM}<? "  # nosec B608
+               "AND COALESCE(finished_at, started_at) >= ?", (game, cap, time.time() - HISTORY_DAYS * DAY))
+    if r["n"] >= SHORT_MIN and r["k"] and r["p"] and r["p"] > 0:
+        return r["p"] / r["k"], True
+    return avg_profit_per_km(game), False
+
+
 def watch(force=False):
     """The telemetry loop calls this every few seconds: when the save on this PC changes and its best job earns at
     least GREAT times the company's average per distance, the driver at this PC gets a notification (the bell, and
-    Windows' if the tray is on). Once per save. Returns the text, or None. Never raises."""
+    Windows' if the tray is on). The same for the best short load, next to the average short load, unless it is the job
+    just announced. Once per save. Returns the text (a line each), or None. Never raises."""
     if not force and time.time() - _alert["t"] < ALERT_EVERY:
         return None
     _alert["t"] = time.time()
-    if not _APP or db.setting("nl_alert", "1") != "1":
+    any_load, short_load = db.setting("nl_alert", "1") == "1", db.setting("nl_short_alert", "1") == "1"
+    if not _APP or not (any_load or short_load):
         return None
     from . import savemoney
     from .reports import _units, money_txt
@@ -1039,21 +1063,35 @@ def watch(force=False):
             db.set_setting("nl_alert_seen", key)
             if time.time() - save["mtime"] > FRESH:
                 return None
-            avg = avg_profit_per_km(game)
-            if not avg or avg <= 0:
+            cap = short_km()[0]
+            avg, (short_avg, own) = avg_profit_per_km(game), avg_short_per_km(game, cap)
+            if not (avg and avg > 0 or short_avg and short_avg > 0):
                 return None
             d = compute(u, game, pdir, limit=3, in_state=in_state(uid, game))   # the Jobs choice
             best = d["rows"][0] if d["rows"] else None
-            if not best or best["profit"] <= 0 or best["per_km"] < avg * GREAT:
-                return None
+            # every row under the limit: then compute() has no list of short ones, and the first row is the best of them
+            short = d["short"][0] if d["short"] else best if best and best["loaded_km"] < cap else None
             unit, per = _units()
-            text = (f"Great load in your save: {best['from_city']} → {best['to_city']}, {best['cargo']}. About "
-                    f"{money_txt(best['profit'])} ({money_txt(best['per_km'] * per, 2)}/{unit}, "
-                    f"{round((best['per_km'] / avg - 1) * 100)}% above your average), "
-                    f"{'~' if best.get('rough') else ''}{round(best['empty_km'] / per):,} {unit} empty.")
-            db.notify(uid, text, "/next-load", "success")
-            log.info("great load: %s", text)
-            return text
+            said = []
+
+            def about(r, mean):
+                return (f"{r['from_city']} → {r['to_city']}, {r['cargo']}. About {money_txt(r['profit'])} "
+                        f"({money_txt(r['per_km'] * per, 2)}/{unit}, {round((r['per_km'] / mean - 1) * 100)}% above ")
+
+            def empty(r):
+                return f"{'~' if r.get('rough') else ''}{round(r['empty_km'] / per):,} {unit} empty."
+
+            def great(r, mean):
+                return r and mean and mean > 0 and r["profit"] > 0 and r["per_km"] >= mean * GREAT
+            if any_load and great(best, avg):
+                said.append((f"Great load in your save: {about(best, avg)}your average), {empty(best)}", "/next-load"))
+            if short_load and great(short, short_avg) and not (said and short["key"] == best["key"]):
+                said.append((f"Great short load in your save: {about(short, short_avg)}your average{' short load' if own else ''}), {empty(short)}",
+                             "/short-loads"))
+            for text, link in said:
+                db.notify(uid, text, link, "success")
+                log.info("great load: %s", text)
+            return "\n".join(t for t, _l in said) or None
     except Exception:  # noqa: BLE001  # the telemetry loop must keep going
         log.exception("great-load alert failed")
         return None

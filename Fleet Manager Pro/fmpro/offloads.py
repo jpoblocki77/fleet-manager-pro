@@ -247,9 +247,10 @@ def _take(uid, p):
     if light:
         contracts.too_light(light, jid, uid, j["cargo_mass"])
     problems = service.check_load(jid, j["avg_speed"] * j["driving_s"] / 3600, j["driven_km"])
-    held = bool(problems) or db.setting("agent_jobs_need_approval") == "1"
+    hold = db.setting("jobs_link_hold") == "1"
+    held = bool(problems) or hold or db.setting("agent_jobs_need_approval") == "1"
     if not (old and old["status"] == "pending_review" and held):        # its managers were told already
-        service.pay_or_hold(jid, uid, problems, held)
+        service.pay_or_hold(jid, uid, problems, held, "driven while this PC was off" if hold else "remote driver")
     else:
         db.update("jobs", jid, status="pending_review")
     job_finish._hand_back(dict(row, id=jid), now)

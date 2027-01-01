@@ -769,12 +769,12 @@ def book_event(uid, kind, amount, detail, job_id, x, z, at, licence=None):
         db.ex(f"UPDATE jobs SET {col} = {col} + ? WHERE id=?", (amount, job_id))  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
 
 
-def pay_or_hold(job_id, uid, problems, hold_all):
+def pay_or_hold(job_id, uid, problems, hold_all, reason="remote driver"):
     """Pay a delivered load, or keep it for a manager when something about it is off or every remote load is checked."""
     if not problems and not hold_all:
         return economy.settle_job(job_id)
     db.update("jobs", job_id, status="pending_review")                 # nothing is paid until a manager has looked at it
-    why = ", ".join(problems) if problems else "remote driver"
+    why = ", ".join(problems) if problems else reason
     for m in db.q("SELECT id FROM users WHERE role IN ('admin','owner') AND status!='removed'"):
         db.notify(m["id"], f"Delivery #{job_id} by {economy.user_name(uid)} is held for review ({why}).", f"/jobs/{job_id}", "warning")
     db.notify(uid, f"Your delivery #{job_id} is waiting for a manager's approval.", f"/jobs/{job_id}", "warning")

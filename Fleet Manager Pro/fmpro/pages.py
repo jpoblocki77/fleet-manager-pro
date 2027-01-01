@@ -231,7 +231,25 @@ def dashboard():
                            service=[t for t in fleetplus.service_outlook() if t["status"] != "ok"][:5] if can("admin") else [],
                            money=moneypage.card(u["id"], perms.has("finance")), nl_card=_is_local(), recovery_prompt=_recovery_prompt(u),
                            lan_failure=_lan_failure(), stuck=_stuck(u), lost_found=_lost_found(),
-                           time_off_week=timeoff.week(), contract_due=_contract_due(), **_month_goals())
+                           time_off_week=timeoff.week(), away=_away(u), contract_due=_contract_due(), **_month_goals())
+
+
+def _away(u):
+    """Dashboard: what came in from drivers' PCs after this one had been off (awaylist.py)."""
+    from . import awaylist
+    try:
+        return awaylist.rows(u) if can("admin") else None
+    except Exception:  # noqa: BLE001  # never break the Dashboard
+        current_app.logger.exception("while you were away")
+        return None
+
+
+@bp.route("/dashboard/away/clear", methods=["POST"])
+@login_required(role="admin")
+def away_clear():
+    from . import awaylist
+    awaylist.clear(user()["id"], num("upto", 0, 1e11))
+    return redirect(url_for("pages.dashboard"))
 
 
 def _contract_due():
@@ -2716,7 +2734,7 @@ SETTING_FIELDS = {
     "recruitment_open": ("bool", None), "recruitment_text": ("str", 1000),
     "hos_enabled": ("bool", None), "hos_rules_ats": ("choice", ("us70", "us60")), "hos_rules_ets2": ("choice", ("eu",)),
     "hos_fine": ("num", (0, 1e6)), "dvir_required": ("bool", None), "dvir_fine": ("num", (0, 1e6)), "dvir_grace_min": ("num", (0, 1440)), "inspect_link_accept": ("bool", None), "licence_link_accept": ("bool", None),
-    "hos_link_accept": ("bool", None), "medical_link_accept": ("bool", None), "records_link_accept": ("bool", None), "xp_link_accept": ("bool", None), "work_link_accept": ("bool", None), "jobs_link_accept": ("bool", None), "offline_copies": ("bool", None),
+    "hos_link_accept": ("bool", None), "medical_link_accept": ("bool", None), "records_link_accept": ("bool", None), "xp_link_accept": ("bool", None), "work_link_accept": ("bool", None), "jobs_link_accept": ("bool", None), "jobs_link_hold": ("bool", None), "offline_copies": ("bool", None),
     "papers_link_accept": ("bool", None), "wear_link_accept": ("bool", None), "timeoff_link_accept": ("bool", None), "loads_link_accept": ("bool", None), "trade_link_accept": ("bool", None), "chat_link_accept": ("bool", None), "projects_link_accept": ("bool", None), "events_link_accept": ("bool", None),
     "fluid_alerts": ("bool", None), "inspections_enabled": ("bool", None), "inspection_chance_pct": ("num", (0, 100)), "oos_fine": ("num", (0, 1e6)),
     "licence_enabled": ("bool", None), "licence_block": ("bool", None), "licence_tickets": ("bool", None),

@@ -258,6 +258,27 @@ def main():
             check(a.do(LOAD % 110000)["contract_id"] is None and a.do("val(\"SELECT COUNT(*) FROM contracts WHERE cargo='Pipes' AND status='completed'\")") == 0,
                   "a contract that is someone else's, or posted after the pickup, is not taken")
 
+            print("Holding every such load, and the list on the Dashboard")
+            a.run("db.set_setting('jobs_link_hold', '1')\nfrom fmpro import awaylist\ndef away(u=1): return awaylist.rows(db.one('SELECT * FROM users WHERE id=?', (u,)))")
+            x = sent(play(me, 115000, time.time() - 700, cargo="Held pipes"))
+            n = a.do("len(away()['items'])")
+            a.do(f"linked.take(dan, {x!r})")
+            h = a.do(LOAD % 115000)
+            check(h["status"] == "pending_review" and not h["driver_pay"], f"a load with nothing wrong waits for approval and isn't paid {h}")
+            check(a.do("val(\"SELECT COUNT(*) FROM notifications WHERE user_id=1 AND text LIKE '%driven while this PC was off%'\")") == 1, "the Owner is told why")
+            w = a.do("away()")
+            check(len(w["items"]) == n + 1 and w["items"][0]["id"] == h["id"] and w["items"][0]["status"] == "pending_review" and w["loads"] >= 3, "it tops the list, after the earlier ones")
+            page = a.do("page('/')")
+            check('id="away"' in page and f'class="btn sm primary" href="/jobs/{h["id"]}">Review' in page, "the Dashboard shows it with Review")
+            a.run(f"web('/jobs/{h['id']}/review', {{'action': 'approve'}})")
+            check(a.do(LOAD % 115000)["status"] == "delivered" and a.do("away()['items'][0]['status']") == "delivered", "approving it pays it, and the list follows")
+            a.run(f"web('/dashboard/away/clear', {{'upto': {w['items'][0]['at'] - 0.001!r}}})")
+            check(len(a.do("away()['items']")) == 1, "Clear leaves what came in after the page was opened")
+            a.run("web('/dashboard/away/clear', {'upto': time.time()})")
+            check(a.do("away()") is None and 'id="away"' not in a.do("page('/')"), "then the list is gone")
+            check(len(a.do("away(dan)")["items"]) >= n, "another manager still has theirs")
+            a.run("db.set_setting('jobs_link_hold', '0')")
+
             print("Booked from the game's save, and a company on an older version")
             from fmpro import job_finish
             db.ex("DELETE FROM link_reports")
@@ -299,7 +320,8 @@ def main():
             demo._share_load()
             check(waiting() == 0, "the simulator's loads are never sent")
             post("/login", {"username": "boss", "password": "secret12"})
-            check('name="jobs_link_accept"' in get("/settings?tab=compliance"), "the setting is on the Settings page")
+            page = get("/settings?tab=compliance")
+            check('name="jobs_link_accept"' in page and 'name="jobs_link_hold"' in page, "the settings are on the Settings page")
     finally:
         a.close()
         b.close()

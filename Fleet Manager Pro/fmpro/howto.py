@@ -322,6 +322,7 @@ GUIDES = {
         "the diesel price in each state on the way. While you're driving, it also says where to fill up: the cheapest "
         "state your tank reaches with 15% to spare, kept up to date as you drive. The Dashboard shows the best 3 too.",
         "Great-load alert (at the bottom): when you save and the best job pays well above your average, you get a notification.",
+        "Best Short Loads has its own alert at the bottom, for a short load that pays well above your average short load.",
         "Each load has an on-time badge: on time, tight on time or likely late. It counts the loaded drive from the "
         "pickup plus the Hours of Service stops (in ATS a 30-minute break after 8 hours of driving and a 10-hour sleep "
         "after 11; in ETS2 the EU rules), and compares it with the time the game gave your own past loads of a similar "

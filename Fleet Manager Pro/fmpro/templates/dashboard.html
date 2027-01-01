@@ -107,6 +107,17 @@
   {% for r in att[:3] %}{{ r }}{% endfor %}
   {% if att|length > 3 %}<details><summary>Show the other {{ att|length - 3 }}</summary>{% for r in att[3:] %}{{ r }}{% endfor %}</details>{% endif %}
 </section>{% endif %}
+{% if away %}{% macro away_row(r) %}<li><span style="flex:1;min-width:0"><b>{{ r.who }}</b> · {% if r.kind == 'load' %}<a href="/jobs/{{ r.id }}">{{ r.cargo or '#' ~ r.id }}: {{ r.source_city }} → {{ r.destination_city }}</a>{% elif r.kind == 'claim' %}<span>Claim a load</span>: {{ r.about }}{% elif r.kind == 'timeoff' %}<span>Time off</span>: {{ r.about }}{% else %}<span>Expense claim</span>: {{ r.about }}{% endif %}
+      <span class="small muted" style="display:block">{{ r.made|dt }}{% if r.kind != 'load' and r.state != 'done' %} · <span>The driver was told:</span> {{ r.result|tr }}{% endif %}</span></span>
+      {% if r.kind == 'load' %}{% if r.status != 'cancelled' %}<span class="num">{{ r.revenue|money }}</span>{% endif %}{% if r.status == 'pending_review' %}<a class="btn sm primary" href="/jobs/{{ r.id }}">Review</a>{% else %}{{ status(r.status) }}{% endif %}
+      {% elif r.state != 'done' %}<span class="badge bad">Not done</span>{% elif r.kind == 'expense' %}<a class="btn sm" href="/expense-claims">Expense Claims</a>{% else %}<span class="badge ok">Done</span>{% endif %}</li>{% endmacro %}
+<section class="card" id="away" style="margin-bottom:16px">
+  <div class="card-head"><h2>While you were away</h2><span class="small muted" style="margin-left:8px"><span>Loads:</span> {{ away.loads }} · <span>Requests:</span> {{ away['asks'] }}</span>
+    <form method="post" action="/dashboard/away/clear" class="right">{{ csrf() }}<input type="hidden" name="upto" value="{{ away.upto }}"><button class="btn sm ghost">Clear list</button></form></div>
+  <p class="small muted" style="margin:0 0 4px">Sent in by your drivers' PCs once this PC was back.</p>
+  <ul class="feed">{% for r in away['items'][:5] %}{{ away_row(r) }}{% endfor %}</ul>
+  {% if away['items']|length > 5 %}<details><summary><span>Show the rest:</span> {{ away['items']|length - 5 }}</summary><ul class="feed">{% for r in away['items'][5:] %}{{ away_row(r) }}{% endfor %}</ul>{% if away.more %}<p class="small muted"><span>Older ones not shown:</span> {{ away.more }}</p>{% endif %}</details>{% endif %}
+</section>{% endif %}
 {% set wc = welcome.card() %}{% if wc %}<div class="card" id="welcome-card"><div class="card-head"><h2>👋 Welcome aboard: {{ wc.done }} of {{ wc.total }} done</h2>{% if wc.xp %}<span class="right badge ok">+{{ wc.xp }} XP when you finish</span>{% endif %}</div>
   <ul class="feed">{% for s in wc.steps %}<li>{{ '✅' if s.done else '⬜' }} {% if s.done %}<span class="muted">{{ s.label }}</span>{% elif s.custom %}{% if s.link %}<a href="{{ s.link }}"{% if s.link.startswith('https://') %} target="_blank" rel="noopener noreferrer"{% endif %}><b>{{ s.label }}</b></a>{% else %}<b>{{ s.label }}</b>{% endif %}
     <form method="post" action="/welcome/tick/{{ s.custom }}" style="display:inline;margin-left:8px">{{ csrf() }}<button class="btn sm">Done</button></form>{% else %}<a href="{{ s.link }}"><b>{{ s.label }}</b></a>&nbsp;<span class="small muted">{{ s.help }}</span>{% endif %}</li>{% endfor %}</ul></div>{% endif %}

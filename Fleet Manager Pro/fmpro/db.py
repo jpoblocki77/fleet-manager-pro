@@ -273,7 +273,7 @@ DEFAULT_SETTINGS = {
     # compliance (ELD / Hours of Service, DVIR, roadside inspections)
     "hos_enabled": "1", "hos_rules_ats": "us70", "hos_rules_ets2": "eu",
     "hos_fine": "500", "dvir_required": "1", "dvir_fine": "250", "dvir_grace_min": "15", "inspect_link_accept": "1",
-    "licence_link_accept": "1", "hos_link_accept": "1", "medical_link_accept": "1", "records_link_accept": "1", "xp_link_accept": "1", "work_link_accept": "1", "jobs_link_accept": "1", "offline_copies": "1",
+    "licence_link_accept": "1", "hos_link_accept": "1", "medical_link_accept": "1", "records_link_accept": "1", "xp_link_accept": "1", "work_link_accept": "1", "jobs_link_accept": "1", "jobs_link_hold": "0", "offline_copies": "1",
     "papers_link_accept": "1", "wear_link_accept": "1", "timeoff_link_accept": "1", "loads_link_accept": "1", "trade_link_accept": "1", "chat_link_accept": "1", "projects_link_accept": "1", "events_link_accept": "1",
     "inspections_enabled": "1", "inspection_chance_pct": "15", "oos_fine": "1500",
     # driver's licences (cdl.py): off until the Owner or a Manager turns them on
@@ -388,7 +388,7 @@ def init(path):
                              ("applications", "remote_id", "INTEGER"), ("applications", "source", "TEXT DEFAULT 'local'"),
                              ("event_rsvps", "xp_awarded", "INTEGER DEFAULT 0"),
                              # 1.5.22: the new-application banner (hidden up to this time), VTC Finder applications
-                             ("users", "apps_seen", "REAL DEFAULT 0"), ("applications", "answers", "TEXT DEFAULT ''"),
+                             ("users", "apps_seen", "REAL DEFAULT 0"), ("users", "away_seen", "REAL DEFAULT 0"), ("applications", "answers", "TEXT DEFAULT ''"),
                              ("applications", "found_via", "TEXT DEFAULT ''"),
                              # 2.1.18: owner-operators apply with their own truck, on a contract
                              ("applications", "kind", "TEXT DEFAULT 'driver'"), ("applications", "oo_truck", "TEXT DEFAULT ''"),

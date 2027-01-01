@@ -146,6 +146,12 @@ def main():
             page = get("/relay/join")
             check("Someone else took this load first." in page and page.count(">Done<") == 4, "My companies shows them")
             check(db.val("SELECT COUNT(*) FROM notifications WHERE text LIKE 'Alpha Freight:%'") == 7, "and the driver's own bell")
+            w = a.do("__import__('fmpro.awaylist', fromlist=['x']).rows(one('SELECT * FROM users WHERE id=1'))")
+            got = sorted((x["kind"], x["about"], x["state"]) for x in w["items"])
+            check(w["asks"] == 6 and not w["loads"] and ("claim", "Popular load", "refused") in got and ("timeoff", day, "done") in got and ("expense", "12.50 · Lunch", "done") in got,
+                  f"the Owner's Dashboard lists them, without the message {got}")
+            page = a.do("page('/')")
+            check("While you were away" in page and "Someone else took this load first." in page and "Back at 9" not in page, "on the page too")
             check(a.do("val(\"SELECT COUNT(*) FROM notifications WHERE user_id=? AND text LIKE 'A request you made%'\", dan)") == 3, "the company's bell has those that didn't go through")
 
             print("Once only, and only from the driver")

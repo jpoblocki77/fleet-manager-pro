@@ -182,7 +182,7 @@ def take(app, uid, p):
         old = db.one("SELECT * FROM link_asks WHERE side='done' AND uuid=?", (u,))
         if old:
             return {"ok": old["state"] == "done", "text": old["result"]}
-        aid = db.insert("link_asks", side="done", link_id=str(uid), uuid=u, kind=kind, created_at=now, done_at=now, state="refused",
+        aid = db.insert("link_asks", side="done", link_id=str(uid), uuid=u, kind=kind, about=_about(kind, n, f), created_at=at, done_at=now, state="refused",
                         result="The company's PC closed while doing this. Check there whether it went through.")
         ok, text = _do(app, uid, kind, n, f, at, made, grant)
         db.update("link_asks", aid, state="done" if ok else "refused", result=text[:300])
@@ -190,6 +190,16 @@ def take(app, uid, p):
     if not ok:
         db.notify(uid, f"A request you made while the company's PC was off didn't go through: {text}", KINDS[kind][2], "warning")
     return {"ok": ok, "text": text}
+
+
+def _about(kind, n, f):
+    """For "While you were away" on the Dashboard (awaylist.py)."""
+    if kind == "claim":
+        c = db.one("SELECT title, destination_city FROM contracts WHERE id=?", (n,))
+        return (c["title"] or c["destination_city"] or "")[:80] if c else f"#{n}"
+    if kind == "timeoff":
+        return f["start_day"] + (f" - {f['end_day']}" if f["end_day"] and f["end_day"] != f["start_day"] else "")
+    return "" if kind == "message" else f["amount"] + (f" · {f['note'][:60]}" if f["note"] else "")
 
 
 def _do(app, uid, kind, n, f, at, made, grant):

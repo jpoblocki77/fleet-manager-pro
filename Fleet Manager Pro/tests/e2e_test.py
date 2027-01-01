@@ -13776,14 +13776,49 @@ def main():
     check(_nl.watch(force=True) is None, "the same save is only announced once")
     db.set_setting("nl_alert_seen", "")
     _nl.avg_profit_per_km = lambda g_: 1e9
+    _nl.avg_short_per_km, ash_ = lambda g_, cap_: (1e9, True), _nl.avg_short_per_km
     check(_nl.watch(force=True) is None, "an ordinary best job isn't announced")
+    _nl.avg_short_per_km = ash_
     db.set_setting("nl_alert_seen", "")
     _nl.avg_profit_per_km = lambda g_: 0.01
+    # the same for short loads, next to the average short load
+    def _sw(other=None, avg=0.01, short=(0.01, True)):
+        keep_ = _nl.compute, _nl.avg_short_per_km
+        db.set_setting("nl_alert_seen", "")
+        _nl.avg_profit_per_km = lambda g_: avg
+        _nl.avg_short_per_km = lambda g_, cap_: short
+        if other:
+            _nl.compute = lambda *a_, **k_: dict(keep_[0](*a_, **k_), short=[other])
+        try:
+            return _nl.watch(force=True)
+        finally:
+            _nl.compute, _nl.avg_short_per_km = keep_
+    sh_ = {"key": "x1", "from_city": "Waco", "to_city": "Austin", "cargo": "Milk", "profit": 900.0, "per_km": 5.0, "empty_km": 0.0, "loaded_km": 160.0}
+    t_ = _sw(avg=1e9) or ""
+    check(t_.startswith("Great short load in your save: Dodge City → Amarillo") and "above your average short load)" in t_ and "\n" not in t_
+          and db.val("SELECT link FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 1", (lu_,)) == "/short-loads", f"a great short load is announced on its own ({t_})")
+    t_ = (_sw(sh_) or "").split("\n")
+    check(len(t_) == 2 and t_[0].startswith("Great load") and t_[1].startswith("Great short load in your save: Waco → Austin, Milk."), f"another short load comes next to the great one ({t_})")
+    check("\n" not in _sw(), "one that's both is announced once")
+    check("average)" in (_sw(avg=1e9, short=(0.01, False)) or ""), "before there are enough short loads it's next to all of them")
+    check(_sw(sh_, avg=1e9, short=(5.0, True)) is None and _sw(dict(sh_, profit=-1.0), avg=1e9) is None and _sw(avg=None, short=(None, False)) is None,
+          "an ordinary one, one that loses money, or no history: nothing")
+    _nl.avg_profit_per_km = lambda g_: 0.01
+    db.set_setting("nl_alert_seen", "")
+    check('id="nl-short-alert"' in c.get("/short-loads").get_data(as_text=True) and 'id="nl-short-alert"' not in c.get("/next-load").get_data(as_text=True), "its switch is on Best Short Loads")
+    post("/short-loads/alert", {"on": "0"})
+    check(db.setting("nl_short_alert") == "0" and "\n" not in (_sw(sh_) or "\n") and "Turn on" in c.get("/short-loads").get_data(as_text=True), "it can be turned off by itself")
+    _nl.avg_profit_per_km = lambda g_: 0.01
+    db.set_setting("nl_alert_seen", "")
+    with app.test_request_context():
+        av_ = avg2_("ats"), _nl.avg_short_per_km("ats", 1e9), _nl.avg_short_per_km("ats", 0)
+    check(av_[1] == (av_[0], True) and av_[2] == (0.01, False), f"the average of short loads only counts those ({av_})")
     post("/next-load/alert", {"on": "0"})
     check(db.setting("nl_alert") == "0" and _nl.watch(force=True) is None and "Turn on" in c.get("/next-load").get_data(as_text=True),
           "the great-load alert can be turned off")
     post("/next-load/alert", {"on": "1"})
-    check(db.setting("nl_alert") == "1", "and on again")
+    post("/short-loads/alert", {"on": "1"})
+    check(db.setting("nl_alert") == "1" and db.setting("nl_short_alert") == "1", "and on again")
     _nl.where_am_i, _nl.avg_profit_per_km, _nl.rates = wai2_, avg2_, rates2_
     db.set_setting("default_game", game_was_)
     from fmpro.pages import _plan_fuel
