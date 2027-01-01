@@ -381,6 +381,7 @@ GUIDES = {
     "relay_join": [
         "Type the join code a company's owner sent you (FMP-XXXXX-XXXXX) and press Join. A code works once, for 48 hours.",
         "The company then shows under My companies: press Open and sign in with the username and password they gave you.",
+        "Once you've signed in, you can still read your main pages there while the company's PC is off. It's a copy from the last time it was on; nothing can be changed in it. Signing out deletes it.",
         "While Fleet Manager Pro is open on this PC, your truck and jobs go to that company by themselves. Its pages only "
         "open while the company's PC has Fleet Manager Pro open; otherwise you see that it's offline.",
         "Loads you finish while the company's PC is off are kept here and sent when it's back, for up to 30 days. The company checks and pays them then. Both need version 2.2.72 or newer.",

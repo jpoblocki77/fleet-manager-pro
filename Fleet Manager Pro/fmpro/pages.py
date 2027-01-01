@@ -2622,7 +2622,8 @@ def messages():
         rows = db.q("""SELECT m.*, u.display_name, u.color FROM messages m JOIN users u ON u.id=m.from_id
                        WHERE (from_id=? AND to_id=?) OR (from_id=? AND to_id=?) ORDER BY created_at DESC LIMIT 200""",
                     (me["id"], other, other, me["id"]))
-        db.ex("UPDATE messages SET read=1 WHERE to_id=? AND from_id=?", (me["id"], other))
+        if not request.environ.get("fmpro.copy"):             # an offline copy being made isn't the driver reading it
+            db.ex("UPDATE messages SET read=1 WHERE to_id=? AND from_id=?", (me["id"], other))
     else:
         other = None
         rows = db.q("""SELECT m.*, u.display_name, u.color FROM messages m JOIN users u ON u.id=m.from_id
@@ -2715,7 +2716,7 @@ SETTING_FIELDS = {
     "recruitment_open": ("bool", None), "recruitment_text": ("str", 1000),
     "hos_enabled": ("bool", None), "hos_rules_ats": ("choice", ("us70", "us60")), "hos_rules_ets2": ("choice", ("eu",)),
     "hos_fine": ("num", (0, 1e6)), "dvir_required": ("bool", None), "dvir_fine": ("num", (0, 1e6)), "dvir_grace_min": ("num", (0, 1440)), "inspect_link_accept": ("bool", None), "licence_link_accept": ("bool", None),
-    "hos_link_accept": ("bool", None), "medical_link_accept": ("bool", None), "records_link_accept": ("bool", None), "xp_link_accept": ("bool", None), "work_link_accept": ("bool", None), "jobs_link_accept": ("bool", None),
+    "hos_link_accept": ("bool", None), "medical_link_accept": ("bool", None), "records_link_accept": ("bool", None), "xp_link_accept": ("bool", None), "work_link_accept": ("bool", None), "jobs_link_accept": ("bool", None), "offline_copies": ("bool", None),
     "papers_link_accept": ("bool", None), "wear_link_accept": ("bool", None), "timeoff_link_accept": ("bool", None), "loads_link_accept": ("bool", None), "trade_link_accept": ("bool", None), "chat_link_accept": ("bool", None), "projects_link_accept": ("bool", None), "events_link_accept": ("bool", None),
     "fluid_alerts": ("bool", None), "inspections_enabled": ("bool", None), "inspection_chance_pct": ("num", (0, 100)), "oos_fine": ("num", (0, 1e6)),
     "licence_enabled": ("bool", None), "licence_block": ("bool", None), "licence_tickets": ("bool", None),

@@ -18,6 +18,7 @@
 {% block head %}{% endblock %}
 </head>
 <body data-units="{{ current_units() }}" data-unitk="{{ U.js()|tojson|forceescape }}" data-currency="{{ S.currency }}">
+{% if OFFLINE_COPY %}{% include "_offline_copy.html" %}{% endif %}
 {% set u = current_user() %}
 {% set ep = request.endpoint or '' %}
 <div class="shell">

@@ -1,0 +1,43 @@
+{# Put into every page of an offline copy (offcopy.py), by the company, in the driver's language. #}
+<div class="copy-bar" id="copy-bar" role="status">{{ icon('data') }}<span><b>Offline copy.</b> <span>The company's PC is off. You can read these pages, but not change anything.</span>
+  <span class="copy-when" data-made="__COPY_MADE__"><span>Last updated:</span> <b id="copy-made"></b></span></span>
+  <a class="btn sm primary" id="copy-live" href="" hidden>It's back: open the live page</a></div>
+<style>
+.copy-bar{position:sticky;top:0;z-index:60;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:9px 16px;background:#7a4b00;color:#fff;font-size:14px}
+.copy-bar>span{flex:1 1 300px}.copy-bar .ico,.copy-bar svg{width:18px;height:18px;flex:none}.copy-when{white-space:nowrap}
+#tele-chip,#search-btn,.bell,.game-pick,.update-chip,#lang-pick,.lang-pick,#server-msgs,.update-banner{display:none!important}
+#copy-live[hidden]{display:none}
+.nav .copy-no,.btn.copy-no,button:disabled,input:disabled,select:disabled,textarea:disabled{opacity:.45;cursor:not-allowed!important}
+a.copy-no:not(.btn){color:inherit;text-decoration:none;cursor:default}tr.copy-no{cursor:default}
+</style>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var WHY = {{ "Not available while the company's PC is off"|tr|tojson }}, kept = {{ OFFLINE_COPY.pages|tojson }}, me = {{ OFFLINE_COPY.uid|tojson }}, game = {{ OFFLINE_COPY.game|tojson }};
+  var t = document.querySelector("[data-made]").dataset.made * 1000;
+  document.getElementById("copy-made").textContent = new Date(t).toLocaleString(document.documentElement.lang || undefined, { dateStyle: "medium", timeStyle: "short" });
+  function no(el) { el.title = WHY; el.classList.add("copy-no"); el.setAttribute("aria-disabled", "true"); }
+  // the same rule as offcopy.key_of
+  function key(a) {
+    var q = new URLSearchParams(a.search), out = [];
+    q.forEach(function (v, k) { if (!(k === "driver" && v === String(me)) && !(k === "game" && v === game) && k !== "source") out.push([k, v]); });
+    if (a.pathname === "/compliance" && !q.has("tab")) out.unshift(["tab", "logbook"]);
+    return a.pathname + (out.length ? "?" + new URLSearchParams(out) : "");
+  }
+  document.querySelectorAll("form").forEach(function (f) {
+    if (f.getAttribute("action") === "/logout") return;
+    Array.prototype.forEach.call(f.elements, function (x) { if (x.type !== "hidden") { x.disabled = true; no(x); } });
+  });
+  document.querySelectorAll("[data-open],[data-confirm],[form]").forEach(function (b) { if ("disabled" in b) b.disabled = true; no(b); });
+  document.querySelectorAll("a[href],tr[data-href]").forEach(function (a) {
+    var u; try { u = new URL(a.dataset.href || a.href, location.href); } catch (e) { return; }
+    if (u.origin !== location.origin || (a.getAttribute("href") || "").charAt(0) === "#" || a.id === "copy-live" || kept.indexOf(key(u)) >= 0) return;
+    no(a); if (a.dataset.href) { a.removeAttribute("data-href"); } else a.addEventListener("click", function (e) { e.preventDefault(); });
+  });
+  document.querySelectorAll(".nav-grp").forEach(function (g) { if (!g.querySelector("a:not(.copy-no)")) g.hidden = true; });
+  var live = document.getElementById("copy-live"), iv = setInterval(function () {
+    fetch("/__copy/online", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
+      if (d.online) { live.href = location.href; live.hidden = false; clearInterval(iv); }
+    }).catch(function () {});
+  }, 15000);
+});
+</script>

@@ -13071,5 +13071,22 @@
 "Loads you finish while it's closed are kept on this PC and sent when it's back, for up to 30 days. Keep Fleet Manager Pro open here while you drive.": "Les trajets terminés pendant qu'il est fermé sont gardés sur ce PC et envoyés à son retour, pendant 30 jours au plus. Garde Fleet Manager Pro ouvert ici pendant que tu conduis.",
 "Loads you finish while the company's PC is off are kept here and sent when it's back, for up to 30 days. The company checks and pays them then. Both need version 2.2.72 or newer.": "Les trajets terminés pendant que le PC de l'entreprise est éteint sont gardés ici et envoyés à son retour, pendant 30 jours au plus. L'entreprise les vérifie et les paie alors. Les deux ont besoin de la version 2.2.72 ou plus récente.",
 "{0}'s PC is offline (Fleet Manager Pro isn't open there). This page tries again every 15 seconds. Loads you finish meanwhile are kept on this PC and sent when it's back.": "Le PC de {0} est hors ligne (Fleet Manager Pro n'y est pas ouvert). Cette page réessaie toutes les 15 secondes. Les trajets terminés entre-temps sont gardés sur ce PC et envoyés à son retour.",
-"{0} delivered {1} to {2} while this PC couldn't see it. Load #{3} has now come in and is paid.": "{0} a livré {1} à {2} pendant que ce PC ne pouvait pas le voir. Le trajet #{3} est maintenant arrivé et payé."
+"{0} delivered {1} to {2} while this PC couldn't see it. Load #{3} has now come in and is paid.": "{0} a livré {1} à {2} pendant que ce PC ne pouvait pas le voir. Le trajet #{3} est maintenant arrivé et payé.",
+"§Let drivers read their pages while this PC is off": "Laisser les chauffeurs lire leurs pages pendant que ce PC est éteint",
+"§A driver's PC keeps a locked, read-only copy of their own main pages. It's deleted when they sign out, leave or are removed.": "Le PC du chauffeur garde une copie verrouillée, en lecture seule, de ses pages principales. Elle est supprimée quand il se déconnecte, part ou est retiré.",
+"Sign in there with the username and password the company gave you. While the company's PC is off, you can still read your main pages from the last copy.": "Connecte-toi là-bas avec l'identifiant et le mot de passe donnés par l'entreprise. Pendant que le PC de l'entreprise est éteint, tu peux encore lire tes pages principales dans la dernière copie.",
+"Offline copy from": "Copie hors ligne du",
+"Once you've signed in, you can still read your main pages there while the company's PC is off. It's a copy from the last time it was on; nothing can be changed in it. Signing out deletes it.": "Une fois connecté, tu peux encore y lire tes pages principales pendant que le PC de l'entreprise est éteint. C'est une copie de la dernière fois où il était allumé ; rien ne peut y être modifié. La déconnexion la supprime.",
+"Offline copy.": "Copie hors ligne.",
+"The company's PC is off. You can read these pages, but not change anything.": "Le PC de l'entreprise est éteint. Tu peux lire ces pages, mais rien modifier.",
+"Last updated:": "Dernière mise à jour :",
+"It's back: open the live page": "De retour : ouvrir la page en direct",
+"Not available while the company's PC is off": "Indisponible pendant que le PC de l'entreprise est éteint",
+"Offline copy": "Copie hors ligne",
+"This page isn't in the offline copy": "Cette page n'est pas dans la copie hors ligne",
+"Nothing was saved": "Rien n'a été enregistré",
+"You're signed out": "Tu es déconnecté",
+"It opens again when the company's PC is back. The pages you can read now are in the menu.": "Elle s'ouvrira à nouveau quand le PC de l'entreprise sera de retour. Les pages que tu peux lire maintenant sont dans le menu.",
+"The company's PC is off, so changes can't be made. Try again when it's back.": "Le PC de l'entreprise est éteint, donc rien ne peut être modifié. Réessaie à son retour.",
+"The offline copy of this company has been deleted from this PC. You can sign in again when the company's PC is back.": "La copie hors ligne de cette entreprise a été supprimée de ce PC. Tu pourras te reconnecter quand le PC de l'entreprise sera de retour."
 }

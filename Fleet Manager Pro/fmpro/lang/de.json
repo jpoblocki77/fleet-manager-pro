@@ -13082,5 +13082,22 @@
 "Loads you finish while it's closed are kept on this PC and sent when it's back, for up to 30 days. Keep Fleet Manager Pro open here while you drive.": "Ladungen, die du beendest, während es geschlossen ist, bleiben auf diesem PC und werden gesendet, sobald es wieder da ist, bis zu 30 Tage lang. Lass Fleet Manager Pro hier offen, während du fährst.",
 "Loads you finish while the company's PC is off are kept here and sent when it's back, for up to 30 days. The company checks and pays them then. Both need version 2.2.72 or newer.": "Ladungen, die du beendest, während der PC der Firma aus ist, bleiben hier und werden gesendet, sobald er wieder da ist, bis zu 30 Tage lang. Die Firma prüft und bezahlt sie dann. Beide brauchen Version 2.2.72 oder neuer.",
 "{0}'s PC is offline (Fleet Manager Pro isn't open there). This page tries again every 15 seconds. Loads you finish meanwhile are kept on this PC and sent when it's back.": "Der PC von {0} ist offline (Fleet Manager Pro ist dort nicht geöffnet). Diese Seite versucht es alle 15 Sekunden erneut. Ladungen, die du inzwischen beendest, bleiben auf diesem PC und werden gesendet, sobald er wieder da ist.",
-"{0} delivered {1} to {2} while this PC couldn't see it. Load #{3} has now come in and is paid.": "{0} hat {1} nach {2} geliefert, während dieser PC es nicht sehen konnte. Ladung #{3} ist jetzt eingegangen und bezahlt."
+"{0} delivered {1} to {2} while this PC couldn't see it. Load #{3} has now come in and is paid.": "{0} hat {1} nach {2} geliefert, während dieser PC es nicht sehen konnte. Ladung #{3} ist jetzt eingegangen und bezahlt.",
+"§Let drivers read their pages while this PC is off": "Fahrer dürfen ihre Seiten lesen, während dieser PC aus ist",
+"§A driver's PC keeps a locked, read-only copy of their own main pages. It's deleted when they sign out, leave or are removed.": "Der PC des Fahrers behält eine gesperrte, schreibgeschützte Kopie seiner eigenen Hauptseiten. Sie wird gelöscht, wenn er sich abmeldet, die Firma verlässt oder entfernt wird.",
+"Sign in there with the username and password the company gave you. While the company's PC is off, you can still read your main pages from the last copy.": "Melde dich dort mit dem Benutzernamen und Passwort an, die dir die Firma gegeben hat. Während der PC der Firma aus ist, kannst du deine Hauptseiten weiter aus der letzten Kopie lesen.",
+"Offline copy from": "Offline-Kopie vom",
+"Once you've signed in, you can still read your main pages there while the company's PC is off. It's a copy from the last time it was on; nothing can be changed in it. Signing out deletes it.": "Sobald du dich angemeldet hast, kannst du deine Hauptseiten dort auch lesen, während der PC der Firma aus ist. Es ist eine Kopie vom letzten Mal, als er an war; darin lässt sich nichts ändern. Beim Abmelden wird sie gelöscht.",
+"Offline copy.": "Offline-Kopie.",
+"The company's PC is off. You can read these pages, but not change anything.": "Der PC der Firma ist aus. Du kannst diese Seiten lesen, aber nichts ändern.",
+"Last updated:": "Zuletzt aktualisiert:",
+"It's back: open the live page": "Wieder da: aktuelle Seite öffnen",
+"Not available while the company's PC is off": "Nicht verfügbar, während der PC der Firma aus ist",
+"Offline copy": "Offline-Kopie",
+"This page isn't in the offline copy": "Diese Seite ist nicht in der Offline-Kopie",
+"Nothing was saved": "Es wurde nichts gespeichert",
+"You're signed out": "Du bist abgemeldet",
+"It opens again when the company's PC is back. The pages you can read now are in the menu.": "Sie öffnet sich wieder, wenn der PC der Firma zurück ist. Die Seiten, die du jetzt lesen kannst, stehen im Menü.",
+"The company's PC is off, so changes can't be made. Try again when it's back.": "Der PC der Firma ist aus, deshalb sind keine Änderungen möglich. Versuche es erneut, wenn er zurück ist.",
+"The offline copy of this company has been deleted from this PC. You can sign in again when the company's PC is back.": "Die Offline-Kopie dieser Firma wurde von diesem PC gelöscht. Du kannst dich wieder anmelden, wenn der PC der Firma zurück ist."
 }

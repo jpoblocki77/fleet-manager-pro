@@ -41230,5 +41230,56 @@
 ],
 "{0} delivered {1} to {2} while this PC couldn't see it. Load #{3} has now come in and is paid.": [
 "offloads.py"
+],
+"§Let drivers read their pages while this PC is off": [
+"templates/settings.html"
+],
+"§A driver's PC keeps a locked, read-only copy of their own main pages. It's deleted when they sign out, leave or are removed.": [
+"templates/settings.html"
+],
+"Sign in there with the username and password the company gave you. While the company's PC is off, you can still read your main pages from the last copy.": [
+"templates/relay_join.html"
+],
+"Offline copy from": [
+"templates/relay_join.html"
+],
+"Once you've signed in, you can still read your main pages there while the company's PC is off. It's a copy from the last time it was on; nothing can be changed in it. Signing out deletes it.": [
+"howto.py"
+],
+"Offline copy.": [
+"templates/_offline_copy.html"
+],
+"The company's PC is off. You can read these pages, but not change anything.": [
+"templates/_offline_copy.html"
+],
+"Last updated:": [
+"templates/_offline_copy.html"
+],
+"It's back: open the live page": [
+"templates/_offline_copy.html"
+],
+"Not available while the company's PC is off": [
+"templates/_offline_copy.html"
+],
+"Offline copy": [
+"templates/offline_note.html"
+],
+"This page isn't in the offline copy": [
+"templates/offline_note.html"
+],
+"Nothing was saved": [
+"templates/offline_note.html"
+],
+"You're signed out": [
+"templates/offline_note.html"
+],
+"It opens again when the company's PC is back. The pages you can read now are in the menu.": [
+"templates/offline_note.html"
+],
+"The company's PC is off, so changes can't be made. Try again when it's back.": [
+"templates/offline_note.html"
+],
+"The offline copy of this company has been deleted from this PC. You can sign in again when the company's PC is back.": [
+"templates/offline_note.html"
 ]
 }

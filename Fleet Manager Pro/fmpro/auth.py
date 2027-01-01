@@ -250,7 +250,7 @@ def install(app):
             if not sent or not hmac.compare_digest(sent, session.get("csrf", "")):
                 abort(400, "Security token missing or expired — reload the page and try again.")
         u = user()
-        if u and (not u["last_seen"] or time.time() - u["last_seen"] > 60):
+        if u and (not u["last_seen"] or time.time() - u["last_seen"] > 60) and not request.environ.get("fmpro.copy"):
             db.update("users", u["id"], last_seen=time.time())
 
     # Changes are made one at a time: a double click, or two managers pressing the same button, finds the first

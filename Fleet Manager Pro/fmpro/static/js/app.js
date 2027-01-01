@@ -237,6 +237,7 @@
       d.addEventListener("toggle", () => { try { d.open ? localStorage.removeItem(k) : localStorage.setItem(k, "hide"); } catch (e) {} });
     });
     if (document.body.classList.contains("ov")) return;     // the stream overlay has no top bar or bell
+    if ($("#copy-bar")) return;                              // an offline copy: there is nobody to ask
     pollNotifs(); pollChip();
     setInterval(pollNotifs, 20000); setInterval(pollChip, 2000);
   });

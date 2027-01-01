@@ -366,7 +366,8 @@ self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Prom
 @bp.route("/sw.js")
 def service_worker():
     from . import VERSION
-    body = (SW_JS.replace("__VERSION__", VERSION).replace("__KEEP__", str(PAGES_KEPT)) if on() else SW_OFF)
+    body = (SW_JS.replace("__VERSION__", VERSION).replace(
+        "__KEEP__", "0" if "fmpro.relay_user" in request.environ else str(PAGES_KEPT)) if on() else SW_OFF)
     return Response(body, mimetype="application/javascript",
                     headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
 

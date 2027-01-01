@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Offline copy{% endblock %}
+{% block content %}
+{% if kind == 'out' %}<style>.side,.top,.copy-bar{display:none!important}.shell{display:block!important}.main{margin:0!important}</style>{% endif %}
+<div class="page-head"><div><h1>{% if kind == 'missing' %}This page isn't in the offline copy{% elif kind == 'nosave' %}Nothing was saved{% else %}You're signed out{% endif %}</h1>
+  <p>{% if kind == 'missing' %}It opens again when the company's PC is back. The pages you can read now are in the menu.{% elif kind == 'nosave' %}The company's PC is off, so changes can't be made. Try again when it's back.{% else %}The offline copy of this company has been deleted from this PC. You can sign in again when the company's PC is back.{% endif %}</p></div></div>
+{% if kind != 'out' %}<a class="btn" href="/">Dashboard</a>{% endif %}
+{% endblock %}

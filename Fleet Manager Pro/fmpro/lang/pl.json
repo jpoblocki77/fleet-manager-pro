@@ -13082,5 +13082,22 @@
 "Loads you finish while it's closed are kept on this PC and sent when it's back, for up to 30 days. Keep Fleet Manager Pro open here while you drive.": "Ładunki ukończone, gdy jest zamknięty, są przechowywane na tym komputerze i wysyłane, gdy wróci, przez maksymalnie 30 dni. Podczas jazdy miej tu otwarty Fleet Manager Pro.",
 "Loads you finish while the company's PC is off are kept here and sent when it's back, for up to 30 days. The company checks and pays them then. Both need version 2.2.72 or newer.": "Ładunki ukończone, gdy komputer firmy jest wyłączony, są przechowywane tutaj i wysyłane, gdy wróci, przez maksymalnie 30 dni. Firma wtedy je sprawdza i opłaca. Obie strony potrzebują wersji 2.2.72 lub nowszej.",
 "{0}'s PC is offline (Fleet Manager Pro isn't open there). This page tries again every 15 seconds. Loads you finish meanwhile are kept on this PC and sent when it's back.": "Komputer firmy {0} jest offline (Fleet Manager Pro nie jest tam otwarty). Ta strona próbuje ponownie co 15 sekund. Ładunki ukończone w tym czasie są przechowywane na tym komputerze i wysyłane, gdy wróci.",
-"{0} delivered {1} to {2} while this PC couldn't see it. Load #{3} has now come in and is paid.": "{0} dostarczył(a) {1} do {2}, gdy ten komputer tego nie widział. Ładunek #{3} już dotarł i jest opłacony."
+"{0} delivered {1} to {2} while this PC couldn't see it. Load #{3} has now come in and is paid.": "{0} dostarczył(a) {1} do {2}, gdy ten komputer tego nie widział. Ładunek #{3} już dotarł i jest opłacony.",
+"§Let drivers read their pages while this PC is off": "Pozwól kierowcom czytać swoje strony, gdy ten komputer jest wyłączony",
+"§A driver's PC keeps a locked, read-only copy of their own main pages. It's deleted when they sign out, leave or are removed.": "Komputer kierowcy przechowuje zablokowaną kopię jego głównych stron, tylko do odczytu. Jest usuwana, gdy się wyloguje, odejdzie lub zostanie usunięty.",
+"Sign in there with the username and password the company gave you. While the company's PC is off, you can still read your main pages from the last copy.": "Zaloguj się tam nazwą użytkownika i hasłem otrzymanymi od firmy. Gdy komputer firmy jest wyłączony, nadal możesz czytać swoje główne strony z ostatniej kopii.",
+"Offline copy from": "Kopia offline z",
+"Once you've signed in, you can still read your main pages there while the company's PC is off. It's a copy from the last time it was on; nothing can be changed in it. Signing out deletes it.": "Po zalogowaniu możesz czytać tam swoje główne strony także wtedy, gdy komputer firmy jest wyłączony. To kopia z ostatniego razu, gdy działał; nic nie można w niej zmienić. Wylogowanie ją usuwa.",
+"Offline copy.": "Kopia offline.",
+"The company's PC is off. You can read these pages, but not change anything.": "Komputer firmy jest wyłączony. Możesz czytać te strony, ale niczego nie zmienisz.",
+"Last updated:": "Ostatnia aktualizacja:",
+"It's back: open the live page": "Znów działa: otwórz bieżącą stronę",
+"Not available while the company's PC is off": "Niedostępne, gdy komputer firmy jest wyłączony",
+"Offline copy": "Kopia offline",
+"This page isn't in the offline copy": "Tej strony nie ma w kopii offline",
+"Nothing was saved": "Nic nie zapisano",
+"You're signed out": "Wylogowano cię",
+"It opens again when the company's PC is back. The pages you can read now are in the menu.": "Otworzy się znowu, gdy komputer firmy wróci. Strony, które możesz teraz czytać, są w menu.",
+"The company's PC is off, so changes can't be made. Try again when it's back.": "Komputer firmy jest wyłączony, więc nie można nic zmienić. Spróbuj ponownie, gdy wróci.",
+"The offline copy of this company has been deleted from this PC. You can sign in again when the company's PC is back.": "Kopia offline tej firmy została usunięta z tego komputera. Możesz zalogować się ponownie, gdy komputer firmy wróci."
 }

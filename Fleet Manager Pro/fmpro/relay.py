@@ -369,6 +369,8 @@ def leave(link_id):
         e = next((j for j in d["joined"] if j["link_id"] == link_id), None)
         d["joined"] = [j for j in d["joined"] if j["link_id"] != link_id]
         save(d)
+    from . import offcopy
+    offcopy.forget(link_id)
     if e:
         w = _state["windows"].pop(link_id, None)
         if w:
@@ -461,10 +463,24 @@ class _Window(BaseHTTPRequestHandler):
         body = self.rfile.read(n) if n else b""
         if self.command == "POST" and self.path.split("?")[0] == "/api/agent/frame" and self._skip(body):
             return self._send(200, [("Content-Type", "application/json")], b'{"ok":true}')
-        hdrs = [(k, v) for k, v in self.headers.items() if k.lower() not in HOP]
+        from . import offcopy
+        lid, now, here = e["link_id"], time.time(), self.path.split("?")[0]
+        secret = offcopy.secret_of(lid, self.headers.get("Cookie"))
+        if here == "/__copy/online":                    # asked by the offline copy's own page
+            return self._send(200, [("Content-Type", "application/json"), ("Cache-Control", "no-store")],
+                              b'{"online":true}' if self._online(e) else b'{"online":false}')
+        if self.command == "GET" and now < self.server.off_until and here.startswith(("/static/", "/api/")):
+            if self._copy(offcopy, lid, here, secret):  # just found to be off: don't ask again for every picture
+                return None
+        if self.command == "POST" and here == "/logout" and b"csrf=offline" in body and self._copy(offcopy, lid, here, secret):
+            return None                                 # Sign out pressed in the copy, whether or not the company is back
+        hdrs = self._cookies_in([(k, v) for k, v in self.headers.items() if k.lower() not in HOP])
         try:
             r = call(e, self.command, self.path, hdrs, body, host=self.headers.get("Host"))
         except Offline:
+            self.server.off_until = now + 10
+            if self._copy(offcopy, lid, here, secret):
+                return None
             return self._offline(e)
         except Ended:
             drop_ended(e)
@@ -475,9 +491,16 @@ class _Window(BaseHTTPRequestHandler):
             return self._send(502, [("Content-Type", "text/html; charset=utf-8")], _page(
                 e["company"], ex.message + (" Ask the company for a new join code." if ex.code == "unlinked" else "")))
         except (ConnectionError, OSError, ValueError) as ex:
+            if self._copy(offcopy, lid, here, secret):
+                return None
             return self._send(502, [("Content-Type", "text/html; charset=utf-8")],
                               _page(e["company"], f"Couldn't reach the Fleet Manager server: {ex}", retry=True))
         hs = []
+        self.server.off_until = 0
+        if self.command == "POST" and here == "/logout" and int(r.get("s") or 0) == 302:
+            offcopy.forget(lid)                         # signed out: nothing of the company stays readable here
+        elif self.command == "POST" and not here.startswith(("/api/", "/relay/")) and offcopy.made(lid):
+            offcopy.soon(lid, offcopy.SOON)             # the driver changed something: the copy should have it
         for k, v in r.get("h") or []:
             kl = k.lower()
             if kl in HOP or kl == "strict-transport-security":
@@ -486,10 +509,68 @@ class _Window(BaseHTTPRequestHandler):
                 from . import linked
                 linked.poke(e["link_id"])
                 continue
+            if kl == "x-fmp-copy":
+                if v == "off":
+                    offcopy.forget(lid)
+                elif re.fullmatch(r"[0-9a-f]{64};[01]", v) and self.headers.get("Sec-Fetch-Dest", "document") == "document":
+                    c = offcopy.allow(lid, secret, v[:64], v[-1] == "1")
+                    if c:
+                        hs.append(("Set-Cookie", c))
+                continue
             if kl == "set-cookie":
+                v = re.sub(r"^fmp_session=", f"fmp_session_{self.server.server_port}=", v)
                 v = re.sub(r";\s*Secure", "", v, flags=re.I)
             hs.append((k, v))
         self._send(int(r.get("s") or 502), hs, r["b"])
+
+    def _cookies_in(self, hdrs):
+        """A browser shares its cookies between all ports of this PC, so each company's sign-in has its own name here:
+        signing in to one never signs the driver out of another, or of their own company."""
+        mine, out = f"fmp_session_{self.server.server_port}", []
+        for k, v in hdrs:
+            if k.lower() == "cookie":
+                keep = []
+                for c in v.split(";"):
+                    n, _, x = c.strip().partition("=")
+                    if n == mine:
+                        keep.append("fmp_session=" + x)
+                    elif not n.startswith(("fmp_session", "fmp_copy_")):
+                        keep.append(c.strip())
+                v = "; ".join(keep)
+                if not v:
+                    continue
+            out.append((k, v))
+        return out
+
+    def _online(self, e):
+        """Is the company back? Asked at most once in 10 seconds, however many pages are open."""
+        st, t = self.server.ping, time.time()
+        if t - st["t"] >= 10:
+            st["t"] = t
+            try:
+                st["on"] = call(e, "GET", "/relay/hello")["s"] == 200
+            except (Offline, licensing.ServerRefused, ConnectionError, OSError, ValueError):
+                st["on"] = False
+        return st["on"]
+
+    def _copy(self, offcopy, lid, here, secret):
+        """Show the offline copy (offcopy.py), if this browser may see it. False when it may not."""
+        if not (secret or here.startswith("/static/")) or not re.fullmatch(r"(127\.0\.0\.1|localhost):\d{2,5}", self.headers.get("Host") or ""):
+            return False
+        if self.command not in ("GET", "HEAD") and (self.headers.get("X-Agent-Token") or self.headers.get("Origin", "http://" + self.headers["Host"])
+                                                    != "http://" + self.headers["Host"]):
+            return False
+        if here.startswith("/static/") and self.command == "GET":
+            f = offcopy.static_file(here)
+            a = (200, [("Content-Type", f[0]), ("Cache-Control", "no-cache")], f[1]) if f else (404, [("Content-Type", "text/plain")], b"")
+        elif here.startswith("/api/") or self.headers.get("Sec-Fetch-Dest", "document") != "document":
+            a = 503, [("Content-Type", "application/json")], b'{"error":"offline"}'
+        else:
+            a = offcopy.answer(lid, self.command, self.path, secret, f"fmp_session_{self.server.server_port}")
+        if not a:
+            return False
+        self._send(*a)
+        return True
 
     def _skip(self, body):
         """Agent frames: send one every 2 s, plus any frame with a delivery, fine, toll or refuel in it."""
@@ -546,6 +627,7 @@ def open_window(e):
     srv = ThreadingHTTPServer(("127.0.0.1", port), _Window)
     srv.daemon_threads = True
     srv.entry, srv.last = e, {"flags": None, "t": 0.0}
+    srv.off_until, srv.ping = 0, {"t": 0, "on": False}
     _state["windows"][e["link_id"]] = srv
     threading.Thread(target=srv.serve_forever, daemon=True, name=f"relay-window-{port}").start()
     if os.environ.get("FMP_RELAY_NO_AGENT") != "1":
@@ -587,5 +669,6 @@ def start(app):
     """At start-up: the Owner's side (it waits quietly while switched off) and every joined company's window."""
     start_host(app)
     start_driver(app)
-    from . import linked
+    from . import linked, offcopy
     linked.start(app)
+    threading.Thread(target=offcopy.loop, daemon=True, name="relay-copies").start()

@@ -439,12 +439,19 @@ def _filters(app):
         from . import theme
         return theme.from_settings(db.all_settings())   # plain text, still auto-escaped: only #rrggbb values ever get in
 
+    def _offline_copy():
+        from . import offcopy
+        uid = auth.user()["id"]
+        return {"pages": offcopy.pages(uid), "uid": uid, "game": offcopy.game()}
+
     @app.context_processor
     def globals_():
         from . import recruit, tlsfront, updater, whatsnew
         from .telemetry.service import HUB
-        return {"NEW_APPS": recruit.waiting(auth.user()), "APP_NAME": APP_NAME, "COPYRIGHT": COPYRIGHT, "DISCORD_URL": DISCORD_URL, "WEBSITE_URL": WEBSITE_URL, "STARTING_CAPITAL": db.STARTING_CAPITAL, "VERSION": VERSION, "progress": economy.progress,
+        copy = _offline_copy() if request.environ.get("fmpro.copy") else None
+        return {"OFFLINE_COPY": copy, "NEW_APPS": recruit.waiting(auth.user()), "APP_NAME": APP_NAME, "COPYRIGHT": COPYRIGHT, "DISCORD_URL": DISCORD_URL, "WEBSITE_URL": WEBSITE_URL, "STARTING_CAPITAL": db.STARTING_CAPITAL, "VERSION": VERSION, "progress": economy.progress,
                 "lan_pin": tlsfront.fingerprint(app.config["DATA_DIR"]),
                 "S": db.all_settings(), "now": time.time(), "AGENT_CMD": AGENT_CMD,
-                "UPDATE": updater.state(), "TRACKER": HUB.tracker_problem(), "WHATS_NEW": whatsnew.for_user(auth.user()),
+                "UPDATE": None if copy else updater.state(), "TRACKER": None if copy else HUB.tracker_problem(),
+                "WHATS_NEW": [] if copy else whatsnew.for_user(auth.user()),
                 "dvir_price": economy.dvir_repair_price, "THEME_CSS": _theme_css()}

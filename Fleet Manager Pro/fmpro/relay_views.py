@@ -1,10 +1,11 @@
 """Pages for connecting drivers with a join code (2.2.16): the Owner's card on Connect a driver, and Join a company
 on the driver's own copy. The tunnel itself is in relay.py."""
 import hmac
+import zlib
 
-from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, current_app, flash, jsonify, redirect, render_template, request, session, url_for
 
-from . import db, licensing, linked, relay
+from . import db, licensing, linked, offcopy, relay
 from .auth import login_required, user
 
 bp = Blueprint("relay", __name__)
@@ -127,6 +128,43 @@ def linked_ack():
     return jsonify(ok=True)
 
 
+@bp.route("/relay/copy")
+def copy_out():
+    """This driver's main pages, for the offline copy their own PC keeps (offcopy.py): the list, or one of them."""
+    uid = _agent()
+    if not offcopy.on():
+        return jsonify(off=True), 409
+    u = db.one("SELECT * FROM users WHERE id=?", (uid,))
+    if not hmac.compare_digest(request.headers.get("X-FMP-Grant", "").encode(), offcopy.grant(u).encode()):
+        return jsonify(gone=True), 410              # the password changed since they signed in
+    have, p = offcopy.pages(uid), request.args.get("p")
+    if p is None:
+        return jsonify(pages=have, uid=uid, game=offcopy.game(u))
+    if p not in have and p not in offcopy.NOTES.values():
+        abort(404)
+    html = offcopy.render(current_app._get_current_object(), uid, p)
+    return Response(zlib.compress(html, 6), mimetype="application/octet-stream") if html else ("", 204)
+
+
+@bp.route("/relay/copy/note/<kind>")
+@login_required
+def copy_note(kind):
+    if kind not in offcopy.NOTES or not request.environ.get("fmpro.copy"):
+        abort(404)
+    return render_template("offline_note.html", kind=kind)
+
+
+@bp.after_app_request
+def _may_copy(resp):
+    """Tells the driver's own PC that this browser is signed in as its driver, so it may keep an offline copy."""
+    uid = request.environ.get("fmpro.relay_user")
+    if uid is not None and request.method == "GET" and resp.status_code == 200 and resp.mimetype == "text/html":
+        u = user()
+        if u and u["id"] == uid:
+            resp.headers["X-FMP-Copy"] = f"{offcopy.grant(u)};{int(session.permanent)}" if offcopy.on() else "off"
+    return resp
+
+
 @bp.route("/relay/join", methods=["GET", "POST"])
 @login_required
 def join():
@@ -152,4 +190,4 @@ def join():
         return redirect(url_for("relay.join"))
     waiting = dict((r["link_id"], r["n"]) for r in db.q("SELECT link_id, COUNT(*) n FROM link_reports WHERE side='send' AND "
                                                        "payload LIKE '%\"kind\": \"job\"%' GROUP BY link_id"))
-    return render_template("relay_join.html", companies=[dict(c, waiting=waiting.get(c["link_id"], 0)) for c in relay.joined()])
+    return render_template("relay_join.html", companies=[dict(c, waiting=waiting.get(c["link_id"], 0), copied=offcopy.made(c["link_id"])) for c in relay.joined()])
