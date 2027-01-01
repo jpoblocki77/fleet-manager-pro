@@ -6448,7 +6448,7 @@ def main():
                   destination_city="Elko", income=1000, revenue=1000, driven_km=100, cargo_damage=0, started_at=_t21 - 600, finished_at=_t21)
         db.set_setting("season_xp", "1000")
         db.set_setting("season_bonus", "3000")
-        check(_sea.close("2026-Q4", _n9) == 0, "a season can't close before it ends")
+        check(_sea.close(_sea.season_key(), _n9) == 0, "a season can't close before it ends")
         _xp9 = db.val("SELECT xp FROM users WHERE id=?", (_d9,))
         _h0 = len(_hooks9)
         _aw = _sea.close("2021-Q1", _n9)

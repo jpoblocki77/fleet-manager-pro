@@ -198,6 +198,10 @@ def deliver(jid, by, manager, revenue, km, from_save, auto=False, reopen=False):
         else:
             economy.settle_job(jid)
     _hand_back(j, now)
+    from .telemetry.service import local_user
+    if from_save and j["user_id"] == local_user():
+        from . import offloads
+        offloads.share(jid)                 # the companies joined with a code missed this delivery too
     db.audit(by, "mark job delivered", f"#{jid}" + (" found in the save" if auto else " from the save" if from_save else ""))
     if hold:
         name = economy.user_name(j["user_id"])

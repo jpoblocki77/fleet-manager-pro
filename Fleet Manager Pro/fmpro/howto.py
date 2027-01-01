@@ -383,6 +383,7 @@ GUIDES = {
         "The company then shows under My companies: press Open and sign in with the username and password they gave you.",
         "While Fleet Manager Pro is open on this PC, your truck and jobs go to that company by themselves. Its pages only "
         "open while the company's PC has Fleet Manager Pro open; otherwise you see that it's offline.",
+        "Loads you finish while the company's PC is off are kept here and sent when it's back, for up to 30 days. The company checks and pays them then. Both need version 2.2.72 or newer.",
         "Both companies also share what they turn on in Settings, Compliance tab: Dispatch loads, cargo for sale, a chat, and the papers, wear and history of trucks and trailers they both have. Both need version 2.2.67 or newer.",
         "Leave closes that company's window on this PC; you'd need a new code to come back.",
     ],

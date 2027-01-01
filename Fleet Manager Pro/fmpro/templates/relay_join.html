@@ -21,8 +21,10 @@
       <form method="post">{{ csrf() }}<input type="hidden" name="leave" value="{{ c.link_id }}">
         <button class="btn sm" data-confirm="Leave {{ c.company }} on this PC? You'd need a new join code to come back.">Leave</button></form>
     </div>
+    {% if c.waiting %}<p class="small muted" data-waiting style="margin:-4px 0 8px"><span>Loads on their way to this company:</span> {{ c.waiting }}</p>{% endif %}
     {% endfor %}
     <p class="hint">Sign in there with the username and password the company gave you. It only works while the company's PC has Fleet Manager Pro open.</p>
+    <p class="hint">Loads you finish while it's closed are kept on this PC and sent when it's back, for up to 30 days. Keep Fleet Manager Pro open here while you drive.</p>
     <p class="hint">Inspections, your logbook, licence and points, medical card, certifications, training, night school and XP count in every company listed here. Each company sets its own fines.</p>
   </div>
 </div>

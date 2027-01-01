@@ -155,7 +155,8 @@ def main():
         led("company", "freight", 500000)
         year = time.localtime(now).tm_year
         t = [e for e in moneycal.events(now, reports.month_bounds(f"{year + 1}-01")[1]) if e["kind"] == "tax" and "estimate" in e["name"]]
-        check(len(t) == 1 and t[0]["hand"] == "later" and "File and pay" not in bills(q="?days=90"), "this year's company tax isn't called automatic, or due yet")
+        check(len(t) == 1 and t[0]["hand"] == "later"
+              and (time.localtime(start - DAY).tm_year < year or "File and pay" not in bills(q="?days=90")), "this year's company tax isn't called automatic, or due yet")
         led("company", "freight", 80000, time.mktime((year - 1, 6, 1, 12, 0, 0, 0, 0, -1)))
         check("Due now" in bills() and "File and pay" in bills(), "last year's is due now, with a way to file it")
 

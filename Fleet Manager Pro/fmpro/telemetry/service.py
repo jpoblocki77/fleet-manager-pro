@@ -359,29 +359,14 @@ class JobTracker:
         from .. import medcard
         no_card = medcard.blocked(self.user_id) and not self.demo and not cdl.active_test(self.user_id)
         trailer = next((t for t in trailers if t.get("attached")), None)
-        contract = db.one("SELECT *, cargo_mass_ok(?, min_mass_t) heavy_enough FROM contracts WHERE status IN ('open','assigned') AND "
-                          "(assigned_user_id IS NULL OR assigned_user_id=?) AND crew_id IS NULL "
-                          "AND link_by='' AND (link_from='' OR (link_state='ok' AND status='assigned')) "      # a linked company's: only once it's this one's
-                          "AND (destination_city=? COLLATE NOCASE OR (COALESCE(destination_city_id,'')!='' AND destination_city_id=?)) "
-                          "AND (source_city='' OR source_city=? COLLATE NOCASE "
-                          "     OR (COALESCE(source_city_id,'')!='' AND source_city_id=?)) "
-                          "AND (cargo='' OR cargo=? COLLATE NOCASE OR (cargo_id!='' AND cargo_id=?)) "
-                          "AND game=? "
-                          "AND (COALESCE(source_company,'')='' OR source_company=? COLLATE NOCASE) "
-                          "AND (COALESCE(destination_company,'')='' OR destination_company=? COLLATE NOCASE) "
-                          "ORDER BY heavy_enough DESC, (COALESCE(source_company,'')!='') + (COALESCE(destination_company,'')!='') "
-                          "+ (cargo!='') DESC, id LIMIT 1",
-                          (v["cargo_mass"], self.user_id, v["destination_city"], v["destination_city_id"].split(".")[-1].lower(),
-                           v["source_city"], v["source_city_id"].split(".")[-1].lower(), v["cargo"],
-                           v["cargo_id"].split(".")[-1].lower(), v["game"],
-                           v["source_company"], v["destination_company"])) \
-            if _has_mass_fn() else None
+        contract = find_contract(self.user_id, v)
         light = contract if contract and not contract["heavy_enough"] else None     # right load, under the minimum weight
         contract = None if light else contract
         self.job_id = db.insert(
             "jobs", user_id=self.user_id, truck_id=self.truck_id, game=v["game"], source="telemetry",
             status="in_progress", source_city=v["source_city"], source_company=v["source_company"],
             destination_city=v["destination_city"], destination_company=v["destination_company"],
+            source_city_id=v["source_city_id"], destination_city_id=v["destination_city_id"],
             cargo=v["cargo"], cargo_id=v["cargo_id"], cargo_mass=v["cargo_mass"], unit_count=v["unit_count"],
             market=v["job_market"], special=int(v["special_job"]),
             trailer_name=(trailer or {}).get("name", "") or (trailer or {}).get("body_type", ""),
@@ -600,20 +585,8 @@ class JobTracker:
                                            "job_id": self.job_id}
                     self.sig[kind] = sig
                     continue
-                db.insert("job_events", job_id=self.job_id, user_id=self.user_id, kind=kind, amount=amount,
-                          detail=detail(v), x=v["x"], z=v["z"], created_at=now)
-                if kind == "fine":
-                    self._licence(self.cdl.fine, v, self.job_id, now, self.demo)
-                jlog.info("driver #%s: %s %.2f - %s (job #%s)", self.user_id, kind, amount, detail(v), self.job_id)
-                if kind == "fine":
-                    bank.fine(self.user_id, category, amount, f"Fine: {cdl.OFFENCES[v['fine_offence']][2]}" if v["fine_offence"] in cdl.OFFENCES else f"Fine: {detail(v)}",
-                              self.job_id)
-                else:
-                    economy.post(category, -amount, f"{kind.title()}: {detail(v)} ({economy.user_name(self.user_id)})",
-                                 job_id=self.job_id)
-                if self.job_id and kind in JOB_COL:
-                    col = JOB_COL[kind]
-                    db.ex(f"UPDATE jobs SET {col} = {col} + ? WHERE id=?", (amount, self.job_id))  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
+                book_event(self.user_id, kind, amount, detail(v), self.job_id, v["x"], v["z"], now,
+                           licence=lambda: self._licence(self.cdl.fine, v, self.job_id, now, self.demo))
             self.sig[kind] = sig
 
     def _confirm_refuel(self, v, now):
@@ -690,17 +663,8 @@ class JobTracker:
                           v["job_delivered_distance_km"], v["job_delivered_autopark_used"],
                           v["job_delivered_autoload_used"], ", ".join(problems) if problems else "passed",
                           " - held for review" if problems or hold_all else " - paid")
-                if problems or hold_all:
-                    # nothing is paid until a manager has looked at it
-                    db.update("jobs", self.job_id, status="pending_review")
-                    why = ", ".join(problems) if problems else "remote driver"
-                    for m in db.q("SELECT id FROM users WHERE role IN ('admin','owner') AND status!='removed'"):
-                        db.notify(m["id"], f"Delivery #{self.job_id} by {economy.user_name(self.user_id)} is held for "
-                                           f"review ({why}).", f"/jobs/{self.job_id}", "warning")
-                    db.notify(self.user_id, f"Your delivery #{self.job_id} is waiting for a manager's approval.",
-                              f"/jobs/{self.job_id}", "warning")
-                else:
-                    economy.settle_job(self.job_id)
+                pay_or_hold(self.job_id, self.user_id, problems, hold_all)
+                self._share_load()
                 self._hand_back(now)
                 self.job_id = None
         self.sig["delivered"] = dsig
@@ -712,14 +676,9 @@ class JobTracker:
                 pen = float(v["job_cancelled_penalty"])
                 db.update("jobs", self.job_id, status="cancelled", penalty=pen, finished_at=now,
                           game_time_end=v["job_finished_time"] or v["game_time_abs"])
-                db.insert("job_events", job_id=self.job_id, user_id=self.user_id, kind="cancelled", amount=pen,
-                          detail="Job cancelled", created_at=now)
-                economy.post("cancellation", -pen, f"Cancelled job #{self.job_id}", job_id=self.job_id)
-                stops = multidrop.paid(self.job_id)
-                if stops:                                    # the game paid those before it was cancelled
-                    economy.post("freight", stops, f"Stops delivered before job #{self.job_id} was cancelled", job_id=self.job_id)
+                book_cancel(self.job_id, self.user_id, pen, now)
                 jlog.info("driver #%s: job #%s CANCELLED in the game, penalty %.2f", self.user_id, self.job_id, pen)
-                db.ex("UPDATE contracts SET status='open', job_id=NULL WHERE job_id=?", (self.job_id,))
+                self._share_load()
                 self._hand_back(now)
                 self.job_id = None
         self.sig["cancelled"] = csig
@@ -758,41 +717,109 @@ class JobTracker:
             db.update("contracts", j["contract_id"], status="completed", completed_at=time.time(), job_id=self.job_id)
 
     def _flag_check(self, job_id):
-        """Anti-cheat. The server can't see the game, so it checks that what the driver's PC reported is
-        physically plausible. Returns the problems found; a job with problems isn't paid until a manager
-        approves it."""
-        j = db.one("SELECT * FROM jobs WHERE id=?", (job_id,))
-        flags = [f for f in (j["flags"] or "").split(",") if f]
+        """check_load with what this tracker saw of the drive."""
         if getattr(self, "demo", False):  # the simulator compresses time, so speed checks don't apply
+            flags = [f for f in (db.val("SELECT flags FROM jobs WHERE id=?", (job_id,)) or "").split(",") if f]
             db.update("jobs", job_id, flags=",".join(sorted(set(flags + ["demo"]))))
             return []
-        late = "joined-late" in flags
         a = self.acc if getattr(self, "acc_job", None) == job_id else {}
-        moving, odo = a.get("moving_km", 0), a.get("driven_km", 0)
-        if self.jumps:
-            flags.append("teleport")
-        # the odometer runs on map scale (about 20x the speedometer); far more than that was edited in
-        if odo > moving * 30 + 5:
-            flags.append("odometer")
-        # delivered, but almost none of the drive was seen by the tracker
-        if j["planned_km"] and moving < max(0.2, j["planned_km"] / 25 * 0.2):
-            flags.append("unobserved")
-        # faster than any truck could cover the route (130 km/h on a 1:20 map = 2,600 km/h of map distance)
-        hours = ((j["finished_at"] or 0) - j["started_at"]) / 3600
-        if not late and j["planned_km"] and hours > 0 and j["planned_km"] / hours > 3500:
-            flags.append("too-fast")
-        if j["avg_speed"] and j["avg_speed"] > 150:
-            flags.append("avg-speed")
-        if j["max_speed"] and j["max_speed"] > 200:
-            flags.append("top-speed")
-        if j["income"] and j["revenue"] > j["income"] * 2 + 1000:
-            flags.append("revenue")
-        if j["planned_km"] and j["driven_km"] is not None and j["driven_km"] < j["planned_km"] * 0.3 \
-                and "joined-late" not in flags:
-            flags.append("short-distance")
-        if flags:
-            db.update("jobs", job_id, flags=",".join(sorted(set(flags))))
-        return sorted(set(flags) - {"joined-late", "demo"})
+        return check_load(job_id, a.get("moving_km", 0), a.get("driven_km", 0), self.jumps)
+
+    def _share_load(self):
+        """This PC's own driver finished a load: the companies joined with a code may have missed it (offloads.py)."""
+        if not self.remote and not getattr(self, "demo", False):
+            from .. import offloads
+            offloads.share(self.job_id)
+
+
+def find_contract(uid, v, before=None):
+    """The Dispatch contract this load does for this driver, or None. before: only one that was there by then."""
+    return db.one("SELECT *, cargo_mass_ok(?, min_mass_t) heavy_enough FROM contracts WHERE status IN ('open','assigned') AND "
+                  "(assigned_user_id IS NULL OR assigned_user_id=?) AND crew_id IS NULL "
+                  "AND created_at<=? AND link_by='' AND (link_from='' OR (link_state='ok' AND status='assigned')) "      # a linked company's: only once it's this one's
+                  "AND (destination_city=? COLLATE NOCASE OR (COALESCE(destination_city_id,'')!='' AND destination_city_id=?)) "
+                  "AND (source_city='' OR source_city=? COLLATE NOCASE "
+                  "     OR (COALESCE(source_city_id,'')!='' AND source_city_id=?)) "
+                  "AND (cargo='' OR cargo=? COLLATE NOCASE OR (cargo_id!='' AND cargo_id=?)) "
+                  "AND game=? "
+                  "AND (COALESCE(source_company,'')='' OR source_company=? COLLATE NOCASE) "
+                  "AND (COALESCE(destination_company,'')='' OR destination_company=? COLLATE NOCASE) "
+                  "ORDER BY heavy_enough DESC, (COALESCE(source_company,'')!='') + (COALESCE(destination_company,'')!='') "
+                  "+ (cargo!='') DESC, id LIMIT 1",
+                  (v["cargo_mass"], uid, before or 1e12, v["destination_city"], v["destination_city_id"].split(".")[-1].lower(),
+                   v["source_city"], v["source_city_id"].split(".")[-1].lower(), v["cargo"],
+                   v["cargo_id"].split(".")[-1].lower(), v["game"],
+                   v["source_company"], v["destination_company"])) \
+        if _has_mass_fn() else None
+
+
+def book_event(uid, kind, amount, detail, job_id, x, z, at, licence=None):
+    """A fine, toll, ferry or train on the road: the logbook line, who pays, and the load's own total."""
+    category = next(c for k, _a, c, _d in EVENT_KINDS.values() if k == kind)
+    db.insert("job_events", job_id=job_id, user_id=uid, kind=kind, amount=amount, detail=detail, x=x, z=z, created_at=at)
+    if kind == "fine" and licence:
+        licence()
+    jlog.info("driver #%s: %s %.2f - %s (job #%s)", uid, kind, amount, detail, job_id)
+    if kind == "fine":
+        bank.fine(uid, category, amount, f"Fine: {cdl.OFFENCES[detail][2] if detail in cdl.OFFENCES else detail}", job_id)
+    else:
+        economy.post(category, -amount, f"{kind.title()}: {detail} ({economy.user_name(uid)})", job_id=job_id)
+    if job_id and kind in JOB_COL:
+        col = JOB_COL[kind]
+        db.ex(f"UPDATE jobs SET {col} = {col} + ? WHERE id=?", (amount, job_id))  # nosec B608  # table/column names are fixed in the code; every value is a ? parameter
+
+
+def pay_or_hold(job_id, uid, problems, hold_all):
+    """Pay a delivered load, or keep it for a manager when something about it is off or every remote load is checked."""
+    if not problems and not hold_all:
+        return economy.settle_job(job_id)
+    db.update("jobs", job_id, status="pending_review")                 # nothing is paid until a manager has looked at it
+    why = ", ".join(problems) if problems else "remote driver"
+    for m in db.q("SELECT id FROM users WHERE role IN ('admin','owner') AND status!='removed'"):
+        db.notify(m["id"], f"Delivery #{job_id} by {economy.user_name(uid)} is held for review ({why}).", f"/jobs/{job_id}", "warning")
+    db.notify(uid, f"Your delivery #{job_id} is waiting for a manager's approval.", f"/jobs/{job_id}", "warning")
+
+
+def book_cancel(job_id, uid, pen, at):
+    db.insert("job_events", job_id=job_id, user_id=uid, kind="cancelled", amount=pen, detail="Job cancelled", created_at=at)
+    economy.post("cancellation", -pen, f"Cancelled job #{job_id}", job_id=job_id)
+    stops = multidrop.paid(job_id)
+    if stops:                                                # the game paid those before it was cancelled
+        economy.post("freight", stops, f"Stops delivered before job #{job_id} was cancelled", job_id=job_id)
+    db.ex("UPDATE contracts SET status='open', job_id=NULL WHERE job_id=?", (job_id,))
+
+
+def check_load(job_id, moving, odo, jumps=0):
+    """Anti-cheat. The server can't see the game, so it checks that what the driver's PC reported is
+    physically plausible. Returns the problems found; a job with problems isn't paid until a manager
+    approves it."""
+    j = db.one("SELECT * FROM jobs WHERE id=?", (job_id,))
+    flags = [f for f in (j["flags"] or "").split(",") if f]
+    late = "joined-late" in flags
+    if jumps:
+        flags.append("teleport")
+    # the odometer runs on map scale (about 20x the speedometer); far more than that was edited in
+    if odo > moving * 30 + 5:
+        flags.append("odometer")
+    # delivered, but almost none of the drive was seen by the tracker
+    if j["planned_km"] and moving < max(0.2, j["planned_km"] / 25 * 0.2):
+        flags.append("unobserved")
+    # faster than any truck could cover the route (130 km/h on a 1:20 map = 2,600 km/h of map distance)
+    hours = ((j["finished_at"] or 0) - j["started_at"]) / 3600
+    if not late and j["planned_km"] and hours > 0 and j["planned_km"] / hours > 3500:
+        flags.append("too-fast")
+    if j["avg_speed"] and j["avg_speed"] > 150:
+        flags.append("avg-speed")
+    if j["max_speed"] and j["max_speed"] > 200:
+        flags.append("top-speed")
+    if j["income"] and j["revenue"] > j["income"] * 2 + 1000:
+        flags.append("revenue")
+    if j["planned_km"] and j["driven_km"] is not None and j["driven_km"] < j["planned_km"] * 0.3 \
+            and "joined-late" not in flags:
+        flags.append("short-distance")
+    if flags:
+        db.update("jobs", job_id, flags=",".join(sorted(set(flags))))
+    return sorted(set(flags) - {"joined-late", "demo"})
 
 
 _mass_fn_ready = threading.local()

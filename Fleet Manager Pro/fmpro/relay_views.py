@@ -150,4 +150,6 @@ def join():
         db.audit(user()["id"], "joined a company by code", e["company"])
         flash(f"Joined {e['company']}. Open it below and sign in with the login they gave you.", "success")
         return redirect(url_for("relay.join"))
-    return render_template("relay_join.html", companies=relay.joined())
+    waiting = dict((r["link_id"], r["n"]) for r in db.q("SELECT link_id, COUNT(*) n FROM link_reports WHERE side='send' AND "
+                                                       "payload LIKE '%\"kind\": \"job\"%' GROUP BY link_id"))
+    return render_template("relay_join.html", companies=[dict(c, waiting=waiting.get(c["link_id"], 0)) for c in relay.joined()])

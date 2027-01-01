@@ -41209,5 +41209,26 @@
 ],
 "This device refused to keep the screen on. Turn off its battery saver, then tap anywhere on this page. If that doesn't help, set a longer screen timeout in the device's own settings.": [
 "templates/app.html"
+],
+"§Count loads driven while this PC was off": [
+"templates/settings.html"
+],
+"§A driver's PC keeps a load it finishes and sends it here once this PC is back, for up to 30 days. It's checked and paid like any other load.": [
+"templates/settings.html"
+],
+"Loads on their way to this company:": [
+"templates/relay_join.html"
+],
+"Loads you finish while it's closed are kept on this PC and sent when it's back, for up to 30 days. Keep Fleet Manager Pro open here while you drive.": [
+"templates/relay_join.html"
+],
+"Loads you finish while the company's PC is off are kept here and sent when it's back, for up to 30 days. The company checks and pays them then. Both need version 2.2.72 or newer.": [
+"howto.py"
+],
+"{0}'s PC is offline (Fleet Manager Pro isn't open there). This page tries again every 15 seconds. Loads you finish meanwhile are kept on this PC and sent when it's back.": [
+"relay.py"
+],
+"{0} delivered {1} to {2} while this PC couldn't see it. Load #{3} has now come in and is paid.": [
+"offloads.py"
 ]
 }

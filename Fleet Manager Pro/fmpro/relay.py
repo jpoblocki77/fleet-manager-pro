@@ -507,7 +507,7 @@ class _Window(BaseHTTPRequestHandler):
     def _offline(self, e):
         self._send(503, [("Content-Type", "text/html; charset=utf-8"), ("Retry-After", "15")],
                    _page(e["company"], f"{e['company']}'s PC is offline (Fleet Manager Pro isn't open there). "
-                                       "This page tries again every 15 seconds.", retry=True))
+                                       "This page tries again every 15 seconds. Loads you finish meanwhile are kept on this PC and sent when it's back.", retry=True))
 
     def _send(self, status, headers, body):
         self.send_response(status)

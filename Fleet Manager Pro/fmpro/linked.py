@@ -17,7 +17,7 @@ import threading
 import time
 import uuid as _uuid
 
-from . import db, linkup
+from . import db, linkup, offloads
 
 log = logging.getLogger("fmpro.linked")
 
@@ -60,7 +60,7 @@ def init():
 
 ACCEPT = {"dvir": "inspect_link_accept", "roadside": "inspect_link_accept", "licence": "licence_link_accept",
           "hos": "hos_link_accept", "hours": "hos_link_accept", "medical": "medical_link_accept", "record": "records_link_accept",
-          "gone": "records_link_accept", "xp": "xp_link_accept", "work": "work_link_accept"}          # linkup.py has its own
+          "gone": "records_link_accept", "xp": "xp_link_accept", "work": "work_link_accept", "job": "jobs_link_accept"}          # linkup.py has its own
 
 
 def accepts(kind):
@@ -95,12 +95,12 @@ def _truck(tid):
             "model": t["model"] or ""} if t else {}
 
 
-def _queue(side, link_id, p):
+def _queue(side, link_id, p, next_at=0):
     if p.get("slot"):                               # the whole of something as it stands: what still waits of it is old news
         db.ex("DELETE FROM link_reports WHERE side=? AND link_id=? AND payload LIKE ? AND payload LIKE ?",
               (side, link_id, f'%"slot": "{p["slot"]}"%', f'%"src": "{p["src"]}"%'))
-    db.ex("INSERT OR IGNORE INTO link_reports(side, link_id, uuid, payload, created_at) VALUES (?,?,?,?,?)",
-          (side, link_id, p["uuid"], json.dumps(p), time.time()))
+    db.ex("INSERT OR IGNORE INTO link_reports(side, link_id, uuid, payload, created_at, next_at) VALUES (?,?,?,?,?,?)",
+          (side, link_id, p["uuid"], json.dumps(p), time.time(), next_at))
 
 
 def share(uid, kind, uuid, truck_id, game, game_abs, at=None, **data):
@@ -192,7 +192,7 @@ def _clean(p):
                "abs": int(p["abs"]) if p.get("abs") is not None else None}
     except (TypeError, ValueError, OverflowError):
         return None
-    if not out["at"] > now - KEEP or (out["abs"] is not None and not 0 < out["abs"] < 2 ** 32):
+    if not out["at"] > now - (offloads.KEEP if p.get("kind") == "job" else KEEP) or (out["abs"] is not None and not 0 < out["abs"] < 2 ** 32):
         return None
     t = p.get("truck") if isinstance(p.get("truck"), dict) else {}
     out["truck"] = {k: text(t.get(k), 80) for k in ("id", "plate", "brand", "model")}
@@ -200,6 +200,11 @@ def _clean(p):
     out["src"] = str(p.get("src", ""))
     if not re.match(r"^[0-9a-f]{12}$", out["src"]):
         return None
+    if p.get("kind") == "job":
+        try:
+            return offloads.clean(p, out, text)
+        except (TypeError, ValueError, KeyError, OverflowError, AttributeError):
+            return None
     if p.get("kind") in ("licence", "hos", "hours", "medical", "state", "record", "gone", "xp", "work", *linkup.KINDS):
         try:
             return linkup.clean(p, out, text) if p["kind"] in linkup.KINDS else _clean_more(p, out, text)
@@ -572,6 +577,9 @@ def take(uid, p, link=None):
         got = linkup.take(uid, p, link)
         db.ex("INSERT OR IGNORE INTO link_seen(uuid, at) VALUES (?,?)", (p["uuid"], time.time()))
         return got
+    if isinstance(p, dict) and p.get("kind") == "job":              # so does a load
+        p = _clean(p)
+        return offloads.take(uid, p) if p else "bad"
     with _taking:                                   # one at a time: the same thing can arrive twice at once
         return _take(uid, p)
 
@@ -681,8 +689,9 @@ def pump(now=None):
             except (relay.Offline, licensing.ServerRefused, ConnectionError, OSError, ValueError) as ex:
                 log.info("couldn't collect from %s: %s", by[lid].get("company"), ex)
                 poke(lid, RETRY)
-    db.ex("DELETE FROM link_reports WHERE created_at<?", (now - KEEP,))
-    db.ex("DELETE FROM link_seen WHERE at<?", (now - KEEP - 86400,))
+    db.ex("DELETE FROM link_reports WHERE created_at<? AND (created_at<? OR payload NOT LIKE ?)",
+          (now - KEEP, now - offloads.KEEP, '%"kind": "job"%'))
+    db.ex("DELETE FROM link_seen WHERE at<?", (now - offloads.KEEP - 86400,))
     sent, offline = 0, set()
     for r in db.q("SELECT * FROM link_reports WHERE side='send' AND next_at<=? ORDER BY id LIMIT 50", (now,)):
         e = by.get(r["link_id"])
@@ -702,7 +711,7 @@ def pump(now=None):
                 log.info("inspection %s to %s: %s", r["uuid"][:8], e.get("company"), d.get("result"))
                 continue
             if st not in (401, 409):
-                wait, note = RETRY_LATER, "refused"
+                wait, note = 3600 if '"kind": "job"' in r["payload"] else RETRY_LATER, "refused"
             else:
                 note = ""
         except relay.Ended:
