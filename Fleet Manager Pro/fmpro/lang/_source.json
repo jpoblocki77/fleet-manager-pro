@@ -41281,5 +41281,74 @@
 ],
 "The offline copy of this company has been deleted from this PC. You can sign in again when the company's PC is back.": [
 "templates/offline_note.html"
+],
+"The company's PC is off. You can read these pages. Claiming a load, time off, messages and expense claims are sent when it's back.": [
+"templates/_offline_copy.html"
+],
+"Waiting for the company:": [
+"templates/_offline_copy.html"
+],
+"Waiting for the company": [
+"templates/_offline_copy.html"
+],
+"Claim a load": [
+"templates/_offline_copy.html"
+],
+"Not done": [
+"templates/relay_join.html"
+],
+"Request taken back.": [
+"relay_views.py"
+],
+"That request has already been sent.": [
+"relay_views.py"
+],
+"That can't be done from the offline copy. Try again when the company's PC is back.": [
+"templates/offline_note.html"
+],
+"The offline copy of this company has been deleted from this PC. Requests that are still waiting will be sent. You can sign in again when the company's PC is back.": [
+"templates/offline_note.html"
+],
+"Once you've signed in, you can still read your main pages there while the company's PC is off. It's a copy from the last time it was on. Signing out deletes it.": [
+"howto.py"
+],
+"In that copy you can still claim a load, book time off, send a message or claim an expense. It's sent when the company's PC is back. Someone else may have taken the load by then; the answer shows here and in your notifications.": [
+"howto.py"
+],
+"The load is yours.": [
+"offasks.py"
+],
+"Someone else took this load first.": [
+"offasks.py"
+],
+"That load is no longer on Dispatch.": [
+"offasks.py"
+],
+"Message sent.": [
+"offasks.py"
+],
+"That member isn't in the company anymore.": [
+"offasks.py"
+],
+"The company has turned off offline copies.": [
+"offasks.py"
+],
+"Your password there has changed since you made this request.": [
+"offasks.py"
+],
+"The company didn't accept this.": [
+"offasks.py"
+],
+"The company's Dispatch didn't accept this.": [
+"offasks.py"
+],
+"The company's PC wasn't back within 30 days, so this wasn't sent.": [
+"offasks.py"
+],
+"The company's PC closed while doing this. Check there whether it went through.": [
+"offasks.py"
+],
+"A request you made while the company's PC was off didn't go through: {0}": [
+"offasks.py"
 ]
 }

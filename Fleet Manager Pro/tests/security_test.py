@@ -112,7 +112,7 @@ def main():
             continue
         anon.get("/login")
         r = anon.post(url, {})
-        if url in ("/relay/linked", "/relay/linked/ack") and r.status_code == 404:      # answered inside a join-code link only
+        if url in ("/relay/linked", "/relay/linked/ack", "/relay/ask") and r.status_code == 404:      # answered inside a join-code link only
             continue
         if not (r.status_code in (401, 403) or (r.status_code == 302 and "/login" in r.headers.get("Location", ""))):
             open_posts.append(f"{url}->{r.status_code}")

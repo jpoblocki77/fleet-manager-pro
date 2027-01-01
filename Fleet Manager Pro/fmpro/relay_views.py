@@ -5,7 +5,7 @@ import zlib
 
 from flask import Blueprint, Response, abort, current_app, flash, jsonify, redirect, render_template, request, session, url_for
 
-from . import db, licensing, linked, offcopy, relay
+from . import db, licensing, linked, offasks, offcopy, relay
 from .auth import login_required, user
 
 bp = Blueprint("relay", __name__)
@@ -146,6 +146,26 @@ def copy_out():
     return Response(zlib.compress(html, 6), mimetype="application/octet-stream") if html else ("", 204)
 
 
+@bp.route("/relay/ask", methods=["POST"])
+def ask_in():
+    """Something the driver asked for in the offline copy (offasks.py)."""
+    uid = _agent()
+    got = offasks.take(current_app._get_current_object(), uid, request.get_json(silent=True))
+    if not got:
+        abort(400)
+    return jsonify(got)
+
+
+@bp.route("/relay/asks/<int:aid>/cancel", methods=["POST"])
+@login_required
+def ask_cancel(aid):
+    if offasks.cancel(aid):
+        flash("Request taken back.", "success")
+    else:
+        flash("That request has already been sent.", "error")
+    return redirect(url_for("relay.join"))
+
+
 @bp.route("/relay/copy/note/<kind>")
 @login_required
 def copy_note(kind):
@@ -190,4 +210,4 @@ def join():
         return redirect(url_for("relay.join"))
     waiting = dict((r["link_id"], r["n"]) for r in db.q("SELECT link_id, COUNT(*) n FROM link_reports WHERE side='send' AND "
                                                        "payload LIKE '%\"kind\": \"job\"%' GROUP BY link_id"))
-    return render_template("relay_join.html", companies=[dict(c, waiting=waiting.get(c["link_id"], 0), copied=offcopy.made(c["link_id"])) for c in relay.joined()])
+    return render_template("relay_join.html", companies=[dict(c, waiting=waiting.get(c["link_id"], 0), copied=offcopy.made(c["link_id"]), asks=offasks.listed(c["link_id"])) for c in relay.joined()])

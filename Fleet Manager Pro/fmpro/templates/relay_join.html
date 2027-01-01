@@ -23,6 +23,9 @@
     </div>
     {% if c.copied %}<p class="small muted" data-copied style="margin:-4px 0 8px"><span>Offline copy from</span> {{ c.copied|dt }}</p>{% endif %}
     {% if c.waiting %}<p class="small muted" data-waiting style="margin:-4px 0 8px"><span>Loads on their way to this company:</span> {{ c.waiting }}</p>{% endif %}
+    {% if c.asks %}<ul class="feed" data-asks style="margin:-2px 0 12px">{% for a in c.asks %}<li><span><b>{% if a.kind == 'claim' %}Claim a load{% elif a.kind == 'timeoff' %}Time off{% elif a.kind == 'message' %}Message{% else %}Expense claim{% endif %}</b> · {{ a.about }}{% if a.result %}<br><span class="small muted">{{ a.result|tr }}</span>{% endif %}</span>
+      <span style="margin-left:auto;white-space:nowrap">{% if a.state == 'done' %}<span class="badge ok">Done</span>{% elif a.state == 'refused' %}<span class="badge bad">Not done</span>{% else %}<span class="badge warn">Waiting</span>
+        <form method="post" action="/relay/asks/{{ a.id }}/cancel" class="inline">{{ csrf() }}<button class="btn sm ghost">Take back</button></form>{% endif %}</span></li>{% endfor %}</ul>{% endif %}
     {% endfor %}
     <p class="hint">Sign in there with the username and password the company gave you. While the company's PC is off, you can still read your main pages from the last copy.</p>
     <p class="hint">Loads you finish while it's closed are kept on this PC and sent when it's back, for up to 30 days. Keep Fleet Manager Pro open here while you drive.</p>

@@ -245,7 +245,7 @@ def install(app):
             request.max_content_length = MAX_FILE
         if ep == "insights.offsite_decrypt":         # an off-site copy is the whole database too
             request.max_content_length = 1024 * 1024 * 1024
-        if request.method == "POST" and ep not in ("api.agent_frame", "relay.linked_in", "relay.linked_ack"):   # these prove the agent token
+        if request.method == "POST" and ep not in ("api.agent_frame", "relay.linked_in", "relay.linked_ack", "relay.ask_in"):   # these prove the agent token
             sent = request.form.get("csrf") or request.headers.get("X-CSRF", "")
             if not sent or not hmac.compare_digest(sent, session.get("csrf", "")):
                 abort(400, "Security token missing or expired — reload the page and try again.")

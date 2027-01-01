@@ -56,6 +56,8 @@ def init():
             next_at REAL NOT NULL DEFAULT 0, hours TEXT NOT NULL DEFAULT '{}', hours_at REAL NOT NULL DEFAULT 0);""")
     db.conn().commit()
     linkup.init()
+    from . import offasks
+    offasks.init()
 
 
 ACCEPT = {"dvir": "inspect_link_accept", "roadside": "inspect_link_accept", "licence": "licence_link_accept",

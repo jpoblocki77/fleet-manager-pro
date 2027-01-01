@@ -2609,7 +2609,7 @@ def messages():
             to_id = int(to) if to.isdecimal() and db.val("SELECT id FROM users WHERE id=? AND status!='removed'", (int(to),)) else None
             if to.isdecimal() and not to_id:
                 abort(404)                         # never turn a private message to a missing member into a public one
-            db.insert("messages", from_id=me["id"], to_id=to_id, body=body, created_at=time.time())
+            db.insert("messages", from_id=me["id"], to_id=to_id, body=body, created_at=request.environ.get("fmpro.asked_at") or time.time())
             if to_id:
                 db.notify(to_id, f"New message from {me['display_name']}", f"/messages?with={me['id']}", "info")
         return redirect(url_for("pages.messages", **({"with": to} if to else {})))

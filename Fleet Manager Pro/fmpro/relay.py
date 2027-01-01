@@ -369,13 +369,14 @@ def leave(link_id):
         e = next((j for j in d["joined"] if j["link_id"] == link_id), None)
         d["joined"] = [j for j in d["joined"] if j["link_id"] != link_id]
         save(d)
-    from . import offcopy
+    w = _state["windows"].pop(link_id, None) if e else None
+    if w:
+        w.shutdown()
+        w.server_close()
+    from . import offasks, offcopy
     offcopy.forget(link_id)
+    offasks.dropped(link_id)
     if e:
-        w = _state["windows"].pop(link_id, None)
-        if w:
-            w.shutdown()
-            w.server_close()
         try:
             licensing._post("/v1/relay/leave", {"link_id": link_id, "link_secret": e["secret"]})
         except (licensing.ServerRefused, ConnectionError) as ex:
@@ -472,8 +473,8 @@ class _Window(BaseHTTPRequestHandler):
         if self.command == "GET" and now < self.server.off_until and here.startswith(("/static/", "/api/")):
             if self._copy(offcopy, lid, here, secret):  # just found to be off: don't ask again for every picture
                 return None
-        if self.command == "POST" and here == "/logout" and b"csrf=offline" in body and self._copy(offcopy, lid, here, secret):
-            return None                                 # Sign out pressed in the copy, whether or not the company is back
+        if self.command == "POST" and b"csrf=offline" in body and self._copy(offcopy, lid, here, secret, body):
+            return None                                 # pressed in the copy, whether or not the company is back
         hdrs = self._cookies_in([(k, v) for k, v in self.headers.items() if k.lower() not in HOP])
         try:
             r = call(e, self.command, self.path, hdrs, body, host=self.headers.get("Host"))
@@ -553,7 +554,7 @@ class _Window(BaseHTTPRequestHandler):
                 st["on"] = False
         return st["on"]
 
-    def _copy(self, offcopy, lid, here, secret):
+    def _copy(self, offcopy, lid, here, secret, body=b""):
         """Show the offline copy (offcopy.py), if this browser may see it. False when it may not."""
         if not (secret or here.startswith("/static/")) or not re.fullmatch(r"(127\.0\.0\.1|localhost):\d{2,5}", self.headers.get("Host") or ""):
             return False
@@ -566,7 +567,8 @@ class _Window(BaseHTTPRequestHandler):
         elif here.startswith("/api/") or self.headers.get("Sec-Fetch-Dest", "document") != "document":
             a = 503, [("Content-Type", "application/json")], b'{"error":"offline"}'
         else:
-            a = offcopy.answer(lid, self.command, self.path, secret, f"fmp_session_{self.server.server_port}")
+            a = offcopy.answer(lid, self.command, self.path, secret, f"fmp_session_{self.server.server_port}", body)
+            db.done()                                   # this thread is the browser's and ends with it
         if not a:
             return False
         self._send(*a)

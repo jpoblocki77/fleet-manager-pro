@@ -623,6 +623,16 @@ def conn():
     return c
 
 
+def done():
+    """Close this thread's connection: for threads that come and go."""
+    c = getattr(_local, "conn", None)
+    if c is not None:
+        _local.conn = None
+        if c in _all:
+            _all.remove(c)
+        c.close()
+
+
 def close_all():
     """Close every thread's connection (used at shutdown and by the tests)."""
     for c in list(_all):

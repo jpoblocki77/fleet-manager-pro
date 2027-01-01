@@ -1,15 +1,20 @@
 {# Put into every page of an offline copy (offcopy.py), by the company, in the driver's language. #}
-<div class="copy-bar" id="copy-bar" role="status">{{ icon('data') }}<span><b>Offline copy.</b> <span>The company's PC is off. You can read these pages, but not change anything.</span>
+<div class="copy-bar" id="copy-bar" role="status">{{ icon('data') }}<span><b>Offline copy.</b> <span>The company's PC is off. You can read these pages. Claiming a load, time off, messages and expense claims are sent when it's back.</span>
   <span class="copy-when" data-made="__COPY_MADE__"><span>Last updated:</span> <b id="copy-made"></b></span></span>
+  <details id="copy-asks" hidden><summary><span>Waiting for the company:</span> <b></b></summary><ul></ul></details>
   <a class="btn sm primary" id="copy-live" href="" hidden>It's back: open the live page</a></div>
 <style>
 .copy-bar{position:sticky;top:0;z-index:60;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:9px 16px;background:#7a4b00;color:#fff;font-size:14px}
 .copy-bar>span{flex:1 1 300px}.copy-bar .ico,.copy-bar svg{width:18px;height:18px;flex:none}.copy-when{white-space:nowrap}
+@media(max-width:700px){.copy-bar{position:static}}
+#copy-asks{flex:1 1 100%}#copy-asks[hidden]{display:none}#copy-asks summary{cursor:pointer}#copy-asks ul{list-style:none;margin:6px 0 0;padding:0;max-height:40vh;overflow:auto}
+#copy-asks li{display:flex;gap:10px;align-items:center;padding:4px 0}#copy-asks li span{flex:1;overflow-wrap:anywhere}
 #tele-chip,#search-btn,.bell,.game-pick,.update-chip,#lang-pick,.lang-pick,#server-msgs,.update-banner{display:none!important}
 #copy-live[hidden]{display:none}
 .nav .copy-no,.btn.copy-no,button:disabled,input:disabled,select:disabled,textarea:disabled{opacity:.45;cursor:not-allowed!important}
 a.copy-no:not(.btn){color:inherit;text-decoration:none;cursor:default}tr.copy-no{cursor:default}
 </style>
+<script type="application/json" id="copy-asks-data">__COPY_ASKS__</script>
 <script>
 document.addEventListener("DOMContentLoaded", function () {
   var WHY = {{ "Not available while the company's PC is off"|tr|tojson }}, kept = {{ OFFLINE_COPY.pages|tojson }}, me = {{ OFFLINE_COPY.uid|tojson }}, game = {{ OFFLINE_COPY.game|tojson }};
@@ -23,9 +28,27 @@ document.addEventListener("DOMContentLoaded", function () {
     if (a.pathname === "/compliance" && !q.has("tab")) out.unshift(["tab", "logbook"]);
     return a.pathname + (out.length ? "?" + new URLSearchParams(out) : "");
   }
+  var asks = JSON.parse(document.getElementById("copy-asks-data").textContent), KIND = { claim: {{ "Claim a load"|tr|tojson }}, timeoff: {{ "Time off"|tr|tojson }}, message: {{ "Message"|tr|tojson }}, expense: {{ "Expense claim"|tr|tojson }} };
+  function hid(f, n, v) { var i = document.createElement("input"); i.type = "hidden"; i.name = n; i.value = v; f.appendChild(i); }
+  if (asks.length) {
+    var box = document.getElementById("copy-asks"); box.hidden = false; box.open = asks.length < 4; box.querySelector("b").textContent = asks.length;
+    asks.forEach(function (a) {
+      var li = document.createElement("li"), s = document.createElement("span"), f = document.createElement("form"), b = document.createElement("button");
+      s.textContent = KIND[a.kind] + " · " + a.about; f.method = "post"; f.action = "/__copy/cancel"; f.dataset.ask = "";
+      hid(f, "csrf", "offline"); hid(f, "id", a.id); hid(f, "back", location.pathname + location.search);
+      b.className = "btn sm"; b.textContent = {{ "Take back"|tr|tojson }}; f.appendChild(b); li.appendChild(s); li.appendChild(f); box.querySelector("ul").appendChild(li);
+      var c = a.kind === "claim" && document.querySelector('button[data-ask="' + a.n + '"]');
+      if (c) { c.textContent = {{ "Waiting for the company"|tr|tojson }}; c.removeAttribute("data-ask"); }
+    });
+  }
+  document.addEventListener("submit", function (e) {       // what it's about, for the list of waiting requests
+    var d = e.submitter && e.submitter.dataset.about || e.target.dataset.about;
+    if (d) hid(e.target, "_about", d);
+  });
   document.querySelectorAll("form").forEach(function (f) {
+    if ("ask" in f.dataset) return;
     if (f.getAttribute("action") === "/logout") return;
-    Array.prototype.forEach.call(f.elements, function (x) { if (x.type !== "hidden") { x.disabled = true; no(x); } });
+    Array.prototype.forEach.call(f.elements, function (x) { if (x.type !== "hidden" && !("ask" in x.dataset)) { x.disabled = true; no(x); } });
   });
   document.querySelectorAll("[data-open],[data-confirm],[form]").forEach(function (b) { if ("disabled" in b) b.disabled = true; no(b); });
   document.querySelectorAll("a[href],tr[data-href]").forEach(function (a) {

@@ -93,6 +93,7 @@ TABLES = {
     "link_chat": (SKIP, {}),
     "link_offers": (SKIP, {}),                      # what's offered comes along in cargomarket.take_over
     "link_reports": (SKIP, {}),                     # still on its way over the seller's own join-code links
+    "link_asks": (SKIP, {}),                        # a driver's requests to companies they joined
     "link_seen": (SKIP, {}),
     "link_state": (SKIP, {}),
     "link_xp": (SKIP, {}),

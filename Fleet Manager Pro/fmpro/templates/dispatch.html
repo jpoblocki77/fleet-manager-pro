@@ -172,7 +172,7 @@
     <td class="right"><form method="post" class="row" style="justify-content:flex-end" action="">{{ csrf() }}
       {% if c.status in ('open', 'assigned') and not (c.crew_id and c.status == 'assigned') and not c.link_taken and (not c.link_from or c.link_state == 'ok') and (profiles.get(c.game) or []) and (can('dispatcher') or c.assigned_user_id == current_user().id) %}
         <button type="button" class="btn sm navy" data-togame="{{ c.id }}" data-game="{{ c.game }}" title="Put this job into your game: the freight market or the Cargo Market">Send to game</button>{% endif %}
-      {% if c.status == 'open' %}<button class="btn sm primary" formaction="/dispatch/{{ c.id }}/claim">Claim</button>{% endif %}
+      {% if c.status == 'open' %}<button class="btn sm primary" formaction="/dispatch/{{ c.id }}/claim"{% if OFFLINE_COPY %} data-ask="{{ c.id }}" data-about="{{ c.title }}"{% endif %}>Claim</button>{% endif %}
       {% if c.status == 'assigned' and c.assigned_user_id == current_user().id %}<button class="btn sm" formaction="/dispatch/{{ c.id }}/release">Release</button>{% endif %}
       {% if can('dispatcher') %}
         {% if c.crew_id and c.status == 'assigned' %}{% if not c.crew_arrives %}<button class="btn sm" name="crew" value="" formaction="/dispatch/{{ c.id }}/crew">Take back</button>{% endif %}

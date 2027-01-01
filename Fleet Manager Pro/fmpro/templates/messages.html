@@ -19,7 +19,7 @@
       {% else %}<p class="muted">No messages with {{ firm.company }} yet.</p>{% endfor %}{% else %}{% for m in rows %}<div class="msg {{ 'me' if m.from_id == me.id }}"><div class="meta">{{ m.display_name }} · {{ m.created_at|dt('%b %d %H:%M') }}</div>{{ m.body }}</div>
       {% else %}<p class="muted">No messages yet — say hello!</p>{% endfor %}{% endif %}
     </div>
-    <form method="post" class="row" style="margin-top:12px;flex-wrap:nowrap">{{ csrf() }}<input type="hidden" name="to" value="{{ other or '' }}">{% if firm %}<input type="hidden" name="company" value="{{ firm.src }}">{% endif %}
+    <form method="post" class="row" style="margin-top:12px;flex-wrap:nowrap"{% if OFFLINE_COPY and not firm %} data-ask data-about="{{ (convs|selectattr('id', 'equalto', other)|first).display_name if other else '' }}"{% endif %}>{{ csrf() }}<input type="hidden" name="to" value="{{ other or '' }}">{% if firm %}<input type="hidden" name="company" value="{{ firm.src }}">{% endif %}
       <input name="body" placeholder="Write a message…" maxlength="{{ 1000 if firm else 2000 }}" required autofocus autocomplete="off"><button class="btn primary">Send</button></form>
   </div>
 </div>

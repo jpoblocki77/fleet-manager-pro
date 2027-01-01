@@ -66,21 +66,37 @@ def pages(uid):
     return out
 
 
-def render(app, uid, path):
-    """One page as this member sees it, or None when it isn't there for them. Opening it marks nothing as read or seen."""
+def _as(app, uid, path, **how):
+    """Ask this app for a page as this member: (status, headers, body)."""
     from werkzeug.test import EnvironBuilder, run_wsgi_app
     u = db.one("SELECT * FROM users WHERE id=?", (uid,))
     cookie = app.session_interface.get_signing_serializer(app).dumps({"uid": uid, "pv": u["password_hash"][-16:], "csrf": "offline"})
     env = EnvironBuilder(path=path, headers=[("Cookie", f"{app.config['SESSION_COOKIE_NAME']}={cookie}")], base_url="http://127.0.0.1",
-                         environ_base={"REMOTE_ADDR": "127.0.0.1", "fmpro.copy": True}).get_environ()
+                         environ_base={"REMOTE_ADDR": "127.0.0.1", "fmpro.copy": True, **how.pop("env", {})}, **how).get_environ()
     with app.app_context():                     # its own g: the request asking for this is someone else's as far as it goes
-        it, status, _h = run_wsgi_app(app, env, buffered=True)
+        it, status, h = run_wsgi_app(app, env, buffered=True)
         try:
             body = b"".join(it)
         finally:
             if hasattr(it, "close"):
                 it.close()
-    return body if status.startswith("200") else None
+    return int(status.split()[0]), h, body
+
+
+def render(app, uid, path):
+    """One page as this member sees it, or None when it isn't there for them. Opening it marks nothing as read or seen."""
+    status, _h, body = _as(app, uid, path)
+    return body if status == 200 else None
+
+
+def press(app, uid, path, form, at):
+    """Send a form as this member (offasks.py): (status, [(category, message)] the page would have shown)."""
+    status, h, _b = _as(app, uid, path, method="POST", data={**form, "csrf": "offline"}, env={"fmpro.asked_at": at})
+    name, notes = app.config["SESSION_COOKIE_NAME"] + "=", []
+    for c in h.getlist("Set-Cookie"):
+        if c.startswith(name):
+            notes = app.session_interface.get_signing_serializer(app).loads(c[len(name):].split(";")[0]).get("_flashes") or []
+    return status, [tuple(x) for x in notes]
 
 
 # ------------------------------------------------------------------------------------------------ the driver's PC: storage
@@ -275,8 +291,14 @@ def refresh(e):
 
 def loop():
     from . import relay
+    from . import offasks
+    offasks.wake()
     time.sleep(20)
     while True:
+        try:
+            offasks.send()
+        except Exception:  # noqa: BLE001  # tried again in a moment
+            log.exception("requests from an offline copy")
         for e in relay.load()["joined"]:
             try:
                 if time.time() >= _due.get(e["link_id"], 0) and os.path.exists(_base(e["link_id"]) + ".json"):
@@ -311,7 +333,7 @@ def static_file(path):
         return mimetypes.guess_type(f)[0] or "application/octet-stream", fh.read()
 
 
-def answer(link_id, method, path, secret, session="fmp_session"):
+def answer(link_id, method, path, secret, session="fmp_session", sent=b""):
     """What the company's window shows while the company is off: (status, headers, body), or None when there's no copy
     for this browser."""
     c = read(link_id, secret)
@@ -321,13 +343,25 @@ def answer(link_id, method, path, secret, session="fmp_session"):
             ("X-Frame-Options", "SAMEORIGIN"), ("Referrer-Policy", "same-origin"), ("Content-Security-Policy", CSP)]
     made_ = str(int(c["made"])).encode()
 
+    from . import offasks
+
     def page(status, key, more=()):
-        return status, html + list(more), c["pages"].get(key, "").encode().replace(b"__COPY_MADE__", made_)
+        asks = json.dumps(offasks.waiting(link_id)).replace("<", "\\u003c").encode()
+        return status, html + list(more), c["pages"].get(key, "").encode().replace(b"__COPY_MADE__", made_, 1).replace(b"__COPY_ASKS__", asks, 1)
     if method not in ("GET", "HEAD"):
         if urlsplit(path).path == "/logout":
             forget(link_id)
             return page(200, NOTES["out"], [("Set-Cookie", f"{n}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0") for n in (cookie_name(link_id), session)])
-        return page(503, NOTES["nosave"])
+        back = None
+        if b"csrf=offline" in sent:                                 # only from a page of this copy
+            if urlsplit(path).path == "/__copy/cancel":
+                f = dict(parse_qsl(sent.decode("utf-8", "replace")))
+                offasks.cancel(int(f["id"]) if f.get("id", "").isdecimal() and len(f["id"]) < 19 else 0, link_id)
+                back = key_of(f.get("back", "/"), c["uid"], c["game"])
+                back = back if back in c["pages"] else "/"
+            else:
+                back = offasks.add(link_id, path, sent, c["uid"], c["made"], (_meta(link_id) or {}).get("grant", ""))
+        return (303, [("Location", back), ("Cache-Control", "no-store")], b"") if back else page(503, NOTES["nosave"])
     k = key_of(path, c["uid"], c["game"])
     return page(200, k) if k in c["pages"] and k not in NOTES.values() else page(404, NOTES["missing"])
 
