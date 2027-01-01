@@ -1,0 +1,15 @@
+- Joined a company with a code? You can now keep working for it while its PC is off. You and the company both need 2.2.72
+
+- Loads count: finish a load while the company's PC is off and it's sent in when that PC is back, for up to 30 days. Keep Fleet Manager Pro open on your own PC while you drive
+
+- Read your pages: open the company and you get a locked copy of your main pages from the last time its PC was on. Sign in there once on this version first. Signing out deletes the copy
+
+- Ask for things: from that copy you can claim a Dispatch load, book time off, send a message or claim an expense. It waits on your PC and is sent when the company is back. The first driver to reach the company gets the load
+
+- Owners: While you were away on the Dashboard lists the loads and requests that came in
+
+- Owners: three switches in Settings > Compliance. Count these loads, let drivers read their pages, and hold every such load for approval (off to start with)
+
+- Great short load alert: when you save and the best short load earns 25% more per distance than your average short load, you get a notification. Turn it off at the bottom of Best Short Loads
+
+- After updating, sign in once more to each company you joined
