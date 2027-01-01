@@ -1,0 +1,804 @@
+"""Talk to Dispatch: hold a wheel button or a key, ask out loud, hear the answer.
+
+Everything runs on this PC:
+  button   read with winmm (wheels, joysticks) or GetAsyncKeyState (keys), so it works with the game in front
+  mic      recorded with winmm only while the button is held, kept in memory, never written to disk
+  words    whisper.cpp's whisper-server.exe, our own child process on a private 127.0.0.1 port
+  answer   Ollama on 127.0.0.1, given the live telemetry as plain readings
+  voice    Piper (piper.exe, our own child process) when it's on this PC, else the voice built into Windows
+
+It only answers questions. Nothing it hears or says changes anything in the company.
+"""
+import array
+import base64
+import ctypes
+import glob
+import io
+import json
+import logging
+import os
+import re
+import secrets
+import socket
+import shutil
+import subprocess  # nosec B404  # our own helper programs, fixed command lines
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
+import wave
+
+from . import db
+
+log = logging.getLogger("fmpro.talk")
+
+RATE = 16000
+MAX_S = 30                   # the longest question
+MIN_S = 0.35                 # a shorter press is a slip, not a question
+QUIET = 250                  # peak level (of 32767) under which nobody spoke
+DEFAULTS = {"on": "0", "mic": "", "button": "", "folder": "", "model": "qwen3.5:9b", "port": "11434", "volume": "100", "beep": "1", "voice": "auto"}
+KEY_NAMES = {0x08: "Backspace", 0x09: "Tab", 0x14: "Caps Lock", 0x20: "Space", 0x21: "Page Up", 0x22: "Page Down",
+             0x23: "End", 0x24: "Home", 0x25: "Left", 0x26: "Up", 0x27: "Right", 0x28: "Down", 0x2D: "Insert", 0x2E: "Delete",
+             0x6A: "Num *", 0x6B: "Num +", 0x6D: "Num -", 0x6E: "Num .", 0x6F: "Num /", 0x91: "Scroll Lock",
+             0xA0: "Left Shift", 0xA1: "Right Shift", 0xA2: "Left Ctrl", 0xA3: "Right Ctrl", 0xA4: "Left Alt", 0xA5: "Right Alt",
+             0xBA: ";", 0xBB: "=", 0xBC: ",", 0xBD: "-", 0xBE: ".", 0xBF: "/", 0xC0: "`", 0xDB: "[", 0xDC: "\\", 0xDD: "]", 0xDE: "'"}
+KEY_NAMES.update({c: chr(c) for c in list(range(0x30, 0x3A)) + list(range(0x41, 0x5B))})
+KEY_NAMES.update({0x60 + i: f"Num {i}" for i in range(10)})
+KEY_NAMES.update({0x70 + i: f"F{i + 1}" for i in range(24)})
+
+SYSTEM = """You are the dispatcher of {company}, talking over the radio to {driver}, who is driving a truck in a trucking game.
+Answer the driver's question using ONLY the readings below. They were taken a second ago.
+- Your words are read out loud: one or two short, natural sentences. No lists, symbols, markdown or emoji.
+- Answer only what was asked; don't add other readings or advice.
+- Give the answer first. Round numbers the way a person would say them.
+- Never guess or invent a number, place or fact. If the readings don't hold the answer, say you don't have that.
+- You can only answer questions. You can't change, book, buy or send anything; say so if asked to.
+- All times are game time.
+
+READINGS
+{facts}"""
+
+
+# ------------------------------------------------------------------------------------------------ settings
+def ollama_port():
+    """The port Ollama was told to use (its own OLLAMA_HOST setting), else its usual one."""
+    host = os.environ.get("OLLAMA_HOST", "")
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k:    # newer than what this program started with
+            host = str(winreg.QueryValueEx(k, "OLLAMA_HOST")[0])
+    except (ImportError, OSError):
+        pass
+    m = re.search(r":(\d{2,5})/?$", host.strip())
+    return m[1] if m and int(m[1]) < 65536 else DEFAULTS["port"]
+
+
+def cfg():
+    return {k: db.setting("talk_" + k, None) or (ollama_port() if k == "port" else d) for k, d in DEFAULTS.items()}
+
+
+def save(**kw):
+    for k, v in kw.items():
+        if k in DEFAULTS:
+            db.set_setting("talk_" + k, v)
+
+
+def button_name(b):
+    """'Wheel button 5' / 'F9' for the saved form joy:<maker>:<product>:<button> or key:<code>."""
+    p = (b or "").split(":")
+    try:
+        if p[0] == "joy" and len(p) == 4:
+            return f"Wheel button {int(p[3]) + 1}"
+        if p[0] == "key" and len(p) == 2:
+            return KEY_NAMES.get(int(p[1]), f"Key {int(p[1])}")
+    except ValueError:
+        pass
+    return ""
+
+
+def tools(folder):
+    """(whisper-server.exe, speech model) inside the voice tools folder, or None for what isn't there."""
+    if not folder or not os.path.isdir(folder):
+        return None, None
+    exe = glob.glob(os.path.join(glob.escape(folder), "**", "whisper-server.exe"), recursive=True)
+    model = [m for m in glob.glob(os.path.join(glob.escape(folder), "**", "ggml-*.bin"), recursive=True)
+             if os.path.getsize(m) > 30_000_000]
+    return (exe[0] if exe else None), (max(model, key=os.path.getsize) if model else None)
+
+
+def _piper_places(folder):
+    """Where Piper may be: the voice tools folder, then the copy OperatorLM keeps (its bin and models folders)."""
+    lm = os.path.join(os.path.expanduser("~"), ".operatorlm")
+    return [d for d in (folder, os.path.join(lm, "bin", "piper"), os.path.join(lm, "models")) if d and os.path.isdir(d)]
+
+
+def piper(folder):
+    """(piper.exe, {voice name: its file}) on this PC, or (None, {})."""
+    exe, voices = None, {}
+    for d in _piper_places(folder):
+        for p in sorted(glob.glob(os.path.join(glob.escape(d), "**", "piper.exe"), recursive=True)):
+            exe = exe or p
+        for p in sorted(glob.glob(os.path.join(glob.escape(d), "**", "*.onnx"), recursive=True)):
+            if os.path.isfile(p + ".json"):                            # every Piper voice has one beside it
+                voices.setdefault(os.path.basename(p)[:-5], p)
+    return (exe, voices) if exe and voices else (None, {})
+
+
+def voice_file(c):
+    """(piper.exe, voice file) for the saved choice, or None for the Windows voice."""
+    if c["voice"] == "windows":
+        return None
+    exe, voices = piper(c["folder"])
+    if not voices:
+        return None
+    best = max(sorted(voices), key=lambda n: (n.startswith("en"), "ryan" in n, n.endswith("high")))
+    return exe, voices.get(c["voice"]) or voices[best]
+
+
+# ------------------------------------------------------------------------------------------------ Windows: mic and buttons
+class _Fmt(ctypes.Structure):
+    _pack_ = 1
+    _layout_ = "ms"
+    _fields_ = [("tag", ctypes.c_ushort), ("channels", ctypes.c_ushort), ("rate", ctypes.c_uint), ("bytes", ctypes.c_uint),
+                ("align", ctypes.c_ushort), ("bits", ctypes.c_ushort), ("extra", ctypes.c_ushort)]
+
+
+class _Hdr(ctypes.Structure):
+    _fields_ = [("data", ctypes.c_void_p), ("length", ctypes.c_uint), ("recorded", ctypes.c_uint), ("user", ctypes.c_void_p),
+                ("flags", ctypes.c_uint), ("loops", ctypes.c_uint), ("next", ctypes.c_void_p), ("reserved", ctypes.c_void_p)]
+
+
+class _InCaps(ctypes.Structure):
+    _pack_ = 1
+    _layout_ = "ms"
+    _fields_ = [("mid", ctypes.c_ushort), ("pid", ctypes.c_ushort), ("ver", ctypes.c_uint), ("name", ctypes.c_wchar * 32),
+                ("formats", ctypes.c_uint), ("channels", ctypes.c_ushort), ("reserved", ctypes.c_ushort)]
+
+
+class _Joy(ctypes.Structure):
+    _fields_ = [(n, ctypes.c_uint) for n in ("size", "flags", "x", "y", "z", "r", "u", "v", "buttons", "number", "pov", "r1", "r2")]
+
+
+def _winmm():
+    return ctypes.WinDLL("winmm")
+
+
+def mics():
+    """Names of this PC's microphones (Windows cuts them at 31 letters)."""
+    if os.name != "nt":
+        return []
+    mm, out = _winmm(), []
+    for i in range(mm.waveInGetNumDevs()):
+        c = _InCaps()
+        if mm.waveInGetDevCapsW(ctypes.c_size_t(i), ctypes.byref(c), ctypes.sizeof(c)) == 0:
+            out.append(c.name)
+    return out
+
+
+class Recorder:
+    """One recording from the microphone into memory, up to MAX_S seconds."""
+
+    def __init__(self, name=""):
+        self.mm = _winmm()
+        names = mics()
+        if not names:
+            raise OSError("No microphone found.")
+        if name and name not in names:
+            raise OSError(f"The microphone {name} isn't connected.")
+        dev = names.index(name) if name else 0xFFFFFFFF                # the Windows default
+        f = _Fmt(1, 1, RATE, RATE * 2, 2, 16, 0)
+        self.h = ctypes.c_void_p()
+        for flags in (0, 4):                                           # 4: let Windows convert the sound
+            rc = self.mm.waveInOpen(ctypes.byref(self.h), ctypes.c_uint(dev), ctypes.byref(f), None, None, ctypes.c_uint(flags))
+            if rc == 0:
+                break
+        else:
+            raise OSError(f"Windows didn't open the microphone (error {rc}). Check Settings, Privacy, Microphone.")
+        self.buf = ctypes.create_string_buffer(RATE * 2 * MAX_S)
+        self.hdr = _Hdr(data=ctypes.cast(self.buf, ctypes.c_void_p).value, length=len(self.buf))
+        size = ctypes.c_uint(ctypes.sizeof(_Hdr))
+        self.mm.waveInPrepareHeader(self.h, ctypes.byref(self.hdr), size)
+        self.mm.waveInAddBuffer(self.h, ctypes.byref(self.hdr), size)
+        self.mm.waveInStart(self.h)
+        self.t0 = time.time()
+
+    def stop(self):
+        """Stop and hand back the sound (16-bit mono)."""
+        self.mm.waveInReset(self.h)
+        n = self.hdr.recorded
+        self.mm.waveInUnprepareHeader(self.h, ctypes.byref(self.hdr), ctypes.c_uint(ctypes.sizeof(_Hdr)))
+        self.mm.waveInClose(self.h)
+        return self.buf.raw[:n - n % 2]
+
+
+def _joy_ids():
+    """{(maker, product): id} of the wheels and joysticks plugged in now."""
+    mm, out = _winmm(), {}
+    for i in range(min(16, mm.joyGetNumDevs())):
+        if _joy_buttons(mm, i) is None:
+            continue
+        caps = ctypes.create_string_buffer(1024)
+        if mm.joyGetDevCapsW(ctypes.c_size_t(i), caps, 728) == 0:
+            out.setdefault((int.from_bytes(caps.raw[0:2], "little"), int.from_bytes(caps.raw[2:4], "little")), i)
+    return out
+
+
+def _joy_buttons(mm, i):
+    j = _Joy(size=ctypes.sizeof(_Joy), flags=0x80)                     # JOY_RETURNBUTTONS
+    return j.buttons if mm.joyGetPosEx(ctypes.c_uint(i), ctypes.byref(j)) == 0 else None
+
+
+class Button:
+    """The talk button: down() says whether it's held, whatever window is in front."""
+
+    def __init__(self, saved):
+        p = (saved or "").split(":")
+        self.kind, self.joy, self.looked = p[0], None, 0
+        self.nums = [int(x) for x in p[1:]]
+
+    def down(self):
+        if self.kind == "key":
+            return bool(ctypes.windll.user32.GetAsyncKeyState(self.nums[0]) & 0x8000)
+        if self.kind != "joy":
+            return False
+        if self.joy is None:
+            if time.time() - self.looked < 5:                          # unplugged: look again every 5 seconds
+                return False
+            self.looked = time.time()
+            self.joy = _joy_ids().get((self.nums[0], self.nums[1]))
+            if self.joy is None:
+                return False
+        b = _joy_buttons(_winmm(), self.joy)
+        if b is None:
+            self.joy = None
+            return False
+        return bool(b >> self.nums[2] & 1)
+
+
+def learn(seconds=10):
+    """Wait for the driver to press something: its saved form, or '' when nothing was pressed."""
+    mm, u32 = _winmm(), ctypes.windll.user32
+    joys = _joy_ids()
+    rest = {k: _joy_buttons(mm, i) or 0 for k, i in joys.items()}      # held already (a gear in an H-shifter): not it
+    held = {k for k in KEY_NAMES if u32.GetAsyncKeyState(k) & 0x8000}
+    end = time.time() + seconds
+    while time.time() < end:
+        for k, i in joys.items():
+            b = _joy_buttons(mm, i)
+            if b is None:
+                continue
+            new = b & ~rest[k]
+            rest[k] &= b
+            if new:
+                return f"joy:{k[0]}:{k[1]}:{(new & -new).bit_length() - 1}"
+        for k in KEY_NAMES:
+            if u32.GetAsyncKeyState(k) & 0x8000:
+                if k not in held:
+                    return f"key:{k}"
+            else:
+                held.discard(k)
+        time.sleep(0.02)
+    return ""
+
+
+# ------------------------------------------------------------------------------------------------ helper programs
+_job = [None]
+
+
+def _own(proc):
+    """Tie a helper to this program, so Windows closes it with us even after a crash or an update."""
+    try:
+        k = ctypes.WinDLL("kernel32")
+        k.CreateJobObjectW.restype = ctypes.c_void_p
+        if not _job[0]:
+            _job[0] = k.CreateJobObjectW(None, None)
+            info = ctypes.create_string_buffer(144)                    # JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+            ctypes.c_uint.from_buffer(info, 16).value = 0x2000         # KILL_ON_JOB_CLOSE
+            k.SetInformationJobObject(ctypes.c_void_p(_job[0]), 9, info, 144)
+        k.AssignProcessToJobObject(ctypes.c_void_p(_job[0]), ctypes.c_void_p(int(proc._handle)))
+    except Exception:  # noqa: BLE001 - it is still stopped the normal way
+        log.exception("couldn't tie a voice helper to this program")
+    return proc
+
+
+def _free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # 127.0.0.1 only: never through a proxy
+
+
+def _post(url, body, ctype="application/json", timeout=60):
+    req = urllib.request.Request(url, data=body, headers={"Content-Type": ctype})
+    with _opener.open(req, timeout=timeout) as r:  # nosec B310  # always http://127.0.0.1
+        return json.loads(r.read() or b"{}")
+
+
+class Ears:
+    """Speech to text: whisper-server.exe with its model kept in memory."""
+
+    def __init__(self, exe, model):
+        self.port = _free_port()
+        args = [exe, "-m", model, "--host", "127.0.0.1", "--port", str(self.port),
+                "-t", str(max(2, min(8, (os.cpu_count() or 4) // 2))), "-l", "en" if ".en." in os.path.basename(model) else "auto"]
+        self.proc = _own(subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,  # nosec B603
+                                          cwd=os.path.dirname(exe), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)))
+
+    def ready(self, wait=60):
+        end = time.time() + wait
+        while time.time() < end and self.proc.poll() is None:
+            try:
+                socket.create_connection(("127.0.0.1", self.port), timeout=1).close()
+                return True
+            except OSError:
+                time.sleep(0.2)
+        return False
+
+    def hear(self, pcm, hint=""):
+        out = io.BytesIO()
+        with wave.open(out, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(RATE)
+            w.writeframes(pcm)
+        edge = "fmp" + secrets.token_hex(12)
+        parts = b""
+        for k, v in (("response_format", "json"), ("temperature", "0"), ("prompt", hint)):
+            parts += f'--{edge}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
+        parts += f'--{edge}\r\nContent-Disposition: form-data; name="file"; filename="q.wav"\r\nContent-Type: audio/wav\r\n\r\n'.encode()
+        parts += out.getvalue() + f"\r\n--{edge}--\r\n".encode()
+        text = _post(f"http://127.0.0.1:{self.port}/inference", parts, f"multipart/form-data; boundary={edge}").get("text") or ""
+        return " ".join(re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", text).split())   # [BLANK_AUDIO], (engine noise)
+
+    def stop(self):
+        if self.proc.poll() is None:
+            self.proc.terminate()
+
+
+SPEAK = r"""
+Add-Type -AssemblyName System.Speech
+$s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+$s.Rate = 1
+while ($null -ne ($l = [Console]::In.ReadLine())) {
+  if ($l -eq 'STOP') { $s.SpeakAsyncCancelAll(); continue }
+  $v, $t = $l.Split(' ', 2)
+  $s.SpeakAsyncCancelAll()
+  $s.Volume = [int]$v
+  [void]$s.SpeakAsync([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($t)))
+}
+"""
+
+
+class Mouth:
+    """The Windows voice. Speaking again, or hush(), cuts off what it was saying."""
+
+    def __init__(self):
+        self.proc = None
+        self.lock = threading.Lock()
+
+    def _send(self, line):
+        with self.lock:
+            if self.proc is None or self.proc.poll() is not None:
+                script = base64.b64encode(SPEAK.encode("utf-16-le")).decode()
+                self.proc = _own(subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", script],  # nosec B603 B607
+                                                  stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)))
+            self.proc.stdin.write(line.encode("ascii") + b"\n")
+            self.proc.stdin.flush()
+
+    def say(self, text, volume=100):
+        self._send(f"{volume} {base64.b64encode(text.encode()).decode()}")
+
+    def hush(self):
+        if self.proc and self.proc.poll() is None:
+            self._send("STOP")
+
+    def stop(self):
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+        self.proc = None
+
+
+class PiperMouth:
+    """A Piper voice. It makes each answer into a sound file in a private temp folder, which is deleted afterwards.
+    If Piper fails, the Windows voice says the words instead."""
+
+    def __init__(self, exe, model):
+        self.exe, self.model = exe, model
+        self.proc, self.turn = None, 0
+        self.lock = threading.Lock()
+        self.dir = tempfile.mkdtemp(prefix="fmp-voice-")
+        self.spare = Mouth()
+
+    def _make(self, text, path):
+        """Have Piper write the sound file; it prints the file's name when done."""
+        if self.proc is None or self.proc.poll() is not None:
+            self.proc = _own(subprocess.Popen([self.exe, "--model", self.model, "--json-input", "--quiet"],  # nosec B603
+                                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                              cwd=os.path.dirname(self.exe), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)))
+        timer = threading.Timer(20, self.proc.kill)                    # a stuck Piper must not hold up the next answer
+        timer.start()
+        try:
+            self.proc.stdin.write(json.dumps({"text": text, "output_file": path}).encode() + b"\n")
+            self.proc.stdin.flush()
+            if not self.proc.stdout.readline() or not os.path.isfile(path):
+                raise OSError("Piper made no sound")
+        finally:
+            timer.cancel()
+
+    def warm(self):
+        """Load the voice now, so the first answer doesn't wait for it."""
+        with self.lock:
+            try:
+                self._make("Ready.", os.path.join(self.dir, "warm.wav"))
+            except (OSError, ValueError) as e:
+                log.warning("Piper didn't start: %s", e)
+
+    def say(self, text, volume=100):
+        self.turn += 1
+        mine = self.turn
+        with self.lock:
+            if mine != self.turn:
+                return
+            path = os.path.join(self.dir, f"{mine}.wav")
+            try:
+                self._make(text, path)
+                with wave.open(path, "rb") as w:
+                    params, pcm = w.getparams(), array.array("h", w.readframes(w.getnframes()))
+                if volume < 100:
+                    pcm = array.array("h", (int(x * volume / 100) for x in pcm))
+                with wave.open(path, "wb") as w:
+                    w.setparams(params)
+                    w.writeframes(pcm.tobytes())
+            except (OSError, ValueError, EOFError, wave.Error) as e:
+                log.warning("Piper failed, using the Windows voice: %s", e)
+                if mine == self.turn:
+                    self.spare.say(text, volume)
+                return
+            if mine == self.turn:                                      # not cut off while Piper was working
+                self._play(path)
+            for old in glob.glob(os.path.join(glob.escape(self.dir), "*.wav")):
+                if old != path:
+                    try:
+                        os.remove(old)
+                    except OSError:
+                        pass
+
+    def _play(self, path):
+        import winsound
+        try:
+            winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+        except RuntimeError as e:
+            log.warning("couldn't play the answer: %s", e)
+
+    def hush(self):
+        self.turn += 1
+        if os.name == "nt":
+            import winsound
+            winsound.PlaySound(None, 0)
+        self.spare.hush()
+
+    def stop(self):
+        self.hush()
+        if self.proc and self.proc.poll() is None:
+            self.proc.kill()
+            self.proc.wait(3)
+        self.proc = None
+        self.spare.stop()
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+
+def make_mouth(c):
+    """The voice that was picked."""
+    v = voice_file(c)
+    return PiperMouth(*v) if v else Mouth()
+
+
+def try_voice(c, text="This is dispatch. I read you loud and clear."):
+    """Say one line in the picked voice, without turning anything on."""
+    def run():
+        m = make_mouth(c)
+        try:
+            m.say(text, int(c["volume"]))
+            time.sleep(7)
+        finally:
+            m.stop()
+    threading.Thread(target=run, daemon=True, name="talk-try").start()
+
+
+# ------------------------------------------------------------------------------------------------ what the AI is told
+def spoken_time(m):
+    m = max(0, int(round(m)))
+    h, m = divmod(m, 60)
+    out = ([f"{h} hour{'' if h == 1 else 's'}"] if h else []) + ([f"{m} minute{'' if m == 1 else 's'}"] if m or not h else [])
+    return " ".join(out)
+
+
+FACT_KEYS = ("speed_kmh", "speed_limit_kmh", "cruise_kmh", "gear_label", "game_clock", "odometer", "parking_brake",
+             "lights_beam_low", "cargo", "cargo_mass", "route", "job_income", "navigation_km", "navigation_time",
+             "delivery_eta_min", "planned_distance_km", "cargo_damage", "fuel_pct", "fuel", "fuel_range",
+             "fuel_avg_consumption", "adblue_pct", "truck_damage_pct", "trailer_damage_pct", "truck", "oil_temperature",
+             "water_temperature", "air_pressure", "battery_voltage", "hos.status", "hos.available", "hos.break_left",
+             "hos.window_left", "hos.cycle_left", "next_rest_stop")
+
+
+LABELS = {"hos.available": "How long the driver can still drive today", "hos.break_left": "Driving time until a break is due",
+          "hos.window_left": "On-duty window, which is NOT driving time", "hos.cycle_left": "Weekly on-duty hours left, which is NOT driving time",
+          "navigation_time": "Driving time to the destination", "fuel_range": "Fuel range", "fuel_pct": "Fuel in the tank"}
+
+
+def readings(v, hud, imperial, currency="$"):
+    """The telemetry as plain lines. Sums a small AI gets wrong (fuel against distance, deadline against driving
+    time) are worked out here and handed over as finished facts."""
+    from . import overlay_fields, units
+    us = "imperial" if imperial else "metric"
+    out = []
+    for k in FACT_KEYS:
+        if k.startswith("hos.") and not (hud or {}).get("hos"):
+            continue
+        text = str(overlay_fields.value(k, v, hud, imperial, currency)[0] or "")
+        if text in ("", "—"):
+            continue
+        text = re.sub(r"^(late )?(\d+):(\d\d)$", lambda m: spoken_time(int(m[2]) * 60 + int(m[3])) + (" LATE" if m[1] else ""), text)
+        out.append(f"{LABELS.get(k) or overlay_fields.FIELDS[k][0]}: {text.replace(' → ', ' to ')}")
+
+    def num(k):
+        x = v.get(k)
+        return x if isinstance(x, (int, float)) and not isinstance(x, bool) else 0
+    if not v.get("on_job"):
+        out.append("No load right now: driving without a job.")
+        return "\n".join(out)
+    left, rng = num("navigation_km"), num("fuel_range")
+    if left > 0 and rng > 0:
+        d = units.dist(abs(rng - left), us, 0)
+        out.append(f"Fuel check: enough fuel to reach the destination, with about {d} of range to spare." if rng >= left * 1.05 else
+                   f"Fuel check: NOT enough fuel to reach the destination safely. The range is {units.dist(rng, us, 0)} and there are "
+                   f"{units.dist(left, us, 0)} to go. Fuel up on the way.")
+    drive, due = num("navigation_time") / 60, num("delivery_eta_min")
+    if v.get("job_delivery_time_abs") and drive > 0:
+        spare = due - drive
+        out.append(f"Deadline check: on time, with {spoken_time(spare)} to spare before any stops." if spare >= 0 else
+                   f"Deadline check: will be LATE by about {spoken_time(-spare)}.")
+    h = (hud or {}).get("hos")
+    if h and drive > 0 and isinstance(h.get("available"), (int, float)):
+        spare = h["available"] - drive
+        out.append("Hours check: enough legal driving time to get there without resting." if spare >= 0 else
+                   f"Hours check: NOT enough legal driving time to get there. The trip needs {spoken_time(-spare)} more driving than the hours allow, so plan a rest.")
+    return "\n".join(out)
+
+
+def facts():
+    """(readings, place names to help the speech to text, driver, company), or readings None when the game isn't running."""
+    from .api import _overlay_extras
+    from .auth import units_for
+    from .telemetry.service import HUB, local_user
+    uid = local_user()
+    e = HUB.get(uid) if uid else None
+    company = db.setting("company_name", "") or "the company"
+    if not e:
+        return None, "", "", company
+    v = e["frame"]["values"]
+    hud = _overlay_extras(uid, v)
+    names = [str(v[k]) for k in ("source_city", "destination_city", "cargo") if v.get(k)]
+    game = v.get("game") if v.get("game") in ("ats", "ets2") else "ats"
+    return readings(v, hud, units_for(game) == "imperial", db.setting("currency", "$")), ", ".join(names), hud["driver"] or "the driver", company
+
+
+def for_voice(text):
+    """What the AI wrote, as the voice should read it."""
+    text = re.sub(r"<think>.*?</think>", " ", text or "", flags=re.S)
+    text = re.sub(r"[*#`>]+", "", text).replace("_", " ").replace("|", " ")
+    for a, b in ((r"(?<=\d)\s*mph\b", " miles per hour"), (r"(?<=\d)\s*km/h\b", " kilometers per hour"), (r"(?<=\d)\s*mi\b", " miles"),
+                 (r"(?<=\d)\s*km\b", " kilometers"), (r"(?<=\d)\s*%", " percent"), (r"(?<=\d)\s*lbs?\b", " pounds"),
+                 (r"(?<=\d)\s*gal\b", " gallons"), (r"(?<=\d)\s*mpg\b", " miles per gallon")):
+        text = re.sub(a, b, text)
+    return " ".join(text.split())
+
+
+class NoAnswer(Exception):
+    """The reason there's no answer, in words that can be said out loud."""
+
+
+def ask_ai(question, c, text, driver, company):
+    """The answer from Ollama on this PC."""
+    url = f"http://127.0.0.1:{int(c['port'])}/api/chat"
+    body = {"model": c["model"], "stream": False, "think": False, "keep_alive": "30m",
+            "options": {"temperature": 0.2, "num_ctx": 4096, "num_predict": 200},
+            "messages": [{"role": "system", "content": SYSTEM.format(company=company, driver=driver, facts=text)},
+                         {"role": "user", "content": question}]}
+    try:
+        r = _post(url, json.dumps(body).encode(), timeout=90)
+    except urllib.error.HTTPError as e:
+        why = e.read(500).decode("utf-8", "replace")
+        log.warning("Ollama refused (%s): %s", e.code, why)
+        raise NoAnswer("The AI model isn't installed in Ollama." if e.code == 404 else "Ollama had a problem with that question.") from e
+    except (OSError, ValueError) as e:
+        log.warning("Ollama didn't answer: %s", e)
+        raise NoAnswer("I can't reach Ollama on this PC.") from e
+    out = for_voice((r.get("message") or {}).get("content"))
+    if not out:
+        raise NoAnswer("I didn't get an answer to that.")
+    return out
+
+
+def models(c):
+    """The AI models Ollama has, or None when Ollama isn't running."""
+    try:
+        with _opener.open(f"http://127.0.0.1:{int(c['port'])}/api/tags", timeout=2) as r:  # nosec B310
+            return [m["name"] for m in json.loads(r.read()).get("models") or []]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+# ------------------------------------------------------------------------------------------------ the listener
+class Talker(threading.Thread):
+    def __init__(self, app, c):
+        super().__init__(daemon=True, name="talk")
+        self.app, self.c = app, c
+        self.halt = threading.Event()
+        self.state, self.problem = "starting", ""
+        self.heard = self.answer = ""
+        self.took = None
+        self.turn = 0                        # each question's number: an older one never talks over a newer one
+        self.ears, self.mouth = None, make_mouth(c)
+
+    def run(self):
+        try:
+            self._run()
+        except Exception as e:  # noqa: BLE001 - the page shows it
+            log.exception("talk stopped")
+            self.problem = f"Stopped: {e}"
+        finally:
+            self.state = "off"
+            if self.ears:
+                self.ears.stop()
+            self.mouth.stop()
+
+    def _run(self):
+        exe, model = tools(self.c["folder"])
+        if not exe or not model:
+            self.problem = "The speech-to-text files aren't in the voice tools folder."
+            return
+        self.ears = Ears(exe, model)
+        if not self.ears.ready():
+            self.problem = "The speech-to-text program didn't start."
+            return
+        threading.Thread(target=self._warm, daemon=True).start()
+        if isinstance(self.mouth, PiperMouth):
+            threading.Thread(target=self.mouth.warm, daemon=True).start()
+        btn = Button(self.c["button"])
+        self.state = "ready"
+        log.info("talk is on (button %s, model %s)", button_name(self.c["button"]), self.c["model"])
+        while not self.halt.wait(0.03):
+            if btn.down():
+                self._record(btn)
+
+    def _warm(self):
+        """Load the AI into memory now, so the first question doesn't wait for it."""
+        try:
+            _post(f"http://127.0.0.1:{int(self.c['port'])}/api/chat",
+                  json.dumps({"model": self.c["model"], "messages": [], "keep_alive": "30m", "options": {"num_ctx": 4096}}).encode(), timeout=120)
+        except (OSError, ValueError) as e:
+            log.info("couldn't load the AI model ahead of time: %s", e)
+
+    def _tone(self, hz):
+        if self.c["beep"] == "1":
+            import winsound
+            threading.Thread(target=winsound.Beep, args=(hz, 70), daemon=True).start()
+
+    def _record(self, btn):
+        self.turn += 1
+        self.mouth.hush()
+        try:
+            rec = Recorder(self.c["mic"])
+        except OSError as e:
+            self.problem = str(e)
+            self._say(self.turn, str(e))
+            while btn.down() and not self.halt.wait(0.05):
+                pass
+            return
+        self.state, self.problem = "listening", ""
+        self._tone(880)
+        while btn.down() and time.time() - rec.t0 < MAX_S and not self.halt.is_set():
+            time.sleep(0.02)
+        time.sleep(0.15)                                 # the last word's tail
+        pcm, secs = rec.stop(), time.time() - rec.t0 - 0.15
+        if secs < MIN_S or self.halt.is_set():
+            self.state = "ready"
+            return
+        self._tone(620)
+        self.state = "thinking"
+        threading.Thread(target=self._answer, args=(self.turn, pcm), daemon=True).start()
+        while btn.down() and not self.halt.wait(0.05):   # held past the limit: wait for the release
+            pass
+
+    def _say(self, turn, text):
+        if turn == self.turn and not self.halt.is_set():
+            self.mouth.say(text, max(0, min(100, int(self.c["volume"]))))
+
+    def _answer(self, turn, pcm):
+        try:
+            heard, out, took = answer(self.app, self.c, self.ears, pcm)
+        except NoAnswer as e:
+            heard, out, took = "", str(e), None
+            self.problem = out
+        except Exception:  # noqa: BLE001 - say so and keep listening
+            log.exception("a spoken question failed")
+            heard, out, took = "", "Something went wrong with that question.", None
+            self.problem = out
+        if turn != self.turn:
+            return
+        self.heard, self.answer, self.took, self.state = heard, out, took, "ready"
+        self._say(turn, out)
+
+
+def answer(app, c, ears, pcm):
+    """(what was heard, the answer, seconds for each part) for one recording."""
+    a = array.array("h", pcm)
+    if not a or max(abs(x) for x in a[::4]) < QUIET:
+        return "", "I didn't hear anything. Check your microphone.", None
+    with app.app_context():
+        text, names, driver, company = facts()
+    t0 = time.time()
+    try:
+        heard = ears.hear(pcm, f"Trucking radio. {names}." if names else "Trucking radio.")
+    except (OSError, ValueError) as e:
+        log.warning("speech to text failed: %s", e)
+        raise NoAnswer("The speech-to-text program didn't answer.") from e
+    t1 = time.time()
+    if not re.search(r"\w", heard):
+        return "", "Sorry, I didn't catch that.", None
+    if text is None:
+        return heard, "I'm not getting anything from your truck. Is the game running?", None
+    out = ask_ai(heard, c, text, driver, company)
+    return heard, out, {"words": round(t1 - t0, 1), "ai": round(time.time() - t1, 1)}
+
+
+_talker = [None]
+_lock = threading.Lock()
+
+
+def start(app):
+    """Start listening with the saved settings. None, or the reason it can't."""
+    if os.name != "nt":
+        return "Talking works on Windows only."
+    c = cfg()
+    if not button_name(c["button"]):
+        return "Pick a talk button first."
+    if not all(tools(c["folder"])):
+        return "The speech-to-text files aren't in the voice tools folder."
+    stop()
+    with _lock:
+        _talker[0] = Talker(app, c)
+        _talker[0].start()
+    return None
+
+
+def stop():
+    with _lock:
+        t, _talker[0] = _talker[0], None
+    if t:
+        t.halt.set()
+        t.join(3)
+
+
+def status():
+    t = _talker[0]
+    if not t:
+        return {"state": "off", "problem": "", "heard": "", "answer": "", "took": None}
+    return {"state": t.state, "problem": t.problem, "heard": t.heard, "answer": t.answer, "took": t.took}
+
+
+def autostart(app):
+    """Listen from the start when the driver left it on."""
+    try:
+        with app.app_context():
+            if db.setting("talk_on", "0") == "1":
+                why = start(app)
+                if why:
+                    log.warning("talk didn't start: %s", why)
+    except Exception:  # noqa: BLE001 - optional; never stop the program starting
+        log.exception("talk autostart failed")

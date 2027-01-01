@@ -28,6 +28,8 @@ def stop_program():
     from fmpro import ingame, tray, updater
     tray.remove()
     try:
+        from fmpro import talk
+        talk.stop()
         ingame.stop()
     except Exception:  # nosec B110  # stopping anyway
         pass
@@ -38,6 +40,8 @@ def _running(app, url):
     """The tray icon (how a copy with no window is opened and stopped) and the Stop button's way out."""
     from fmpro import db, tray
     app.config["STOP"] = stop_program
+    from fmpro import talk
+    threading.Thread(target=talk.autostart, args=(app,), daemon=True, name="talk-start").start()
     if tray.start(app, url, stop_program) and tray.on_notify not in db.NOTIFY_HOOKS:
         db.NOTIFY_HOOKS.append(tray.on_notify)       # notifications for this PC's driver also pop up by the clock
 

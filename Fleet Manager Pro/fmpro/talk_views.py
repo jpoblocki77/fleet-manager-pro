@@ -1,0 +1,93 @@
+"""The Talk to Dispatch page (Driving > Talk to Dispatch): pick the button and microphone, switch it on, see what was heard.
+
+The microphone and the button are this PC's, so everything here works only in a browser on this PC, for the driver
+whose truck this PC tracks or for a Manager. Nobody on the network can listen in."""
+from flask import Blueprint, abort, current_app, flash, jsonify, redirect, render_template, request, url_for
+
+from . import talk
+from .auth import can, login_required, user
+from .i18n import tr
+
+bp = Blueprint("talk", __name__)
+
+
+def _button(b):
+    name = talk.button_name(b)
+    return tr("Wheel button {0}").format(name.rsplit(" ", 1)[1]) if b.startswith("joy:") and name else name
+
+
+def _voice(c):
+    """The voice in use: a Piper voice's name, or 'windows'."""
+    v = talk.voice_file(c)
+    return v[1].replace("\\", "/").rsplit("/", 1)[1][:-5] if v else "windows"
+
+
+def _mine():
+    from .pages import _from_this_pc
+    from .telemetry.service import local_user
+    return _from_this_pc() and (local_user() == user()["id"] or can("admin"))
+
+
+@bp.route("/talk")
+@login_required
+def page():
+    c, mine = talk.cfg(), _mine()
+    exe, model = talk.tools(c["folder"]) if mine else (None, None)
+    return render_template("talk.html", c=c, mine=mine, button=_button(c["button"]), mics=talk.mics() if mine else [],
+                           voices=sorted(talk.piper(c["folder"])[1]) if mine else [], voice=_voice(c) if mine else "", have_exe=bool(exe), have_model=bool(model), models=talk.models(c) if mine else None, st=talk.status())
+
+
+@bp.route("/talk/status")
+@login_required
+def status():
+    if not _mine():
+        abort(403)
+    s = talk.status()
+    if s["problem"]:
+        s["problem"] = tr(s["problem"])
+    return jsonify(s)
+
+
+@bp.route("/talk", methods=["POST"])
+@login_required
+def save():
+    if not _mine():
+        abort(403)
+    f, c = request.form, talk.cfg()
+    act = f.get("action")
+    if act == "off":
+        talk.stop()
+        talk.save(on="0")
+        flash("Talk to Dispatch is off. The microphone isn't used.", "success")
+    elif act == "learn":
+        talk.stop()                                     # the old button must not start a recording meanwhile
+        b = talk.learn()
+        if b:
+            talk.save(button=b)
+            flash(tr("Talk button: {0}").format(_button(b)), "success")
+        else:
+            flash("No button was pressed. Try again and press it within 10 seconds.", "error")
+        if c["on"] == "1":
+            talk.start(current_app._get_current_object())
+    elif act in ("save", "on", "try"):
+        mic, model, port = f.get("mic", ""), f.get("model", "").strip()[:80], f.get("port", "")
+        try:
+            volume = max(10, min(100, int(f.get("volume", "100"))))
+        except ValueError:
+            volume = 100
+        voice = f.get("voice", "")
+        if voice != "windows" and voice not in talk.piper(c["folder"])[1]:
+            voice = c["voice"]
+        talk.save(voice=voice, mic=mic if mic in talk.mics() else "", model=model or c["model"], folder=f.get("folder", "").strip().strip('"')[:300],
+                  port=port if port.isdecimal() and 0 < int(port) < 65536 else c["port"], volume=volume, beep="1" if f.get("beep") == "1" else "0")
+        if act == "on" or c["on"] == "1":
+            why = talk.start(current_app._get_current_object())
+            talk.save(on="0" if why else "1")
+            if why or act != "try":
+                flash(why or "Talk to Dispatch is on. Hold your button, ask, and let go.", "error" if why else "success")
+        elif act == "save":
+            flash("Saved.", "success")
+        if act == "try":
+            talk.try_voice(talk.cfg())
+            flash("Saved. You should hear the voice now.", "success")
+    return redirect(url_for("talk.page"))

@@ -41404,5 +41404,161 @@
 ],
 "Best Short Loads has its own alert at the bottom, for a short load that pays well above your average short load.": [
 "howto.py"
+],
+"Talk to Dispatch": [
+"templates/talk.html"
+],
+"Hold a button, ask out loud, let go, and hear the answer from your live truck data. No typing, and it works with the game in front.": [
+"templates/talk.html"
+],
+"Open this page on the PC you play on, as the driver whose truck it tracks. The microphone and the talk button belong to that PC, so nobody can use them from anywhere else.": [
+"templates/talk.html"
+],
+"You asked": [
+"templates/talk.html"
+],
+"Dispatch answered": [
+"templates/talk.html"
+],
+"Change the button": [
+"templates/talk.html"
+],
+"Pick a button": [
+"templates/talk.html"
+],
+"Talk button:": [
+"templates/talk.html"
+],
+"Talk button: {0}": [
+"templates/talk.html"
+],
+"Wheel button {0}": [
+"templates/talk.html"
+],
+"Press your button now…": [
+"templates/talk.html"
+],
+"Click, then press a button on your wheel or a key within 10 seconds. Pick one the game doesn't use.": [
+"templates/talk.html"
+],
+"Things to ask": [
+"templates/talk.html"
+],
+"Do I have enough fuel to get there?": [
+"templates/talk.html"
+],
+"Will I make the deadline?": [
+"templates/talk.html"
+],
+"How many hours can I still drive?": [
+"templates/talk.html"
+],
+"What am I hauling, and how heavy is it?": [
+"templates/talk.html"
+],
+"How damaged is my truck?": [
+"templates/talk.html"
+],
+"Ask in English. It only answers questions: it can't change anything in your company.": [
+"templates/talk.html"
+],
+"Microphone": [
+"templates/talk.html"
+],
+"Windows default": [
+"templates/talk.html"
+],
+"Beep when it starts and stops listening": [
+"templates/talk.html"
+],
+"AI model (Ollama)": [
+"templates/talk.html"
+],
+"Ollama isn't answering on this PC. Start Ollama, or check the port.": [
+"templates/talk.html"
+],
+"Speech to text (whisper.cpp)": [
+"templates/talk.html"
+],
+"Voice tools folder": [
+"templates/talk.html"
+],
+"Found whisper-server.exe and its speech model.": [
+"templates/talk.html"
+],
+"This folder needs whisper-server.exe and a ggml speech model.": [
+"templates/talk.html"
+],
+"Turn on": [
+"templates/talk.html"
+],
+"Your voice stays on this PC. The microphone records only while you hold the button, and the recording is thrown away after the answer.": [
+"templates/talk.html"
+],
+"ready": [
+"templates/talk.html"
+],
+"listening": [
+"templates/talk.html"
+],
+"thinking": [
+"templates/talk.html"
+],
+"Talk to Dispatch is off. The microphone isn't used.": [
+"talk_views.py"
+],
+"Talk to Dispatch is on. Hold your button, ask, and let go.": [
+"talk_views.py"
+],
+"No button was pressed. Try again and press it within 10 seconds.": [
+"talk_views.py"
+],
+"Pick a talk button first.": [
+"talk_views.py"
+],
+"Talking works on Windows only.": [
+"talk_views.py"
+],
+"The speech-to-text files aren't in the voice tools folder.": [
+"talk_views.py"
+],
+"The speech-to-text program didn't start.": [
+"talk_views.py"
+],
+"The speech-to-text program didn't answer.": [
+"talk_views.py"
+],
+"I can't reach Ollama on this PC.": [
+"talk_views.py"
+],
+"The AI model isn't installed in Ollama.": [
+"talk_views.py"
+],
+"No microphone found.": [
+"talk_views.py"
+],
+"Talk to Dispatch: pick a wheel button or key, then hold it, ask a question out loud and let go. The answer comes from your live truck data and is read to you. It needs Ollama and the speech-to-text files on your PC.": [
+"howto.py"
+],
+"Voice": [
+"templates/talk.html"
+],
+"Piper: {0}": [
+"templates/talk.html"
+],
+"Windows voice": [
+"templates/talk.html"
+],
+"Hear the voice": [
+"templates/talk.html"
+],
+"For a more natural voice, put piper.exe and a Piper voice (.onnx and .onnx.json) in the voice tools folder.": [
+"templates/talk.html"
+],
+"Saved. You should hear the voice now.": [
+"talk_views.py"
+],
+"Setting up Dispatch": [
+"templates/talk.html"
 ]
 }

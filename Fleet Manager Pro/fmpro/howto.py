@@ -433,6 +433,7 @@ GUIDES = {
         "Fleet Map, Explored: how many of the game's cities the company (or one driver) has been to, and a list of the ones nobody has visited yet. Click one to find it on the map.",
         "The first driver to reach a new city gets a \"First visit\" notice, and Discord gets a post if event posts are on.",
         "Co-driver screen, Voice on: the tablet says the new speed limit, low fuel (20% and 10%), a rest break 30 and 10 minutes ahead, and cargo damage going up. Tap it once each time you open the screen if it stays quiet: browsers need a tap first.",
+        "Talk to Dispatch: pick a wheel button or key, then hold it, ask a question out loud and let go. The answer comes from your live truck data and is read to you. It needs Ollama and the speech-to-text files on your PC.",
         "Search (Ctrl+K, or / anywhere): find a page, job (#123 or cargo or city), driver, truck, customer, event or city in one box. Arrow keys pick, Enter opens, Esc closes.",
         "Kudos: give a member a 👏 with a short note; their last five show here.",
         "Your referral link (your own profile): send it to a driver you know. Once they're hired and deliver a few loads, you get a bonus on payday.",

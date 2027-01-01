@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf %}
+{% block title %}Talk to Dispatch{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Talk to Dispatch</h1><p>Hold a button, ask out loud, let go, and hear the answer from your live truck data. No typing, and it works with the game in front.</p></div>
+  <div class="actions"><a class="btn" href="{{ url_for('static', filename='guides/dispatch-setup.html') }}" target="_blank" rel="noopener">{{ icon('help') }}Setting up Dispatch</a></div>
+</div>
+{% if not mine %}
+<div class="card"><p style="margin:0">Open this page on the PC you play on, as the driver whose truck it tracks. The microphone and the talk button belong to that PC, so nobody can use them from anywhere else.</p></div>
+{% else %}
+<div class="grid g2">
+<div class="card">
+  <div class="card-head"><h2>Now</h2><span class="right"><span class="badge" id="tk-state" data-off="{{ 'off'|tr }}" data-starting="{{ 'starting'|tr }}" data-ready="{{ 'ready'|tr }}" data-listening="{{ 'listening'|tr }}" data-thinking="{{ 'thinking'|tr }}">{{ st.state|tr }}</span></span></div>
+  <p class="bad" id="tk-problem" hidden></p>
+  <p class="muted" style="margin-bottom:2px">You asked</p><p id="tk-heard" style="margin-top:0">—</p>
+  <p class="muted" style="margin-bottom:2px">Dispatch answered</p><p id="tk-answer" style="margin-top:0">—</p>
+  <form method="post" class="row" style="gap:8px">{{ csrf() }}
+    <button class="btn" name="action" value="learn" id="tk-learn" data-wait="{{ 'Press your button now…'|tr }}">{% if button %}Change the button{% else %}Pick a button{% endif %}</button>
+    {% if c.on == '1' %}<button class="btn" name="action" value="off">Turn off</button>{% endif %}
+  </form>
+  <p>Talk button: <b>{{ button or '—' }}</b></p>
+  <p class="hint">Click, then press a button on your wheel or a key within 10 seconds. Pick one the game doesn't use.</p>
+  <h3>Things to ask</h3>
+  <ul>
+    <li>Do I have enough fuel to get there?</li>
+    <li>Will I make the deadline?</li>
+    <li>How many hours can I still drive?</li>
+    <li>What am I hauling, and how heavy is it?</li>
+    <li>How damaged is my truck?</li>
+  </ul>
+  <p class="hint">Ask in English. It only answers questions: it can't change anything in your company.</p>
+</div>
+<form method="post" class="card">{{ csrf() }}
+  <div class="card-head"><h2>Settings</h2></div>
+  <label>Microphone<select name="mic"><option value="">Windows default</option>{% for m in mics %}<option value="{{ m }}" {{ 'selected' if m == c.mic }}>{{ m }}</option>{% endfor %}</select></label>
+  <label>Voice<select name="voice">{% for v in voices %}<option value="{{ v }}" {{ 'selected' if v == voice }}>Piper: {{ v }}</option>{% endfor %}<option value="windows" {{ 'selected' if voice == 'windows' }}>Windows voice</option></select></label>
+  {% if not voices %}<p class="hint">For a more natural voice, put piper.exe and a Piper voice (.onnx and .onnx.json) in the voice tools folder.</p>{% endif %}
+  <label>Voice volume<input type="range" name="volume" min="10" max="100" step="5" value="{{ c.volume }}"></label>
+  <label class="check"><input type="checkbox" name="beep" value="1" {{ 'checked' if c.beep == '1' }}> Beep when it starts and stops listening</label>
+  <h3>AI model (Ollama)</h3>
+  {% if models is none %}<p class="bad">Ollama isn't answering on this PC. Start Ollama, or check the port.</p>{% endif %}
+  {% if models %}<label>Model<select name="model">{% if c.model not in models %}<option value="{{ c.model }}" selected>{{ c.model }}</option>{% endif %}{% for m in models %}<option value="{{ m }}" {{ 'selected' if m == c.model }}>{{ m }}</option>{% endfor %}</select></label>
+  {% else %}<label>Model<input name="model" value="{{ c.model }}" maxlength="80"></label>{% endif %}
+  <label>Port<input name="port" value="{{ c.port }}" inputmode="numeric" maxlength="5"></label>
+  <h3>Speech to text (whisper.cpp)</h3>
+  <label>Voice tools folder<input name="folder" value="{{ c.folder }}" maxlength="300"></label>
+  <p class="hint">{% if have_exe and have_model %}Found whisper-server.exe and its speech model.{% else %}This folder needs whisper-server.exe and a ggml speech model.{% endif %}</p>
+  <div class="row" style="margin-top:12px;gap:8px">
+    {% if c.on == '1' %}<button class="btn primary" name="action" value="save">Save</button>
+    {% else %}<button class="btn primary" name="action" value="on">Turn on</button><button class="btn" name="action" value="save">Save</button>{% endif %}
+    <button class="btn" name="action" value="try">Hear the voice</button>
+  </div>
+  <p class="hint">Your voice stays on this PC. The microphone records only while you hold the button, and the recording is thrown away after the answer.</p>
+</form>
+</div>
+<script>
+(function () {
+  const $ = (i) => document.getElementById(i), st = $("tk-state");
+  $("tk-learn").addEventListener("click", function () { const b = this; setTimeout(() => { b.textContent = b.dataset.wait; }, 0); });
+  async function look() {
+    try {
+      const s = await (await fetch("/talk/status")).json();
+      st.textContent = st.dataset[s.state] || s.state;
+      st.classList.toggle("active", s.state !== "off");
+      $("tk-problem").hidden = !s.problem; $("tk-problem").textContent = s.problem;
+      if (s.heard) $("tk-heard").textContent = s.heard;
+      if (s.answer) $("tk-answer").textContent = s.answer;
+    } catch (e) {}
+    setTimeout(look, 1000);
+  }
+  look();
+})();
+</script>
+{% endif %}
+{% endblock %}

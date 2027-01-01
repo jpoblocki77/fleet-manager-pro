@@ -340,8 +340,9 @@ def _close_other_copies(flavor):
     A running overlay keeps Fleet Manager Pro.exe locked: the copy then fails and the app relaunches on the old
     version (seen on 1.5.9 -> 1.5.10). The overlay reopens with the app when it's set to autostart."""
     try:
-        from . import ingame
+        from . import ingame, talk
         ingame.stop()
+        talk.stop()
     except Exception:  # noqa: BLE001
         log.exception("couldn't close the in-game overlay before updating")
     if os.name != "nt" or flavor != "exe":

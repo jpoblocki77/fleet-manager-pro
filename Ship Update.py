@@ -241,13 +241,13 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:10px 20px 40p
 <body>
 <header><h1>What's new</h1>
 <p>Every update, newest first. Fleet Manager Pro checks for updates by itself and shows these notes when one arrives.</p>
-<p class="site-links"><a href="index.html">Home</a> <a href="features.html">Features guide</a> <a href="install.html">Installation guide</a> <a href="faq.html">FAQ &amp; troubleshooting</a> <b aria-current="page">What's new</b> <a href="downloads/">Downloads</a></p>
+<p class="site-links"><a href="index.html">Home</a> <a href="features.html">Features guide</a> <a href="install.html">Installation guide</a> <a href="dispatch-setup.html">Setting up Dispatch</a> <a href="faq.html">FAQ &amp; troubleshooting</a> <b aria-current="page">What's new</b> <a href="downloads/">Downloads</a></p>
 <p><a href="https://discord.gg/uZF8HbfyUD" target="_blank" rel="noopener">Join our Discord</a></p></header>
 <main>
 """
 
 WHATS_NEW_FOOT = """</main>
-<footer><p class="site-links"><a href="index.html">Home</a> <a href="features.html">Features guide</a> <a href="install.html">Installation guide</a> <a href="faq.html">FAQ &amp; troubleshooting</a> <b aria-current="page">What's new</b> <a href="downloads/">Downloads</a></p>
+<footer><p class="site-links"><a href="index.html">Home</a> <a href="features.html">Features guide</a> <a href="install.html">Installation guide</a> <a href="dispatch-setup.html">Setting up Dispatch</a> <a href="faq.html">FAQ &amp; troubleshooting</a> <b aria-current="page">What's new</b> <a href="downloads/">Downloads</a></p>
 <a href="https://discord.gg/uZF8HbfyUD" target="_blank" rel="noopener">Join our Discord</a> &middot; Fleet Manager Pro is (c) 2026 Jeff Poblocki. American Truck Simulator and Euro Truck Simulator 2 are trademarks of SCS Software, which is not affiliated with Fleet Manager Pro.</footer>
 </body>
 </html>

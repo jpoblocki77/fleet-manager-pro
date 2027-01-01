@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setting up Dispatch - Fleet Manager Pro</title>
+<meta name="description" content="How to set up Talk to Dispatch in Fleet Manager Pro: every download, every setting, with pictures.">
+<style>
+:root{--bg:#f4f7fb;--card:#fff;--ink:#1b2a41;--muted:#4c6283;--line:#d3dcea;--pale:#eef2f8;--accent:#c8102e;--mark:#ffe08a}
+@media (prefers-color-scheme:dark){:root{--bg:#071327;--card:#0d203d;--ink:#e8eef8;--muted:#93a7c6;--line:#1d3a66;--pale:#12294c;--accent:#f0556d;--mark:#6b5200}}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:100px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Segoe UI",system-ui,sans-serif}a{color:var(--accent)}
+header{background:linear-gradient(135deg,#050e1c,#15325e);border-bottom:5px solid #c8102e;color:#fff;padding:44px 20px;text-align:center}
+header h1{margin:0;font-size:clamp(28px,5vw,42px);line-height:1.15}header p{margin:8px auto 0;color:#b9cbe6;max-width:62ch}header a{color:#fff}
+.search{display:none}.js .search{display:block;position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 20px}
+.search div{max-width:1080px;margin:0 auto;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+.search input{flex:1 1 220px;min-width:0;padding:11px 14px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px}
+.search label{font-weight:600}.search p{margin:0;color:var(--muted);font-size:14px;flex:0 0 100%;min-height:1.6em}
+.wrap{max-width:1120px;margin:0 auto;padding:24px 20px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:28px;align-items:start}
+nav{position:sticky;top:110px;max-height:calc(100vh - 130px);overflow-y:auto;font-size:14.5px}
+nav b{display:block;margin:12px 0 4px}nav b:first-child{margin-top:0}
+nav a{display:block;padding:3px 10px;color:var(--ink);text-decoration:none;border-left:3px solid var(--line)}
+nav a:hover,nav a:focus-visible{border-color:var(--accent);color:var(--accent)}
+main{min-width:0}h2{font-size:25px;margin:30px 0 12px}h2:first-child,section:first-child h2{margin-top:0}
+article{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 26px;margin:0 0 14px}
+article h3{margin:0;font-size:20px;color:var(--accent)}article h4{margin:14px 0 2px;font-size:15px}
+.meta{margin:2px 0 10px;color:var(--muted);font-size:14px}article p{margin:6px 0}ol,ul{margin:4px 0;padding-left:24px}li{margin:4px 0}li::marker{color:var(--accent);font-weight:700}
+code{font-family:Consolas,monospace;font-size:.92em;overflow-wrap:anywhere}[hidden]{display:none!important}
+::highlight(found){background-color:var(--mark)}
+footer{text-align:center;color:var(--muted);font-size:14px;padding:0 20px 34px}
+@media (max-width:760px){.wrap{grid-template-columns:minmax(0,1fr);padding:16px}nav{position:static;max-height:260px;border:1px solid var(--line);border-radius:10px;padding:10px}article{padding:16px}}
+@media print{nav,.search{display:none!important}.wrap{display:block;padding:0}article{border:0;break-inside:avoid}}
+.site-links{margin:16px auto 0!important;max-width:none!important;font-size:14.5px;line-height:2}.site-links a,.site-links b{margin:0 9px;white-space:nowrap}header .site-links a,header .site-links b{color:#fff}.site-links a{text-decoration:none;border-bottom:1px solid currentColor}.site-links a:hover,.site-links a:focus-visible{border-bottom-width:2px}footer .site-links{margin:0 auto 8px!important}footer .site-links a{color:var(--accent)}footer .site-links b{color:var(--ink)}
+
+figure{margin:14px 0}figure img{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:10px}figcaption{color:var(--muted);font-size:14px;margin-top:6px}
+pre{background:#0b1730;color:#dfe9fb;padding:13px 16px;border-radius:10px;overflow-x:auto;font:15px/1.5 Consolas,monospace;margin:8px 0}
+.tbl{overflow-x:auto}table{border-collapse:collapse;width:100%;margin:8px 0}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-size:14px}
+.note{background:var(--pale);border-left:4px solid var(--accent);border-radius:6px;padding:10px 14px;margin:12px 0}html{scroll-padding-top:20px}nav{top:20px}</style>
+</head>
+<body>
+<header><h1>Setting up Dispatch</h1><p>Talk to your dispatcher while you drive. Every download and every setting, step by step.</p>
+<p class="site-links"><a href="http://fleetmanager.servehttp.com:8080/index.html">Home</a> <a href="http://fleetmanager.servehttp.com:8080/features.html">Features guide</a> <a href="http://fleetmanager.servehttp.com:8080/install.html">Installation guide</a> <b aria-current="page">Setting up Dispatch</b> <a href="http://fleetmanager.servehttp.com:8080/faq.html">FAQ &amp; troubleshooting</a> <a href="http://fleetmanager.servehttp.com:8080/whats-new.html">What's new</a> <a href="http://fleetmanager.servehttp.com:8080/downloads/">Downloads</a></p></header>
+<div class="wrap">
+<nav aria-label="Sections"><b>On this page</b><a href="#what">What you need</a><a href="#ollama">1. Install Ollama</a><a href="#model">2. Get an AI model</a><a href="#whisper">3. Get speech to text</a><a href="#piper">4. Get a better voice (optional)</a><a href="#folder">5. Check your folder</a><a href="#settings">6. Set it up in Fleet Manager Pro</a><a href="#button">7. Pick your talk button</a><a href="#ask">8. Ask your first question</a><a href="#help">If something doesn't work</a></nav>
+<main>
+<article id="what"><h3>What you need</h3>
+<p><b>Talk to Dispatch</b> lets you hold a button, ask a question out loud and hear the answer while you drive. It needs Fleet Manager Pro <b>2.2.73 or newer</b> on Windows, a microphone, and the free programs below.</p>
+<div class="tbl"><table><tr><th>What</th><th>What it does</th><th>Get it</th><th>Size</th></tr>
+<tr><td><b>Ollama</b></td><td>Runs the AI on your PC</td><td><a href="https://ollama.com/download/windows" target="_blank" rel="noopener">ollama.com</a></td><td>2.1 GB</td></tr>
+<tr><td><b>An AI model</b></td><td>Understands and answers</td><td><a href="https://ollama.com/library/qwen3.5" target="_blank" rel="noopener">qwen3.5 in Ollama's library</a></td><td>3.3 to 6.6 GB</td></tr>
+<tr><td><b>whisper.cpp</b></td><td>Turns your speech into text</td><td><a href="https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip" target="_blank" rel="noopener">whisper-bin-x64.zip</a></td><td>9 MB</td></tr>
+<tr><td><b>A speech model</b></td><td>Lets whisper.cpp understand English</td><td><a href="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.en.bin" target="_blank" rel="noopener">ggml-small.en.bin</a></td><td>488 MB</td></tr>
+<tr><td><b>Piper</b> (optional)</td><td>A more natural voice</td><td><a href="https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip" target="_blank" rel="noopener">piper_windows_amd64.zip</a></td><td>22 MB</td></tr>
+<tr><td><b>A Piper voice</b> (optional)</td><td>Who you hear</td><td><a href="https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/high/en_US-ryan-high.onnx" target="_blank" rel="noopener">en_US-ryan-high.onnx</a> and <a href="https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/high/en_US-ryan-high.onnx.json" target="_blank" rel="noopener">its .json file</a></td><td>121 MB</td></tr></table></div>
+<p>Everything runs on your own PC. Your voice isn't sent anywhere, and nothing here costs money.</p>
+<p class="note"><b>Your graphics card:</b> the AI shares it with the game. The 9b model uses about 6 GB of its memory. If your card has 8 GB or less, start with the smaller 4b model in step 2.</p>
+</article>
+<article id="ollama"><h3>1. Install Ollama</h3>
+<ol><li>Open <a href="https://ollama.com/download/windows" target="_blank" rel="noopener">Ollama's download page</a> and click <b>Download manually</b>.</li><li>Run <b>OllamaSetup.exe</b> and click <b>Install</b>.</li><li>Ollama starts by itself, and again each time you start Windows. Look for its llama icon by the clock.</li></ol>
+<figure><img src="dispatch-setup/ollama.webp" width="860" height="660" loading="lazy" alt="Ollama's download page with Download manually marked"><figcaption>Ollama's download page. Click the marked link.</figcaption></figure>
+</article>
+<article id="model"><h3>2. Get an AI model</h3>
+<ol><li>Press the <b>Windows key</b>, type <b>PowerShell</b> and press Enter.</li><li>Paste this line and press Enter:</li></ol>
+<pre>ollama pull qwen3.5:9b</pre>
+<p>With 8 GB of graphics memory or less, use the smaller one (3.3 GB) instead:</p>
+<pre>ollama pull qwen3.5:4b</pre>
+<p>It's ready when it says <b>success</b>. If Windows says it doesn't know <code>ollama</code>, close PowerShell and open it again.</p>
+</article>
+<article id="whisper"><h3>3. Get speech to text</h3>
+<ol><li>Make a new folder for your voice files, for example <code>C:\Voice Tools</code>.</li><li>Download <a href="https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip" target="_blank" rel="noopener">whisper-bin-x64.zip</a> (from <a href="https://github.com/ggml-org/whisper.cpp/releases/tag/b5907" target="_blank" rel="noopener">this page</a>).</li><li>Right-click the zip, choose <b>Extract All</b>, and extract it into <code>C:\Voice Tools</code>.</li><li>Download the speech model <a href="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.en.bin" target="_blank" rel="noopener">ggml-small.en.bin</a> and put it in <code>C:\Voice Tools</code> too. On a slower PC, use <a href="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin" target="_blank" rel="noopener">ggml-base.en.bin</a> (148 MB): it's quicker but mishears more.</li></ol>
+<figure><img src="dispatch-setup/whisper.webp" width="1160" height="700" loading="lazy" alt="The whisper.cpp files with whisper-bin-x64.zip marked"><figcaption>The whisper.cpp download page. Get the marked file, not the cuda or blas ones.</figcaption></figure>
+<figure><img src="dispatch-setup/speech-model.webp" width="1020" height="260" loading="lazy" alt="The speech models with ggml-small.en.bin marked"><figcaption>The speech models on Hugging Face. Click the small download arrow on the marked row.</figcaption></figure>
+</article>
+<article id="piper"><h3>4. Get a better voice (optional)</h3>
+<p>Skip this step to use the voice built into Windows. You can add Piper at any time.</p>
+<ol><li>Download <a href="https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip" target="_blank" rel="noopener">piper_windows_amd64.zip</a> (from <a href="https://github.com/rhasspy/piper/releases/tag/2023.11.14-2" target="_blank" rel="noopener">this page</a>) and extract it into <code>C:\Voice Tools</code>.</li><li>Download both files for a voice and put them in <code>C:\Voice Tools</code>: <a href="https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/high/en_US-ryan-high.onnx" target="_blank" rel="noopener">en_US-ryan-high.onnx</a> and <a href="https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/high/en_US-ryan-high.onnx.json" target="_blank" rel="noopener">en_US-ryan-high.onnx.json</a>.</li><li>Want someone else? <a href="https://rhasspy.github.io/piper-samples/" target="_blank" rel="noopener">Listen to the voices</a>, then get the one you like from <a href="https://huggingface.co/rhasspy/piper-voices/tree/main" target="_blank" rel="noopener">the full list</a>. Always take both files, and keep their names.</li></ol>
+<figure><img src="dispatch-setup/piper.webp" width="1160" height="640" loading="lazy" alt="The Piper files with piper_windows_amd64.zip marked"><figcaption>The Piper download page. Get the marked file.</figcaption></figure>
+<figure><img src="dispatch-setup/piper-voice.webp" width="1040" height="500" loading="lazy" alt="The Ryan voice with its two files marked"><figcaption>Each voice has two files. You need both.</figcaption></figure>
+<p>If you use OperatorLM and already have Piper in it, Fleet Manager Pro finds those voices by itself.</p>
+</article>
+<article id="folder"><h3>5. Check your folder</h3>
+<p>Your folder should now look like this. Folders inside folders are fine.</p>
+<pre>C:\Voice Tools
+ |-- ggml-small.en.bin                 the speech model
+ |-- whisper-bin-x64
+ |    |-- Release
+ |         |-- whisper-server.exe      speech to text
+ |-- piper_windows_amd64               optional
+ |    |-- piper
+ |         |-- piper.exe               the voice program
+ |-- en_US-ryan-high.onnx              optional: the voice
+ |-- en_US-ryan-high.onnx.json         optional: goes with it</pre>
+</article>
+<article id="settings"><h3>6. Set it up in Fleet Manager Pro</h3>
+<ol><li>On the PC you play on, open Fleet Manager Pro and go to <b>Driving &gt; Talk to Dispatch</b>.</li></ol>
+<figure><img src="dispatch-setup/menu.webp" width="1600" height="498" loading="lazy" alt="Fleet Manager Pro's menu with Talk to Dispatch marked"><figcaption>Talk to Dispatch is in the Driving menu.</figcaption></figure>
+<ol start="2"><li>In <b>Voice tools folder</b>, type <code>C:\Voice Tools</code>.</li><li>Choose your <b>Microphone</b>.</li><li>Press <b>Save</b>. The page should now say it found whisper-server.exe and its speech model.</li><li>Choose the <b>Model</b> you got in step 2, and a <b>Voice</b>. Press <b>Hear the voice</b> to listen to it.</li></ol>
+<figure><img src="dispatch-setup/settings.webp" width="651" height="636" loading="lazy" alt="The settings with the voice tools folder and the buttons marked"><figcaption>The settings. Leave the port alone: it's filled in for you.</figcaption></figure>
+</article>
+<article id="button"><h3>7. Pick your talk button</h3>
+<ol><li>Press <b>Pick a button</b>.</li><li>Within 10 seconds, press a button on your wheel or a key on your keyboard. Pick one the game doesn't use.</li><li>Press <b>Turn on</b> in the settings. The label at the top should change to <b>ready</b>.</li></ol>
+<figure><img src="dispatch-setup/pick.webp" width="651" height="636" loading="lazy" alt="The Now box with Pick a button marked"><figcaption>Press the marked button, then the wheel button you want.</figcaption></figure>
+<h4>Using a USB CB mic</h4><p>If Windows lists your CB mic as a microphone and its talk switch acts as a key, you can use it for both:</p>
+<ol><li>In step 6, choose the CB mic as your <b>Microphone</b> and press <b>Save</b>.</li><li>Press <b>Pick a button</b>, then squeeze the mic's talk switch. The page shows its key, for example F2.</li><li>In the game, open <b>Options &gt; Keys &amp; Buttons</b> and make sure nothing else uses that key. F2 turns the side mirrors on and off unless you change it.</li></ol>
+</article>
+<article id="ask"><h3>8. Ask your first question</h3>
+<ol><li>Start the game and drive.</li><li><b>Hold</b> your button. You hear a high beep.</li><li>Ask your question, for example <i>"Do I have enough fuel to get there?"</i></li><li><b>Let go</b>. You hear a low beep, then the answer a moment later.</li></ol>
+<figure><img src="dispatch-setup/working.webp" width="651" height="636" loading="lazy" alt="The Now box showing a question and its answer"><figcaption>The page shows what it heard and what it answered.</figcaption></figure>
+<h4>Things to ask</h4><ul><li>Will I make the deadline?</li><li>How many hours can I still drive?</li><li>When is my break due?</li><li>How far can I go on this fuel?</li><li>What am I hauling, and how heavy is it?</li><li>What does this load pay?</li><li>How damaged is my truck?</li></ul>
+<p>Ask in English. It only answers questions about your truck and load, and it can't change anything in your company. To interrupt it, press the button again.</p>
+</article>
+<article id="help"><h3>If something doesn't work</h3>
+<div class="tbl"><table><tr><th>What you see or hear</th><th>What to do</th></tr>
+<tr><td>Ollama isn't answering on this PC</td><td>Start <b>Ollama</b> from the Start menu, then reload the page. If another program uses port 11434, one of the two has to move to a different port. Set the same port on this page.</td></tr>
+<tr><td>The AI model isn't installed in Ollama</td><td>Do step 2, then choose that model in the settings and press <b>Save</b>.</td></tr>
+<tr><td>This folder needs whisper-server.exe and a ggml speech model</td><td>Check the folder name, and that you extracted the zip instead of only opening it. See step 5.</td></tr>
+<tr><td>The speech-to-text program didn't start</td><td>Install Microsoft's free <a href="https://aka.ms/vs/17/release/vc_redist.x64.exe" target="_blank" rel="noopener">Visual C++ files</a> and try again.</td></tr>
+<tr><td>I didn't hear anything</td><td>Choose the right microphone. In Windows, open <b>Settings &gt; Privacy &amp; security &gt; Microphone</b> and let desktop apps use it.</td></tr>
+<tr><td>Is the game running?</td><td>Start driving first. Live Cockpit in Fleet Manager Pro should show your speed.</td></tr>
+<tr><td>It mishears you</td><td>Wait for the beep before you speak, and move the microphone closer.</td></tr>
+<tr><td>The game slows down</td><td>Use the smaller <code>qwen3.5:4b</code> model.</td></tr>
+<tr><td>It opens with "Open this page on the PC you play on"</td><td>Only the PC with the game can use its microphone. Open Fleet Manager Pro there, not on a tablet or another PC.</td></tr></table></div>
+<p>Still stuck? <a href="https://discord.gg/uZF8HbfyUD" target="_blank" rel="noopener">Ask on our Discord</a> and say what you asked and what it answered.</p>
+</article>
+</main></div>
+<footer><p class="site-links"><a href="http://fleetmanager.servehttp.com:8080/index.html">Home</a> <a href="http://fleetmanager.servehttp.com:8080/features.html">Features guide</a> <a href="http://fleetmanager.servehttp.com:8080/install.html">Installation guide</a> <b aria-current="page">Setting up Dispatch</b> <a href="http://fleetmanager.servehttp.com:8080/faq.html">FAQ &amp; troubleshooting</a> <a href="http://fleetmanager.servehttp.com:8080/whats-new.html">What's new</a> <a href="http://fleetmanager.servehttp.com:8080/downloads/">Downloads</a></p><p>Ollama, whisper.cpp, Piper and Hugging Face belong to their own makers and aren't part of Fleet Manager Pro.</p></footer>
+</body></html>

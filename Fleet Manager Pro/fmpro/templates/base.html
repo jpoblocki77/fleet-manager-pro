@@ -33,6 +33,7 @@
       ]),
       ('Driving', [
         ('/codriver', ep == 'pages.codriver', 'tablet', 'Co-driver Screen', true, ''),
+        ('/talk', ep.startswith('talk.'), 'chat', 'Talk to Dispatch', true, ''),
         ('/jobs', ep.startswith('pages.job'), 'jobs', 'Logbook', true, ''),
         ('/fuel', ep == 'fluids.page', 'fuel', 'Fuel &amp; AdBlue', true, ''),
         ('/sessions', ep.startswith('sessions.'), 'cal', 'Play Sessions', true, ''),

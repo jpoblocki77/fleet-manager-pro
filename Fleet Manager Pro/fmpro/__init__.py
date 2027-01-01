@@ -266,6 +266,8 @@ def create_app(data_dir=None, start_telemetry=True, check_licence=True):
     app.jinja_env.globals.update(careers=careers)
     app.register_blueprint(driver_views.bp)
     app.register_blueprint(maint_views.bp)
+    from . import talk_views             # ask out loud while driving, on this PC
+    app.register_blueprint(talk_views.bp)
     roles.install(app)
     pwa.install()                       # notifications go to members' phones too
     auth.install(app)
