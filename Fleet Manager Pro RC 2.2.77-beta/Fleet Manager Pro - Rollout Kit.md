@@ -1,6 +1,6 @@
 # Fleet Manager Pro — Rollout Kit
 
-_Current version: 2.2.67 (latest on GitHub)._
+_Current version: 2.2.77 (latest on GitHub)._
 
 Copy any section below into Discord, Reddit, TruckersMP forums, a YouTube description or an email.
 
@@ -106,18 +106,23 @@ It's free: no licence key, no subscription, no premium tier.
 - Automatic parts reorder
 - Hire and fire notifications for the Owner and Managers
 
-### What's new in 2.2.67
+### What's new in 2.2.77
 
-- World Events: hurricanes, earthquakes, tornadoes, wildfires, port strikes and more hit parts of the map, with a warning first. They change load pay, diesel and Cargo Market prices. Relief loads pay a bonus each, and you pick what your crew does
-- Big Projects: bid on bridges, wind farms, stadiums and more. A review shows your costs and what to bid. Win, and the loads post themselves in Dispatch. Crew drivers can haul for a project too
-- Terminal upgrades: build a fuel island, driver lounge, truck wash, sales office and security gate at your terminals, in three levels each
-- All three are off until the Owner turns them on in Settings > Recruitment
-- Linked with another company by join code? Share Dispatch loads, haul a Big Project together, get the same World Events, trade Cargo Market stock and chat
-- Shared between those companies too: trailer work orders, registrations, inspections, overweight permits, wear and repair history, and time off. Every PC needs this version. Turn parts off in Settings > Compliance
-- Linked your game save? Your company balance may now be lower than you're used to. The next save used to hand many costs back, such as terminal rent, repair shop wages, training and bonuses. Now they stay paid. Costs from before this update aren't charged again
-- Drivers with their own linked save now keep their per diem, bonuses, profit share, paid time off and expense claims
-- Changed: a pre-trip now lasts 24 real hours, not game hours. Post-trips and the 15 minute grace period run on real time too
-- The guides and the FAQ on the website cover all of this
+- Talk to Dispatch: hold a button, ask about your truck, load, money or a city out loud, and hear the answer. It also speaks up about crashes, tickets and low fuel. It's off until you set it up with Driving > Talk to Dispatch > Configure Dispatch. It runs free on your own PC, in English, with 5 to 11 GB to download
+- Pick who answers: a dispatcher, Joe (he swears a lot), Jackson, or a personality you write yourself
+- New Dashboard: key numbers first, and one "Needs your attention" list
+- Joined a company with a code? Keep working while its PC is off. Your loads and requests are sent when it's back, and you can read a copy of your pages. Both sides need this version, and sign in once more after updating
+- Research your rivals: a report on their money, strengths, weaknesses and threat, for $1,500
+- Add parking slots to a terminal for $1,000 each, up to 50 in all
+- Invoices paid late earn you $15 for every full day
+- Bigger pre-trip and post-trip reports. Engine, transmission or trailer wear over 10% is now a defect, and a signed defect holds the truck until it's repaired
+- Company & City Finder shows what kind of place each company is, map mods too
+- Best Next Load and Best Short Loads show cargo weight and alert you to a great short load
+- Driver Records lists training, safety courses and night school, and warns before a certificate runs out
+- The logbook updates by itself every 15 seconds, and tablets keep their screen on
+- With ATS only or ETS2 only picked, no more world event messages about the other game
+- Fixed: hard to read red buttons in light mode, and Dashboard words that stayed in English
+- Prices can be changed in Settings
 
 ### How to get it
 1. Go to **https://github.com/jpoblocki77/fleet-manager-pro/releases/latest**
