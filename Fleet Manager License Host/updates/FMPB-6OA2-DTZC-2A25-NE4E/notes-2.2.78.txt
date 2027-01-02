@@ -1,0 +1,7 @@
+- Sign in with your username or the name the app shows for you. Capitals and spaces don't matter. It works when you reset a password too. If two members show the same name, each has to use their username
+
+- Fixed: some distances were far too long. One odd job offer in your save could nearly double a route, such as Denver to Salt Lake City. Crew driving times use these distances too
+
+- Fixed: relief loads for a World Event that starts by itself now use the road distances from your save
+
+- Please tell us if a distance still looks wrong: which two cities, and what the game says
