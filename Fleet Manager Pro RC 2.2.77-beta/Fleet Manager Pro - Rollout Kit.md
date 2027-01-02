@@ -33,6 +33,7 @@ It's free: no licence key, no subscription, no premium tier.
 - Live Cockpit with gauges, current job, fuel, damage and inputs, four times a second
 - Full telemetry: every value from the game's plugin, for ATS and ETS2
 - Co-driver Screen for a tablet or phone beside the wheel, with spoken speed limits and fuel warnings
+- Talk to Dispatch: hold a button, ask out loud and hear the answer. It knows your load, fuel, hours and company, runs free on your own PC with Ollama, and lets you pick or write its personality
 - Stream overlay for OBS, plus chat commands (!load, !route, !eta, !truck) for Twitch and YouTube
 - Fleet Map with real geography, learned roads, delivered cities and live drivers
 
