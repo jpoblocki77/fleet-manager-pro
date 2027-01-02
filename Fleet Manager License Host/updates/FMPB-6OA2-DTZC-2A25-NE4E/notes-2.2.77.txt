@@ -1,0 +1,3 @@
+- Fixed: on Talk to Dispatch, Joe could call himself Jackson if you had edited his text. Now the name you pick under Who answers is always the name they use
+
+- To get the first version of Joe or Jackson back, open him under Personalities and press Back to the original. Copy your own text first if you want to keep it
