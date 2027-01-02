@@ -22,7 +22,7 @@ from flask import Blueprint, abort, flash, make_response, redirect, render_templ
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import db
-from .auth import PASSWORD_RULE, _throttled, login_required, start_session, user, valid_password
+from .auth import PASSWORD_RULE, _throttled, by_name, login_required, start_session, tries_key, user, valid_password
 
 log = logging.getLogger("fmpro.recovery")
 bp = Blueprint("recovery", __name__)
@@ -114,7 +114,7 @@ def forgot():
     error, name = None, (request.form.get("username") or request.args.get("username") or "").strip()[:64]
     if request.method == "POST":
         code, pw, pw2 = request.form.get("code", ""), request.form.get("password", ""), request.form.get("password2", "")
-        ip, key = request.remote_addr or "?", "reset:" + name.lower()
+        ip, key = request.remote_addr or "?", "reset:" + tries_key(name)
         if _throttled(ip, key):
             error = "Too many wrong codes from this PC. Try again in a few minutes."
         elif pw != pw2:
@@ -123,7 +123,7 @@ def forgot():
             error = PASSWORD_RULE
         else:
             if name:
-                u = db.one("SELECT * FROM users WHERE username=? AND status!='removed'", (name,))
+                u = by_name(name)
                 row = _match(u["id"], code) if u else None
             else:                                        # forgot the username too: the code says whose it is
                 u, row = _find(code)
@@ -141,7 +141,7 @@ def forgot():
                 db.update("users", u["id"], password_hash=generate_password_hash(pw), last_seen=now)
                 db.ex("UPDATE reset_codes SET used_at=? WHERE id=?", (now, row["id"]))
                 db.ex("DELETE FROM reset_codes WHERE user_id=? AND kind IN ('manager', 'local') AND used_at IS NULL", (u["id"],))
-                db.ex("DELETE FROM login_failures WHERE ip=? AND username IN (?, ?)", (ip, key, name.lower()))
+                db.ex("DELETE FROM login_failures WHERE ip=? AND username IN (?, ?)", (ip, key, u["username"].lower()))
                 if row["kind"] == "local":
                     _drop_file()
                 how = KIND_TEXT[row["kind"]]
@@ -188,11 +188,11 @@ def forgot_local():
     if not _local():
         abort(403)
     name = (request.form.get("username") or "").strip()[:64]
-    ip, key = request.remote_addr or "?", "reset:" + name.lower()
+    ip, key = request.remote_addr or "?", "reset:" + tries_key(name)
     if _throttled(ip, key):
         flash("Too many tries from this PC. Try again in a few minutes.", "error")
         return redirect(url_for("recovery.forgot", username=name))
-    u = db.one("SELECT * FROM users WHERE username=? AND status!='removed'", (name,)) if name else None
+    u = by_name(name)
     if u:
         code = issue(u["id"], "local")
         until = time.strftime("%H:%M", time.localtime(time.time() + LOCAL_FOR))

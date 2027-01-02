@@ -45,7 +45,7 @@ import math
 import os
 import time
 
-from flask import Blueprint, current_app, flash, g, redirect, render_template, request
+from flask import Blueprint, current_app, flash, g, has_app_context, redirect, render_template, request
 
 from . import RES, companyrep, db, savegame
 from .auth import login_required, user
@@ -961,7 +961,8 @@ def save_pairs(game):
     link = next((l for l in savemoney.links() if l["game"] == game and l["account"] == "company"), None)
     s = savemoney.newest_save(link["profile"]) if link else None
     if not s:
-        profs = savegame.list_profiles(game, current_app.config.get("SAVE_DIRS"))
+        app = current_app if has_app_context() else _APP[-1] if _APP else None      # a world event starts outside any request
+        profs = savegame.list_profiles(game, app.config.get("SAVE_DIRS")) if app else []
         s = savemoney.newest_save(profs[0]["dir"]) if profs else None
     if not s:
         return {}

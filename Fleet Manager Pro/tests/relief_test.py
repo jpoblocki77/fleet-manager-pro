@@ -197,6 +197,31 @@ def main():
         go()
         check(one(cold)["done"] == 1 and relief.of(cold)["who"] == [("Pat Crew", 1)], "a load a crew driver brought counts too")
 
+        print("Distances from the save, outside a page (an event starts from the telemetry loop)")
+        from flask import has_app_context
+        from fmpro import distance, nextload, savegame
+        km, asked = {("a", "b"): 123}, []
+        swap = {(savegame, "list_profiles"): lambda g, dirs=None: asked.append((g, dirs)) or [{"dir": "P"}],
+                (savemoney, "newest_save"): lambda _d: {"path": "S", "mtime": 1}, (nextload, "offers_from_save"): lambda _p: [1],
+                (nextload, "_pairs"): lambda _g, _o, ids=False: km}
+        real = {k: getattr(*k) for k in swap}
+        kept, app.config["SAVE_DIRS"] = app.config.get("SAVE_DIRS"), {"ats": ["mine"]}
+        try:
+            for k, f in swap.items():
+                setattr(*k, f)
+            nextload._pair_cache.clear()
+            check(not has_app_context() and distance.Table("ats").save == km and asked[-1] == ("ats", {"ats": ["mine"]}), "the save's road distances are found there too, in the app's own save folders")
+        finally:
+            for k, f in real.items():
+                setattr(*k, f)
+            app.config["SAVE_DIRS"] = kept
+            nextload._pair_cache.clear()
+        t = distance.Table("ats")
+        t.xy, t.per, t.links, t.ways = {"a": (0, 0), "b": (700, 0)}, 1.0, {"a": {"x": 4300.0}, "x": {"a": 4300.0, "b": 2800.0}, "b": {"x": 2800.0}}, {}
+        check(t.estimate("a", "b") == (700.0, "map"), "one odd job offer doesn't double a route")
+        t.links["a"]["y"], t.links["y"], t.links["b"]["y"], t.ways = 2000.0, {"a": 2000.0, "b": 1100.0}, 1100.0, {}
+        check(t.estimate("a", "b") == (900.0, "map"), "two that agree do lengthen it")
+
         print("Euro Truck Simulator 2")
         db.insert("trucks", brand="Volvo", model="FH", plate="E2", game="ets2", created_at=now)
         e2 = event("flood", ["Poland", "Germany"], game="ets2", strength=1)

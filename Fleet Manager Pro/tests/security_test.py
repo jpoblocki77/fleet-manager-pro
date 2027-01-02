@@ -155,6 +155,32 @@ def main():
             slowest = max(slowest, time.perf_counter() - t0)
     check(slowest < 0.1, f"translating long text built to look like a sentence stays fast ({slowest * 1000:.1f} ms)")
 
+    print("Signing in with the name the app shows")
+    who = db.one("SELECT * FROM users WHERE username='drv'")
+    db.ex("DELETE FROM login_failures")
+    db.update("users", who["id"], display_name="Minister Of Wolves")
+
+    def signs_in(name, pw="driverpw1"):
+        p = Browser(app)
+        p.get("/login")
+        r_ = p.post("/login", {"username": name, "password": pw})
+        return r_.status_code == 302 and "/login" not in r_.headers["Location"]
+    check(all(signs_in(n) for n in ("drv", "DRV", "Minister Of Wolves", "ministerofwolves", " minister  of wolves ")), "a member gets in with their username or the name the app shows, capitals and spaces aside")
+    check(not signs_in("Minister Of Wolves", "wrong") and not signs_in("Minister") and not signs_in("") and not signs_in("   "), "but not with a wrong password, half a name or none")
+    other = db.val("SELECT id FROM users WHERE username='mgr'")
+    shown = db.val("SELECT display_name FROM users WHERE id=?", (other,))
+    db.update("users", other, display_name="Minister of Wolves")
+    check(not signs_in("Minister Of Wolves") and signs_in("drv") and signs_in("mgr", "managerpw1"), "a name two members share fits neither of them; their usernames still work")
+    db.update("users", other, display_name="drv")
+    check(signs_in("drv") and not signs_in("drv", "managerpw1"), "nobody can take over a username by showing it as their name")
+    db.update("users", other, display_name=shown)
+    db.ex("DELETE FROM login_failures")
+    for n in ("drv", "Minister Of Wolves", "MINISTEROFWOLVES", "minister of  wolves", "Drv"):
+        signs_in(n, "wrong")
+    check(not signs_in("M inister Of Wolves"), "typing the name another way gives no extra tries")
+    db.ex("DELETE FROM login_failures")
+    db.update("users", who["id"], display_name=who["display_name"])
+
     print("Role checks (driver must not reach manager functions)")
     drv.get("/bank")                 # opens the bank accounts (once)
     before = db.val("SELECT COUNT(*) FROM ledger"), db.val("SELECT COUNT(*) FROM users")

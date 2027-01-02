@@ -4,7 +4,8 @@ Best source first:
   game  the game's own road distance, from the job offers in the newest save
   past  what the game said for a load the company has already taken on that route
   map   an estimate: the straight line between the two map positions x a typical detour. In ATS it's kept within what the
-        known distances allow: no longer than a way round that is known to exist, and not too short to fit the others.
+        known distances allow: no longer than a way round that is known to exist, and not too short to fit at least two of them: one odd
+        job offer can't make a route twice as long.
         (ETS2's ferries aren't counted as distance, so there the known distances don't add up that way.)
 
 The map only has some of the cities. The rest are located from their road distances to the ones it has (place).
@@ -222,15 +223,16 @@ class Table:
         return self.estimate(a, b)
 
     def estimate(self, a, b):
-        most, least = math.inf, 0.0
+        most, least, agreed = math.inf, 0.0, 0.0
         if self.game == "ats":
             from_a, from_b = self.around(a), self.around(b)
             most = from_a.get(b, math.inf)                            # a way that is known to exist
-            least = min(most, max([km - from_b.get(c, math.inf) for c, km in self.links.get(a, {}).items()]
-                                  + [km - from_a.get(c, math.inf) for c, km in self.links.get(b, {}).items()] + [0.0]))
+            floors = sorted([km - from_b.get(c, math.inf) for c, km in self.links.get(a, {}).items()]
+                            + [km - from_a.get(c, math.inf) for c, km in self.links.get(b, {}).items()] + [0.0, 0.0])
+            least, agreed = min(most, floors[-1]), min(most, floors[-2])      # agreed: a second distance says so too
         if a in self.xy and b in self.xy:
             km = math.dist(self.xy[a], self.xy[b]) * self.per
-            return max(1.0, min(max(km, least), most)), "map"
+            return max(1.0, min(max(km, agreed), most)), "map"
         if 0 < least <= most <= least * CLOSE:
             return (least + most) / 2, "map"
         return None, None

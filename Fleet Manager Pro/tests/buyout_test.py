@@ -28,6 +28,7 @@ def open_company(folder):
     db.close_all()
     app = create_app(folder, start_telemetry=False, check_licence=False)
     app.testing = True
+    app.config["SAVE_DIRS"] = [os.path.join(folder, "no saves")]           # never the real game saves of the PC the tests run on
     return app
 
 

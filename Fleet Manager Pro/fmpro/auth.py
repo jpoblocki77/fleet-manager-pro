@@ -345,6 +345,24 @@ def valid_password(pw, username=""):
 LOCK_AFTER, LOCK_SECONDS, PER_PC_LIMIT = 5, 300, 20
 
 
+def by_name(name):
+    """The member who signs in as `name`: their username, else the name the app shows for them, since that's the one people
+    remember. Capitals and spaces don't matter there. A name that fits two members fits nobody."""
+    u = db.one("SELECT * FROM users WHERE username=? AND status!='removed'", (name,))
+    want = "".join(name.split()).casefold()
+    if u or not want:
+        return u
+    fits = [m for m in db.q("SELECT * FROM users WHERE status!='removed'")
+            if want in ("".join((m[k] or "").split()).casefold() for k in ("username", "display_name"))]
+    return fits[0] if len(fits) == 1 else None
+
+
+def tries_key(name):
+    """What wrong passwords for `name` are counted under: however a member's name is typed, it's the same tries."""
+    u = by_name(name)
+    return (u["username"] if u else name).lower()[:64]
+
+
 def _throttled(ip, name):
     """Wrong passwords are counted per PC (IP address), never per account - so nobody can lock another
     person's account by guessing at it, while a guesser still gets 5 tries per name and 20 overall."""
@@ -462,8 +480,8 @@ def login():
     error = None
     if request.method == "POST":
         name, pw = request.form.get("username", "").strip(), request.form.get("password", "")
-        u = db.one("SELECT * FROM users WHERE username=? AND status!='removed'", (name,))
-        ip, key = request.remote_addr or "?", name.lower()[:64]
+        u = by_name(name)
+        ip, key = request.remote_addr or "?", tries_key(name)
         if _throttled(ip, key):
             log.warning("login throttled for '%s' from ip=%s (too many failures)", name, ip)
             error = "Too many wrong passwords from this PC. Try again in a few minutes."
