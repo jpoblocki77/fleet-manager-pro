@@ -1,6 +1,6 @@
 # Fleet Manager Pro — Beta Rollout Kit
 
-_Current version: 2.2.77 (latest on GitHub)._
+_Current version: 2.2.77 (latest on GitHub). Beta 2.2.78 is out to testers._
 
 Copy any section below into Discord, Reddit, TruckersMP forums, a YouTube description or an email.
 
@@ -105,6 +105,15 @@ It's free: no licence key, no subscription, no premium tier.
 - Emissions tracking with a green bonus
 - Automatic parts reorder
 - Hire and fire notifications for the Owner and Managers
+
+### New in the beta (2.2.78)
+
+- Sign in with your username or the name the app shows for you. Capitals and spaces don't matter. It works when you reset a password too. If two members show the same name, each has to use their username
+- Fixed: some distances were far too long. One odd job offer in your save could nearly double a route, such as Denver to Salt Lake City. Crew driving times use these distances too
+- Fixed: relief loads for a World Event that starts by itself now use the road distances from your save
+- Please tell us if a distance still looks wrong: which two cities, and what the game says
+
+These come to everyone in the next public release.
 
 ### What's new in 2.2.77
 
