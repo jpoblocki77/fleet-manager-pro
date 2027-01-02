@@ -789,7 +789,8 @@ class NoAnswer(Exception):
 def ask_ai(question, c, text, driver, company, before=(), warm=None):
     """The answer from Ollama on this PC. `before` is the conversation so far, as (question, answer) pairs."""
     own = people().get(c.get("persona"))
-    who = (f"Your name is {own['name']}. " if own else "") + who_is(c.get("persona")).replace("{company}", company)
+    name = own["name"] if own else NAMES[c["persona"]] if c.get("persona") in LIVELY and who_is(c["persona"]) != PERSONAS[c["persona"]] else ""        # its words were changed: the name picked on the page still counts
+    who = (f"Your name is {name}. Whatever name the text below uses for you, you are {name} and never call yourself anything else.\n\n" if name else "") + who_is(c.get("persona")).replace("{company}", company)
     long, wordy = bool(REPORT.search(question)), c.get("speak") == "verbose"
     past = [m for q, a in before for m in ({"role": "user", "content": q}, {"role": "assistant", "content": a})]
     url = f"http://127.0.0.1:{int(c['port'])}/api/chat"

@@ -506,6 +506,24 @@ sysmsg = ASKED[-1]["messages"][0]["content"]
 check("polite as a priest" in sysmsg and "{or else}" in sysmsg and "{company}" not in sysmsg and "foul-mouthed" not in sysmsg and "Never guess or invent a number" in sysmsg, "it talks that way, and the rules stay")
 html = c.get("/talk?who=joe").get_data(as_text=True)
 check("polite as a priest" in html and "Back to the original" in html and "polite as a priest" not in c.get("/talk?who=jackson").get_data(as_text=True), "the page shows it, with a way back")
+with app.app_context():
+    talk.rewrite("joe", "# Jackson\nYou are Jackson, a 30-year veteran.")
+    told = []
+    _post = talk._post
+
+    def _hear(_url, data, **_k):
+        told.append(json.loads(data)["messages"][0]["content"])
+        raise OSError("not now")
+    talk._post = _hear
+    try:
+        for who in ("joe", "jackson"):
+            try:
+                talk.ask_ai("Who are you?", dict(talk.DEFAULTS, persona=who), "x", "Sam", "Test")
+            except talk.NoAnswer:             # only what it was told counts
+                pass
+    finally:
+        talk._post = _post
+    check(len(told) == 2 and "you are Joe and never call yourself anything else" in told[0] and "never call yourself" not in told[1], "Joe stays Joe when his words say Jackson; an unchanged one is told nothing more")
 post("/talk", {"action": "rewrite", "who": "joe", "text": "x" * 9000})
 with app.app_context():
     check(len(talk.who_is("joe")) == talk.WHO_MAX, "not longer than the AI can hold")

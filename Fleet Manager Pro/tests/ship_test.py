@@ -75,8 +75,22 @@ git(MAIN, "add", "-A")
 git(MAIN, "commit", "-q", "-m", "start")
 git(MAIN, "push", "-q", "origin", "HEAD:main")
 git(TMP, "clone", "-q", GITHUB, DEV)
-for f in ("Ship Update.py", "release_notes.py", "rename_folder.py"):
+for f in ("Ship Update.py", "release_notes.py", "rename_folder.py", "rollout_kit.py"):
     shutil.copy(os.path.join(ROOT, f), DEV)
+KITS = ("Fleet Manager Pro - Beta Rollout Kit.md", "Fleet Manager Pro - Rollout Kit.md")
+for f in KITS:
+    put(os.path.dirname(DEV), f, "# Kit\n\n_Current version: 0.9._\n\nMy own words.\n\n### What's new in 0.9\n\n- Old\n\n### How to get it\nHere.\n")
+
+
+def kits(folder=None):
+    """What both rollout kits say: [the testers' one, the one for everyone]."""
+    out = []
+    for name in KITS:
+        with open(os.path.join(folder or os.path.dirname(DEV), name), encoding="utf-8") as kit:
+            out.append(kit.read())
+    return out
+
+
 MAKER = "Make Prompt Codex.py"
 shutil.copy(next(p for p in (os.path.join(os.path.dirname(ROOT), MAKER), *glob.glob(os.path.join(ROOT, "Fleet Manager Pro RC *", MAKER)))
                  if os.path.isfile(p)), os.path.dirname(DEV))
@@ -203,6 +217,7 @@ try:
     check(not releases and "1.0.1" not in on_github(LOG), "no GitHub release or Discord post, and the public What's new stays as it was")
     check(git(MAIN, "rev-parse", "HEAD") == tip(), "the main project folder has the notes too")
     check("The notes are on GitHub" in out, "and it says so")
+    check("[7] Rollout kits" in out and out.count("NOT updated: there are no notes of a public version") == 2 and "- Old" in kits()[0], "a rollout kit that can't be updated is left alone, and it says so")
     now = tip()
     out, code = go("--beta", "--notes-only", "--yes")
     check(code == 0 and tip() == now and not ran, "publishing the same notes again changes and builds nothing")
@@ -246,6 +261,9 @@ try:
           and f"Setup SHA-256: `{ship.sha256(ship.SETUP)}`" in r["body"], "with all the notes, however long, and the Setup's SHA-256")
     check([x["name"] for x in r["assets"]] == ["Fleet-Manager-Pro-Setup.exe", "Fleet-Manager-Pro-Windows.zip"], "and both downloads, named as the website links them")
     check("Discord post" in out and "are done" in out and git(MAIN, "rev-parse", "HEAD") == tip(), "it says what was published")
+    k = kits()
+    check(all("_Current version: 1.1.0 (latest on GitHub)._" in x and "### What's new in 1.1.0\n\n- New map: every city\n" in x and "My own words." in x
+              and "### How to get it\nHere." in x and "- Old" not in x and "Speed" not in x for x in k), "both rollout kits get the version and its notes, and the rest of them stays")
     now = tip()
     out, code = go("--notes-only", "--yes")
     check(code == 0 and tip() == now and not ran and ("release", "create", "v1.1.0") not in calls and len(releases) == 1, "doing it again updates the same release")
@@ -344,6 +362,9 @@ try:
     check(ship.BUILD_OUTPUT == os.path.join(NEW, "Build Output"), "and what comes after uses the new name")
     files = git(MAIN, "ls-files", "-s")
     check(RC1 not in files and f"{RC2}/Notes.txt" in files and "160000" in files, "git follows the new name, the Development link too")
+    k = kits(NEW)
+    check("Beta 1.2.0 is out to testers._" in k[0] and "### New in the beta (1.2.0)\n\n- Name: new\n" in k[0] and "### What's new in 1.1" in k[0]
+          and "1.2.0" not in k[1] and "Name: new" not in k[1], "a beta goes into the testers' rollout kit, not into the one for everyone")
     check("later" in codex(NEW) and CODEX not in files, "the codex moves along with the newest prompts, and isn't put into git")
     check(git(MAIN, "show", f"HEAD:{RC2}/Notes.txt") == "one" and "Notes.txt" in git(MAIN, "diff", "--name-only"), "a change that wasn't committed stays that way")
     check("key.txt" not in git(MAIN, "status", "--short", "-uall") + files, "and the private folder stays out of git")
