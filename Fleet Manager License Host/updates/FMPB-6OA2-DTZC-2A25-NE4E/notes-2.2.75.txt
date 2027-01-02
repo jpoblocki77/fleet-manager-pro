@@ -1,0 +1,17 @@
+- New Configure Dispatch button on the Talk to Dispatch page. Pick a voice and an AI model, and it downloads and sets up everything else for you, about 5 to 11 GB the first time
+
+- The choice is yours: seven voices or the Windows voice, and four AI models. The page marks the model that suits your graphics card
+
+- It speaks up by itself about crashes, tickets, deliveries, low fuel, running late and running out of hours. Choose "About everything" to hear about new cities, fill-ups, repair bills and inspections too, or "Never" to keep it quiet
+
+- Meet Joe, a foul-mouthed trucker who rides along. Pick him under Who answers. He swears in nearly every answer, so think twice before using him on a stream
+
+- You can talk things over now. It remembers your last 6 questions: "Can we afford a new truck?", then "What about a used one?" Say "new subject" to start over
+
+- Ask about cities: "What's this town known for?" or "Give me a city report on Amarillo." The facts come from Wikipedia. Only the city's name is sent, and you can turn it off
+
+- It knows the tickets and crashes of your trip
+
+- The setup guide shows the easy way with a picture
+
+- Please tell us how Configure Dispatch went on your PC, above all if you never had Ollama before. Say where it stopped and what message it showed
