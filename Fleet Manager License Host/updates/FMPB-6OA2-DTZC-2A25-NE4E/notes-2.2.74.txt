@@ -1,0 +1,19 @@
+- Talk to Dispatch now answers questions about your company, not only your truck. It works even when the game isn't running
+
+- Money: "How much money do we have?", "Did we make a profit last month?", "When is payday?"
+
+- Buying: "Can we afford a $200,000 truck?" It counts the next 30 days of bills first
+
+- Bills: "What bills are due this week?", "Do we have any overdue bills?"
+
+- Trucks: "When does my truck need service?", "Which trucks need a repair?"
+
+- Loads, people and papers: your last load, loads waiting for approval, who's off today, your hours, CDL and medical card
+
+- Say "my" for your own money and "we" for the company's. Company money is told only to drivers whose role may see it, and nobody hears another member's bank account
+
+- Amounts are read out more naturally, like "1.57 million dollars"
+
+- Not set up yet? Open Talk to Dispatch in the Driving menu and press Setting up Dispatch for the guide with pictures and download links
+
+- Please tell us what you asked and what it said when it gets something wrong
