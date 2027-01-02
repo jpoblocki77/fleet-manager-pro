@@ -98,6 +98,51 @@ for bad, words in ((dict(cf, model="gone"), "isn't installed"), (dict(cf, port="
     except talk.NoAnswer as e:
         check(words in str(e), f"says why: {e}")
 
+print("Company questions")
+from fmpro import economy, talkfacts  # noqa: E402
+
+check(talkfacts.pick("Do I have enough fuel to get there?") == [] and talkfacts.pick("How fast am I going?") == [], "a question about the truck alone needs no company records")
+check(talkfacts.pick("How much money do we have?") == ["money"] and "service" in talkfacts.pick("When does my truck need service?"), "the sections come from the question")
+check(talkfacts.pick("Is anything up?") == list(talkfacts.WORDS), "when it can't be told, everything is handed over")
+check([talkfacts.price(x) for x in ("a $200,000 truck", "1.5 million dollars", "a 50 thousand dollar car", "90 grand", "20 thousand pounds of steel", "Interstate 40")] == [200000, 1.5e6, 50000, 90000, None, None], "prices are read, weights and roads aren't")
+check(talkfacts.whose("How much money do I have?") == (True, False) and talkfacts.whose("Can we afford it?") == (False, True) and talkfacts.whose("What bills are due?") == (True, True), "my money and the company's are told apart")
+with app.app_context():
+    now = time.time()
+    db.insert("users", username="tina", display_name="Tina Teller", password_hash="x", role="driver", status="active", created_at=now)
+    tina = db.val("SELECT id FROM users WHERE username='tina'")
+    economy.post("bonus", 7777, "x", account="driver", user_id=tina)
+    bal = economy.balance()
+    economy.post("freight", 2e6 - bal + 345, "x")
+    a = talkfacts.about("How much money do we have?", boss, V, now)
+    check("Company bank account: $2 million" in a and "driver's OWN" not in a, "the company's balance")
+    check("YES, affordable" in talkfacts.about("Can we afford a $200,000 truck?", boss, V, now) and "NO, $" in talkfacts.about("Can we afford a 3 million dollar site?", boss, V, now), "a price is checked for the AI")
+    a = talkfacts.about("How much money do I have?", tina, {}, now)
+    check("$7,777" in a and "Company bank" not in a, "a driver hears their own balance")
+    a = talkfacts.about("How much money does the company have? And what bills are due?", tina, {}, now)
+    check("isn't allowed" in a and "$2" not in a and "Company bank" not in a, "but not the company's money or bills")
+    check("7,777" not in talkfacts.about("How much money does Tina have?", boss, V, now), "nobody hears another member's balance")
+    a = talkfacts.about("Any new applications or loads to approve?", tina, {}, now)
+    check("application" not in a and "approved" not in a, "or what only managers decide")
+    tid = db.insert("trucks", brand="Kenworth", model="T680", plate="TK 1", game_truck_id="kw", status="active", odometer=60000, last_service_odo=1000, service_interval_km=50000, wear_wheels=0.3, assigned_user_id=boss, created_at=now, game="ats")
+    db.insert("trucks", brand="Volvo", model="VNL", plate="TK 2", game_truck_id="vo", status="active", odometer=10, last_service_odo=0, service_interval_km=50000, wear_wheels=0.28, created_at=now, game="ats")
+    a = talkfacts.about("When does my truck need service?", boss, dict(V, truck_id="kw", license_plate="TK 1"), now)
+    check("truck the driver is in, Kenworth T680" in a and "service OVERDUE by" in a and "mi;" in a and "Volvo" not in a, "the truck they're in, and no other")
+    a = talkfacts.about("Which trucks need a repair?", boss, {}, now)
+    check("drove last, Kenworth" in a and "Volvo VNL (TK 2)" in a and "repair NOW" in a, "the rest of the fleet when it's asked about")
+    a = talkfacts.about("How many loads did I deliver and what bills are due, am I in trouble with my license, who is in the crew?", boss, {}, now)
+    check(all(x in a for x in ("LOADS", "BILLS", "HOURS", "PEOPLE", "Tina Teller")), "several sections at once")
+    full = talkfacts.about("zzz", boss, V, now)
+    check(all(x in full for x in talkfacts.TITLES.values()) and len(full) < 14000, f"every section is there and fits the AI's memory ({len(full)})")
+    was, talkfacts.MAKERS["money"] = talkfacts.MAKERS["money"], lambda c: 1 / 0
+    check("BILLS" in talkfacts.about("Can we afford our bills?", boss, V, now), "one section that fails doesn't cost the answer")
+    talkfacts.MAKERS["money"] = was
+ears.hear = lambda pcm, hint="": "How much money do we have?"
+HUB.live.clear()
+talk.answer(app, cf, ears, LOUD)
+sysmsg = ASKED[-1]["messages"][0]["content"]
+check("the game isn't running" in sysmsg and "$2 million" in sysmsg and ASKED[-1]["options"]["num_ctx"] == talk.CTX, "company questions are answered without the game")
+check(talk.for_voice("bills of $428, a $200,000 truck, $1.57 million, -$20.00") == "bills of 428 dollars, a 200,000 dollar truck, 1.57 million dollars, minus 20 dollars", "money is read out in words")
+
 print("Piper voices")
 vd = tempfile.mkdtemp(prefix="fmp-voices-")
 talk._piper_places = lambda folder: [vd]

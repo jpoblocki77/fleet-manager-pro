@@ -12,10 +12,10 @@
   --ok: #2fb67c; --panel: #0d203d; --gold: #f2b84b;
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; scroll-padding-top: 84px; }
 body { margin: 0; background: var(--navy-950); color: var(--text); font: 16px/1.65 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
 a { color: var(--crimson-400); }
-img { max-width: 100%; display: block; }
+img { max-width: 100%; height: auto; display: block; }
 b, strong { color: #fff; }
 
 /* announcement strip */
@@ -338,7 +338,7 @@ details[open] p { animation: rise .4s ease both; }
 
 <header class="bar">
   <a class="logo" href="#top"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 2 44 10v13c0 12-8.5 20-20 23C12.5 43 4 35 4 23V10z" fill="#0a1a33" stroke="#c8102e" stroke-width="3"/><path d="M11 27h15v-9h5.5l5 5v4h1.5v3h-27z" fill="#fff"/></svg>Fleet Manager Pro</a>
-  <nav><a href="#features">Features</a><a href="#business">Business</a><a href="#live">Live</a><a href="#dispatch">Dispatch</a><a href="#eld">ELD</a><a href="#money">Money</a><a href="#team">Team</a><a href="#grow">Grow</a><a href="#gallery">Screenshots</a><a href="#faq">FAQ</a><a href="#guides">Guides</a><a href="whats-new.html">What's new</a><a href="https://discord.gg/uZF8HbfyUD" target="_blank" rel="noopener">Discord</a></nav>
+  <nav><a href="#features">Features</a><a href="#business">Business</a><a href="#live">Live</a><a href="#dispatch">Dispatch</a><a href="#eld">ELD</a><a href="#money">Money</a><a href="#team">Team</a><a href="#grow">Grow</a><a href="#gallery">Screenshots</a><a href="#faq">FAQ</a><a href="#guides">Guides</a><a href="dispatch-setup.html">Setting up Dispatch</a><a href="whats-new.html">What's new</a><a href="https://discord.gg/uZF8HbfyUD" target="_blank" rel="noopener">Discord</a></nav>
   <a class="price-pill" href="#download">Download free</a>
 </header>
 
@@ -424,7 +424,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>Cheapest diesel on the way, at the game's own prices</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/advisor.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/advisor.png" alt="Live Cockpit with the job advisor showing expected profit, deadline and fuel" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/advisor.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/advisor.png" width="1440" height="900" alt="Live Cockpit with the job advisor showing expected profit, deadline and fuel" loading="lazy"></div>
         <figcaption>The job advisor in the Live Cockpit's Current job card.</figcaption></figure>
     </div>
 
@@ -443,7 +443,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>Company account and each driver's My Bank</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/savegame.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/savegame.png" alt="Save game page: link the company account and each driver's bank to a game profile" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/savegame.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/savegame.png" width="1440" height="900" alt="Save game page: link the company account and each driver's bank to a game profile" loading="lazy"></div>
         <figcaption>Link a game profile and the save keeps the books honest.</figcaption></figure>
     </div>
 
@@ -464,7 +464,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>Weekly digest and year in review for Discord</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/reports.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/reports.png" alt="Monthly report with profit, income, expenses and comparisons" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/reports.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/reports.png" width="1440" height="900" alt="Monthly report with profit, income, expenses and comparisons" loading="lazy"></div>
         <figcaption>Monthly reports: profit, income and expenses against last month.</figcaption></figure>
     </div>
 
@@ -484,7 +484,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>Diesel prices on the map</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/costs.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/costs.png" alt="Truck costs over time, fuel economy, cargo damage and fines" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/costs.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/costs.png" width="1440" height="900" alt="Truck costs over time, fuel economy, cargo damage and fines" loading="lazy"></div>
         <figcaption>Truck costs, fuel economy, damage and fines in Insights.</figcaption></figure>
     </div>
 
@@ -504,7 +504,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>Start a new VTC after dissolving one</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/sessions.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/sessions.png" alt="Play Sessions: each day of driving with loads, distance and profit" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/sessions.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/sessions.png" width="1440" height="900" alt="Play Sessions: each day of driving with loads, distance and profit" loading="lazy"></div>
         <figcaption>Play Sessions: every drive, numbered by day.</figcaption></figure>
     </div>
   </div>
@@ -542,7 +542,7 @@ details[open] p { animation: rise .4s ease both; }
         <div class="note">Streamers: the overlay shows your live speed, job and route on top of your stream without any extra
           software — just paste the overlay address into OBS.</div>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/live.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/live.png" alt="Live Cockpit showing speed, RPM, current job, fuel and damage" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/live.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/live.png" width="1440" height="900" alt="Live Cockpit showing speed, RPM, current job, fuel and damage" loading="lazy"></div>
         <figcaption>The Live Cockpit, updating four times a second.</figcaption></figure>
     </div>
 
@@ -565,7 +565,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>Pan, zoom and switch games with one click</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/map.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/map.png" alt="Fleet Map with learned roads and delivered cities" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/map.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/map.png" width="1440" height="900" alt="Fleet Map with learned roads and delivered cities" loading="lazy"></div>
         <figcaption>Roads appear as your drivers drive them.</figcaption></figure>
     </div>
 
@@ -587,7 +587,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>Remote drivers report in with the driver agent</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/telemetry.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/telemetry.png" alt="Telemetry Data page with grouped searchable values" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/telemetry.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/telemetry.png" width="1440" height="900" alt="Telemetry Data page with grouped searchable values" loading="lazy"></div>
         <figcaption>Every value the game publishes, grouped and searchable.</figcaption></figure>
     </div>
 
@@ -613,7 +613,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>Export the logbook to a spreadsheet (CSV)</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/job.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/job.png" alt="Job detail page with pay, costs and route" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/job.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/job.png" width="1440" height="900" alt="Job detail page with pay, costs and route" loading="lazy"></div>
         <figcaption>A delivered job, with every cost and the route driven.</figcaption></figure>
     </div>
   </div>
@@ -649,7 +649,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>Works in any game language</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/dispatch.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/dispatch.png" alt="Dispatch board with contracts and Send to game" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/dispatch.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/dispatch.png" width="1440" height="900" alt="Dispatch board with contracts and Send to game" loading="lazy"></div>
         <figcaption>The Dispatch board, with Send to game.</figcaption></figure>
     </div>
 
@@ -665,7 +665,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>Your most profitable lanes, ranked</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/planner.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/planner.png" alt="Route Planner showing expected pay, costs and profit for a lane" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/planner.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/planner.png" width="1440" height="900" alt="Route Planner showing expected pay, costs and profit for a lane" loading="lazy"></div>
         <figcaption>What a lane pays, there and back.</figcaption></figure>
     </div>
   </div>
@@ -698,7 +698,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>A separate logbook for each game</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/eld.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/eld.png" alt="ELD and compliance page with duty clocks" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/eld.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/eld.png" width="1440" height="900" alt="ELD and compliance page with duty clocks" loading="lazy"></div>
         <figcaption>Duty clocks, inspections and violations.</figcaption></figure>
     </div>
   </div>
@@ -735,7 +735,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>The company account can't be overspent</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/fleet.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/fleet.png" alt="Fleet and garages page" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/fleet.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/fleet.png" width="1440" height="900" alt="Fleet and garages page" loading="lazy"></div>
         <figcaption>The fleet, with wear and dealer prices.</figcaption></figure>
     </div>
 
@@ -752,7 +752,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>What downtime is costing you</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/profitplan.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/profitplan.png" alt="Profit Planner with advice for each truck" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/profitplan.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/profitplan.png" width="1440" height="900" alt="Profit Planner with advice for each truck" loading="lazy"></div>
         <figcaption>What each truck earns, and what to do about it.</figcaption></figure>
     </div>
 
@@ -769,7 +769,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>Work orders, schedule and history for trailers too</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/maintplans.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/maintplans.png" alt="Maintenance plans with the cost of planned work" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/maintplans.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/maintplans.png" width="1440" height="900" alt="Maintenance plans with the cost of planned work" loading="lazy"></div>
         <figcaption>Repeating work and what it will cost.</figcaption></figure>
     </div>
 
@@ -791,7 +791,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>Insurance, invoices, taxes, IFTA fuel tax and owner dividends</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/finance.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/finance.png" alt="Finance page with ledger and cash-flow chart" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/finance.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/finance.png" width="1440" height="900" alt="Finance page with ledger and cash-flow chart" loading="lazy"></div>
         <figcaption>Cash flow, categories, loans and payroll.</figcaption></figure>
     </div>
 
@@ -809,7 +809,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>Export to CSV for spreadsheets</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/expenses.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/expenses.png" alt="Expenses page with filters and totals" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/expenses.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/expenses.png" width="1440" height="900" alt="Expenses page with filters and totals" loading="lazy"></div>
         <figcaption>Every cost, filtered and totalled.</figcaption></figure>
     </div>
 
@@ -826,7 +826,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>Pay a loan off early in one click</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/money.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/money.png" alt="Money page with balances, monthly in and out, and the next bills" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/money.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/money.png" width="1440" height="900" alt="Money page with balances, monthly in and out, and the next bills" loading="lazy"></div>
         <figcaption>Balances, months and next bills in one place.</figcaption></figure>
     </div>
   </div>
@@ -856,7 +856,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>Driver profiles with lifetime stats and favourite routes</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/performance.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/performance.png" alt="Driver Performance page" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/performance.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/performance.png" width="1440" height="900" alt="Driver Performance page" loading="lazy"></div>
         <figcaption>On-time rate, revenue and score for each driver.</figcaption></figure>
     </div>
 
@@ -878,7 +878,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>Driver profiles with lifetime stats</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/drivers.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/drivers.png" alt="Drivers page with roles and ranks" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/drivers.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/drivers.png" width="1440" height="900" alt="Drivers page with roles and ranks" loading="lazy"></div>
         <figcaption>Your drivers, roles and ranks.</figcaption></figure>
     </div>
 
@@ -895,7 +895,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>Keep a truck or special loads for higher steps</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/careers.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/careers.png" alt="Career Paths page with steps and goals" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/careers.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/careers.png" width="1440" height="900" alt="Career Paths page with steps and goals" loading="lazy"></div>
         <figcaption>Every driver, their step and their next goals.</figcaption></figure>
     </div>
 
@@ -916,7 +916,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>A welcome checklist and company handbook for new members</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/recruitment.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/recruitment.png" alt="Recruitment page with applications" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/recruitment.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/recruitment.png" width="1440" height="900" alt="Recruitment page with applications" loading="lazy"></div>
         <figcaption>Applications, ready to review.</figcaption></figure>
     </div>
 
@@ -940,7 +940,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>Discord notifications</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/dashboard.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/dashboard.png" alt="Company dashboard" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/dashboard.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/dashboard.png" width="1440" height="900" alt="Company dashboard" loading="lazy"></div>
         <figcaption>The company dashboard brings it all together.</figcaption></figure>
     </div>
   </div>
@@ -966,7 +966,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>Your stock counts in what the company is worth</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/cargomarket.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/cargomarket.png" alt="Cargo Market with market news and storage in two cities" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/cargomarket.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/cargomarket.png" width="1440" height="900" alt="Cargo Market with market news and storage in two cities" loading="lazy"></div>
         <figcaption>Market news and what is in storage.</figcaption></figure>
     </div>
 
@@ -982,7 +982,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>Uses cargo you already have in storage too</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/routes.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/routes.png" alt="Best routes list with distance, price and expected profit" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/routes.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/routes.png" width="1440" height="900" alt="Best routes list with distance, price and expected profit" loading="lazy"></div>
         <figcaption>Today's best trips, ready to post.</figcaption></figure>
     </div>
 
@@ -999,7 +999,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>Take over a rival and its sites are yours</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/industries.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/industries.png" alt="Industries page with the company's own sites and what they make" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/industries.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/industries.png" width="1440" height="900" alt="Industries page with the company's own sites and what they make" loading="lazy"></div>
         <figcaption>Your own sites, and what they make.</figcaption></figure>
     </div>
 
@@ -1016,7 +1016,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>Haul it together with linked companies</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/bigprojects.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/bigprojects.png" alt="Review of a building project with three suggested bids" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/bigprojects.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/bigprojects.png" width="1440" height="900" alt="Review of a building project with three suggested bids" loading="lazy"></div>
         <figcaption>What to bid, and what's left for you.</figcaption></figure>
     </div>
 
@@ -1033,7 +1033,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>One goal shared with linked companies</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/worldevents.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/worldevents.png" alt="World Events page with an earthquake, its relief loads and the crew's choices" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/worldevents.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/worldevents.png" width="1440" height="900" alt="World Events page with an earthquake, its relief loads and the crew's choices" loading="lazy"></div>
         <figcaption>An earthquake, and what it changes.</figcaption></figure>
     </div>
 
@@ -1050,7 +1050,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>Breakdowns, fines and other trouble on the road</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/crew.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/crew.png" alt="Crew page with four hired drivers, their trucks and their loads" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/crew.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/crew.png" width="1440" height="900" alt="Crew page with four hired drivers, their trucks and their loads" loading="lazy"></div>
         <figcaption>Four drivers, four trucks, all on the road.</figcaption></figure>
     </div>
 
@@ -1066,7 +1066,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>Hostile takeovers and buyouts</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/rivals.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/rivals.png" alt="Rival companies with market share, share prices and takeover progress" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/rivals.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/rivals.png" width="1440" height="900" alt="Rival companies with market share, share prices and takeover progress" loading="lazy"></div>
         <figcaption>Market share, share prices and how close you are.</figcaption></figure>
     </div>
 
@@ -1082,7 +1082,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>Suggestions for where to open the next one</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/terminals.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/terminals.png" alt="Regional terminals with branch standings and monthly results" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/terminals.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/terminals.png" width="1440" height="900" alt="Regional terminals with branch standings and monthly results" loading="lazy"></div>
         <figcaption>Branch standings and results for the month.</figcaption></figure>
     </div>
   </div>
@@ -1107,7 +1107,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>Family, vacations and night school</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/mylife.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/mylife.png" alt="Bank page with the account, next payday, household bills and house" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/mylife.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/mylife.png" width="1440" height="900" alt="Bank page with the account, next payday, household bills and house" loading="lazy"></div>
         <figcaption>Your own account, separate from the company.</figcaption></figure>
     </div>
 
@@ -1122,7 +1122,7 @@ details[open] p { animation: rise .4s ease both; }
           <li>Side businesses and truck shows too</li>
         </ul>
       </div>
-      <figure class="media"><div class="shot" data-full="screens/mygarage.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/mygarage.png" alt="My Garage with two vehicles being restored and this week's ads" loading="lazy"></div>
+      <figure class="media"><div class="shot" data-full="screens/mygarage.png"><div class="chrome"><i></i><i></i><i></i></div><img src="screens/mygarage.png" width="1440" height="900" alt="My Garage with two vehicles being restored and this week's ads" loading="lazy"></div>
         <figcaption>A 1978 cruiser, halfway done.</figcaption></figure>
     </div>
   </div>
@@ -1247,43 +1247,43 @@ details[open] p { animation: rise .4s ease both; }
     <h2>Take a look around</h2>
     <p class="sub">Click any screenshot to see it full size.</p>
     <div class="gallery">
-      <figure><div class="shot" data-full="screens/dashboard.png"><img src="screens/dashboard.png" alt="Dashboard" loading="lazy"></div><figcaption>Dashboard</figcaption></figure>
-      <figure><div class="shot" data-full="screens/live.png"><img src="screens/live.png" alt="Live Cockpit" loading="lazy"></div><figcaption>Live Cockpit</figcaption></figure>
-      <figure><div class="shot" data-full="screens/reports.png"><img src="screens/reports.png" alt="Reports" loading="lazy"></div><figcaption>Reports</figcaption></figure>
-      <figure><div class="shot" data-full="screens/sessions.png"><img src="screens/sessions.png" alt="Play Sessions" loading="lazy"></div><figcaption>Play Sessions</figcaption></figure>
-      <figure><div class="shot" data-full="screens/fuelmap.png"><img src="screens/fuelmap.png" alt="Diesel prices on the Fleet Map" loading="lazy"></div><figcaption>Diesel prices</figcaption></figure>
-      <figure><div class="shot" data-full="screens/map.png"><img src="screens/map.png" alt="Fleet Map" loading="lazy"></div><figcaption>Fleet Map</figcaption></figure>
-      <figure><div class="shot" data-full="screens/profitplan.png"><img src="screens/profitplan.png" alt="Profit Planner" loading="lazy"></div><figcaption>Profit Planner</figcaption></figure>
-      <figure><div class="shot" data-full="screens/maintplans.png"><img src="screens/maintplans.png" alt="Maintenance plans" loading="lazy"></div><figcaption>Maintenance plans</figcaption></figure>
-      <figure><div class="shot" data-full="screens/careers.png"><img src="screens/careers.png" alt="Career Paths" loading="lazy"></div><figcaption>Career Paths</figcaption></figure>
-      <figure><div class="shot" data-full="screens/telemetry.png"><img src="screens/telemetry.png" alt="Telemetry Data" loading="lazy"></div><figcaption>Telemetry Data</figcaption></figure>
-      <figure><div class="shot" data-full="screens/logbook.png"><img src="screens/logbook.png" alt="Logbook" loading="lazy"></div><figcaption>Logbook</figcaption></figure>
-      <figure><div class="shot" data-full="screens/job.png"><img src="screens/job.png" alt="Job detail" loading="lazy"></div><figcaption>Job detail</figcaption></figure>
-      <figure><div class="shot" data-full="screens/dispatch.png"><img src="screens/dispatch.png" alt="Dispatch" loading="lazy"></div><figcaption>Dispatch</figcaption></figure>
-      <figure><div class="shot" data-full="screens/eld.png"><img src="screens/eld.png" alt="ELD and Compliance" loading="lazy"></div><figcaption>ELD &amp; Compliance</figcaption></figure>
-      <figure><div class="shot" data-full="screens/fleet.png"><img src="screens/fleet.png" alt="Fleet and Garages" loading="lazy"></div><figcaption>Fleet &amp; Garages</figcaption></figure>
-      <figure><div class="shot" data-full="screens/finance.png"><img src="screens/finance.png" alt="Finance" loading="lazy"></div><figcaption>Finance</figcaption></figure>
-      <figure><div class="shot" data-full="screens/expenses.png"><img src="screens/expenses.png" alt="Expenses" loading="lazy"></div><figcaption>Expenses</figcaption></figure>
-      <figure><div class="shot" data-full="screens/performance.png"><img src="screens/performance.png" alt="Driver Performance" loading="lazy"></div><figcaption>Driver Performance</figcaption></figure>
-      <figure><div class="shot" data-full="screens/drivers.png"><img src="screens/drivers.png" alt="Drivers" loading="lazy"></div><figcaption>Drivers</figcaption></figure>
-      <figure><div class="shot" data-full="screens/recruitment.png"><img src="screens/recruitment.png" alt="Recruitment" loading="lazy"></div><figcaption>Recruitment</figcaption></figure>
-      <figure><div class="shot" data-full="screens/cargomarket.png"><img src="screens/cargomarket.png" alt="Cargo Market" loading="lazy"></div><figcaption>Cargo Market</figcaption></figure>
-      <figure><div class="shot" data-full="screens/routes.png"><img src="screens/routes.png" alt="Best routes" loading="lazy"></div><figcaption>Best routes</figcaption></figure>
-      <figure><div class="shot" data-full="screens/industries.png"><img src="screens/industries.png" alt="Industries" loading="lazy"></div><figcaption>Industries</figcaption></figure>
-      <figure><div class="shot" data-full="screens/bigprojects.png"><img src="screens/bigprojects.png" alt="Big Projects" loading="lazy"></div><figcaption>Big Projects</figcaption></figure>
-      <figure><div class="shot" data-full="screens/worldevents.png"><img src="screens/worldevents.png" alt="World Events" loading="lazy"></div><figcaption>World Events</figcaption></figure>
-      <figure><div class="shot" data-full="screens/crew.png"><img src="screens/crew.png" alt="Crew" loading="lazy"></div><figcaption>Crew</figcaption></figure>
-      <figure><div class="shot" data-full="screens/rivals.png"><img src="screens/rivals.png" alt="Rivals &amp; Shares" loading="lazy"></div><figcaption>Rivals &amp; Shares</figcaption></figure>
-      <figure><div class="shot" data-full="screens/terminals.png"><img src="screens/terminals.png" alt="Terminals" loading="lazy"></div><figcaption>Terminals</figcaption></figure>
-      <figure><div class="shot" data-full="screens/money.png"><img src="screens/money.png" alt="Money" loading="lazy"></div><figcaption>Money</figcaption></figure>
-      <figure><div class="shot" data-full="screens/bills.png"><img src="screens/bills.png" alt="Bills" loading="lazy"></div><figcaption>Bills</figcaption></figure>
-      <figure><div class="shot" data-full="screens/planner.png"><img src="screens/planner.png" alt="Route Planner" loading="lazy"></div><figcaption>Route Planner</figcaption></figure>
-      <figure><div class="shot" data-full="screens/mylife.png"><img src="screens/mylife.png" alt="My Bank" loading="lazy"></div><figcaption>My Bank</figcaption></figure>
-      <figure><div class="shot" data-full="screens/house.png"><img src="screens/house.png" alt="House" loading="lazy"></div><figcaption>House</figcaption></figure>
-      <figure><div class="shot" data-full="screens/mygarage.png"><img src="screens/mygarage.png" alt="My Garage" loading="lazy"></div><figcaption>My Garage</figcaption></figure>
-      <figure><div class="shot" data-full="screens/codriver.png"><img src="screens/codriver.png" alt="Co-driver Screen" loading="lazy"></div><figcaption>Co-driver Screen</figcaption></figure>
-      <figure><div class="shot" data-full="screens/costs.png"><img src="screens/costs.png" alt="Truck costs" loading="lazy"></div><figcaption>Truck costs</figcaption></figure>
-      <figure><div class="shot" data-full="screens/savegame.png"><img src="screens/savegame.png" alt="Save game" loading="lazy"></div><figcaption>Save game</figcaption></figure>
+      <figure><div class="shot" data-full="screens/dashboard.png"><img src="screens/dashboard.png" width="1440" height="900" alt="Dashboard" loading="lazy"></div><figcaption>Dashboard</figcaption></figure>
+      <figure><div class="shot" data-full="screens/live.png"><img src="screens/live.png" width="1440" height="900" alt="Live Cockpit" loading="lazy"></div><figcaption>Live Cockpit</figcaption></figure>
+      <figure><div class="shot" data-full="screens/reports.png"><img src="screens/reports.png" width="1440" height="900" alt="Reports" loading="lazy"></div><figcaption>Reports</figcaption></figure>
+      <figure><div class="shot" data-full="screens/sessions.png"><img src="screens/sessions.png" width="1440" height="900" alt="Play Sessions" loading="lazy"></div><figcaption>Play Sessions</figcaption></figure>
+      <figure><div class="shot" data-full="screens/fuelmap.png"><img src="screens/fuelmap.png" width="1440" height="900" alt="Diesel prices on the Fleet Map" loading="lazy"></div><figcaption>Diesel prices</figcaption></figure>
+      <figure><div class="shot" data-full="screens/map.png"><img src="screens/map.png" width="1440" height="900" alt="Fleet Map" loading="lazy"></div><figcaption>Fleet Map</figcaption></figure>
+      <figure><div class="shot" data-full="screens/profitplan.png"><img src="screens/profitplan.png" width="1440" height="900" alt="Profit Planner" loading="lazy"></div><figcaption>Profit Planner</figcaption></figure>
+      <figure><div class="shot" data-full="screens/maintplans.png"><img src="screens/maintplans.png" width="1440" height="900" alt="Maintenance plans" loading="lazy"></div><figcaption>Maintenance plans</figcaption></figure>
+      <figure><div class="shot" data-full="screens/careers.png"><img src="screens/careers.png" width="1440" height="900" alt="Career Paths" loading="lazy"></div><figcaption>Career Paths</figcaption></figure>
+      <figure><div class="shot" data-full="screens/telemetry.png"><img src="screens/telemetry.png" width="1440" height="900" alt="Telemetry Data" loading="lazy"></div><figcaption>Telemetry Data</figcaption></figure>
+      <figure><div class="shot" data-full="screens/logbook.png"><img src="screens/logbook.png" width="1440" height="900" alt="Logbook" loading="lazy"></div><figcaption>Logbook</figcaption></figure>
+      <figure><div class="shot" data-full="screens/job.png"><img src="screens/job.png" width="1440" height="900" alt="Job detail" loading="lazy"></div><figcaption>Job detail</figcaption></figure>
+      <figure><div class="shot" data-full="screens/dispatch.png"><img src="screens/dispatch.png" width="1440" height="900" alt="Dispatch" loading="lazy"></div><figcaption>Dispatch</figcaption></figure>
+      <figure><div class="shot" data-full="screens/eld.png"><img src="screens/eld.png" width="1440" height="900" alt="ELD and Compliance" loading="lazy"></div><figcaption>ELD &amp; Compliance</figcaption></figure>
+      <figure><div class="shot" data-full="screens/fleet.png"><img src="screens/fleet.png" width="1440" height="900" alt="Fleet and Garages" loading="lazy"></div><figcaption>Fleet &amp; Garages</figcaption></figure>
+      <figure><div class="shot" data-full="screens/finance.png"><img src="screens/finance.png" width="1440" height="900" alt="Finance" loading="lazy"></div><figcaption>Finance</figcaption></figure>
+      <figure><div class="shot" data-full="screens/expenses.png"><img src="screens/expenses.png" width="1440" height="900" alt="Expenses" loading="lazy"></div><figcaption>Expenses</figcaption></figure>
+      <figure><div class="shot" data-full="screens/performance.png"><img src="screens/performance.png" width="1440" height="900" alt="Driver Performance" loading="lazy"></div><figcaption>Driver Performance</figcaption></figure>
+      <figure><div class="shot" data-full="screens/drivers.png"><img src="screens/drivers.png" width="1440" height="900" alt="Drivers" loading="lazy"></div><figcaption>Drivers</figcaption></figure>
+      <figure><div class="shot" data-full="screens/recruitment.png"><img src="screens/recruitment.png" width="1440" height="900" alt="Recruitment" loading="lazy"></div><figcaption>Recruitment</figcaption></figure>
+      <figure><div class="shot" data-full="screens/cargomarket.png"><img src="screens/cargomarket.png" width="1440" height="900" alt="Cargo Market" loading="lazy"></div><figcaption>Cargo Market</figcaption></figure>
+      <figure><div class="shot" data-full="screens/routes.png"><img src="screens/routes.png" width="1440" height="900" alt="Best routes" loading="lazy"></div><figcaption>Best routes</figcaption></figure>
+      <figure><div class="shot" data-full="screens/industries.png"><img src="screens/industries.png" width="1440" height="900" alt="Industries" loading="lazy"></div><figcaption>Industries</figcaption></figure>
+      <figure><div class="shot" data-full="screens/bigprojects.png"><img src="screens/bigprojects.png" width="1440" height="900" alt="Big Projects" loading="lazy"></div><figcaption>Big Projects</figcaption></figure>
+      <figure><div class="shot" data-full="screens/worldevents.png"><img src="screens/worldevents.png" width="1440" height="900" alt="World Events" loading="lazy"></div><figcaption>World Events</figcaption></figure>
+      <figure><div class="shot" data-full="screens/crew.png"><img src="screens/crew.png" width="1440" height="900" alt="Crew" loading="lazy"></div><figcaption>Crew</figcaption></figure>
+      <figure><div class="shot" data-full="screens/rivals.png"><img src="screens/rivals.png" width="1440" height="900" alt="Rivals &amp; Shares" loading="lazy"></div><figcaption>Rivals &amp; Shares</figcaption></figure>
+      <figure><div class="shot" data-full="screens/terminals.png"><img src="screens/terminals.png" width="1440" height="900" alt="Terminals" loading="lazy"></div><figcaption>Terminals</figcaption></figure>
+      <figure><div class="shot" data-full="screens/money.png"><img src="screens/money.png" width="1440" height="900" alt="Money" loading="lazy"></div><figcaption>Money</figcaption></figure>
+      <figure><div class="shot" data-full="screens/bills.png"><img src="screens/bills.png" width="1440" height="900" alt="Bills" loading="lazy"></div><figcaption>Bills</figcaption></figure>
+      <figure><div class="shot" data-full="screens/planner.png"><img src="screens/planner.png" width="1440" height="900" alt="Route Planner" loading="lazy"></div><figcaption>Route Planner</figcaption></figure>
+      <figure><div class="shot" data-full="screens/mylife.png"><img src="screens/mylife.png" width="1440" height="900" alt="My Bank" loading="lazy"></div><figcaption>My Bank</figcaption></figure>
+      <figure><div class="shot" data-full="screens/house.png"><img src="screens/house.png" width="1440" height="900" alt="House" loading="lazy"></div><figcaption>House</figcaption></figure>
+      <figure><div class="shot" data-full="screens/mygarage.png"><img src="screens/mygarage.png" width="1440" height="900" alt="My Garage" loading="lazy"></div><figcaption>My Garage</figcaption></figure>
+      <figure><div class="shot" data-full="screens/codriver.png"><img src="screens/codriver.png" width="1440" height="900" alt="Co-driver Screen" loading="lazy"></div><figcaption>Co-driver Screen</figcaption></figure>
+      <figure><div class="shot" data-full="screens/costs.png"><img src="screens/costs.png" width="1440" height="900" alt="Truck costs" loading="lazy"></div><figcaption>Truck costs</figcaption></figure>
+      <figure><div class="shot" data-full="screens/savegame.png"><img src="screens/savegame.png" width="1440" height="900" alt="Save game" loading="lazy"></div><figcaption>Save game</figcaption></figure>
     </div>
   </div>
 </section>
@@ -1347,6 +1347,7 @@ details[open] p { animation: rise .4s ease both; }
     <div class="grid">
       <a class="card" href="features.html"><div class="ic">📘</div><h4>Features guide</h4><p>Every feature explained, page by page, with what to know about each one.</p><span class="go">Read the guide →</span></a>
       <a class="card" href="install.html"><div class="ic">🛠️</div><h4>Installation guide</h4><p>Installing, setting up your company, the game plugin and your first delivery, step by step.</p><span class="go">Set it up →</span></a>
+      <a class="card" href="dispatch-setup.html"><div class="ic">🎙️</div><h4>Setting up Dispatch</h4><p>Ask your dispatcher questions out loud while you drive. Every download and setting, with pictures.</p><span class="go">Set it up →</span></a>
       <a class="card" href="guides/signing-the-handbook-from-another-state.pdf"><div class="ic">✍️</div><h4>Signing the handbook from another state</h4><p>How a driver who lives far away signs in over the internet and signs your company handbook, with pictures (PDF).</p><span class="go">Open the guide →</span></a>
       <a class="card" href="faq.html"><div class="ic">❓</div><h4>FAQ &amp; troubleshooting</h4><p>Answers to common questions, and fixes when something doesn't work.</p><span class="go">Find an answer →</span></a>
       <a class="card" href="whats-new.html"><div class="ic">✨</div><h4>What's new</h4><p>What changed in each version, newest first.</p><span class="go">See the changes →</span></a>

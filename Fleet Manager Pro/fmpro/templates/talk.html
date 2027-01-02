@@ -3,7 +3,7 @@
 {% block title %}Talk to Dispatch{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>Talk to Dispatch</h1><p>Hold a button, ask out loud, let go, and hear the answer from your live truck data. No typing, and it works with the game in front.</p></div>
+  <div><h1>Talk to Dispatch</h1><p>Hold a button, ask out loud, let go, and hear the answer from your live truck data and your company's records. No typing, and it works with the game in front.</p></div>
   <div class="actions"><a class="btn" href="{{ url_for('static', filename='guides/dispatch-setup.html') }}" target="_blank" rel="noopener">{{ icon('help') }}Setting up Dispatch</a></div>
 </div>
 {% if not mine %}
@@ -28,8 +28,12 @@
     <li>How many hours can I still drive?</li>
     <li>What am I hauling, and how heavy is it?</li>
     <li>How damaged is my truck?</li>
+    <li>How much money do we have?</li>
+    <li>What bills are due this week?</li>
+    <li>When does my truck need service?</li>
+    <li>How many loads did we deliver this month?</li>
   </ul>
-  <p class="hint">Ask in English. It only answers questions: it can't change anything in your company.</p>
+  <p class="hint">Ask in English. It only answers questions: it can't change anything in your company. Say "my" for your own money and "we" for the company's.</p>
 </div>
 <form method="post" class="card">{{ csrf() }}
   <div class="card-head"><h2>Settings</h2></div>

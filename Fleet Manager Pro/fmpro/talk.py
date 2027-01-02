@@ -29,7 +29,7 @@ import urllib.error
 import urllib.request
 import wave
 
-from . import db
+from . import db, talkfacts
 
 log = logging.getLogger("fmpro.talk")
 
@@ -47,16 +47,19 @@ KEY_NAMES.update({c: chr(c) for c in list(range(0x30, 0x3A)) + list(range(0x41, 
 KEY_NAMES.update({0x60 + i: f"Num {i}" for i in range(10)})
 KEY_NAMES.update({0x70 + i: f"F{i + 1}" for i in range(24)})
 
+CTX = 8192                                # the AI's memory for one question; the same everywhere, or Ollama loads the model again
 SYSTEM = """You are the dispatcher of {company}, talking over the radio to {driver}, who is driving a truck in a trucking game.
-Answer the driver's question using ONLY the readings below. They were taken a second ago.
+Answer the driver's question using ONLY the facts below. They were looked up a second ago.
 - Your words are read out loud: one or two short, natural sentences. No lists, symbols, markdown or emoji.
-- Answer only what was asked; don't add other readings or advice.
-- Give the answer first. Round numbers the way a person would say them.
-- Never guess or invent a number, place or fact. If the readings don't hold the answer, say you don't have that.
+- Answer only what was asked; don't add other facts or advice.
+- Give the answer first. Write numbers in digits with their unit, as they stand in the facts: $1.48 million, 25,476 miles. Never spell them out.
+- Never guess or invent a number, place or fact. If the facts don't hold the answer, say you don't have that.
+- "We", "us" and "the company" mean the company. "I", "me" and "my" mean the driver's own. Asked just about "the money" or "the bills", answer for the company.
+- A price check is already worked out: give its yes or no as it stands.
+- Use totals and differences as they are given. Don't add up lists yourself.
 - You can only answer questions. You can't change, book, buy or send anything; say so if asked to.
-- All times are game time.
+- Times in the truck readings are game time. Dates in the company records are real dates.
 
-READINGS
 {facts}"""
 
 
@@ -571,7 +574,8 @@ def readings(v, hud, imperial, currency="$"):
 
 
 def facts():
-    """(readings, place names to help the speech to text, driver, company), or readings None when the game isn't running."""
+    """(readings, place names to help the speech to text, driver, company, their id, telemetry), or readings None when the
+    game isn't running."""
     from .api import _overlay_extras
     from .auth import units_for
     from .telemetry.service import HUB, local_user
@@ -579,23 +583,29 @@ def facts():
     e = HUB.get(uid) if uid else None
     company = db.setting("company_name", "") or "the company"
     if not e:
-        return None, "", "", company
+        return None, "", db.val("SELECT display_name FROM users WHERE id=?", (uid or 0,), "") or "the driver", company, uid, {}
     v = e["frame"]["values"]
     hud = _overlay_extras(uid, v)
     names = [str(v[k]) for k in ("source_city", "destination_city", "cargo") if v.get(k)]
     game = v.get("game") if v.get("game") in ("ats", "ets2") else "ats"
-    return readings(v, hud, units_for(game) == "imperial", db.setting("currency", "$")), ", ".join(names), hud["driver"] or "the driver", company
+    return readings(v, hud, units_for(game) == "imperial", db.setting("currency", "$")), ", ".join(names), hud["driver"] or "the driver", company, uid, v
 
 
 def for_voice(text):
     """What the AI wrote, as the voice should read it."""
     text = re.sub(r"<think>.*?</think>", " ", text or "", flags=re.S)
     text = re.sub(r"[*#`>]+", "", text).replace("_", " ").replace("|", " ")
+    text = re.sub(r"(?i)\b(an? )\$(\d[\d,.]*\d|\d)( thousand| million)? (?=[a-z])", lambda m: f"{m[1]}{m[2]}{m[3] or ''} dollar ", text)      # "a $200,000 truck"
+    text = re.sub(r"(-|minus )?\$\s?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(\s(?:thousand|million|billion))?",
+                  lambda m: f"{'minus ' if m[1] else ''}{re.sub(r'[.]00$', '', m[2])}{m[3] or ''} dollar{'' if m[2] == '1' and not m[3] else 's'}", text)
     for a, b in ((r"(?<=\d)\s*mph\b", " miles per hour"), (r"(?<=\d)\s*km/h\b", " kilometers per hour"), (r"(?<=\d)\s*mi\b", " miles"),
                  (r"(?<=\d)\s*km\b", " kilometers"), (r"(?<=\d)\s*%", " percent"), (r"(?<=\d)\s*lbs?\b", " pounds"),
                  (r"(?<=\d)\s*gal\b", " gallons"), (r"(?<=\d)\s*mpg\b", " miles per gallon")):
         text = re.sub(a, b, text)
     return " ".join(text.split())
+
+
+NO_GAME = "None: the game isn't running, so speed, fuel and the load on the road aren't known. The company records still are."
 
 
 class NoAnswer(Exception):
@@ -606,7 +616,7 @@ def ask_ai(question, c, text, driver, company):
     """The answer from Ollama on this PC."""
     url = f"http://127.0.0.1:{int(c['port'])}/api/chat"
     body = {"model": c["model"], "stream": False, "think": False, "keep_alive": "30m",
-            "options": {"temperature": 0.2, "num_ctx": 4096, "num_predict": 200},
+            "options": {"temperature": 0.2, "num_ctx": CTX, "num_predict": 200},
             "messages": [{"role": "system", "content": SYSTEM.format(company=company, driver=driver, facts=text)},
                          {"role": "user", "content": question}]}
     try:
@@ -680,7 +690,7 @@ class Talker(threading.Thread):
         """Load the AI into memory now, so the first question doesn't wait for it."""
         try:
             _post(f"http://127.0.0.1:{int(self.c['port'])}/api/chat",
-                  json.dumps({"model": self.c["model"], "messages": [], "keep_alive": "30m", "options": {"num_ctx": 4096}}).encode(), timeout=120)
+                  json.dumps({"model": self.c["model"], "messages": [], "keep_alive": "30m", "options": {"num_ctx": CTX}}).encode(), timeout=120)
         except (OSError, ValueError) as e:
             log.info("couldn't load the AI model ahead of time: %s", e)
 
@@ -741,7 +751,7 @@ def answer(app, c, ears, pcm):
     if not a or max(abs(x) for x in a[::4]) < QUIET:
         return "", "I didn't hear anything. Check your microphone.", None
     with app.app_context():
-        text, names, driver, company = facts()
+        text, names, driver, company, uid, v = facts()
     t0 = time.time()
     try:
         heard = ears.hear(pcm, f"Trucking radio. {names}." if names else "Trucking radio.")
@@ -751,8 +761,11 @@ def answer(app, c, ears, pcm):
     t1 = time.time()
     if not re.search(r"\w", heard):
         return "", "Sorry, I didn't catch that.", None
-    if text is None:
+    with app.app_context():
+        more = talkfacts.about(heard, uid, v)
+    if text is None and not more:
         return heard, "I'm not getting anything from your truck. Is the game running?", None
+    text = f"TRUCK READINGS\n{text or NO_GAME}" + (f"\n\n{more}" if more else "")
     out = ask_ai(heard, c, text, driver, company)
     return heard, out, {"words": round(t1 - t0, 1), "ai": round(time.time() - t1, 1)}
 
