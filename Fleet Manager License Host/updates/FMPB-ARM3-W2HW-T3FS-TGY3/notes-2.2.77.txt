@@ -1,0 +1,29 @@
+- Talk to Dispatch: hold a button, ask about your truck, load, money or a city out loud, and hear the answer. It also speaks up about crashes, tickets and low fuel. It's off until you set it up with Driving > Talk to Dispatch > Configure Dispatch. It runs free on your own PC, in English, with 5 to 11 GB to download
+
+- Pick who answers: a dispatcher, Joe (he swears a lot), Jackson, or a personality you write yourself
+
+- New Dashboard: key numbers first, and one "Needs your attention" list
+
+- Joined a company with a code? Keep working while its PC is off. Your loads and requests are sent when it's back, and you can read a copy of your pages. Both sides need this version, and sign in once more after updating
+
+- Research your rivals: a report on their money, strengths, weaknesses and threat, for $1,500
+
+- Add parking slots to a terminal for $1,000 each, up to 50 in all
+
+- Invoices paid late earn you $15 for every full day
+
+- Bigger pre-trip and post-trip reports. Engine, transmission or trailer wear over 10% is now a defect, and a signed defect holds the truck until it's repaired
+
+- Company & City Finder shows what kind of place each company is, map mods too
+
+- Best Next Load and Best Short Loads show cargo weight and alert you to a great short load
+
+- Driver Records lists training, safety courses and night school, and warns before a certificate runs out
+
+- The logbook updates by itself every 15 seconds, and tablets keep their screen on
+
+- With ATS only or ETS2 only picked, no more world event messages about the other game
+
+- Fixed: hard to read red buttons in light mode, and Dashboard words that stayed in English
+
+- Prices can be changed in Settings
