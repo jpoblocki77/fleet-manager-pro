@@ -41581,5 +41581,221 @@
 ],
 "How many loads did we deliver this month?": [
 "templates/talk.html"
+],
+"First time here?": [
+"templates/talk.html"
+],
+"The setup guide shows every download and setting, with pictures and links.": [
+"templates/talk.html"
+],
+"Open the setup guide": [
+"templates/talk.html"
+],
+"See it on our website": [
+"templates/talk.html"
+],
+"Who answers": [
+"templates/talk.html"
+],
+"Dispatcher": [
+"templates/talk.html"
+],
+"Joe, a foul-mouthed trucker riding along": [
+"templates/talk.html"
+],
+"Joe swears in nearly every answer.": [
+"templates/talk.html"
+],
+"Joe answered": [
+"templates/talk.html"
+],
+"New conversation": [
+"templates/talk.html"
+],
+"It remembers your last 6 questions, so you can follow up: \"What about a used one?\", \"Which would you pick?\" Say \"new subject\" to start over. After 15 quiet minutes it starts over by itself.": [
+"templates/talk.html"
+],
+"Ask in English. It only talks: it can't change anything in your company. Say \"my\" for your own money and \"we\" for the company's.": [
+"templates/talk.html"
+],
+"New conversation started.": [
+"talk_views.py"
+],
+"City facts from Wikipedia:": [
+"templates/talk.html"
+],
+"Look up city facts on Wikipedia": [
+"templates/talk.html"
+],
+"Only the city's name is sent, and only when you ask about a city.": [
+"templates/talk.html"
+],
+"What's this town known for?": [
+"templates/talk.html"
+],
+"Give me a city report on Amarillo.": [
+"templates/talk.html"
+],
+"Speaks up by itself": [
+"templates/talk.html"
+],
+"Never, only when I ask": [
+"templates/talk.html"
+],
+"About important things": [
+"templates/talk.html"
+],
+"About everything": [
+"templates/talk.html"
+],
+"Important: crashes, tickets, deliveries, low fuel, running late and running out of hours. Everything adds new cities, filling up, repair bills, inspections, weigh stations, ferries and a long clean drive.": [
+"templates/talk.html"
+],
+"Nothing: it spoke up by itself.": [
+"templates/talk.html"
+],
+"Only the city's name is sent: when you ask about a city, or drive into one with \"About everything\" on.": [
+"templates/talk.html"
+],
+"Easy setup": [
+"templates/talk.html"
+],
+"Configure Dispatch": [
+"templates/talk.html"
+],
+"You can leave this page or play meanwhile. If the download is cut off, it carries on where it stopped.": [
+"templates/talk.html"
+],
+"Everything works. Now pick your microphone and your talk button below, then turn it on.": [
+"templates/talk.html"
+],
+"Everything is set up. Get another voice or AI model": [
+"templates/talk.html"
+],
+"Pick a voice and an AI model. The rest is downloaded and set up for you.": [
+"templates/talk.html"
+],
+"already here": [
+"templates/talk.html"
+],
+"Listen to the voices first": [
+"templates/talk.html"
+],
+"for cards with {0} GB or more": [
+"templates/talk.html"
+],
+"suits your card": [
+"templates/talk.html"
+],
+"Your graphics card has {0} GB. The game needs some of it too.": [
+"templates/talk.html"
+],
+"Windows doesn't say how much memory your graphics card has.": [
+"templates/talk.html"
+],
+"A bigger model answers better, a smaller one is lighter on the PC. The choice is yours.": [
+"templates/talk.html"
+],
+"To download:": [
+"templates/talk.html"
+],
+"It gets Ollama, whisper.cpp, Piper and your picks from their makers' own sites, checks each file, and installs Ollama on this PC. Everything is free. Voice files go here:": [
+"templates/talk.html"
+],
+"Getting speech to text": [
+"templates/talk.html"
+],
+"Getting the speech model": [
+"templates/talk.html"
+],
+"Getting the voice program": [
+"templates/talk.html"
+],
+"Getting your voice": [
+"templates/talk.html"
+],
+"Getting Ollama": [
+"templates/talk.html"
+],
+"Installing and starting Ollama": [
+"templates/talk.html"
+],
+"Getting your AI model": [
+"templates/talk.html"
+],
+"Testing that everything works": [
+"templates/talk.html"
+],
+"Step {0} of 7": [
+"templates/talk.html"
+],
+"American man, Joe": [
+"talksetup.py"
+],
+"American man, Norman": [
+"talksetup.py"
+],
+"American man, John": [
+"talksetup.py"
+],
+"American man, Ryan (personal use only)": [
+"talksetup.py"
+],
+"American woman, Kristin": [
+"talksetup.py"
+],
+"British woman, Cori": [
+"talksetup.py"
+],
+"Scottish woman, Alba": [
+"talksetup.py"
+],
+"Setup is already running.": [
+"talksetup.py"
+],
+"Pick a voice first.": [
+"talksetup.py"
+],
+"Pick an AI model first.": [
+"talksetup.py"
+],
+"Something went wrong. Press the button again to carry on where it stopped. The details are in the log.": [
+"talksetup.py"
+],
+"Can't write to this folder: {0}": [
+"talksetup.py"
+],
+"Drive {0} needs {1} GB free, and it has {2} GB.": [
+"talksetup.py"
+],
+"The download isn't there any more: {0}": [
+"talksetup.py"
+],
+"The drive is full.": [
+"talksetup.py"
+],
+"The internet connection keeps failing. Press the button again to carry on where it stopped.": [
+"talksetup.py"
+],
+"The download arrived damaged and was thrown away. Press the button to try again.": [
+"talksetup.py"
+],
+"Ollama didn't start. Start it from the Windows Start menu, then press the button again.": [
+"talksetup.py"
+],
+"Ollama's installer didn't finish (code {0}). Run it yourself: {1}": [
+"talksetup.py"
+],
+"This AI model needs a newer Ollama. Update Ollama, then press the button again.": [
+"talksetup.py"
+],
+"The speech-to-text program didn't start. Install Microsoft's free Visual C++ files, then press the button again: {0}": [
+"talksetup.py"
+],
+"The AI model didn't answer. Pick a smaller one, or restart the PC and press the button again.": [
+"talksetup.py"
+],
+"Press Configure Dispatch below, or follow the setup guide with pictures and links.": [
+"templates/talk.html"
 ]
 }

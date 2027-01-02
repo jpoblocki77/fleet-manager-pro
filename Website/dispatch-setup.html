@@ -41,19 +41,25 @@ pre{background:#0b1730;color:#dfe9fb;padding:13px 16px;border-radius:10px;overfl
 <header><h1>Setting up Dispatch</h1><p>Talk to your dispatcher while you drive. Every download and every setting, step by step.</p>
 <p class="site-links"><a href="index.html">Home</a> <a href="features.html">Features guide</a> <a href="install.html">Installation guide</a> <b aria-current="page">Setting up Dispatch</b> <a href="faq.html">FAQ &amp; troubleshooting</a> <a href="whats-new.html">What's new</a> <a href="downloads/">Downloads</a></p></header>
 <div class="wrap">
-<nav aria-label="Sections"><b>On this page</b><a href="#what">What you need</a><a href="#ollama">1. Install Ollama</a><a href="#model">2. Get an AI model</a><a href="#whisper">3. Get speech to text</a><a href="#piper">4. Get a better voice (optional)</a><a href="#folder">5. Check your folder</a><a href="#settings">6. Set it up in Fleet Manager Pro</a><a href="#button">7. Pick your talk button</a><a href="#ask">8. Ask your first question</a><a href="#help">If something doesn't work</a></nav>
+<nav aria-label="Sections"><b>On this page</b><a href="#what">What you need</a><a href="#easy">The easy way: Configure Dispatch</a><a href="#ollama">1. Install Ollama</a><a href="#model">2. Get an AI model</a><a href="#whisper">3. Get speech to text</a><a href="#piper">4. Get a better voice (optional)</a><a href="#folder">5. Check your folder</a><a href="#settings">6. Set it up in Fleet Manager Pro</a><a href="#button">7. Pick your talk button</a><a href="#ask">8. Ask your first question</a><a href="#help">If something doesn't work</a></nav>
 <main>
 <article id="what"><h3>What you need</h3>
 <p><b>Talk to Dispatch</b> lets you hold a button, ask a question out loud and hear the answer while you drive. It needs Fleet Manager Pro <b>2.2.73 or newer</b> on Windows, a microphone, and the free programs below.</p>
 <div class="tbl"><table><tr><th>What</th><th>What it does</th><th>Get it</th><th>Size</th></tr>
 <tr><td><b>Ollama</b></td><td>Runs the AI on your PC</td><td><a href="https://ollama.com/download/windows" target="_blank" rel="noopener">ollama.com</a></td><td>2.1 GB</td></tr>
-<tr><td><b>An AI model</b></td><td>Understands and answers</td><td><a href="https://ollama.com/library/qwen3.5" target="_blank" rel="noopener">qwen3.5 in Ollama's library</a></td><td>3.3 to 6.6 GB</td></tr>
+<tr><td><b>An AI model</b></td><td>Understands and answers</td><td><a href="https://ollama.com/library/qwen3.5" target="_blank" rel="noopener">qwen3.5 in Ollama's library</a></td><td>3.3 to 8 GB</td></tr>
 <tr><td><b>whisper.cpp</b></td><td>Turns your speech into text</td><td><a href="https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip" target="_blank" rel="noopener">whisper-bin-x64.zip</a></td><td>9 MB</td></tr>
 <tr><td><b>A speech model</b></td><td>Lets whisper.cpp understand English</td><td><a href="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.en.bin" target="_blank" rel="noopener">ggml-small.en.bin</a></td><td>488 MB</td></tr>
 <tr><td><b>Piper</b> (optional)</td><td>A more natural voice</td><td><a href="https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip" target="_blank" rel="noopener">piper_windows_amd64.zip</a></td><td>22 MB</td></tr>
 <tr><td><b>A Piper voice</b> (optional)</td><td>Who you hear</td><td><a href="https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/high/en_US-ryan-high.onnx" target="_blank" rel="noopener">en_US-ryan-high.onnx</a> and <a href="https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/high/en_US-ryan-high.onnx.json" target="_blank" rel="noopener">its .json file</a></td><td>121 MB</td></tr></table></div>
-<p>Everything runs on your own PC. Your voice isn't sent anywhere, and nothing here costs money.</p>
+<p>Everything runs on your own PC, except city facts, which come from Wikipedia. Your voice isn't sent anywhere, and nothing here costs money.</p>
 <p class="note"><b>Your graphics card:</b> the AI shares it with the game. The 9b model uses about 6 GB of its memory. If your card has 8 GB or less, start with the smaller 4b model in step 2.</p>
+</article>
+<article id="easy"><h3>The easy way: Configure Dispatch</h3>
+<p>With Fleet Manager Pro <b>2.2.75 or newer</b>, one button gets and sets up everything in the table above.</p>
+<ol><li>On the PC you play on, open <b>Driving &gt; Talk to Dispatch</b>.</li><li>Under <b>Easy setup</b>, pick a <b>voice</b>. <a href="https://rhasspy.github.io/piper-samples/" target="_blank" rel="noopener">Listen to the voices first</a> if you like.</li><li>Pick an <b>AI model</b>. The page marks the one that suits your graphics card, but the choice is yours.</li><li>Press <b>Configure Dispatch</b>. It shows how much there is to download: about 5 to 11 GB the first time.</li><li>Wait until it says everything works. You can play meanwhile. If the download is cut off, press the button again and it carries on where it stopped.</li><li>Then do <a href="#button">step 7</a>: pick your microphone and your talk button, and turn it on.</li></ol>
+<figure><img src="dispatch-setup/easy.webp" width="1116" height="512" loading="lazy" alt="The Easy setup box with the voices, the AI models and the Configure Dispatch button"><figcaption>Pick one voice and one AI model, then press Configure Dispatch.</figcaption></figure>
+<p>It uses what you already have, and you can come back later for another voice or model. Steps 1 to 6 below are for setting it up by hand.</p>
 </article>
 <article id="ollama"><h3>1. Install Ollama</h3>
 <ol><li>Open <a href="https://ollama.com/download/windows" target="_blank" rel="noopener">Ollama's download page</a> and click <b>Download manually</b>.</li><li>Run <b>OllamaSetup.exe</b> and click <b>Install</b>.</li><li>Ollama starts by itself, and again each time you start Windows. Look for its llama icon by the clock.</li></ol>
@@ -64,6 +70,8 @@ pre{background:#0b1730;color:#dfe9fb;padding:13px 16px;border-radius:10px;overfl
 <pre>ollama pull qwen3.5:9b</pre>
 <p>With 8 GB of graphics memory or less, use the smaller one (3.3 GB) instead:</p>
 <pre>ollama pull qwen3.5:4b</pre>
+<p>For better conversations, and for Joe, get this one instead. It's an 8 GB download and uses more of your graphics card:</p>
+<pre>ollama pull gemma4:12b</pre>
 <p>It's ready when it says <b>success</b>. If Windows says it doesn't know <code>ollama</code>, close PowerShell and open it again.</p>
 </article>
 <article id="whisper"><h3>3. Get speech to text</h3>
@@ -109,10 +117,13 @@ pre{background:#0b1730;color:#dfe9fb;padding:13px 16px;border-radius:10px;overfl
 <h4>Things to ask</h4><ul><li>Will I make the deadline?</li><li>How many hours can I still drive?</li><li>When is my break due?</li><li>How far can I go on this fuel?</li><li>What am I hauling, and how heavy is it?</li><li>What does this load pay?</li><li>How damaged is my truck?</li></ul>
 <h4>About your company (2.2.74 or newer)</h4><ul><li>How much money do we have?</li><li>Did we make a profit last month?</li><li>Can we afford a $200,000 truck?</li><li>What bills are due this week?</li><li>When is payday?</li><li>When does my truck need service?</li><li>Which trucks need a repair?</li><li>What was my last load?</li><li>Are any loads waiting for approval?</li><li>Is my medical card still good?</li><li>Who's off today?</li></ul>
 <p>Say "my" for your own money and bills, and "we" for the company's. These work without the game running too.</p>
-<p>Ask in English. It only answers questions, and it can't change anything in your company. To interrupt it, press the button again.</p>
+<h4>Talk it over (2.2.75 or newer)</h4><p>It remembers your last 6 questions. Ask "Can we afford a new truck?", then "What about a used one?", then "Which would you pick?" Say "new subject" to start over.</p><p>Ask about cities too: "What's this town known for?" or "Give me a city report on Amarillo." The facts come from Wikipedia. Only the city's name is sent, and you can turn this off on the page.</p><p>Under <b>Who answers</b>, pick the <b>Dispatcher</b> or <b>Joe</b>, a foul-mouthed trucker riding along. Joe swears in nearly every answer.</p>
+<h4>It speaks up by itself (2.2.75 or newer)</h4><p>It tells you about crashes, tickets, deliveries, low fuel, running late and running out of hours. Choose <b>About everything</b> under <b>Speaks up by itself</b> to hear about new cities, fill-ups, repair bills and inspections too, or <b>Never</b> to keep it quiet until you ask.</p>
+<p>Ask in English. It can't change anything in your company. To interrupt it, press the button again.</p>
 </article>
 <article id="help"><h3>If something doesn't work</h3>
 <div class="tbl"><table><tr><th>What you see or hear</th><th>What to do</th></tr>
+<tr><td>Configure Dispatch stops with a message</td><td>Do what the message says, then press the button again. It carries on where it stopped.</td></tr>
 <tr><td>Ollama isn't answering on this PC</td><td>Start <b>Ollama</b> from the Start menu, then reload the page. If another program uses port 11434, one of the two has to move to a different port. Set the same port on this page.</td></tr>
 <tr><td>The AI model isn't installed in Ollama</td><td>Do step 2, then choose that model in the settings and press <b>Save</b>.</td></tr>
 <tr><td>This folder needs whisper-server.exe and a ggml speech model</td><td>Check the folder name, and that you extracted the zip instead of only opening it. See step 5.</td></tr>

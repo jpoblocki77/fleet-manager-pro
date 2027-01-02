@@ -23,6 +23,7 @@ WORDS = {
     "loads": r"loads|contracts?|deliver(?:ed|ies)|jobs?|board|haul(?:ed)?|last (?:load|trip|delivery|run)|next (?:load|job|run)|miles (?:have|did)|kilomet\w+ (?:have|did)|"
              r"this (?:week|month)|last (?:week|month)|today|approv\w*|assigned|freight|dispatch board",
     "hours": r"hours|sleep|rest|reset|log ?book|e\.?l\.?d|licen[cs]e|c\.?d\.?l\.?|points?|medical|exam|violations?|drive today|cycle",
+    "trip": r"tickets?|fine[ds]|a fine|crash\w*|accidents?|wreck\w*|cops?|police|smokey|pulled over|offen[cs]es?|red lights?|caught|how am I doing|my driving",
     "team": r"drivers?|crew|team|who|hir\w+|appl(?:y|ied|icants?|ications?)|members?|claims?|time off|day off|employees?|staff",
 }
 # a question only about the truck on the road: the readings are enough
@@ -50,6 +51,25 @@ def pick(question):
     if price(question) and "money" not in found:
         found.insert(0, "money")
     return found or ([] if _LIVE.search(question or "") else list(WORDS))
+
+
+_FOLLOW = re.compile(r"^\W*(?:(?:ok(?:ay)?|well|so|and|but|then|right|yeah|no|joe|dispatch)\W+)*(?:what about|how about|what if|why|which|and|would|should|do you|really|are you sure|what would|what else|instead|then)\b", re.I)
+
+
+def named(question):
+    """The question says itself what it's about."""
+    return bool(price(question) or _LIVE.search(question or "") or any(w.search(question or "") for w in _WORDS.values()))
+
+
+def _context(question, before):
+    """What to look things up for: a follow-up ("what about a used one?") leans on what was asked before it."""
+    q = question or ""
+    return f"{q} {before}" if before and (not named(q) or _FOLLOW.match(q)) else q
+
+
+def topic(question, before=""):
+    """What the conversation is about after this question."""
+    return _context(question, before)[:300] if named(question) or before else ""
 
 
 def _cur(v):
@@ -270,6 +290,28 @@ def hours(c):
     return out
 
 
+def trip(c):
+    """Tickets, crashes and other trouble on the load being hauled, or on the last one."""
+    from . import cdl
+    job = db.one("SELECT id, status, cargo, source_city, destination_city FROM jobs WHERE user_id=? AND status IN ('in_progress','delivered') AND COALESCE(flags,'') NOT LIKE '%demo%' "
+                 "ORDER BY status='in_progress' DESC, id DESC LIMIT 1", (c.uid,))
+    if not job:
+        return ["The driver has no trip on record, so nothing is known about tickets or crashes."]
+    now = job["status"] == "in_progress"
+    which = f"{'this trip' if now else 'the last trip'} ({job['cargo']}, {job['source_city']} to {job['destination_city']})"
+    rows = db.q("SELECT kind, detail, amount FROM job_events WHERE job_id=? AND (kind IN ('fine','violation') OR (kind IN ('inspection','weigh') AND amount>0)) ORDER BY id", (job["id"],))
+    fines, total = {}, 0
+    for r in rows:
+        code, _, more = (r["detail"] or r["kind"]).partition(":")
+        name = cdl.OFFENCES[code.strip()][2] if code.strip() in cdl.OFFENCES else (more.strip() or code).replace("_", " ")[:90].rstrip(". ")      # "DVIR-PRE: no pre-trip"
+        n, a = fines.get(name, (0, 0))
+        fines[name], total = (n + 1, a + (r["amount"] or 0)), total + (r["amount"] or 0)
+    if not rows:
+        return [f"Tickets, fines and crashes the game or the company fined on {which}: none."]
+    return [f"Tickets, fines and crashes on {which}: {len(rows)}, costing {_cur(total)} in all.",
+            *(f"- {k}: {_n(n, 'time')}, {_cur(a)}." for k, (n, a) in sorted(fines.items(), key=lambda x: -x[1][1])[:MOST])]
+
+
 def team(c):
     from . import timeoff
     from .telemetry.service import HUB
@@ -290,19 +332,26 @@ def team(c):
     return out
 
 
-TITLES = {"money": "MONEY", "bills": "BILLS", "service": "TRUCK SERVICE AND REPAIRS", "loads": "LOADS", "hours": "HOURS, LICENCE AND MEDICAL CARD", "team": "PEOPLE"}
-MAKERS = {"money": money, "bills": bills, "service": service, "loads": loads, "hours": hours, "team": team}
+TITLES = {"money": "MONEY", "bills": "BILLS", "service": "TRUCK SERVICE AND REPAIRS", "loads": "LOADS", "hours": "HOURS, LICENCE AND MEDICAL CARD", "trip": "TICKETS AND CRASHES", "team": "PEOPLE"}
+MAKERS = {"money": money, "bills": bills, "service": service, "loads": loads, "hours": hours, "trip": trip, "team": team}
+
+
+def truck_of(uid, v):
+    """The truck the driver is in, or drove last when the game isn't running."""
+    if v.get("truck_id"):
+        return db.val("SELECT id FROM trucks WHERE game_truck_id=? AND plate=? AND status NOT IN ('sold','returned')", (v["truck_id"], v.get("license_plate") or ""), None)
+    return db.val("SELECT id FROM trucks WHERE assigned_user_id=? AND status NOT IN ('sold','returned') AND COALESCE(quick_job,0)=0 ORDER BY COALESCE(last_seen,0) DESC, id DESC LIMIT 1", (uid,), None)
 
 
 class _Who:
     """Who's asking, and what they're in."""
 
-    def __init__(self, uid, v, now, question=""):
+    def __init__(self, uid, v, now, question="", asked=""):
         from . import perms
         from .auth import units_for
         self.price = price(question)                       # a price they asked about
         self.spend = bool(self.price or _SPEND.search(question))
-        self.own, self.ours = whose(question)
+        self.own, self.ours = whose(asked if _OWN.search(asked) or _OURS.search(asked) else question)
         self.my_truck = bool(_MY_TRUCK.search(question) and not _TRUCKS.search(question))
         self.uid, self.now, self.playing = uid, now, bool(v.get("truck_id"))
         self.user = db.one("SELECT * FROM users WHERE id=?", (uid,)) or {"role": "trainee", "game_pref": ""}
@@ -310,22 +359,21 @@ class _Who:
         self.finance = self.may("finance")
         self.game = v.get("game") if v.get("game") in ("ats", "ets2") else self.user["game_pref"] if self.user["game_pref"] in ("ats", "ets2") else "ats"
         self.us = units_for(v.get("game") or self.user["game_pref"])
-        self.truck = db.val("SELECT id FROM trucks WHERE game_truck_id=? AND plate=? AND status NOT IN ('sold','returned')", (v["truck_id"], v.get("license_plate") or ""), None) if v.get("truck_id") else None
-        if not self.truck and not v.get("truck_id"):       # not playing: the truck they drove last
-            self.truck = db.val("SELECT id FROM trucks WHERE assigned_user_id=? AND status NOT IN ('sold','returned') AND COALESCE(quick_job,0)=0 ORDER BY COALESCE(last_seen,0) DESC, id DESC LIMIT 1", (uid,), None)
+        self.truck = truck_of(uid, v)
         self.minute = None
         if v.get("game_time_abs"):
             from . import compliance
             self.minute = compliance.log_min(uid, self.game, v["game_time_abs"])
 
 
-def about(question, uid, v=None, now=None):
-    """The company lines a question needs, or "" when it's about the truck alone."""
+def about(question, uid, v=None, now=None, before=""):
+    """The company lines a question needs, or "" when it's about the truck alone. `before` is what the talk was about."""
+    asked, question = question or "", _context(question, before)
     keys = pick(question) if uid else []
     if not keys:
         return ""
     now = now or time.time()
-    c = _Who(uid, v or {}, now, question or "")
+    c = _Who(uid, v or {}, now, question, asked)
     out = [f"COMPANY RECORDS (real dates; today is {time.strftime('%A %B', time.localtime(now))} {time.localtime(now).tm_mday})"]
     for k in keys:
         try:

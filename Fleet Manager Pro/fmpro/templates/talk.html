@@ -9,15 +9,47 @@
 {% if not mine %}
 <div class="card"><p style="margin:0">Open this page on the PC you play on, as the driver whose truck it tracks. The microphone and the talk button belong to that PC, so nobody can use them from anywhere else.</p></div>
 {% else %}
+<div class="card" style="margin-bottom:16px"><p style="margin:0"><b>First time here?</b> <span>Press Configure Dispatch below, or follow the setup guide with pictures and links.</span> <a href="{{ url_for('static', filename='guides/dispatch-setup.html') }}" target="_blank" rel="noopener">Open the setup guide</a> · <a href="{{ WEBSITE_URL }}dispatch-setup.html" target="_blank" rel="noopener">See it on our website</a></p></div>
+<div class="card" id="easy" style="margin-bottom:16px">
+  <div class="card-head"><h2>Easy setup</h2></div>
+  <div id="es-work" hidden>
+    <p style="margin-top:0"><b id="es-step"></b> <span id="es-count" class="muted"></span></p>
+    <div class="bar"><i id="es-bar" style="width:0"></i></div>
+    <p class="hint">You can leave this page or play meanwhile. If the download is cut off, it carries on where it stopped.</p>
+    <form method="post">{{ csrf() }}<button class="btn" name="action" value="setup-stop">Stop</button></form>
+  </div>
+  <p class="bad" id="es-problem" hidden></p>
+  <p class="good" id="es-done" hidden>Everything works. Now pick your microphone and your talk button below, then turn it on.</p>
+  <details id="es-pick" {{ '' if easy.ready else 'open' }}>
+    <summary>{% if easy.ready %}Everything is set up. Get another voice or AI model{% else %}Pick a voice and an AI model. The rest is downloaded and set up for you.{% endif %}</summary>
+    <form method="post" id="es-form" data-base="{{ easy.base }}">{{ csrf() }}
+      <div class="grid g2" style="margin-top:12px">
+        <fieldset style="border:0;padding:0;margin:0"><legend><b>Voice</b></legend>
+          {% for v in easy.voices %}<label class="check"><input type="radio" name="pick_voice" value="{{ v.name }}" data-size="{{ v.size }}" required> <span>{{ (v.says or v.name)|tr }}</span> <span class="muted">{% if v.have %}{{ 'already here'|tr }}{% else %}{{ (v.size / 1e6)|round|int }} MB{% endif %}</span></label>{% endfor %}
+          <label class="check"><input type="radio" name="pick_voice" value="windows" data-size="0" required> <span>Windows voice</span> <span class="muted">{{ 'already here'|tr }}</span></label>
+          <p class="hint"><a href="{{ samples }}" target="_blank" rel="noopener">Listen to the voices first</a></p>
+        </fieldset>
+        <fieldset style="border:0;padding:0;margin:0"><legend><b>AI model</b></legend>
+          {% for m in easy.models %}<label class="check"><input type="radio" name="pick_model" value="{{ m.name }}" data-size="{{ m.size }}" required> <span translate="no">{{ m.name }}</span> <span class="muted">{% if m.have %}{{ 'already here'|tr }}{% else %}{{ '%.1f'|format(m.size / 1e9) }} GB{% endif %}{% if m.need %} · {{ 'for cards with {0} GB or more'|tr|replace('{0}', m.need|string) }}{% endif %}</span>{% if m.name == easy.suits %} <span class="badge">{{ 'suits your card'|tr }}</span>{% endif %}</label>{% endfor %}
+          <p class="hint">{% if easy.card %}{{ 'Your graphics card has {0} GB. The game needs some of it too.'|tr|replace('{0}', easy.card|string) }}{% else %}{{ 'Windows doesn\'t say how much memory your graphics card has.'|tr }}{% endif %} {{ 'A bigger model answers better, a smaller one is lighter on the PC. The choice is yours.'|tr }}</p>
+        </fieldset>
+      </div>
+      <div class="row" style="margin-top:12px;gap:12px;align-items:center"><button class="btn primary" name="action" value="setup">Configure Dispatch</button> <span class="muted"><span>To download:</span> <b id="es-size">—</b></span></div>
+      <p class="hint">It gets Ollama, whisper.cpp, Piper and your picks from their makers' own sites, checks each file, and installs Ollama on this PC. Everything is free. Voice files go here: <span translate="no">{{ easy.folder }}</span></p>
+    </form>
+  </details>
+  <span id="es-words" hidden data-hear="{{ 'Getting speech to text'|tr }}" data-words="{{ 'Getting the speech model'|tr }}" data-piper="{{ 'Getting the voice program'|tr }}" data-voice="{{ 'Getting your voice'|tr }}" data-ollama="{{ 'Getting Ollama'|tr }}" data-install="{{ 'Installing and starting Ollama'|tr }}" data-model="{{ 'Getting your AI model'|tr }}" data-test="{{ 'Testing that everything works'|tr }}" data-of="{{ 'Step {0} of 7'|tr }}"></span>
+</div>
 <div class="grid g2">
 <div class="card">
   <div class="card-head"><h2>Now</h2><span class="right"><span class="badge" id="tk-state" data-off="{{ 'off'|tr }}" data-starting="{{ 'starting'|tr }}" data-ready="{{ 'ready'|tr }}" data-listening="{{ 'listening'|tr }}" data-thinking="{{ 'thinking'|tr }}">{{ st.state|tr }}</span></span></div>
   <p class="bad" id="tk-problem" hidden></p>
-  <p class="muted" style="margin-bottom:2px">You asked</p><p id="tk-heard" style="margin-top:0">—</p>
-  <p class="muted" style="margin-bottom:2px">Dispatch answered</p><p id="tk-answer" style="margin-top:0">—</p>
+  <p class="muted" style="margin-bottom:2px">You asked</p><p id="tk-heard" style="margin-top:0" data-self="{{ 'Nothing: it spoke up by itself.'|tr }}">—</p>
+  <p class="muted" style="margin-bottom:2px">{% if c.persona == 'joe' %}Joe answered{% else %}Dispatch answered{% endif %}</p><p id="tk-answer" style="margin-top:0">—</p>
+  <p class="hint" id="tk-source" hidden><span>City facts from Wikipedia:</span> <a target="_blank" rel="noopener"></a></p>
   <form method="post" class="row" style="gap:8px">{{ csrf() }}
     <button class="btn" name="action" value="learn" id="tk-learn" data-wait="{{ 'Press your button now…'|tr }}">{% if button %}Change the button{% else %}Pick a button{% endif %}</button>
-    {% if c.on == '1' %}<button class="btn" name="action" value="off">Turn off</button>{% endif %}
+    {% if c.on == '1' %}<button class="btn" name="action" value="off">Turn off</button><button class="btn" name="action" value="forget">New conversation</button>{% endif %}
   </form>
   <p>Talk button: <b>{{ button or '—' }}</b></p>
   <p class="hint">Click, then press a button on your wheel or a key within 10 seconds. Pick one the game doesn't use.</p>
@@ -28,16 +60,25 @@
     <li>How many hours can I still drive?</li>
     <li>What am I hauling, and how heavy is it?</li>
     <li>How damaged is my truck?</li>
+    <li>What's this town known for?</li>
+    <li>Give me a city report on Amarillo.</li>
     <li>How much money do we have?</li>
     <li>What bills are due this week?</li>
     <li>When does my truck need service?</li>
     <li>How many loads did we deliver this month?</li>
   </ul>
-  <p class="hint">Ask in English. It only answers questions: it can't change anything in your company. Say "my" for your own money and "we" for the company's.</p>
+  <p class="hint">It remembers your last 6 questions, so you can follow up: "What about a used one?", "Which would you pick?" Say "new subject" to start over. After 15 quiet minutes it starts over by itself.</p>
+  <p class="hint">Ask in English. It only talks: it can't change anything in your company. Say "my" for your own money and "we" for the company's.</p>
 </div>
 <form method="post" class="card">{{ csrf() }}
   <div class="card-head"><h2>Settings</h2></div>
   <label>Microphone<select name="mic"><option value="">Windows default</option>{% for m in mics %}<option value="{{ m }}" {{ 'selected' if m == c.mic }}>{{ m }}</option>{% endfor %}</select></label>
+  <label>Who answers<select name="persona"><option value="dispatch">Dispatcher</option><option value="joe" {{ 'selected' if c.persona == 'joe' }}>Joe, a foul-mouthed trucker riding along</option></select></label>
+  <p class="hint">Joe swears in nearly every answer.</p>
+  <label>Speaks up by itself<select name="speak"><option value="no">Never, only when I ask</option><option value="some" {{ 'selected' if c.speak == 'some' }}>About important things</option><option value="all" {{ 'selected' if c.speak == 'all' }}>About everything</option></select></label>
+  <p class="hint">Important: crashes, tickets, deliveries, low fuel, running late and running out of hours. Everything adds new cities, filling up, repair bills, inspections, weigh stations, ferries and a long clean drive.</p>
+  <label class="check"><input type="checkbox" name="wiki" value="1" {{ 'checked' if c.wiki == '1' }}> Look up city facts on Wikipedia</label>
+  <p class="hint">Only the city's name is sent: when you ask about a city, or drive into one with "About everything" on.</p>
   <label>Voice<select name="voice">{% for v in voices %}<option value="{{ v }}" {{ 'selected' if v == voice }}>Piper: {{ v }}</option>{% endfor %}<option value="windows" {{ 'selected' if voice == 'windows' }}>Windows voice</option></select></label>
   {% if not voices %}<p class="hint">For a more natural voice, put piper.exe and a Piper voice (.onnx and .onnx.json) in the voice tools folder.</p>{% endif %}
   <label>Voice volume<input type="range" name="volume" min="10" max="100" step="5" value="{{ c.volume }}"></label>
@@ -62,14 +103,43 @@
 (function () {
   const $ = (i) => document.getElementById(i), st = $("tk-state");
   $("tk-learn").addEventListener("click", function () { const b = this; setTimeout(() => { b.textContent = b.dataset.wait; }, 0); });
+  const E = (i) => $("es-" + i), W = E("words").dataset, order = ["hear", "words", "piper", "voice", "ollama", "model", "test"];
+  const size = (n) => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.round(n / 1e6) + " MB";
+  E("form").addEventListener("change", function () {
+    const p = [...this.querySelectorAll("input:checked")];
+    E("size").textContent = p.length < 2 ? "—" : size(p.reduce((a, i) => a + +i.dataset.size, +this.dataset.base));
+  });
+  let worked = false;
+  async function setup() {
+    let wait = 5000;
+    try {
+      const s = await (await fetch("/talk/setup")).json();
+      if (worked && !s.running && s.finished) { location.reload(); return; }
+      worked = s.running;
+      E("work").hidden = !s.running; E("pick").hidden = s.running;
+      E("problem").hidden = s.running || !s.problem; E("problem").textContent = s.problem || "";
+      E("done").hidden = !s.finished;
+      if (s.running) {
+        wait = 1000;
+        E("step").textContent = W.of.replace("{0}", order.indexOf(s.step) + 1) + ": " + (s.step === "ollama" && !s.total ? W.install : W[s.step]);
+        E("count").textContent = s.total ? size(s.done) + " / " + size(s.total) : "";
+        E("bar").style.width = (s.total ? 100 * s.done / s.total : 100) + "%";
+      }
+      if (s.problem && !s.running) E("pick").open = true;
+    } catch (e) {}
+    setTimeout(setup, wait);
+  }
+  setup();
   async function look() {
     try {
       const s = await (await fetch("/talk/status")).json();
       st.textContent = st.dataset[s.state] || s.state;
       st.classList.toggle("active", s.state !== "off");
       $("tk-problem").hidden = !s.problem; $("tk-problem").textContent = s.problem;
-      if (s.heard) $("tk-heard").textContent = s.heard;
+      if (s.heard || s.answer) $("tk-heard").textContent = s.heard || $("tk-heard").dataset.self;
       if (s.answer) $("tk-answer").textContent = s.answer;
+      const w = $("tk-source"), a = w.querySelector("a"); w.hidden = !s.source;
+      if (s.source) { a.textContent = s.source.name; a.href = s.source.url; }
     } catch (e) {}
     setTimeout(look, 1000);
   }

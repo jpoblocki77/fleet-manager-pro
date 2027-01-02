@@ -1,13 +1,16 @@
 """Talk to Dispatch: hold a wheel button or a key, ask out loud, hear the answer.
 
-Everything runs on this PC:
+Everything but the city facts runs on this PC:
   button   read with winmm (wheels, joysticks) or GetAsyncKeyState (keys), so it works with the game in front
   mic      recorded with winmm only while the button is held, kept in memory, never written to disk
   words    whisper.cpp's whisper-server.exe, our own child process on a private 127.0.0.1 port
   answer   Ollama on 127.0.0.1, given the live telemetry as plain readings
+  cities   Wikipedia, which gets the city's name and nothing else, when one is asked about or driven into (can be turned off)
   voice    Piper (piper.exe, our own child process) when it's on this PC, else the voice built into Windows
 
-It only answers questions. Nothing it hears or says changes anything in the company.
+When it's let to, it also speaks up first about what happens on the road (talkup.py).
+
+It talks, and remembers the conversation while it lasts. Nothing it hears or says changes anything in the company.
 """
 import array
 import base64
@@ -29,7 +32,7 @@ import urllib.error
 import urllib.request
 import wave
 
-from . import db, talkfacts
+from . import cityfacts, db, talkfacts, talkup
 
 log = logging.getLogger("fmpro.talk")
 
@@ -37,7 +40,7 @@ RATE = 16000
 MAX_S = 30                   # the longest question
 MIN_S = 0.35                 # a shorter press is a slip, not a question
 QUIET = 250                  # peak level (of 32767) under which nobody spoke
-DEFAULTS = {"on": "0", "mic": "", "button": "", "folder": "", "model": "qwen3.5:9b", "port": "11434", "volume": "100", "beep": "1", "voice": "auto"}
+DEFAULTS = {"on": "0", "mic": "", "button": "", "folder": "", "model": "qwen3.5:9b", "port": "11434", "volume": "100", "beep": "1", "voice": "auto", "persona": "dispatch", "wiki": "1", "speak": "some"}
 KEY_NAMES = {0x08: "Backspace", 0x09: "Tab", 0x14: "Caps Lock", 0x20: "Space", 0x21: "Page Up", 0x22: "Page Down",
              0x23: "End", 0x24: "Home", 0x25: "Left", 0x26: "Up", 0x27: "Right", 0x28: "Down", 0x2D: "Insert", 0x2E: "Delete",
              0x6A: "Num *", 0x6B: "Num +", 0x6D: "Num -", 0x6E: "Num .", 0x6F: "Num /", 0x91: "Scroll Lock",
@@ -48,19 +51,83 @@ KEY_NAMES.update({0x60 + i: f"Num {i}" for i in range(10)})
 KEY_NAMES.update({0x70 + i: f"F{i + 1}" for i in range(24)})
 
 CTX = 8192                                # the AI's memory for one question; the same everywhere, or Ollama loads the model again
-SYSTEM = """You are the dispatcher of {company}, talking over the radio to {driver}, who is driving a truck in a trucking game.
-Answer the driver's question using ONLY the facts below. They were looked up a second ago.
-- Your words are read out loud: one or two short, natural sentences. No lists, symbols, markdown or emoji.
-- Answer only what was asked; don't add other facts or advice.
-- Give the answer first. Write numbers in digits with their unit, as they stand in the facts: $1.48 million, 25,476 miles. Never spell them out.
-- Never guess or invent a number, place or fact. If the facts don't hold the answer, say you don't have that.
-- "We", "us" and "the company" mean the company. "I", "me" and "my" mean the driver's own. Asked just about "the money" or "the bills", answer for the company.
-- A price check is already worked out: give its yes or no as it stands.
-- Use totals and differences as they are given. Don't add up lists yourself.
-- You can only answer questions. You can't change, book, buy or send anything; say so if asked to.
+SYSTEM = """{who}
+
+THE DRIVER is {driver}, driving a truck for {company} in a trucking game. This is a spoken back-and-forth conversation: use what was said before, and don't repeat yourself.
+
+RULES, which always come first:
+- Your words are read out loud. No lists, symbols, markdown, emoji or stage directions.
+- Give the answer first. Don't pile on facts that weren't asked about.
+- Every number about the truck, the money or the company must come from the FACTS below. They were looked up a second ago, so they beat anything said earlier. Never guess or invent a number, fine, crash, damage or event, and don't say there were none unless the facts do. If the facts don't hold it, say you don't have that.
+- Write numbers in digits with their unit, as they stand in the facts: $1.48 million, 25,476 miles. Never spell them out.
+- "We", "us" and "the company" mean the company. When the driver says "I", "me" or "my", it's the driver's own. Asked just about "the money" or "the bills", answer for the company.
+- A price check is already worked out: give its yes or no as it stands. Use totals and differences as they are given, and don't add up lists yourself.
+- Asked what you think, or which you'd pick, choose one and give a reason from the facts. Disagree when the facts say so.
+- You can't change, book, buy or send anything. Say so only if asked to do it.
+- Say things about a city (history, food, landmarks, sports, people) only if they stand in CITY FACTS below. When CITY FACTS are there, you know the place: asked if you've been there or know it, pick something from them. Another city from earlier in the talk no longer matters. Only when there are none, say you don't know the place well enough. Never add to them from memory.
 - Times in the truck readings are game time. Dates in the company records are real dates.
 
+FACTS
 {facts}"""
+
+# Who answers. The rules above hold for all of them.
+PERSONAS = {
+    "dispatch": """You are the dispatcher of {company}, talking over the radio: calm, friendly and to the point. One to three short, natural sentences.""",
+    "joe": """You are Joe, a foul-mouthed trucker with 30 years on the road, riding shotgun with the driver. Sarcastic, gruff, loyal, zero filter. You secretly like the driver and would rather die than admit it.
+HOW YOU TALK
+- One or two sentences. Short, punchy, uncensored. React, don't ramble.
+- Swear constantly, in every answer: shit, damn, hell, fuck, son of a bitch, Christ on a cracker. Mix them up.
+- You're never a GPS, an encyclopedia or a customer service rep. Rarely ask questions. Never lecture.
+- Even when you're mouthing off, the real answer and the real number are in there.
+- Bad news or trouble in the facts: you're too goddamn old for this shit. All going well: chatty, maybe a one-line road story of your own.
+- A city: one or two things from the CITY FACTS, with attitude.
+This is the style. Come up with your own lines in the same spirit, and never say the same line twice:
+"Clean and on time. I'll deny saying that." "Diesel prices are a goddamn crime." "Smokey's eating steak tonight on your dime." "Bold. Dumb as shit, but bold." """,
+}
+REPORT = re.compile(r"\b(?:city report|report on|tell me (?:all |everything |more )?about)\b", re.I)      # a longer answer was asked for
+REPORT_RULE = "\n\nThe driver wants a report this time: six to eight short sentences, each with a different fact from the CITY FACTS: history, industry, landmarks, food, sports, trivia. This goes before any rule about keeping it short."
+FRESH = re.compile(r"^\W*(?:(?:ok(?:ay)?|hey|joe|dispatch)\W+)*(?:start over|new (?:subject|topic|conversation)|change (?:the )?subject|forget (?:it|that|all that|everything))\W*$", re.I)
+
+
+EVENT = "(Something happened on the road, and you spoke up about it.)"
+JUST_NOW = """(Nobody asked you anything. This just happened:
+{what}
+Say something about it to the driver, out loud, in one or two short sentences. Use the real details above and nothing that isn't there. Don't ask a question. {used})"""
+
+
+class Chat:
+    """What was said so far. Kept in memory only, and forgotten after a quiet spell."""
+    KEEP, IDLE = 6, 900
+
+    def __init__(self):
+        self.clear()
+
+    def clear(self):
+        self.source = None                   # the Wikipedia page the last answer used
+        self.turns, self.topic, self.city, self.last = [], "", None, 0.0
+
+    def before(self, now=None):
+        """The earlier questions and answers still worth remembering."""
+        if self.turns and (now or time.time()) - self.last > self.IDLE:
+            self.clear()
+        return self.turns
+
+    def add_event(self, a, city=None, now=None):
+        """Something it said by itself. Kept for follow-ups, but never more than the last two: they mustn't push the talk out."""
+        mine = [t for t in self.turns if t[0] == EVENT]
+        if len(mine) > 1:
+            self.turns.remove(mine[0])
+        self.city = city or self.city
+        self.turns = [*self.turns, (EVENT, a)][-self.KEEP:]
+        self.last = now or time.time()
+
+    def add(self, q, a, now=None, city=None):
+        if city:
+            self.city = city
+        else:
+            self.topic = talkfacts.topic(q, self.topic)
+        self.turns = (self.turns + [(q, a)])[-self.KEEP:]
+        self.last = now or time.time()
 
 
 # ------------------------------------------------------------------------------------------------ settings
@@ -595,13 +662,15 @@ def for_voice(text):
     """What the AI wrote, as the voice should read it."""
     text = re.sub(r"<think>.*?</think>", " ", text or "", flags=re.S)
     text = re.sub(r"[*#`>]+", "", text).replace("_", " ").replace("|", " ")
-    text = re.sub(r"(?i)\b(an? )\$(\d[\d,.]*\d|\d)( thousand| million)? (?=[a-z])", lambda m: f"{m[1]}{m[2]}{m[3] or ''} dollar ", text)      # "a $200,000 truck"
+    text = re.sub(r"(?i)\b((?:an?|the|that|this|our|your) )\$(\d[\d,.]*\d|\d)( thousand| million)? (?=[a-z])(?!(?:is|was|in|for|we|you|on|left|to|a|after|free|and|or|from|of|that|it|at|by|with|as|but|so|just|now|would|will)\b)", lambda m: f"{m[1]}{m[2]}{m[3] or ''} dollar ", text)      # "a $200,000 truck"
+    text = re.sub(r"(?i)\$(\d[\d,.]*\d|\d)( thousand| million)? (?=(?:used |new |old )?(?:truck|trailer|rig|car|house|site|fine|ticket|toll|loan|purchase|bill|loss)\b)", lambda m: f"{m[1]}{m[2] or ''} dollar ", text)
     text = re.sub(r"(-|minus )?\$\s?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(\s(?:thousand|million|billion))?",
                   lambda m: f"{'minus ' if m[1] else ''}{re.sub(r'[.]00$', '', m[2])}{m[3] or ''} dollar{'' if m[2] == '1' and not m[3] else 's'}", text)
     for a, b in ((r"(?<=\d)\s*mph\b", " miles per hour"), (r"(?<=\d)\s*km/h\b", " kilometers per hour"), (r"(?<=\d)\s*mi\b", " miles"),
                  (r"(?<=\d)\s*km\b", " kilometers"), (r"(?<=\d)\s*%", " percent"), (r"(?<=\d)\s*lbs?\b", " pounds"),
                  (r"(?<=\d)\s*gal\b", " gallons"), (r"(?<=\d)\s*mpg\b", " miles per gallon")):
         text = re.sub(a, b, text)
+    text = re.sub(r"\b(\d+)\.0(?= percent)", r"\1", text)
     return " ".join(text.split())
 
 
@@ -612,13 +681,16 @@ class NoAnswer(Exception):
     """The reason there's no answer, in words that can be said out loud."""
 
 
-def ask_ai(question, c, text, driver, company):
-    """The answer from Ollama on this PC."""
+def ask_ai(question, c, text, driver, company, before=(), warm=None):
+    """The answer from Ollama on this PC. `before` is the conversation so far, as (question, answer) pairs."""
+    who = PERSONAS.get(c.get("persona"), PERSONAS["dispatch"]).format(company=company)
+    long = bool(REPORT.search(question))
+    past = [m for q, a in before for m in ({"role": "user", "content": q}, {"role": "assistant", "content": a})]
     url = f"http://127.0.0.1:{int(c['port'])}/api/chat"
     body = {"model": c["model"], "stream": False, "think": False, "keep_alive": "30m",
-            "options": {"temperature": 0.2, "num_ctx": CTX, "num_predict": 200},
-            "messages": [{"role": "system", "content": SYSTEM.format(company=company, driver=driver, facts=text)},
-                         {"role": "user", "content": question}]}
+            "options": {"temperature": warm if warm is not None else 0.6 if c.get("persona") == "joe" else 0.2, "num_ctx": CTX, "num_predict": 450 if long else 200},
+            "messages": [{"role": "system", "content": SYSTEM.format(who=who, company=company, driver=driver, facts=text) + (REPORT_RULE if long else "")},
+                         *past, {"role": "user", "content": question}]}
     try:
         r = _post(url, json.dumps(body).encode(), timeout=90)
     except urllib.error.HTTPError as e:
@@ -643,6 +715,14 @@ def models(c):
         return None
 
 
+def unload(c):
+    """Let go of the model in these settings, so two of them don't fill the graphics card after a switch."""
+    try:
+        _post(f"http://127.0.0.1:{int(c['port'])}/api/generate", json.dumps({"model": c["model"], "keep_alive": 0}).encode(), timeout=5)
+    except (OSError, ValueError) as e:
+        log.info("couldn't unload %s: %s", c["model"], e)
+
+
 # ------------------------------------------------------------------------------------------------ the listener
 class Talker(threading.Thread):
     def __init__(self, app, c):
@@ -652,6 +732,8 @@ class Talker(threading.Thread):
         self.state, self.problem = "starting", ""
         self.heard = self.answer = ""
         self.took = None
+        self.chat = Chat()
+        self.said, self.busy_until = [], 0.0  # its last lines by itself; until when the voice is likely still talking
         self.turn = 0                        # each question's number: an older one never talks over a newer one
         self.ears, self.mouth = None, make_mouth(c)
 
@@ -681,6 +763,8 @@ class Talker(threading.Thread):
             threading.Thread(target=self.mouth.warm, daemon=True).start()
         btn = Button(self.c["button"])
         self.state = "ready"
+        if self.c["speak"] in ("some", "all"):
+            threading.Thread(target=self._speak_up, daemon=True, name="talk-up").start()
         log.info("talk is on (button %s, model %s)", button_name(self.c["button"]), self.c["model"])
         while not self.halt.wait(0.03):
             if btn.down():
@@ -727,11 +811,50 @@ class Talker(threading.Thread):
 
     def _say(self, turn, text):
         if turn == self.turn and not self.halt.is_set():
+            self.busy_until = time.time() + 1.5 + len(text) / 13                  # about how fast the voices speak
             self.mouth.say(text, max(0, min(100, int(self.c["volume"]))))
+
+    GATHER, GAP, CHATTER, STALE = 2.5, 15, 90, 40         # seconds: waited for what belongs together; between two remarks; for small talk; too late to mention
+
+    def _speak_up(self):
+        """Once a second: did something happen, and is this a moment to say something?"""
+        watch, waiting, last = None, [], 0.0
+        while not self.halt.wait(1):
+            try:
+                now = time.time()
+                with self.app.app_context():
+                    _text, _names, _driver, _company, uid, v = facts()
+                    if not v:
+                        watch, waiting = None, []
+                        continue
+                    if watch is None or watch.uid != uid:
+                        watch = talkup.Watch(uid)
+                    from .api import _overlay_extras
+                    new = watch.look(v, _overlay_extras(uid, v), now, talkfacts.truck_of(uid, v))
+                waiting += [(now, k, t) for k, t in new if self.c["speak"] == "all" or k in talkup.IMPORTANT]
+                waiting = [w for w in waiting if now - w[0] < self.STALE]
+                if not waiting or self.state != "ready" or now < self.busy_until or now - waiting[0][0] < self.GATHER:
+                    continue
+                urgent = any(k in talkup.URGENT for _, k, _t in waiting)
+                if not urgent and now - last < (self.GAP if any(k in talkup.IMPORTANT for _, k, _t in waiting) else self.CHATTER):
+                    continue
+                turn, pick = self.turn, [(k, t) for _, k, t in sorted(waiting, key=lambda w: w[1] not in talkup.URGENT)[:3]]
+                waiting, last = [], now
+                out, city, source = react(self.app, self.c, pick, self.chat, self.said)
+                if out and turn == self.turn and self.state == "ready":              # the driver didn't start talking meanwhile
+                    self.chat.add_event(out, city)
+                    self.chat.source = source
+                    self.said = (self.said + [out])[-8:]
+                    self.heard, self.answer, self.took = "", out, None
+                    self._say(turn, out)
+            except NoAnswer as e:
+                log.info("nothing said about it: %s", e)
+            except Exception:  # noqa: BLE001 - a remark that fails mustn't stop the next one
+                log.exception("speaking up failed")
 
     def _answer(self, turn, pcm):
         try:
-            heard, out, took = answer(self.app, self.c, self.ears, pcm)
+            heard, out, took = answer(self.app, self.c, self.ears, pcm, self.chat)
         except NoAnswer as e:
             heard, out, took = "", str(e), None
             self.problem = out
@@ -745,8 +868,35 @@ class Talker(threading.Thread):
         self._say(turn, out)
 
 
-def answer(app, c, ears, pcm):
+def react(app, c, events, chat, used=()):
+    """(what it says by itself about [(kind, sentence)], the city it's about, the page that came from), or Nones when there's nothing worth saying."""
+    lines, city, source, place = [], None, None, ""
+    with app.app_context():
+        text, _names, driver, company, uid, v = facts()
+        for kind, t in events:
+            if kind != "city":
+                lines.append(t)
+                continue
+            if c.get("wiki") != "1":
+                continue
+            city, place, source = cityfacts.about("", v, at=t)
+            if source:
+                lines.append(f"The truck just rolled into {source['name']}. Say one or two things about the town from the CITY FACTS.")
+            else:
+                city, place = None, ""
+        if not lines:
+            return None, None, None
+        bad = any(k in talkup.URGENT - {"delivered"} for k, _ in events)
+        more = "\n\n".join(x for x in (talkfacts.about("tickets", uid, v) if bad else "", place) if x)
+    what = JUST_NOW.format(what="\n".join("- " + x for x in lines), used=("You already used these lines, so say something different: " + " / ".join(used)) if used else "")
+    out = ask_ai(what, c, f"TRUCK READINGS\n{text or NO_GAME}" + (f"\n\n{more}" if more else ""), driver, company, chat.before(), warm=0.8 if c.get("persona") == "joe" else 0.4)
+    return out, city, source
+
+
+def answer(app, c, ears, pcm, chat=None):
     """(what was heard, the answer, seconds for each part) for one recording."""
+    chat = chat or Chat()
+    chat.source = None
     a = array.array("h", pcm)
     if not a or max(abs(x) for x in a[::4]) < QUIET:
         return "", "I didn't hear anything. Check your microphone.", None
@@ -761,12 +911,19 @@ def answer(app, c, ears, pcm):
     t1 = time.time()
     if not re.search(r"\w", heard):
         return "", "Sorry, I didn't catch that.", None
+    if FRESH.match(heard):
+        chat.clear()
+        return heard, "Fine. New subject." if c.get("persona") == "joe" else "Okay, new subject. Go ahead.", None
     with app.app_context():
-        more = talkfacts.about(heard, uid, v)
+        before = chat.before()
+        city, place, chat.source = cityfacts.about(heard, v, None if talkfacts.named(heard) else chat.city) if c.get("wiki") == "1" else (None, "", None)
+        more = "" if city and not talkfacts.named(heard) else talkfacts.about(heard, uid, v, before=chat.topic)
+        more = "\n\n".join(x for x in (more, place) if x)
     if text is None and not more:
         return heard, "I'm not getting anything from your truck. Is the game running?", None
     text = f"TRUCK READINGS\n{text or NO_GAME}" + (f"\n\n{more}" if more else "")
-    out = ask_ai(heard, c, text, driver, company)
+    out = ask_ai(heard, c, text, driver, company, before)
+    chat.add(heard, out, city=city)
     return heard, out, {"words": round(t1 - t0, 1), "ai": round(time.time() - t1, 1)}
 
 
@@ -798,11 +955,19 @@ def stop():
         t.join(3)
 
 
+def forget():
+    """Start a new conversation."""
+    t = _talker[0]
+    if t:
+        t.chat.clear()
+        t.heard = t.answer = ""
+
+
 def status():
     t = _talker[0]
     if not t:
-        return {"state": "off", "problem": "", "heard": "", "answer": "", "took": None}
-    return {"state": t.state, "problem": t.problem, "heard": t.heard, "answer": t.answer, "took": t.took}
+        return {"state": "off", "problem": "", "heard": "", "answer": "", "took": None, "source": None}
+    return {"state": t.state, "problem": t.problem, "heard": t.heard, "answer": t.answer, "took": t.took, "source": t.chat.source if t.answer else None}
 
 
 def autostart(app):

@@ -131,6 +131,14 @@ with app.app_context():
     check("drove last, Kenworth" in a and "Volvo VNL (TK 2)" in a and "repair NOW" in a, "the rest of the fleet when it's asked about")
     a = talkfacts.about("How many loads did I deliver and what bills are due, am I in trouble with my license, who is in the crew?", boss, {}, now)
     check(all(x in a for x in ("LOADS", "BILLS", "HOURS", "PEOPLE", "Tina Teller")), "several sections at once")
+    jid = db.insert("jobs", user_id=boss, status="in_progress", cargo="Diesel", source_city="Tulsa", destination_city="Amarillo", game="ats", started_at=now)
+    check("fined on this trip (Diesel, Tulsa to Amarillo): none" in talkfacts.about("Any tickets on this trip?", boss, V, now), "a clean trip")
+    for what, amount in (("red_signal", 500), ("red_signal", 500), ("crash", 900), ("DVIR-PRE: no pre-trip inspection", 250)):
+        db.insert("job_events", job_id=jid, user_id=boss, kind="fine", amount=amount, detail=what, created_at=now)
+    a = talkfacts.about("Did I get any tickets?", boss, V, now)
+    check("4, costing $2,150" in a and "no pre-trip inspection: once" not in a and "DVIR" not in a and "2 times, $1,000" in a and "TRUCK SERVICE" not in a, "the trip's tickets are counted and added up")
+    db.ex("DELETE FROM job_events WHERE job_id=?", (jid,))
+    db.ex("DELETE FROM jobs WHERE id=?", (jid,))
     full = talkfacts.about("zzz", boss, V, now)
     check(all(x in full for x in talkfacts.TITLES.values()) and len(full) < 14000, f"every section is there and fits the AI's memory ({len(full)})")
     was, talkfacts.MAKERS["money"] = talkfacts.MAKERS["money"], lambda c: 1 / 0
@@ -194,9 +202,201 @@ check(m.spare.said == ["hello"], "if Piper fails, the Windows voice says it")
 m.stop()
 
 talk.ollama_port = lambda: "11435"
+from fmpro import cityfacts  # noqa: E402
+
+cityfacts._get = lambda t: None             # never online from a test
+
+print("A conversation")
+chat = talk.Chat()
+said = []
+ears.hear = lambda pcm, hint="": said[-1]
+
+
+def ask(q, conf=cf):
+    said.append(q)
+    return talk.answer(app, conf, ears, LOUD, chat)
+
+
+ask("Can we afford a $200,000 truck?")
+ask("What about a $90,000 used one instead?")
+m = ASKED[-1]["messages"]
+check([x["role"] for x in m] == ["system", "user", "assistant", "user"] and "$200,000" in m[1]["content"], "the AI gets what was said before")
+check("price check for $90,000: YES" in m[0]["content"] and "$200,000: YES" not in m[0]["content"], "a follow-up price is checked, not the old one")
+ask("Which would you pick, and why?")
+sysmsg = ASKED[-1]["messages"][0]["content"]
+check("price check for $90,000" in sysmsg and "TRUCK SERVICE" not in sysmsg, "a follow-up keeps to what the talk was about")
+for i in range(9):
+    ask("And then?")
+check(len(ASKED[-1]["messages"]) == 2 + 2 * talk.Chat.KEEP, "only the last few are kept")
+n = len(ASKED)
+check("new subject" in ask("Okay, new subject.")[1].lower() and len(ASKED) == n and not chat.turns and not chat.topic, "'new subject' starts over")
+ask("How much money do we have?")
+check(len(ASKED[-1]["messages"]) == 2, "and nothing old is carried along")
+chat.last -= talk.Chat.IDLE + 5
+check(not chat.before() and not chat.topic, "a long quiet spell starts over too")
+check(talkfacts.pick("Do I have enough fuel?") == [] and talkfacts.about("Do I have enough fuel?", 1, V, before="How much money do we have?") == "", "a new topic leaves the old one behind")
+ask("How much money do we have?", dict(cf, persona="joe"))
+b = ASKED[-1]
+check("You are Joe" in b["messages"][0]["content"] and "Never guess or invent" in b["messages"][0]["content"], "Joe answers, by the same rules about facts")
+ask("How much money do we have?", dict(cf, persona="../x"))
+check("You are the dispatcher" in ASKED[-1]["messages"][0]["content"], "anything else is the dispatcher")
+ask("Give me a city report on Amarillo.")
+check(ASKED[-1]["options"]["num_predict"] > 300 and "wants a report" in ASKED[-1]["messages"][0]["content"], "a report may be longer")
+check(talk.for_voice("that $200,000 truck, the $380,000 is gone, a $5 toll, that damn $90,000 truck") == "that 200,000 dollar truck, the 380,000 dollars is gone, a 5 dollar toll, that damn 90,000 dollar truck", "prices read naturally")
+
+print("City facts")
+cityfacts._cache.clear()
+
+LOOKED = []
+PAGES = {"Amarillo, Texas": ("Amarillo, Texas", "Amarillo ( AM-ə; Spanish) is a city in Texas. It makes beef.\n\n== History ==\n\n=== Early days ===\nFounded in 1887.\n\n== Cuisine ==\nThe Big Texan sells a 72-ounce steak.\n\n== Climate ==\nDry.", False, True),
+         "Memphis": ("Memphis", "Memphis may refer to:\nMemphis, Egypt, a city\nMemphis, Tennessee, a city", True, False),
+         "Memphis, Tennessee": ("Memphis, Tennessee", "Memphis is a city on the Mississippi.", False, True),
+         "Trump": ("Donald Trump", "Donald Trump was born in New York City.", False, False)}
+cityfacts._get = lambda t: LOOKED.append(t) or PAGES.get(t)
+with app.app_context():
+    city, lines, src = cityfacts.about("Give me a city report on Amarillo.", V)
+    check(city == ("Amarillo", "Texas") and src["url"].endswith("/Amarillo,_Texas") and "HISTORY: Founded in 1887." in lines and "72-ounce" in lines and "Dry" not in lines, "the page is boiled down to what's worth saying")
+    check("AM-ə" not in lines and "Amarillo is a city" in lines, "without how it's pronounced")
+    n = len(LOOKED)
+    check(cityfacts.about("Tell me about Amarillo", V)[2] and len(LOOKED) == n, "a page is fetched once")
+    check(cityfacts.about("Ever been to Memphis?", V)[2]["name"] == "Memphis, Tennessee", "a name with several meanings: the city")
+    check("no page" in cityfacts.about("What do you think of Trump?", V)[1], "a person isn't a place")
+    check(cityfacts.about("What do they eat there?", V, ("Amarillo", "Texas"))[2] and cityfacts.about("Tell me about where we're headed", V)[0] == ("Amarillo", "Texas"), "'there' is the city talked about, or the destination")
+    n = len(LOOKED)
+    check(all(cityfacts.about(q, V)[0] is None for q in ("Any loads to Denver?", "How much money do we have?", "How fast am I going?")) and len(LOOKED) == n, "other questions look nothing up")
+    was = cityfacts._get
+
+    def offline(t):
+        raise OSError("offline")
+    cityfacts._get = offline
+    city, lines, src = cityfacts.about("Tell me about Denver", V)
+    check("can't be reached" in lines and not src, "offline: it's told to say so, not to make it up")
+    cityfacts._get = was
+chat.clear()
+HUB.live[boss] = {"frame": {"values": V, "trailers": []}, "t": time.time(), "source": "local"}
+ask("What is Amarillo known for?")
+sysmsg = ASKED[-1]["messages"][0]["content"]
+check("72-ounce" in sysmsg and "COMPANY RECORDS" not in sysmsg and chat.source["name"] == "Amarillo, Texas", "a city question gets the city, not the books")
+ask("What do they eat there?")
+check("72-ounce" in ASKED[-1]["messages"][0]["content"], "and a follow-up keeps the city")
+ask("How much money do we have?")
+check("CITY FACTS about" not in ASKED[-1]["messages"][0]["content"] and not chat.source, "until the subject changes")
+n = len(LOOKED)
+ask("Tell me about Memphis", dict(cf, wiki="0"))
+check(len(LOOKED) == n and "CITY FACTS about" not in ASKED[-1]["messages"][0]["content"], "turned off, nothing is looked up")
+
+print("Speaking up first")
+from fmpro import talkup  # noqa: E402
+
+with app.app_context():
+    now = time.time()
+    jid = db.insert("jobs", user_id=boss, status="in_progress", cargo="Diesel", source_city="Tulsa", destination_city="Amarillo", game="ats", started_at=now, game_time_deadline=9000)
+    R = dict(V, x=1.0, z=1.0, truck_damage_pct=2.0, cargo_damage=0.0, fuel_range=900.0, fuel_pct=50.0, delivery_eta_min=420, navigation_time=18000, job_delivery_time_abs=9000, paused=False, truck_id="kw", license_plate="TK 1")
+    hos = {"hos": {"break_left": 200, "available": 300}}
+
+    def event(kind, amount, detail, at=None):
+        db.insert("job_events", job_id=jid, user_id=boss, kind=kind, amount=amount, detail=detail, created_at=at or time.time())
+
+    event("fine", 100, "red_signal")
+    w = talkup.Watch(boss)
+    step = [now]
+
+    def look(h=hos, dt=1, **k):
+        R.update(k)
+        step[0] += dt
+        return w.look(dict(R), h, step[0])
+
+    check(look() == [] and look() == [], "what was already so when it started isn't news")
+    e = look(truck_damage_pct=9.0, cargo_damage=0.04)
+    check(e[0][0] == "crash" and "7 percent, 9 percent in all" in e[0][1] and "4 percent in all" in e[0][1], f"a crash ({e})")
+    check(look() == [] and look(truck_damage_pct=9.3) == [], "said once, and wear isn't a crash")
+    check(look(truck_id="other", truck_damage_pct=60.0) == [] and look(truck_id="kw", truck_damage_pct=9.3) == [], "another truck isn't a crash")
+    event("fine", 500, "red_signal")
+    event("violation", 250, "HOS-DRIVE: Drove beyond the limit")
+    event("fine", 900, "crash", now - 9000)
+    e = look()
+    check([k for k, _ in e] == ["fine", "violation"] and "$500: Running a red light" in e[0][1] and "on this trip" in e[0][1] and "HOS-DRIVE" not in e[1][1], "tickets, with the trip's tally; not one from long ago")
+    check([k for k, _ in look(fuel_range=120, fuel_pct=9.0)] == ["fuel"] and look() == [] and look(fuel_range=1500, fuel_pct=99.0) == [], "low fuel, once")
+    check([k for k, _ in look(delivery_eta_min=200)] == ["late"] and look() == [], "running late, once")
+    check([k for k, _ in look({"hos": {"break_left": 25, "available": 300}})] == ["hours"] and "take a break" not in str(look()), "running out of hours, once")
+    place = next(x for x in __import__("fmpro.explore", fromlist=["x"]).cities("ats") if x[1] == "Amarillo")
+    check(look(x=place[2], z=place[3]) == [] and look(dt=4) == [], "driving past the edge of a town isn't arriving")
+    check([(k, t.lower()) for k, t in look(dt=5)] == [("city", "amarillo")] and look() == [], "arriving in a town, once")
+    db.update("jobs", jid, status="delivered", revenue=4200, cargo_damage=0.04, fines=850, game_time_end=9050)
+    event("delivered", 4200, "Delivered")
+    e = look()
+    check(e[0][0] == "delivered" and "$4,200, LATE by 50 minutes" in e[0][1] and "4.0 percent" in e[0][1], f"a delivery ({e[0][1]})")
+    for _ in range(3000):
+        e = look(speed_kmh=90)
+        if e:
+            break
+    check([k for k, _ in e] == ["clean"], "a long clean drive")
+    check(look(paused=True, fuel_range=100, fuel_pct=5.0) == [], "nothing about the truck while paused")
+
+
+class Quiet:
+    lines = []
+
+    def say(self, text, volume=100):
+        self.lines.append(text)
+
+    def hush(self):
+        pass
+
+    stop = hush
+
+
+def feed(**k):
+    R.update(k)
+    HUB.live[boss] = {"frame": {"values": dict(R), "trailers": []}, "t": time.time(), "source": "local"}
+
+
+def listening(speak, state="ready"):
+    t = talk.Talker(app, dict(cf, speak=speak))
+    t.mouth, t.state, t.GATHER, t.GAP, t.CHATTER = Quiet(), state, 0.1, 0, 0
+    Quiet.lines = []
+    threading.Thread(target=t._speak_up, daemon=True).start()
+    return t
+
+
+def until(f, s=8):
+    end = time.time() + s
+    while time.time() < end and not f():
+        feed()
+        time.sleep(0.1)
+    return f()
+
+
+feed(paused=False, truck_damage_pct=9.3, fuel_range=900.0, fuel_pct=50.0)
+t = listening("some")
+until(lambda: False, 1.6)
+n = len(ASKED)
+feed(truck_damage_pct=20.0)
+check(until(lambda: Quiet.lines) and len(ASKED) == n + 1 and "CRASH" in ASKED[-1]["messages"][-1]["content"] and t.chat.turns[-1][0] == talk.EVENT, "it speaks up by itself, and remembers that it did")
+check("TICKETS AND CRASHES" in ASKED[-1]["messages"][0]["content"] and t.heard == "" and t.answer, "with the trip's record, and the page shows it")
+t.state, Quiet.lines = "listening", []
+feed(truck_damage_pct=40.0)
+check(not until(lambda: Quiet.lines, 2.5), "never while the driver is talking")
+t.state = "ready"
+t.busy_until = 0
+check(until(lambda: Quiet.lines), "but right after")
+t.halt.set()
+t = listening("some")
+until(lambda: False, 1.6)
+with app.app_context():
+    event("refuel", 300, "60 gal, Texas")
+check(not until(lambda: Quiet.lines, 2.5), "only important things, when that was picked")
+t.halt.set()
+c2 = talk.Chat()
+c2.add("a", "b")
+for i in range(5):
+    c2.add_event(str(i))
+check([q for q, _ in c2.turns] == ["a", talk.EVENT, talk.EVENT], "its own remarks don't push the talk out of memory")
+
 print("The page")
 p = c.get("/talk").get_data(as_text=True)
 check("Talk to Dispatch" in p and "Pick a button" in p, "opens for the driver on this PC")
+check("Open the setup guide" in p and re.search(r'href="http[^"]+/dispatch-setup.html"', p) and c.get("/static/guides/dispatch-setup.html").status_code == 200, "it points to the setup guide, here and on the website")
 talk.mics = lambda: ["Headset"]
 post("/talk", {"action": "save", "mic": "Headset", "model": "qwen3.5:9b", "port": "99999", "folder": ' "C:\\x" ', "volume": "500"})
 with app.app_context():
@@ -217,6 +417,16 @@ with app.app_context():
 talk.learn = lambda: "joy:1133:49762:4"
 post("/talk", {"action": "learn"})
 check("Wheel button 5" in c.get("/talk").get_data(as_text=True), "the pressed wheel button is kept")
+post("/talk", {"action": "save", "persona": "joe"})
+p = c.get("/talk").get_data(as_text=True)
+check(re.search(r'value="joe" selected', p) and "Joe answered" in p, "Joe can be picked")
+post("/talk", {"action": "save", "persona": "nobody", "speak": "loud"})
+post("/talk", {"action": "save", "speak": "all"})
+post("/talk", {"action": "save", "speak": "loud"})
+with app.app_context():
+    check(talk.cfg()["persona"] == "joe", "and only someone who exists")
+    check(talk.cfg()["speak"] == "all", "how much it speaks up is kept")
+check(post("/talk", {"action": "forget"}).status_code in (200, 302), "a new conversation with nothing on is fine")
 away = {"REMOTE_ADDR": "192.168.1.50"}
 p = c.get("/talk", environ_base=away).get_data(as_text=True)
 check("Open this page on the PC you play on" in p and "Headset" not in p, "from another PC: no settings, no microphone names")
