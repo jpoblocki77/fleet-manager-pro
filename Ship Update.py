@@ -12,7 +12,8 @@ Fleet Manager Pro is free, so there is one build: the public copy. This
      zip, which also posts the notes to Discord. With --beta only the notes file goes on GitHub,
   6. adds the prompts typed since the last version to the prompt codex in the release folder (Make Prompt Codex.py).
      The codex is private: it stays on this PC and is never sent to GitHub,
-  7. renames the release folder this is in to the new version (rename_folder.py). Start this from outside that folder, or
+  7. brings both rollout kits in the release folder up to date (rollout_kit.py): the version and what's new,
+  8. renames the release folder this is in to the new version (rename_folder.py). Start this from outside that folder, or
      Windows won't let it be renamed.
 Website.zip is rebuilt with --beta too, from the website's pages as they are.
 Then upload that zip's updates\ folder to the server's License Host folder (and the website, for the new download),
@@ -46,6 +47,7 @@ DEV = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, DEV)
 import release_notes  # noqa: E402  # next to this file
 import rename_folder  # noqa: E402
+import rollout_kit  # noqa: E402
 
 BUILD_OUTPUT = os.path.join(os.path.dirname(DEV), "Build Output")
 BUILD_SCRIPT = os.path.join(DEV, "Build Public Copy.py")
@@ -362,6 +364,15 @@ def update_codex():
         print("    NOT updated: see above. The codex is as it was.")
 
 
+def update_kits():
+    """Part of both ship routines: the rollout kits get the version and its notes. The version is already shipped, so a
+    problem here is only reported. Returns how many weren't updated."""
+    done = rollout_kit.update(os.path.join(UPDATES, channel_tag("--beta")), os.path.join(UPDATES, channel_tag("--public")), os.path.dirname(DEV))
+    for name, what in done:
+        print(f"    {name}: {what}")
+    return sum(what.startswith("NOT") for _name, what in done)
+
+
 def rename_release_folder(ver):
     """The last step of both ship routines: the release folder gets the new version's name, and the paths used after
     this follow it. The version is already shipped, so a folder that can't be renamed is only reported."""
@@ -402,7 +413,7 @@ def ship_beta(a, ver):
     print(f"Ship Fleet Manager Pro {ver} to the BETA TESTERS")
     print(f"  Channel: beta only ({tag[:9]}...)  - the public channel and the website's download are not touched")
     print("  Then: " + ("the beta Setup, " if not a.no_installer else "") + "the beta cloud upload zip, Website.zip"
-          + ("" if a.no_publish_notes else ", the release notes on GitHub") + ", the prompt codex")
+          + ("" if a.no_publish_notes else ", the release notes on GitHub") + ", the prompt codex, the rollout kits")
     problems = [p for p in preflight(ver, a.notes) if "website differ" not in p]   # the website isn't touched
     if not a.no_publish_notes:
         problems += release_notes.ready(DEV, beta=True)
@@ -473,7 +484,9 @@ def ship_beta(a, ver):
     if not err:
         print("\n[6] Prompt codex")
         update_codex()
-        print("\n[7] Release folder")
+        print("\n[7] Rollout kits")
+        update_kits()
+        print("\n[8] Release folder")
         rename_release_folder(ver)
 
     print("\n" + "=" * 60)
@@ -555,7 +568,7 @@ def main():
     if a.no_installer:
         a.no_publish_notes = True           # a GitHub release needs the Setup
     print("  Then: " + ("the installer, " if not a.no_installer else "") + "the cloud upload zip"
-          + ("" if a.no_publish_notes else ", the release notes (GitHub release and Discord)") + ", the prompt codex")
+          + ("" if a.no_publish_notes else ", the release notes (GitHub release and Discord)") + ", the prompt codex, the rollout kits")
     problems = preflight(ver, a.notes)
     if not a.no_publish_notes:
         problems += release_notes.ready(DEV, beta=False)
@@ -639,7 +652,9 @@ def main():
     if "--public" in done:
         print("\n[6] Prompt codex")
         update_codex()
-        print("\n[7] Release folder")
+        print("\n[7] Rollout kits")
+        update_kits()
+        print("\n[8] Release folder")
         rename_release_folder(ver)
 
     print("\n" + "=" * 60)
