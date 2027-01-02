@@ -1,6 +1,6 @@
 # Fleet Manager Pro — Beta Rollout Kit
 
-_Current version: 2.2.67 (latest on GitHub). Beta 2.2.76 is out to testers._
+_Current version: 2.2.67 (latest on GitHub). Beta 2.2.77 is out to testers._
 
 Copy any section below into Discord, Reddit, TruckersMP forums, a YouTube description or an email.
 
@@ -106,7 +106,12 @@ It's free: no licence key, no subscription, no premium tier.
 - Automatic parts reorder
 - Hire and fire notifications for the Owner and Managers
 
-### New in the beta (2.2.76)
+### New in the beta (2.2.77)
+
+- Fixed: on Talk to Dispatch, Joe could call himself Jackson if you had edited his text. Now the name you pick under Who answers is always the name they use
+- To get the first version of Joe or Jackson back, open him under Personalities and press Back to the original. Copy your own text first if you want to keep it
+
+### New in beta 2.2.76
 
 - Research your rivals. Press Research on the Rivals page for a report: its money, strengths, weaknesses, how big a threat it is and what to do about it. $1,500 each
 - More parking at a terminal. Add parking slots on its page for $1,000 each, up to 50 in all. The rent goes up with them. Editing a terminal can only lower the number now
