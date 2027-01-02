@@ -1,0 +1,23 @@
+- Research your rivals. Press Research on the Rivals page for a report: its money, strengths, weaknesses, how big a threat it is and what to do about it. $1,500 each
+
+- More parking at a terminal. Add parking slots on its page for $1,000 each, up to 50 in all. The rent goes up with them. Editing a terminal can only lower the number now
+
+- Invoices that are paid late earn you $15 for every full day they're late
+
+- Driver Records lists training and safety courses and night school by itself, and warns you before a certificate runs out
+
+- Jackson joins Talk to Dispatch: a sarcastic old trucker with 30 years on the road
+
+- Edit any personality on the Talk to Dispatch page, or create your own
+
+- How chatty: from Quiet, where it only speaks when spoken to, up to Verbose
+
+- Ask Dispatch about your company: budget, crew, CDL points, big projects, brokers, tenders, contracts, next loads, weather, world events, terminals, garages, marketing, repair shop, fuel contracts, investments and more
+
+- City reports tell you about museums, historic sites and local government
+
+- With ATS only or ETS2 only picked in the top bar, you don't get world event messages about the other game any more
+
+- Fixed: giant icons on the Updates page
+
+- Prices can be changed in Settings. Please tell us if research, parking and late fees feel fair, and how your own personalities turn out
