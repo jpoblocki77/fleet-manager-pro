@@ -43,6 +43,7 @@ it paid is compared with the estimate; after CALIB_MIN of them the estimates can
 import logging
 import math
 import os
+import threading
 import time
 
 from flask import Blueprint, current_app, flash, g, has_app_context, redirect, render_template, request
@@ -211,9 +212,43 @@ def where_am_i(game, uid):
     return None, None
 
 
+_read = {}               # save path -> (its time and size, what read_save found); only the newest few
+_reading = threading.Lock()
+KEEP_READ = 2
+
+
+def read_save(path):
+    """{"offers", "hired", "trailer"} of a save's game.sii: offers_from_text, savemoney.hired_loads and own_trailer_kind.
+    Working through a save takes half a second, so the result is kept until the file changes. Don't change what's in it."""
+    from . import savemoney
+
+    def stamp():
+        st = os.stat(path)
+        return st.st_mtime_ns, st.st_size
+    try:
+        now = stamp()
+    except OSError:
+        now = None                                 # read_sii says what's wrong with it
+    with _reading:                                 # two pages at once: the second waits for the first one's result
+        hit = _read.get(path)
+        if hit and now and hit[0] == now:
+            return hit[1]
+        text = savegame.read_sii(path, binary=True, units=SAVE_UNITS)
+        got = {"offers": offers_from_text(text), "hired": savemoney.hired_loads(text), "trailer": savegame.own_trailer_kind(text)}
+        _read.pop(path, None)
+        try:
+            if now and stamp() == now:             # the game didn't write it meanwhile
+                _read[path] = now, got
+        except OSError:
+            pass
+        while len(_read) > KEEP_READ:
+            del _read[next(iter(_read))]
+        return got
+
+
 def offers_from_save(path):
     """[(offer dict, source company id, source city id)] from a save's game.sii."""
-    return offers_from_text(savegame.read_sii(path, binary=True, units=SAVE_UNITS))
+    return read_save(path)["offers"]
 
 
 def offers_from_text(text):
@@ -248,6 +283,17 @@ def _pairs(game, offers, ids=False):
         if a != b:
             seen.setdefault((a, b) if a < b else (b, a), []).append(km)
     return {k: sorted(v)[len(v) // 2] for k, v in seen.items()}
+
+
+_placed = {}             # game -> (the offers, the known positions, what place_cities made of them)
+
+
+def places(game, offers):
+    """place_cities, kept while the save's offers and the known positions stay the same."""
+    known, hit = _names(game)[3], _placed.get(game)
+    if not (hit and hit[0] is offers and hit[1] == known):
+        hit = _placed[game] = (offers, known, place_cities(game, offers, known))
+    return hit[2]
 
 
 def place_cities(game, offers, xy=None):
@@ -673,13 +719,13 @@ def compute(u, game, pdir="", pick="", limit=15, max_km=None, home="", fit=False
         out["err"] = "That profile has no saves yet."
         return out
     try:
-        text = savegame.read_sii(save["path"], binary=True, units=SAVE_UNITS)
-        rt = out["rt"] = rates(game, hired=savemoney.hired_loads(text))
+        got = read_save(save["path"])
+        rt = out["rt"] = rates(game, hired=got["hired"])
         acc = out["acc"] = accuracy(u["id"], game)
         if acc and acc["factor"] and db.setting("nl_calibrate", "0") == "1":
             rt["calib"] = acc["factor"]
-        offers = offers_from_text(text)
-        xy, placed = place_cities(game, offers)
+        offers = got["offers"]
+        xy, placed = places(game, offers)
         if home and home not in xy:
             out["home_err"] = True                 # not on the map: rank as usual
             home = ""
@@ -690,7 +736,7 @@ def compute(u, game, pdir="", pick="", limit=15, max_km=None, home="", fit=False
         if not short_only and any(r["loaded_km"] >= cap for r in rows):
             out["short"] = rank(game, offers, here, rt, limit=SHORT_ROWS, xy=xy, placed=placed, max_km=max_km,
                                 max_loaded=cap, home=home or None, fit_km=fit_km, states=states, stay=out["stay"])
-        kind = out["trailer"] = savegame.own_trailer_kind(text)
+        kind = out["trailer"] = got["trailer"]
         mine = [o for o in offers if kind and savegame.fits_trailer(o[0].get("trailer_definition", ""), kind)]
         if mine:                                   # Cargo Market loads: the jobs your own trailer can take
             out["cargo"] = rank(game, mine, here, rt, limit=CARGO_ROWS, xy=xy, placed=placed, max_km=max_km,

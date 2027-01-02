@@ -101,6 +101,10 @@ def state_at(game, x, z):
     return best[1] if best[0] < FAR else ""
 
 
+_finders = {}            # game -> (the places it goes by, its f)
+MAX_ANSWERS = 20000
+
+
 def finder(game):
     """state_at for many positions in a row (a route): the places are read once. Returns f(x, z) -> state or ''."""
     _prices, states, cities = _data()
@@ -111,12 +115,23 @@ def finder(game):
     spots = [(cx, cz, known.get(n, "")) for n, cx, cz in cities[game] if n not in learned] + \
         [(p[0], p[1], known.get(n, "")) for n, p in learned.items()]
     spots = [s for s in spots if s[2] is not None]
+    hit = _finders.get(game)
+    if hit and hit[0] == spots:                    # the same places: the cities asked about before are known
+        return hit[1]
+    answers = {}
 
     def at(x, z):
         if not (math.isfinite(x) and math.isfinite(z)) or (not x and not z):
             return ""
-        best = min(((math.hypot(cx - x, cz - z), st) for cx, cz, st in spots), default=(FAR, ""))
-        return best[1] if best[0] < FAR else ""
+        st = answers.get((x, z))
+        if st is None:
+            best = min(((math.hypot(cx - x, cz - z), st) for cx, cz, st in spots), default=(FAR, ""))
+            st = best[1] if best[0] < FAR else ""
+            if len(answers) >= MAX_ANSWERS:
+                answers.clear()
+            answers[x, z] = st
+        return st
+    _finders[game] = (spots, at)
     return at
 
 
