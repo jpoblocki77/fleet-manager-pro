@@ -155,16 +155,24 @@ def squeeze(game, city):
                   (game, reg), 0.0) or 0.0
 
 
+def weight_at(s):
+    """What a rival's share of its region does to how often brokers offer loads there, against none (1.0)."""
+    return max(0.2, 1.0 - s) if s >= DOMINATES else 1.0
+
+
+def premium_at(s):
+    """And to what their premium is worth."""
+    return max(0.6, 1.0 - (s - DOMINATES + 0.1)) if s >= DOMINATES else 1.0
+
+
 def offer_weight(game, city):
     """How likely a broker lane from this city comes up, against one with no rival there (1.0)."""
-    s = squeeze(game, city)
-    return max(0.2, 1.0 - s) if s >= DOMINATES else 1.0
+    return weight_at(squeeze(game, city))
 
 
 def premium_factor(game, city):
     """What a broker premium on a lane from this city is worth against one with no rival there."""
-    s = squeeze(game, city)
-    return max(0.6, 1.0 - (s - DOMINATES + 0.1)) if s >= DOMINATES else 1.0
+    return premium_at(squeeze(game, city))
 
 
 def hit(e):
@@ -178,7 +186,7 @@ def hit(e):
         lost = round(min(HIT * e["strength"], max(0.0, r["share"] - SHARE_MIN)), 4)
         db.update("rivals", r["id"], share=round(r["share"] - lost, 4), cash=round(r["cash"] - HIT_CASH * e["strength"] * r["fleet"], 2), event_id=e["id"], event_share=lost)
     if rows:
-        _tell_owner(f"{we.KINDS[e['kind']]['icon']} {', '.join(r['name'] for r in rows)}: slowed down by the {we.KINDS[e['kind']]['name'].lower()} in {we.area(e)}. Loads you deliver from there take twice as much of their share.", "info")
+        _tell_owner(f"{we.KINDS[e['kind']]['icon']} {', '.join(r['name'] for r in rows)}: slowed down by the {we.KINDS[e['kind']]['name'].lower()} in {we.area(e)}. Loads you deliver from there take twice as much of their share.", "info", game=e["game"])
     return len(rows)
 
 
@@ -261,8 +269,10 @@ def week(now=None, rng=None):
     return moved
 
 
-def _tell_owner(text, kind):
-    for m in db.q("SELECT id FROM users WHERE role IN ('owner','admin') AND status!='removed'"):
+def _tell_owner(text, kind, game=None):
+    from .auth import follows
+    cond, args = follows(game) if game else ("", ())
+    for m in db.q("SELECT id FROM users WHERE role IN ('owner','admin') AND status!='removed'" + cond, args):        # nosec B608  # follows() is a fixed fragment
         db.notify(m["id"], text, "/rivals", kind)
 
 
@@ -332,14 +342,14 @@ def history(rid, weeks=12):
 @bp.route("/rivals")
 @login_required
 def page():
-    from . import rivalshares, rivalsites, worldevents
-    games, slow = {}, held_up()
+    from . import rivalresearch, rivalshares, rivalsites, worldevents
+    games, slow, known = {}, held_up(), rivalresearch.latest()
     scope = game_scope()     # ATS only / ETS2 only in the top bar shows just that game's rivals
     for g in ((scope,) if scope else ("ats", "ets2")):
         rows = db.q("SELECT * FROM rivals WHERE game=? AND status!='closed' ORDER BY status='active' DESC, share DESC",
                     (g,))
         for r in rows:
-            r["history"] = history(r["id"])
+            r["history"], r["report"] = history(r["id"]), known.get(r["id"])
             r["sites"] = rivalsites.of(r["id"])
             r["price"] = rivalshares.rest(r, buyout_price(r)) if r["status"] == "broke" else None
             r["stock"] = rivalshares.view(r) if r["status"] in ("active", "broke") else None

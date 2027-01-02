@@ -139,6 +139,12 @@ def expiring(days=30):
              "days": _days_until(r["expires_at"])} for r in expiring_certs(days)]
     rows += [{"user_id": r["user_id"], "display_name": r["display_name"], "what": "Medical", "until": None,
               "days": game_days(r["left_min"])} for r in expiring_medicals(days)]
+    from . import training
+    if training.on():                                  # the company's courses: each member's last certificate of a kind
+        rows += [{"user_id": r["user_id"], "display_name": r["display_name"], "what": training.COURSES[r["course"]][0], "until": r["until"],
+                  "days": _days_until(r["until"])}
+                 for r in db.q("""SELECT t.user_id, t.course, MAX(t.expires_at) until, u.display_name FROM training t JOIN users u ON u.id=t.user_id
+                                  WHERE u.status='active' GROUP BY t.user_id, t.course HAVING until <= ?""", (_now() + days * 86400,)) if r["course"] in training.COURSES]
     return sorted(rows, key=lambda r: r["days"])
 
 

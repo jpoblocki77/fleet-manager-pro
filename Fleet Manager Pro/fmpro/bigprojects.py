@@ -283,7 +283,7 @@ def rebuild(e, rng=None):
     db.update("world_events", e["id"], project=pid or 0)
     if pid:
         p = db.one("SELECT * FROM big_projects WHERE id=?", (pid,))
-        _tell(f"🏗️ {we.area(e)} has to be rebuilt. A project is up for bids: {title(p)}, {p['loads']} loads.", "info")
+        _tell(f"🏗️ {we.area(e)} has to be rebuilt. A project is up for bids: {title(p)}, {p['loads']} loads.", "info", game=e["game"])
     return pid
 
 
@@ -393,8 +393,10 @@ def _claim(sql, args):
     return cur.rowcount == 1
 
 
-def _tell(text, kind):
-    for r in db.q("SELECT id FROM users WHERE role IN ('owner','admin') AND status!='removed'"):
+def _tell(text, kind, game=None):
+    from .auth import follows
+    cond, args = follows(game) if game else ("", ())
+    for r in db.q("SELECT id FROM users WHERE role IN ('owner','admin') AND status!='removed'" + cond, args):        # nosec B608  # follows() is a fixed fragment
         db.notify(r["id"], text, "/projects", kind)
 
 

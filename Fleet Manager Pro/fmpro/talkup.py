@@ -5,6 +5,7 @@ records the tracker has just written, so what's said always matches the logbook.
 slips, the hours and arriving in a city come from the live readings. Anything that was already so when listening
 started isn't news. Nothing here writes to the database or talks to the AI."""
 import logging
+import random
 import time
 
 from . import db, units
@@ -18,6 +19,47 @@ IN_TOWN, STAY = 2000, 8                                    # metres on the game'
 AGAIN = 3600                                               # real seconds before the same city is news again
 CLEAN = 2700                                               # real seconds of driving without trouble
 HIT = 1.0                                                  # percent of new damage that's a crash
+
+
+_TRUCKER = (
+    "Tell a very short story from your own past: terrible weather on some road, long ago.",
+    "Tell a very short story from your own past about a strange person at a truck stop.",
+    "Tell a very short story from your own past: a breakdown in the middle of nowhere.",
+    "Tell a very short story from your own past about the worst dispatcher or customer you ever had.",
+    "Get nostalgic about an old truck you once drove.",
+    "Grumble about your knees, your back or the coffee you brought.",
+    "Share a strong opinion about something truckers argue about.",
+    "Tell an embarrassing mistake of your own from your first year on the road.",
+    "Say something about the load or the trip, from the TRUCK READINGS.",
+    "Admit, in your own roundabout way, that the driver isn't half bad.",
+    "Tell a very short story about the strangest load you ever hauled.",
+    "Complain about the price of something at truck stops, without a number.")
+_DISPATCH = (
+    "Check in with a friendly word about how the trip is coming along, from the TRUCK READINGS.",
+    "Say something about the load they're hauling, from the TRUCK READINGS.",
+    "Say something encouraging about a long day behind the wheel.",
+    "Remind them kindly to stretch and drink some water at the next stop.",
+    "Mention how things stand with the hours or the deadline, from the TRUCK READINGS.",
+    "Say something light about a day at the dispatch desk, without naming anyone or anything that happened.")
+
+
+_ANYONE = _DISPATCH[:5] + (                              # for a personality the driver made: nobody knows who that is
+    "Tell a very short made-up story from your own past that fits who you are.",
+    "Share a strong opinion that fits who you are, about nothing in particular.",
+    "Say something about long roads, the way only you would.",
+    "Say something about the load or the trip, from the TRUCK READINGS, the way only you would.")
+
+
+def topics(persona):
+    """Things to make small talk about, for ever: all of them in a mixed order before any comes back."""
+    known = _DISPATCH if persona == "dispatch" else _TRUCKER if persona in ("joe", "jackson") else _ANYONE
+    while True:
+        yield from random.sample(known, len(known))
+
+
+def cruising(v):
+    """Rolling along, so there's time for small talk."""
+    return bool(v) and not v.get("paused") and abs(_no(v, "speed_kmh")) > 40
 
 
 def _money(n):

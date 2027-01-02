@@ -123,7 +123,7 @@
         ('/investments', ep.startswith('investments.'), 'chart', 'Investments', S.growth_on != '0', ''),
       ]),
       ('Rivals & Shares', [
-        ('/rivals', ep.startswith('rivals.'), 'trophy', 'Rivals', S.rivals_on != '0', ''),
+        ('/rivals', ep.startswith('rivals.') or ep.startswith('rivalresearch.'), 'trophy', 'Rivals', S.rivals_on != '0', ''),
         ('/mergers', ep.startswith('mergers.'), 'trophy', 'Mergers', admin and S.rivals_on != '0' and S.mergers_on != '0', ''),
         ('/shares', ep.startswith('shares.'), 'chart', 'Shares', S.shares_on != '0', ''),
       ]),

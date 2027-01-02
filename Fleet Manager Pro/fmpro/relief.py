@@ -84,8 +84,10 @@ def name(r):
     return f"{worldevents.KINDS[r['kind']]['name']} in {worldevents.area(r)}"
 
 
-def _tell(text, kind, everyone=False, link="/world-events"):
-    for r in db.q("SELECT id FROM users WHERE status='active'" + ("" if everyone else " AND role IN ('owner','admin','dispatcher')")):
+def _tell(text, kind, everyone=False, link="/world-events", game=None):
+    from .auth import follows
+    cond, args = follows(game) if game else ("", ())
+    for r in db.q("SELECT id FROM users WHERE status='active'" + ("" if everyone else " AND role IN ('owner','admin','dispatcher')") + cond, args):        # nosec B608  # fixed fragments
         db.notify(r["id"], text, link, kind)
 
 
@@ -176,7 +178,7 @@ def _begin(minute):
             db.ex("UPDATE relief SET status='none' WHERE event_id=?", (e["id"],))
             continue
         _tell(f"🚨 Relief loads needed: {name(r)}. You and your linked companies need {r['goal']} loads together, and yours are in Dispatch." if r["joint"] == 1 else
-              f"🚨 Relief loads needed: {name(r)}. {goal} loads are wanted, and they're in Dispatch.", "warning", everyone=True, link="/dispatch")
+              f"🚨 Relief loads needed: {name(r)}. {goal} loads are wanted, and they're in Dispatch.", "warning", everyone=True, link="/dispatch", game=r["game"])
 
 
 def _count(r):
@@ -221,7 +223,7 @@ def _finish(r):
     if not r["done"]:                                      # the linked companies brought all of it
         db.ex("UPDATE relief SET bonus=0 WHERE event_id=?", (r["event_id"],))
         _call_off(r["event_id"])
-        _tell(f"🚨 Relief goal reached: {name(r)}. Your linked companies brought all the loads, so there's no bonus for you.", "success", everyone=True)
+        _tell(f"🚨 Relief goal reached: {name(r)}. Your linked companies brought all the loads, so there's no bonus for you.", "success", everyone=True, game=r["game"])
         return
     economy.post("relief bonus", r["bonus"], f"Relief goal reached: {name(r)}")
     rep = companyrep.adjust(r["game"], REP)
@@ -267,7 +269,7 @@ def _work(eid, minute, rng):
             return
         if bp._claim("UPDATE relief SET status='missed', ended_at=? WHERE event_id=? AND status='going'", (time.time(), eid)):
             _call_off(eid)
-            _tell(f"The time for relief loads is over: {name(r)}. {r['total']} of {r['goal']} loads made it. You keep what they paid.", "info")
+            _tell(f"The time for relief loads is over: {name(r)}. {r['total']} of {r['goal']} loads made it. You keep what they paid.", "info", game=r["game"])
         return
     spare = len(out) - (r["goal"] - r["total"])
     for x in sorted((x for x in out if x["now"] == "waiting"), key=lambda x: -x["contract_id"])[:max(0, spare)]:      # a cancelled one that was opened again

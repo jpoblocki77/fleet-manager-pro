@@ -30,7 +30,7 @@ import uuid
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from . import RES, bank, cargomarket as cm, db, gametime
-from .auth import can, game_scope, game_sql, login_required, user
+from .auth import can, follows, game_scope, game_sql, login_required, user
 
 bp = Blueprint("worldevents", __name__)
 log = logging.getLogger("fmpro.worldevents")
@@ -300,9 +300,15 @@ def says(e, stage=None):
     return KINDS[e["kind"]][stage or e["stage"]].replace("{0}", area(e))
 
 
+def _followed(game):
+    """Whether anyone here has this game on. With everyone on the other one only, nothing new happens in it."""
+    cond, args = follows(game)
+    return bool(db.val("SELECT 1 FROM users WHERE status!='removed'" + cond, args))        # nosec B608  # follows() is a fixed fragment
+
+
 def _tell(e, stage):
-    icon = KINDS[e["kind"]]["icon"]
-    for r in db.q("SELECT id FROM users WHERE status!='removed'"):
+    icon, (cond, args) = KINDS[e["kind"]]["icon"], follows(e["game"])
+    for r in db.q("SELECT id FROM users WHERE status!='removed'" + cond, args):        # nosec B608  # follows() is a fixed fragment
         db.notify(r["id"], f"{icon} {says(e, stage)}", "/world-events", "warning" if e["big"] and stage in ("warning", "on") else "info")
 
 
@@ -363,7 +369,7 @@ def process(rng=None):
         rng, minute = rng or random.Random(), cm.state()["minute"]  # nosec B311  # game randomness, not security
         for e in db.q("SELECT * FROM world_events WHERE stage IN ('warning','on','recovery') ORDER BY id"):
             _move(e, minute)
-        for game in cm.games():
+        for game in filter(_followed, cm.games()):
             for big in (1, 0):
                 eid = jointevents.waiting(game, big, minute)       # a linked company's comes before one of our own
                 if eid:
@@ -458,7 +464,7 @@ def diesel_why(game, region):
 def on_market():
     """The events that move prices on the Cargo Market today, with their changes."""
     minute = cm.state()["minute"]
-    rows = [dict(e, changes=changes(e, minute)) for e in live() if e["stage"] != "warning"]
+    rows = [dict(e, changes=changes(e, minute)) for e in live(game_scope()) if e["stage"] != "warning"]
     return [e for e in rows if e["changes"]["cargo"] or e["changes"]["here"]]
 
 

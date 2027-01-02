@@ -77,13 +77,19 @@
   <form method="post" action="/terminals/{{ t.id }}/edit">{{ csrf() }}
   <div class="fields">
     <div class="field"><label>Name</label><input name="name" value="{{ t.name }}" maxlength="60"></div>
-    <div class="field"><label>Parking slots</label><input name="slots" type="number" min="{{ smin }}" max="{{ smax }}" value="{{ t.slots }}"></div>
+    <div class="field"><label>Parking slots</label><input name="slots" type="number" min="{{ smin }}" max="{{ t.slots }}" value="{{ t.slots }}"><div class="hint">You can only lower it here. Add more below.</div></div>
     <div class="field"><label>Branch manager</label><select name="manager_id"><option value="0">No manager</option>{% for m in members %}<option value="{{ m.id }}" {{ 'selected' if m.id == t.manager_id }}>{{ m.display_name }}</option>{% endfor %}</select></div>
     <div class="field"><label>Target loads a month (0 = none)</label><input name="target_loads" type="number" min="0" max="10000" value="{{ t.target_loads or 0 }}"></div>
     <div class="field"><label>Target net a month (0 = none)</label><input name="target_net" type="number" min="0" step="any" value="{{ t.target_net or 0 }}"></div>
   </div>
   <p class="small muted">Rent is {{ t.rent|money }} a month. A new number of slots changes it from next month.</p>
   <button class="btn primary">Save</button></form>
+  {% set room = smax - t.slots %}<div id="terminal-expand" style="margin-top:18px;padding-top:14px;border-top:1px solid var(--line)"><h3 style="margin-top:0">Add parking slots</h3>
+  {% if room > 0 %}<form method="post" action="/terminals/{{ t.id }}/expand">{{ csrf() }}<input type="hidden" name="have" value="{{ t.slots }}">
+  <div class="fields"><div class="field"><label>Slots to add</label><select name="add">{% for n in range(1, room + 1) %}<option value="{{ n }}" {{ 'disabled' if n * slot_fee > cash }}>+{{ n }} · {{ (n * slot_fee)|money }}</option>{% endfor %}</select></div></div>
+  <p class="small muted">Each slot costs {{ slot_fee|money }} once, paid by the company, and adds {{ per_slot|money }} a month to the rent from next month. A terminal has {{ smax }} at most.</p>
+  <button class="btn"{% if cash < slot_fee %} disabled title="The company account doesn't have enough"{% else %} data-confirm="Add these parking slots to {{ t.name }}? Each costs {{ slot_fee|money }} now and {{ per_slot|money }} a month in rent."{% endif %}>Add parking slots</button></form>
+  {% else %}<p class="small muted">This terminal has the most parking slots it can have.</p>{% endif %}</div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
   {% if not t.garage and not built %}<form method="post" action="/terminals/{{ t.id }}/garage">{{ csrf() }}<button class="btn sm" data-confirm="Build a garage at {{ t.name }} for {{ garage.fee|money }}? Its upkeep of {{ garage.upkeep|money }} a month is added to the rent.">Add garage</button></form>{% endif %}
   <form method="post" action="/terminals/{{ t.id }}/close">{{ csrf() }}<button class="btn sm danger" {% if built %}data-confirm="Close {{ t.name }}? Its trucks and drivers lose their home terminal, and its buildings are gone. Rent already paid isn't returned."{% else %}data-confirm="Close {{ t.name }}? Its trucks and drivers lose their home terminal. Rent already paid isn't returned."{% endif %}>Close terminal</button></form></div>

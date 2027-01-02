@@ -303,9 +303,9 @@ DEFAULT_SETTINGS = {
     "oo_apply": "1", "oo_contract_weeks": "26",           # owner-operators may apply with their own truck, on contract
     "dotm_on": "1", "dotm_days": "5", "dotm_xp": "500",  # dotm.py: Driver of the Month vote
     "budget_alerts_on": "1", "seasons_on": "1", "season_xp": "1000", "season_bonus": "0",  # budget.py, seasons.py
-    "trips_on": "1", "rivals_on": "1", "rivals_count": "4",  # trips.py, rivals.py
+    "trips_on": "1", "rivals_on": "1", "rivals_count": "4", "rival_research_fee": "1500",  # trips.py, rivals.py
     "terminals_on": "1", "terminal_rent_per_slot": "250", "terminal_open_fee": "20000", "terminal_bonus_pct": "5",  # terminals.py
-    "terminal_garage_fee": "15000", "terminal_garage_upkeep": "500", "terminal_garage_pct": "25", "terminal_garage_parts_pct": "10",
+    "terminal_slot_fee": "1000", "terminal_garage_fee": "15000", "terminal_garage_upkeep": "500", "terminal_garage_pct": "25", "terminal_garage_parts_pct": "10",
     "terminal_transfer_cost": "1500", "terminal_win_xp": "250",  # terminals.py (branch offices 2.0)
     "terminal_buildings_on": "0", "terminal_fuel_price": "3000", "terminal_lounge_price": "5000", "terminal_wash_price": "3000", "terminal_sales_price": "15000", "terminal_gate_price": "1000",
     "terminal_building_upkeep": "3",                      # terminal upgrades (buildings.py)
@@ -336,7 +336,7 @@ DEFAULT_SETTINGS = {
     "company_tax_pct": "21", "truck_insurance_weekly": "150",
     "per_diem": "0", "savings_apr": "2", "savings_credit_min": "1000",   # perdiem.py, savings.py
     "offsite_backup": "0", "offsite_dir": "", "offsite_keep": "10",       # offsite.py
-    "invoice_terms": "0", "invoice_factor_pct": "3",                     # invoices.py: days to pay, factoring fee
+    "invoice_terms": "0", "invoice_factor_pct": "3", "invoice_late_fee": "15",                     # invoices.py: days to pay, factoring fee
     "retire_match_pct": "50", "retire_match_cap": "6", "retire_return": "5", "retire_vest_weeks": "26", "retire_free_years": "2", "fuel_card_limit": "0",  # retirement.py
     "warranty_pct": "6", "warranty_months": "12", "overtime_hours": "0", "overtime_pct": "50",  # warranty.py, overtime.py
     "cargo_claim_pct": "0", "cargo_claim_x": "1", "cargo_claim_driver_pct": "0",          # cargoclaims.py
@@ -476,7 +476,7 @@ def init(path):
     fuelcontracts.init()
     perks.init()
     investments.init()
-    from . import bigprojects, cargomarket, crew, eventcrew, industries, jointevents, relief, rivalshares, supplydeals, supplyruns, worldevents
+    from . import bigprojects, cargomarket, crew, eventcrew, industries, jointevents, relief, rivalresearch, rivalshares, supplydeals, supplyruns, worldevents
     bigprojects.init()
     worldevents.init()
     jointevents.init()
@@ -488,6 +488,7 @@ def init(path):
     supplyruns.init()
     supplydeals.init()
     rivalshares.init()
+    rivalresearch.init()
     from . import roles
     roles.init()
     from . import streaks

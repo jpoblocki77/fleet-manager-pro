@@ -163,6 +163,11 @@ def game_sql(column="game"):
     return (f" AND {column}=?", (g_,)) if g_ else ("", ())
 
 
+def follows(game):
+    """SQL condition + arguments for the users who didn't pick only the other game in the top bar: who a message about a game is for."""
+    return " AND COALESCE(game_pref,'')!=?", ("ets2" if game == "ats" else "ats",)
+
+
 def units_for(pref):
     """ATS -> imperial (mi, mph, lb, gal, °F); ETS2 -> metric; both -> the company's default units."""
     return GAME_UNITS.get(pref) or db.setting("units", "imperial")

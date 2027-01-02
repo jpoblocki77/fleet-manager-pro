@@ -183,6 +183,7 @@ TABLES = {
     "rival_dd": (SKIP, {}),
     "rival_history": (SKIP, {}),
     "rival_offers": (SKIP, {}),
+    "rival_reports": (SKIP, {}),
     "rival_shares": (SKIP, {}),
     "rivals": (SKIP, {}),
     "road_points": (SKIP, {}),

@@ -130,7 +130,7 @@ with app.app_context():
     a = talkfacts.about("Which trucks need a repair?", boss, {}, now)
     check("drove last, Kenworth" in a and "Volvo VNL (TK 2)" in a and "repair NOW" in a, "the rest of the fleet when it's asked about")
     a = talkfacts.about("How many loads did I deliver and what bills are due, am I in trouble with my license, who is in the crew?", boss, {}, now)
-    check(all(x in a for x in ("LOADS", "BILLS", "HOURS", "PEOPLE", "Tina Teller")), "several sections at once")
+    check(all(x in a for x in ("LOADS", "BILLS", "CDL AND POINTS", "PEOPLE", "Tina Teller")), "several sections at once")
     jid = db.insert("jobs", user_id=boss, status="in_progress", cargo="Diesel", source_city="Tulsa", destination_city="Amarillo", game="ats", started_at=now)
     check("fined on this trip (Diesel, Tulsa to Amarillo): none" in talkfacts.about("Any tickets on this trip?", boss, V, now), "a clean trip")
     for what, amount in (("red_signal", 500), ("red_signal", 500), ("crash", 900), ("DVIR-PRE: no pre-trip inspection", 250)):
@@ -140,7 +140,7 @@ with app.app_context():
     db.ex("DELETE FROM job_events WHERE job_id=?", (jid,))
     db.ex("DELETE FROM jobs WHERE id=?", (jid,))
     full = talkfacts.about("zzz", boss, V, now)
-    check(all(x in full for x in talkfacts.TITLES.values()) and len(full) < 14000, f"every section is there and fits the AI's memory ({len(full)})")
+    check(all(talkfacts.TITLES[k] in full for k in talkfacts.WORDS) and len(full) < 14000, f"every section is there and fits the AI's memory ({len(full)})")
     was, talkfacts.MAKERS["money"] = talkfacts.MAKERS["money"], lambda c: 1 / 0
     check("BILLS" in talkfacts.about("Can we afford our bills?", boss, V, now), "one section that fails doesn't cost the answer")
     talkfacts.MAKERS["money"] = was
@@ -204,7 +204,7 @@ m.stop()
 talk.ollama_port = lambda: "11435"
 from fmpro import cityfacts  # noqa: E402
 
-cityfacts._get = lambda t: None             # never online from a test
+cityfacts._get = lambda t, api="": None             # never online from a test
 
 print("A conversation")
 chat = talk.Chat()
@@ -238,24 +238,91 @@ check(talkfacts.pick("Do I have enough fuel?") == [] and talkfacts.about("Do I h
 ask("How much money do we have?", dict(cf, persona="joe"))
 b = ASKED[-1]
 check("You are Joe" in b["messages"][0]["content"] and "Never guess or invent" in b["messages"][0]["content"], "Joe answers, by the same rules about facts")
+ask("Jackson, how much money do we have?", dict(cf, persona="jackson"))
+b = ASKED[-1]
+check("You are Jackson" in b["messages"][0]["content"] and "Never guess or invent" in b["messages"][0]["content"] and b["options"]["temperature"] == 0.7, "Jackson answers, by the same rules about facts")
+check([talk.unnamed(q, "jackson") for q in ("Hey Jackson, how far?", "Tell me about Jackson.", "Jackson, Mississippi, what is it like?", "Jackson?")] == ["Hey how far?", "Tell me about Jackson.", "Jackson, Mississippi, what is it like?", "Jackson?"]
+      and talk.unnamed("Jackson, how far?", "joe") == "Jackson, how far?", "his name isn't taken for the city, and the city isn't taken for him")
+ask("How much money do we have?", dict(cf, speak="verbose"))
+check("likes a lot of talk" in ASKED[-1]["messages"][0]["content"] and ASKED[-1]["options"]["num_predict"] > b["options"]["num_predict"], "Verbose gets longer answers")
+check(talk.years("In 1943, 1905, 2005 and 2012, the 1920s. 1500 miles, $1943, 1,943, 1941-45") == "In nineteen forty-three, nineteen oh five, two thousand five and twenty twelve, the nineteen twenties. 1500 miles, $1943, 1,943, 1941-45", "years are read as years, amounts aren't")
 ask("How much money do we have?", dict(cf, persona="../x"))
 check("You are the dispatcher" in ASKED[-1]["messages"][0]["content"], "anything else is the dispatcher")
 ask("Give me a city report on Amarillo.")
-check(ASKED[-1]["options"]["num_predict"] > 300 and "wants a report" in ASKED[-1]["messages"][0]["content"], "a report may be longer")
+check(ASKED[-1]["options"]["num_predict"] > 300 and "wants a full report" in ASKED[-1]["messages"][0]["content"], "a report may be longer")
 check(talk.for_voice("that $200,000 truck, the $380,000 is gone, a $5 toll, that damn $90,000 truck") == "that 200,000 dollar truck, the 380,000 dollars is gone, a 5 dollar toll, that damn 90,000 dollar truck", "prices read naturally")
+
+print("The other pages")
+from fmpro import talkpages  # noqa: E402
+
+EACH = {"Are we over budget?": "budget", "Who is the best driver?": "drivers", "How's the crew doing?": "crew", "How many points do I have on my CDL?": "points", "Any big projects to bid on?": "projects",
+        "What offers do the brokers have?": "brokers", "Any shipper tenders open?": "tenders", "Which customer contracts are running?": "customers", "What's the best next load?": "next", "Any good short loads?": "short",
+        "Is the weather bad in Texas?": "weather", "What's going on in the world?": "events", "How many trucks do we have?": "fleet", "How are the terminals doing?": "terminals", "How's my garage coming along?": "mygarage",
+        "Is a marketing campaign running?": "marketing", "Is anything in the repair shop?": "shop", "Do we have any fuel contracts?": "fuelbuy", "How are our investments doing?": "invest"}
+check(set(EACH.values()) == set(talkpages.MAKERS) == set(talkpages.WORDS) == set(talkpages.TITLES), "every page has its words, its title and its lines")
+for q, k in EACH.items():
+    if talkfacts.pick(q)[0] != k:
+        check(False, f"{q} asks for {k}, not {talkfacts.pick(q)}")
+check(not any(set(talkfacts.pick(q)) & set(talkpages.MAKERS) for q in ("How fast am I going?", "Will I make the deadline?", "How much money do we have?", "What bills are due this week?", "Tell me a story from the road.")), "other questions leave the pages alone")
+with app.app_context():
+    now = time.time()
+    db.set_setting("brokers_on", "1")
+    db.set_setting("tenders_on", "1")
+    db.set_setting("budgets", '{"fuel": 1000, "repairs": 500}')
+    db.insert("ledger", account="company", category="fuel", amount=-1250, created_at=now)
+    db.insert("broker_offers", game="ats", broker="Lone Star Load Board", from_city="Tulsa", to_city="Reno", premium=777, first_premium=777, lim=800, status="offer", created_at=now, expires_at=now + 9 * 3600)
+    db.insert("customer_deals", game="ats", company="Walbert", side="either", loads_per_week=5, weeks=8, bonus_pct=26, penalty=500, status="active", week_start=now, week_no=2, loads_this_week=3, offered_at=now, created_at=now)
+    db.insert("crew", name="Drew Garcia", skill=3, strength="careful", wage=1960, hired_at=now, paid_to=now, free_at=now)
+    db.insert("marketing_campaigns", game="ats", region="Texas", level="regional", cost=5000, boost=0.2, started_at=now - 5, ends_at=now + 9 * 86400)
+    db.insert("fuel_contracts", game="ats", litres=3785.41, used=0, price=1.0, pump=1.1, cost=3785, created_at=now, ends_at=now + 9 * 86400, status="open")
+    db.insert("invest_deposits", amount=10000, rate=4, weeks=12, opened_at=now, matures_at=now + 80 * 86400, status="open")
+    for k in ("world_events_on", "bigprojects_on", "my_garage_on", "licence_enabled", "weather_on", "growth_on", "shop_on", "terminals_on"):
+        db.set_setting(k, "1")
+    told = {}
+    for k, make in talkpages.MAKERS.items():
+        told[k] = "\n".join(make(talkfacts._Who(boss, V, now)))
+    check(all(told.values()) and max(map(len, told.values())) < 2500, "each of them has something short to tell")
+    check("$250 OVER" not in told["budget"] and "Over budget: fuel" in told["budget"] and "125% used" in told["budget"], "the budget that's overspent")
+    check("$777" in told["brokers"] and "in 9 hours" in told["brokers"] and "3 of 5 loads done this week, 2 to go" in told["customers"], "a broker's offer and a customer's week")
+    check("Drew Garcia: skill 3" in told["crew"] and "Regional campaign in Texas" in told["marketing"] and "1,000 gal of 1,000 gal left" in told["fuelbuy"] and "$10,000 at 4%" in told["invest"], "the crew, a campaign, diesel bought ahead and a deposit")
+    newbie = db.insert("users", username="talk-newbie", display_name="Newbie", password_hash="x", role="driver", status="active", created_at=now)
+    w = talkfacts._Who(newbie, V, now)
+    check("isn't allowed" in talkpages.budget(w)[0] and "isn't allowed" in talkpages.invest(w)[0] and "loss" not in " ".join(talkpages.terminals(w)).lower() and "made $" not in " ".join(talkpages.crew(w)), "a driver without the permission doesn't hear company money")
+    db.set_setting("world_events_on", "0")
+    check("turned off" in talkpages.events(w)[0], "a page that's off says so")
+    db.ex("DELETE FROM users WHERE id=?", (newbie,))
+    for t in ("broker_offers", "customer_deals", "crew", "marketing_campaigns", "fuel_contracts", "invest_deposits"):
+        db.ex(f"DELETE FROM {t}")
+    db.ex("DELETE FROM ledger WHERE amount=-1250")
+ask("What offers do the brokers have?")
+sysmsg = ASKED[-1]["messages"][0]["content"]
+check("LOAD BROKERS" in sysmsg and "\nLOADS\n" not in sysmsg and "\nMONEY\n" not in sysmsg, "a question about one page gets that page, not the rest")
 
 print("City facts")
 cityfacts._cache.clear()
+SOUGHT = []
+FOUND = {"museum": [("Amarillo Museum of Art", "The Amarillo Museum of Art is an art museum in Amarillo, Texas, on the grounds of Amarillo College. It opened in 1972."), ("Canyon", "Canyon is a city in Texas, south of Amarillo. It is the seat of Randall County and has a museum of its own.")],
+         "landmark": [("Ranchotel", "The Ranchotel is a historic motel in Amarillo, Texas. It was completed in 1940, and was popular on Route 66.")],
+         "mayor": [("Mayor of Amarillo", "The mayor of Amarillo leads the city council. This list has everyone who held the office, since the year 1892.")]}
+cityfacts._find = lambda words, most=8: SOUGHT.append(words) or next((v for k, v in FOUND.items() if k in words), [])
 
 LOOKED = []
 PAGES = {"Amarillo, Texas": ("Amarillo, Texas", "Amarillo ( AM-ə; Spanish) is a city in Texas. It makes beef.\n\n== History ==\n\n=== Early days ===\nFounded in 1887.\n\n== Cuisine ==\nThe Big Texan sells a 72-ounce steak.\n\n== Climate ==\nDry.", False, True),
          "Memphis": ("Memphis", "Memphis may refer to:\nMemphis, Egypt, a city\nMemphis, Tennessee, a city", True, False),
          "Memphis, Tennessee": ("Memphis, Tennessee", "Memphis is a city on the Mississippi.", False, True),
          "Trump": ("Donald Trump", "Donald Trump was born in New York City.", False, False)}
-cityfacts._get = lambda t: LOOKED.append(t) or PAGES.get(t)
+VOYAGE = {"Amarillo": ("Amarillo", "Amarillo is a city in Texas.\n\n== See ==\n1 Cadillac Ranch, 2200 I-40 (west of town), ☏ +1 806 555-0100. Ten old Cadillacs stand nose down in a field, and visitors paint them. Admission is free on Sundays.\n\n== Do ==\nNothing.", False, True)}
+cityfacts._get = lambda t, api="": LOOKED.append((t, api)) or (VOYAGE if api else PAGES).get(t)
 with app.app_context():
     city, lines, src = cityfacts.about("Give me a city report on Amarillo.", V)
     check(city == ("Amarillo", "Texas") and src["url"].endswith("/Amarillo,_Texas") and "HISTORY: Founded in 1887." in lines and "72-ounce" in lines and "Dry" not in lines, "the page is boiled down to what's worth saying")
+    check("Cadillac" not in lines and not any(a for _, a in LOOKED), "the travel guide is left alone for a short answer")
+    full = cityfacts.about("Give me a city report on Amarillo.", V, full=True)[1]
+    check("Dry" in full and "Cadillac Ranch: Ten old Cadillacs" in full and "555" not in full and "Sundays" not in full and "2200" not in full, "a full report adds the climate and the sights, without phone numbers")
+    check("MUSEUMS: Amarillo Museum of Art" in full and "HISTORIC SITES: Ranchotel" in full and "LOCAL GOVERNMENT: Mayor of Amarillo" in full and "Canyon" not in full, "and its museums, historic sites and local government, not the next town")
+    n = len(SOUGHT)
+    check("Ranchotel" in cityfacts.about("What museums are in Amarillo?", V)[1] and len(SOUGHT) == n and cityfacts.about("Tell me about Big Projects", V)[0] is None, "asked for on their own too, looked up once; and Big Projects isn't a town")
+    check("Dry" in cityfacts.about("What's the climate like in Amarillo?", V)[1], "the climate also when it's asked for")
     check("AM-ə" not in lines and "Amarillo is a city" in lines, "without how it's pronounced")
     n = len(LOOKED)
     check(cityfacts.about("Tell me about Amarillo", V)[2] and len(LOOKED) == n, "a page is fetched once")
@@ -266,7 +333,7 @@ with app.app_context():
     check(all(cityfacts.about(q, V)[0] is None for q in ("Any loads to Denver?", "How much money do we have?", "How fast am I going?")) and len(LOOKED) == n, "other questions look nothing up")
     was = cityfacts._get
 
-    def offline(t):
+    def offline(t, api=""):
         raise OSError("offline")
     cityfacts._get = offline
     city, lines, src = cityfacts.about("Tell me about Denver", V)
@@ -387,6 +454,17 @@ with app.app_context():
     event("refuel", 300, "60 gal, Texas")
 check(not until(lambda: Quiet.lines, 2.5), "only important things, when that was picked")
 t.halt.set()
+talk.Talker.TALK = {"chatty": 1, "verbose": 1}
+for level, speed, talks in (("all", 90.0, False), ("chatty", 0.0, False), ("chatty", 90.0, True)):
+    feed(speed_kmh=speed)
+    t = listening(level)
+    until(lambda: False, 1.6)
+    Quiet.lines = []
+    n = len(ASKED)
+    check(bool(until(lambda: Quiet.lines, 4)) == talks, f"small talk: {level} at {speed:.0f} km/h {'talks' if talks else 'stays quiet'}")
+    t.halt.set()
+    time.sleep(1.2)
+check("quiet stretch of road" in ASKED[-1]["messages"][-1]["content"], "and it's told it's only small talk")
 c2 = talk.Chat()
 c2.add("a", "b")
 for i in range(5):
@@ -420,6 +498,49 @@ check("Wheel button 5" in c.get("/talk").get_data(as_text=True), "the pressed wh
 post("/talk", {"action": "save", "persona": "joe"})
 p = c.get("/talk").get_data(as_text=True)
 check(re.search(r'value="joe" selected', p) and "Joe answered" in p, "Joe can be picked")
+post("/talk", {"action": "rewrite", "who": "joe", "text": "You are Joe of {company}, polite as a priest.\r\nNever swear {or else}."})
+with app.app_context():
+    check(talk.who_is("joe") == "You are Joe of {company}, polite as a priest.\nNever swear {or else}." and "foul-mouthed" in talk.who_is("joe", True) and "sarcastic" in talk.who_is("jackson"), "a personality can be rewritten, and only that one")
+ask("How much money do we have?", dict(cf, persona="joe"))
+sysmsg = ASKED[-1]["messages"][0]["content"]
+check("polite as a priest" in sysmsg and "{or else}" in sysmsg and "{company}" not in sysmsg and "foul-mouthed" not in sysmsg and "Never guess or invent a number" in sysmsg, "it talks that way, and the rules stay")
+html = c.get("/talk?who=joe").get_data(as_text=True)
+check("polite as a priest" in html and "Back to the original" in html and "polite as a priest" not in c.get("/talk?who=jackson").get_data(as_text=True), "the page shows it, with a way back")
+post("/talk", {"action": "rewrite", "who": "joe", "text": "x" * 9000})
+with app.app_context():
+    check(len(talk.who_is("joe")) == talk.WHO_MAX, "not longer than the AI can hold")
+post("/talk", {"action": "original", "who": "joe"})
+with app.app_context():
+    check(talk.who_is("joe") == talk.PERSONAS["joe"], "and back to the original")
+    check(not talk.rewrite("jackson", talk.PERSONAS["jackson"].replace("\n", "\r\n")) and not talk.rewrite("jackson", "  "), "saving it unchanged or empty keeps the original")
+post("/talk", {"action": "create", "name": "Captain  Denver", "text": "You are an old ship's captain at {company}. Call the truck a boat."})
+with app.app_context():
+    check(talk.people() == {"own1": {"name": "Captain Denver", "text": "You are an old ship's captain at {company}. Call the truck a boat."}}, "a new personality can be made")
+post("/talk", {"action": "save", "persona": "own1"})
+html = c.get("/talk").get_data(as_text=True)
+check(re.search(r'value="own1" selected', html) and "Captain Denver answered" in html, "and picked")
+ask("Captain Denver, how much money do we have?", dict(cf, persona="own1"))
+body = ASKED[-1]
+check("Your name is Captain Denver." in body["messages"][0]["content"] and "Call the truck a boat" in body["messages"][0]["content"] and "{company}" not in body["messages"][0]["content"] and body["options"]["temperature"] == 0.6, "and it answers in its own way")
+with app.app_context():
+    check(talk.unnamed("Captain Denver, how far is it?", "own1") == "how far is it?" and talk.unnamed("How far is Denver?", "own1") == "How far is Denver?", "its name isn't taken for a city")
+html = post("/talk", {"action": "create", "name": "joe", "text": "typed this"}).get_data(as_text=True)
+check("typed this" in html, "a name that's taken is refused, and nothing typed is lost")
+post("/talk", {"action": "create", "name": "", "text": "x"})
+post("/talk", {"action": "create", "name": "Nobody", "text": " "})
+post("/talk", {"action": "create", "name": "<b>Eve</b>", "text": "</textarea><script>bad()</script>"})
+html = c.get("/talk?who=own2").get_data(as_text=True)
+check("<b>Eve" not in html and "<script>bad()" not in html, "what's typed can't break the page")
+post("/talk", {"action": "rewrite", "who": "own1", "name": "Captain", "text": "Ahoy."})
+with app.app_context():
+    check(len(talk.people()) == 2 and talk.people()["own1"] == {"name": "Captain", "text": "Ahoy."}, "it can be renamed and rewritten")
+post("/talk", {"action": "delete", "who": "joe"})
+post("/talk", {"action": "delete", "who": "own1"})
+post("/talk", {"action": "delete", "who": "own2"})
+with app.app_context():
+    check(not talk.people() and talk.cfg()["persona"] == "dispatch" and "foul-mouthed" in talk.who_is("joe"), "and deleted, when the dispatcher takes over; the built-in ones stay")
+    check(next(talkup.topics("own1")) in talkup._ANYONE, "small talk fits anyone")
+post("/talk", {"action": "save", "persona": "joe"})
 post("/talk", {"action": "save", "persona": "nobody", "speak": "loud"})
 post("/talk", {"action": "save", "speak": "all"})
 post("/talk", {"action": "save", "speak": "loud"})

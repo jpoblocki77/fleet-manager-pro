@@ -402,6 +402,13 @@ def _off(k):
     return what if key and db.setting_f(key, 0) <= 0 else ""
 
 
+def taken(uid):
+    """The member's courses for their driver records: the one under way first, then the passed ones, newest first. Ones dropped aren't there."""
+    return [dict(r, name=COURSES[r["course"]]["name"], icon=COURSES[r["course"]]["icon"], perk=COURSES[r["course"]]["perk"])
+            for r in db.q("SELECT * FROM night_courses WHERE user_id=? AND status IN ('studying','passed') ORDER BY status='passed', closed_at DESC, id DESC", (uid,))
+            if r["course"] in COURSES]
+
+
 def info(uid, now=None):
     now = now or time.time()
     c = current(uid)

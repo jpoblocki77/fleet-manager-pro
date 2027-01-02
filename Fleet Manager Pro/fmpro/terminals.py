@@ -97,6 +97,11 @@ def rent_of(t):
     return round((t["slots"] or 0) * db.setting_f("terminal_rent_per_slot", 250) + garage, 2)
 
 
+def slot_fee():
+    """What each parking slot added to an open terminal costs."""
+    return max(0.0, db.setting_f("terminal_slot_fee", 1000))
+
+
 def garage_fee():
     return db.setting_f("terminal_garage_fee", 15000)
 
@@ -238,6 +243,9 @@ def edit(tid, name, slots, manager_id, uid, target_loads=None, target_net=None):
         return False, "Parking slots must be a whole number."
     if not SLOTS_MIN <= slots <= SLOTS_MAX:
         return False, f"A terminal has {SLOTS_MIN} to {SLOTS_MAX} parking slots."
+    if slots > t["slots"]:
+        from . import reports
+        return False, f"More parking slots are bought with Add parking slots, for {reports.money_txt(slot_fee())} each."
     if slots < t["slots"] and slots < used_slots(tid):     # a hired truck that came back may have overfilled it
         return False, f"{used_slots(tid)} trucks are based there; move some before cutting the slots."
     manager_id = _member(manager_id)
@@ -338,6 +346,36 @@ def _assign_truck(truck, t, uid):
         economy.post("terminal transfer", -cost, f"Moved {_truck_name(truck)}: {last['name']} -> {t['name']}")
     db.audit(uid, "home terminal", f"truck #{truck['id']} -> {t['id']}" + (f", {cost:.2f}" if cost else ""))
     return True, "Home terminal saved." + (f" Moving it from {last['name']} cost {reports.money_txt(cost)}." if cost else "")
+
+
+def expand(tid, add, uid, have=None):
+    """Add parking slots to an open terminal, for a fee each; the rent follows from next month. have: the slots it had
+    on the page, so a second click doesn't pay twice."""
+    from . import economy, reports
+    t = db.one("SELECT * FROM terminals WHERE id=? AND status='open'", (tid,))
+    if not t:
+        return False, "That terminal isn't open."
+    try:
+        add = int(add)
+    except (TypeError, ValueError):
+        return False, "Parking slots must be a whole number."
+    if have is not None and have != t["slots"]:
+        return False, f"{t['name']} has {t['slots']} parking slots now. Look again before adding more."
+    if add < 1 or t["slots"] + add > SLOTS_MAX:
+        return False, f"A terminal has {SLOTS_MIN} to {SLOTS_MAX} parking slots."
+    fee = round(add * slot_fee(), 2)
+    if economy.balance() < fee:
+        return False, f"{add} more parking slots cost {reports.money_txt(fee)}, and the company account doesn't have that."
+    cur = db.conn().execute("UPDATE terminals SET slots=slots+? WHERE id=? AND slots=? AND status='open'", (add, tid, t["slots"]))
+    db.conn().commit()
+    if cur.rowcount != 1:
+        return False, "That terminal just changed. Try again."
+    if fee:
+        economy.post("terminal parking", -fee, f"{add} parking slots at {t['name']} ({t['city']})")
+    db.audit(uid, "terminal parking", f"{t['name']}: {t['slots']} to {t['slots'] + add} slots, {fee:.2f}")
+    if t["manager_id"] and t["manager_id"] != uid:
+        db.notify(t["manager_id"], f"{t['name']} has {t['slots'] + add} parking slots now.", f"/terminals/{tid}", "info")
+    return True, f"{t['name']} has {t['slots'] + add} parking slots now. {reports.money_txt(fee)} was paid, and the rent goes up from next month."
 
 
 def _garage_plan(tid):
@@ -976,7 +1014,7 @@ def detail(tid):
                                 AND COALESCE(k.quick_job,0)=0 ORDER BY o.name, k.brand, k.model""", (t["game"], tid))
         asks["send"] = [k for k in trucks if not k.get("quick_job")]
     return render_template("terminal.html", t=t, month=label, see_money=see_money, trucks=trucks, drivers=drivers, jobs=jobs,
-                           months=months, chart=chart, wins=wins, members=members, smin=SLOTS_MIN, smax=SLOTS_MAX,
+                           months=months, chart=chart, wins=wins, members=members, smin=SLOTS_MIN, smax=SLOTS_MAX, slot_fee=slot_fee(), per_slot=db.setting_f("terminal_rent_per_slot", 250),
                            asks=asks, requests=requests_of(tid) if mine or can("admin") else [], transfer_cost=transfer_cost(),
                            garage=dict(fee=garage_fee(), upkeep=garage_upkeep(), pct=garage_pct(), parts=garage_parts_pct()),
                            built=built, waits=waits, island=any(m["fuel_saved"] for m in months), grade=buildings.rank(t) if built else None, LEVELS=buildings.LEVELS, RANKS=buildings.RANKS[::-1],
@@ -1012,6 +1050,15 @@ def garage_view(tid):
     if not db.val("SELECT 1 FROM terminals WHERE id=?", (tid,)):
         abort(404)
     return _back(*add_garage(tid, user()["id"]), tid=tid)
+
+
+@bp.route("/terminals/<int:tid>/expand", methods=["POST"])
+@login_required(role="admin")
+def expand_view(tid):
+    if not db.val("SELECT 1 FROM terminals WHERE id=?", (tid,)):
+        abort(404)
+    have = request.form.get("have", "")
+    return _back(*expand(tid, request.form.get("add"), user()["id"], have=int(have) if have.isdecimal() and len(have) < 4 else None), tid=tid)
 
 
 @bp.route("/terminals/<int:tid>/build", methods=["POST"])

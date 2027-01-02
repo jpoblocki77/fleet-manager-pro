@@ -8,7 +8,7 @@ import logging
 import re
 import time
 
-from . import db, units
+from . import db, talkpages, units
 
 log = logging.getLogger("fmpro.talk")
 DAY, AHEAD, MOST = 86400, 30, 6                            # days ahead bills are looked for; lines in a list
@@ -36,6 +36,7 @@ _LIVE = re.compile(rf"\b(?:{LIVE})\b", re.I)
 _OWN, _OURS = re.compile(r"\b(?:I|I'm|I've|my|me|mine|myself)\b", re.I), re.compile(r"\b(?:we|we're|our|ours|us|the company\w*|company's)\b", re.I)
 _SPEND = re.compile(r"\b(?:afford|spend|spare|buy|free|budget)\b", re.I)
 _MY_TRUCK = re.compile(r"\b(?:my|this|the) (?:truck|rig|tractor)\b", re.I)
+_CASH = re.compile(r"\b(?:money|cash|balance|bank|afford|profits?|income|loans?|savings?|revenue)\b", re.I)
 _TRUCKS = re.compile(r"\b(?:trucks|fleet|which|worst|best|other|any|all|every|trailers?|shop|orders?|company)\b", re.I)
 
 
@@ -48,17 +49,22 @@ def whose(question):
 def pick(question):
     """The sections a question needs: [] for one about the truck alone, all of them when it can't be told."""
     found = [k for k, w in _WORDS.items() if w.search(question or "")]
-    if price(question) and "money" not in found:
+    pages = talkpages.pick(question)
+    if pages:
+        known = [k for k in found if not any(k in talkpages.INSTEAD.get(p, ()) for p in pages)]
+        known = [k for k in known if k != "money" or _CASH.search(question)]
+        found = ((["money"] if price(question) and "money" not in known else []) + pages + known)[:5]      # a small AI loses its way in more
+    elif price(question) and "money" not in found:
         found.insert(0, "money")
     return found or ([] if _LIVE.search(question or "") else list(WORDS))
 
 
-_FOLLOW = re.compile(r"^\W*(?:(?:ok(?:ay)?|well|so|and|but|then|right|yeah|no|joe|dispatch)\W+)*(?:what about|how about|what if|why|which|and|would|should|do you|really|are you sure|what would|what else|instead|then)\b", re.I)
+_FOLLOW = re.compile(r"^\W*(?:(?:ok(?:ay)?|well|so|and|but|then|right|yeah|no|joe|jackson|dispatch)\W+)*(?:what about|how about|what if|why|which|and|would|should|do you|really|are you sure|what would|what else|instead|then)\b", re.I)
 
 
 def named(question):
     """The question says itself what it's about."""
-    return bool(price(question) or _LIVE.search(question or "") or any(w.search(question or "") for w in _WORDS.values()))
+    return bool(price(question) or _LIVE.search(question or "") or talkpages.pick(question) or any(w.search(question or "") for w in _WORDS.values()))
 
 
 def _context(question, before):
@@ -161,7 +167,7 @@ def money(c):
                    f"Company forecast: the account stays above zero for the next {AHEAD} days.")
         if invoices.open_total() >= 1:
             s = invoices.summary(now)
-            out.append(f"Customers still owe the company {_cur(s['total'])} on {_n(len(s['open']), 'invoice')}" + (f", {_cur(s['overdue'])} of it overdue." if s["overdue"] else "."))
+            out.append(f"Customers still owe the company {_cur(s['total'])} on {_n(len(s['open']), 'invoice')}" + (f", {_cur(s['overdue'])} of it overdue." if s["overdue"] else ".") + (f" Late fees on those so far: {_cur(s['late_fees'])}." if s["late_fees"] else ""))
     elif c.ours:
         out.append("Company money: this driver isn't allowed to see it. Say that a manager can look it up.")
     if not c.own:
@@ -332,8 +338,8 @@ def team(c):
     return out
 
 
-TITLES = {"money": "MONEY", "bills": "BILLS", "service": "TRUCK SERVICE AND REPAIRS", "loads": "LOADS", "hours": "HOURS, LICENCE AND MEDICAL CARD", "trip": "TICKETS AND CRASHES", "team": "PEOPLE"}
-MAKERS = {"money": money, "bills": bills, "service": service, "loads": loads, "hours": hours, "trip": trip, "team": team}
+TITLES = {"money": "MONEY", "bills": "BILLS", "service": "TRUCK SERVICE AND REPAIRS", "loads": "LOADS", "hours": "HOURS, LICENCE AND MEDICAL CARD", "trip": "TICKETS AND CRASHES", "team": "PEOPLE", **talkpages.TITLES}
+MAKERS = {"money": money, "bills": bills, "service": service, "loads": loads, "hours": hours, "trip": trip, "team": team, **talkpages.MAKERS}
 
 
 def truck_of(uid, v):
@@ -349,6 +355,7 @@ class _Who:
     def __init__(self, uid, v, now, question="", asked=""):
         from . import perms
         from .auth import units_for
+        self.question, self.v = question, v
         self.price = price(question)                       # a price they asked about
         self.spend = bool(self.price or _SPEND.search(question))
         self.own, self.ours = whose(asked if _OWN.search(asked) or _OURS.search(asked) else question)
@@ -356,7 +363,7 @@ class _Who:
         self.uid, self.now, self.playing = uid, now, bool(v.get("truck_id"))
         self.user = db.one("SELECT * FROM users WHERE id=?", (uid,)) or {"role": "trainee", "game_pref": ""}
         self.may = lambda key: bool(perms.has(key, self.user))
-        self.finance = self.may("finance")
+        self.finance, self.boss = self.may("finance"), self.user["role"] in ("owner", "admin")
         self.game = v.get("game") if v.get("game") in ("ats", "ets2") else self.user["game_pref"] if self.user["game_pref"] in ("ats", "ets2") else "ats"
         self.us = units_for(v.get("game") or self.user["game_pref"])
         self.truck = truck_of(uid, v)

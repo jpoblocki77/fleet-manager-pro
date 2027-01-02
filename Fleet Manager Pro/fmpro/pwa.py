@@ -295,6 +295,7 @@ SW_JS = r"""// Fleet Manager Pro driver app (service worker) __VERSION__
 const SHELL = "fmp-shell-__VERSION__", PAGES = "fmp-pages", KEEP = __KEEP__;
 const SHELL_FILES = ["/offline", "/static/css/app.css?v=__VERSION__", "/static/js/app.js?v=__VERSION__&l=en",
   "/static/img/app-192.png", "/static/img/badge-96.png"];
+const LIVE = /^\/updates(\/|$)/;      // says nothing true once the program is closed: never kept
 const NEVER = /^\/(api|login|logout|setup|pair|sw\.js|manifest\.webmanifest|agent|download|update|backup|move)(\/|$|\?)/;
 
 self.addEventListener("install", e => {
@@ -324,17 +325,20 @@ self.addEventListener("fetch", e => {
     e.respondWith(fetch(req).then(resp => {
       const html = (resp.headers.get("Content-Type") || "").includes("text/html");
       if (resp.redirected && /^\/login/.test(new URL(resp.url).pathname)) caches.delete(PAGES);
-      else if (resp.ok && html && !resp.redirected) e.waitUntil(keepPage(req, resp.clone()));
+      else if (resp.ok && html && !resp.redirected && !LIVE.test(url.pathname)) e.waitUntil(keepPage(req, resp.clone()));
       return resp;
-    }).catch(() => caches.match(req, {cacheName: PAGES, ignoreVary: true})
+    }).catch(() => (LIVE.test(url.pathname) ? Promise.resolve() : caches.match(req, {cacheName: PAGES, ignoreVary: true}))
       .then(r => r || caches.match("/offline", {cacheName: SHELL})).then(r => r || Response.error())));
     return;
   }
   if (url.pathname.startsWith("/static/")) {
     e.respondWith(caches.open(SHELL).then(c => c.match(req).then(hit => {
       const net = fetch(req).then(resp => { if (resp.ok) c.put(req, resp.clone()); return resp; });
-      return hit || net;
-    })).catch(() => fetch(req)));
+      // A page kept from before an update asks for the old version's files: this version's do the job.
+      if (!hit) return net.catch(() => c.match(req, {ignoreSearch: true}).then(r => r || Response.error()));
+      net.catch(() => null);
+      return hit;
+    })));
   }
 });
 

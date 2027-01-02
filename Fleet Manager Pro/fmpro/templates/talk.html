@@ -45,7 +45,7 @@
   <div class="card-head"><h2>Now</h2><span class="right"><span class="badge" id="tk-state" data-off="{{ 'off'|tr }}" data-starting="{{ 'starting'|tr }}" data-ready="{{ 'ready'|tr }}" data-listening="{{ 'listening'|tr }}" data-thinking="{{ 'thinking'|tr }}">{{ st.state|tr }}</span></span></div>
   <p class="bad" id="tk-problem" hidden></p>
   <p class="muted" style="margin-bottom:2px">You asked</p><p id="tk-heard" style="margin-top:0" data-self="{{ 'Nothing: it spoke up by itself.'|tr }}">—</p>
-  <p class="muted" style="margin-bottom:2px">{% if c.persona == 'joe' %}Joe answered{% else %}Dispatch answered{% endif %}</p><p id="tk-answer" style="margin-top:0">—</p>
+  <p class="muted" style="margin-bottom:2px">{% if c.persona in people %}{{ ('{0} answered'|tr).format(people[c.persona].name) }}{% elif c.persona == 'joe' %}Joe answered{% elif c.persona == 'jackson' %}Jackson answered{% else %}Dispatch answered{% endif %}</p><p id="tk-answer" style="margin-top:0">—</p>
   <p class="hint" id="tk-source" hidden><span>City facts from Wikipedia:</span> <a target="_blank" rel="noopener"></a></p>
   <form method="post" class="row" style="gap:8px">{{ csrf() }}
     <button class="btn" name="action" value="learn" id="tk-learn" data-wait="{{ 'Press your button now…'|tr }}">{% if button %}Change the button{% else %}Pick a button{% endif %}</button>
@@ -66,6 +66,10 @@
     <li>What bills are due this week?</li>
     <li>When does my truck need service?</li>
     <li>How many loads did we deliver this month?</li>
+    <li>What's the best next load?</li>
+    <li>Any big projects to bid on?</li>
+    <li>How's the crew doing?</li>
+    <li>What museums are in Amarillo?</li>
   </ul>
   <p class="hint">It remembers your last 6 questions, so you can follow up: "What about a used one?", "Which would you pick?" Say "new subject" to start over. After 15 quiet minutes it starts over by itself.</p>
   <p class="hint">Ask in English. It only talks: it can't change anything in your company. Say "my" for your own money and "we" for the company's.</p>
@@ -73,12 +77,12 @@
 <form method="post" class="card">{{ csrf() }}
   <div class="card-head"><h2>Settings</h2></div>
   <label>Microphone<select name="mic"><option value="">Windows default</option>{% for m in mics %}<option value="{{ m }}" {{ 'selected' if m == c.mic }}>{{ m }}</option>{% endfor %}</select></label>
-  <label>Who answers<select name="persona"><option value="dispatch">Dispatcher</option><option value="joe" {{ 'selected' if c.persona == 'joe' }}>Joe, a foul-mouthed trucker riding along</option></select></label>
-  <p class="hint">Joe swears in nearly every answer.</p>
-  <label>Speaks up by itself<select name="speak"><option value="no">Never, only when I ask</option><option value="some" {{ 'selected' if c.speak == 'some' }}>About important things</option><option value="all" {{ 'selected' if c.speak == 'all' }}>About everything</option></select></label>
-  <p class="hint">Important: crashes, tickets, deliveries, low fuel, running late and running out of hours. Everything adds new cities, filling up, repair bills, inspections, weigh stations, ferries and a long clean drive.</p>
-  <label class="check"><input type="checkbox" name="wiki" value="1" {{ 'checked' if c.wiki == '1' }}> Look up city facts on Wikipedia</label>
-  <p class="hint">Only the city's name is sent: when you ask about a city, or drive into one with "About everything" on.</p>
+  <label>Who answers<select name="persona"><option value="dispatch">Dispatcher</option><option value="joe" {{ 'selected' if c.persona == 'joe' }}>Joe, a foul-mouthed trucker riding along</option><option value="jackson" {{ 'selected' if c.persona == 'jackson' }}>Jackson, a smart-ass trucker full of stories</option>{% for k, p in people.items() %}<option value="{{ k }}" {{ 'selected' if c.persona == k }}>{{ p.name }}</option>{% endfor %}</select></label>
+  <p class="hint">Joe swears in nearly every answer, Jackson only now and then. Jackson's road stories are made up.</p>
+  <label>How chatty<select name="speak"><option value="no">Quiet: only speaks when spoken to</option><option value="some" {{ 'selected' if c.speak == 'some' }}>Brief: speaks up about important things</option><option value="all" {{ 'selected' if c.speak == 'all' }}>Normal: speaks up about everything that happens</option><option value="chatty" {{ 'selected' if c.speak == 'chatty' }}>Chatty: small talk too, about every 12 minutes</option><option value="verbose" {{ 'selected' if c.speak == 'verbose' }}>Verbose: small talk about every 4 minutes, and longer answers</option></select></label>
+  <p class="hint">Brief covers crashes, tickets, deliveries, low fuel, running late and running out of hours. Normal adds new cities, filling up, repair bills, inspections, weigh stations, ferries and a long clean drive. Small talk waits for a quiet stretch of road.</p>
+  <label class="check"><input type="checkbox" name="wiki" value="1" {{ 'checked' if c.wiki == '1' }}> Look up city facts on Wikipedia and Wikivoyage</label>
+  <p class="hint">Only the city's name is sent: when you ask about a city, or drive into one on Normal, Chatty or Verbose.</p>
   <label>Voice<select name="voice">{% for v in voices %}<option value="{{ v }}" {{ 'selected' if v == voice }}>Piper: {{ v }}</option>{% endfor %}<option value="windows" {{ 'selected' if voice == 'windows' }}>Windows voice</option></select></label>
   {% if not voices %}<p class="hint">For a more natural voice, put piper.exe and a Piper voice (.onnx and .onnx.json) in the voice tools folder.</p>{% endif %}
   <label>Voice volume<input type="range" name="volume" min="10" max="100" step="5" value="{{ c.volume }}"></label>
@@ -98,6 +102,29 @@
   </div>
   <p class="hint">Your voice stays on this PC. The microphone records only while you hold the button, and the recording is thrown away after the answer.</p>
 </form>
+</div>
+<div class="card" id="who">
+  <div class="card-head"><h2>Personalities</h2><span class="right">{% if who == 'new' %}<span class="badge">new</span>{% elif who_own or who in people %}<span class="badge">your version</span>{% else %}<span class="badge">original</span>{% endif %}</span></div>
+  <div class="row" style="gap:8px;margin-bottom:10px">
+    <a class="btn {{ 'primary' if who == 'dispatch' }}" href="{{ url_for('talk.page', who='dispatch') }}#who">Dispatcher</a>
+    <a class="btn {{ 'primary' if who == 'joe' }}" href="{{ url_for('talk.page', who='joe') }}#who">Joe</a>
+    <a class="btn {{ 'primary' if who == 'jackson' }}" href="{{ url_for('talk.page', who='jackson') }}#who">Jackson</a>
+    {% for k, p in people.items() %}<a class="btn {{ 'primary' if who == k }}" href="{{ url_for('talk.page', who=k) }}#who">{{ p.name }}</a>{% endfor %}
+    <a class="btn {{ 'primary' if who == 'new' }}" href="{{ url_for('talk.page', who='new') }}#who">+ New personality</a>
+  </div>
+  <form method="post">{{ csrf() }}<input type="hidden" name="who" value="{{ who }}">
+    {% if who == 'new' or who in people %}<label>Name<input name="name" value="{{ who_name }}" maxlength="{{ name_max }}" autocomplete="off"></label>{% endif %}
+    <label>How they talk<textarea name="text" rows="14" maxlength="{{ who_max }}" spellcheck="true" style="width:100%"{% if who == 'new' %} placeholder="You are an old ship's captain who never got used to dry land. Two short sentences. Grumpy but kind. Never swear. Call the truck a boat."{% endif %}>{{ who_text }}</textarea></label>
+    <p class="hint">Say who they are, how long their answers are, whether they swear, and give a few lines in their style. Write it in English, up to 3,000 letters. {company} becomes your company's name.</p>
+    <p class="hint">The rules stay the same whatever you write here: numbers about your truck and company come only from your records, and city facts only from Wikipedia and its sister sites.</p>
+    <div class="row" style="margin-top:12px;gap:8px">
+      {% if who == 'new' %}<button class="btn primary" name="action" value="create">Create personality</button>
+      {% else %}<button class="btn primary" name="action" value="rewrite">Save personality</button>{% endif %}
+      {% if who in people %}<button class="btn danger" name="action" value="delete" data-confirm="Delete this personality? It can't be undone.">Delete</button>{% endif %}
+      {% if who_own %}<button class="btn" name="action" value="original">Back to the original</button>{% endif %}
+    </div>
+  </form>
+  <p class="hint">Saving changes the words, not who answers. Pick that under Who answers. It also starts a new conversation.</p>
 </div>
 <script>
 (function () {

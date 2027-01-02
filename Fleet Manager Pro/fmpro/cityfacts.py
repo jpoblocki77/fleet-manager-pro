@@ -1,6 +1,6 @@
-"""Talk to Dispatch: what Wikipedia says about a city the driver asks about.
+"""Talk to Dispatch: what Wikipedia and its travel guide Wikivoyage say about a city.
 
-A small AI makes city facts up, so they're looked up instead. Only the city's name goes to Wikipedia, when a city
+A small AI makes city facts up, so they're looked up instead. Only the city's name goes to them, when a city
 is asked about or driven into: nothing about the driver, the company or the question. Pages are kept in memory until the program
 closes. Anything that isn't a page about a place is left out."""
 import json
@@ -14,10 +14,12 @@ import urllib.request
 log = logging.getLogger("fmpro.talk")
 
 API = "https://en.wikipedia.org/w/api.php"
+VOYAGE = "https://en.wikivoyage.org/w/api.php"              # its sister, a travel guide: museums and sights, for a full report
 TIMEOUT = 5
+FULL = 6000                                                # letters for a full report
 LEAD, PART, MOST = 900, 330, 3200                          # letters: the introduction, one section, all of it
 ASKS = re.compile(r"\b(?:city|town|places?|report|tell me (?:\w+ ){0,2}about|know (?:\w+ )?about|ever been|been (?:to|in|through)|heard of|think (?:of|about)|like (?:in|there|here)|what(?:'s| is| are) [^?]{2,30} like|"
-                  r"famous|known for|history|founded|landmarks?|attractions?|sights?|food|eat|cuisine|sports?|teams?|industry|population|how (?:big|old)|many people|facts?|trivia|"
+                  r"famous|known for|history|founded|landmarks?|attractions?|sights?|food|eat|cuisine|sports?|teams?|industry|population|crime|dangerous|climate|museums?|historic|mayor|city council|city hall|local government|how (?:big|old)|many people|facts?|trivia|"
                   r"what(?:'s| is) (?:\w+ )?(?:in|special))\b", re.I)
 _HERE = re.compile(r"\b(?:here|this (?:city|town|place)|where (?:are we|we are|we're|am i|i am)|we're in|around here|nearest (?:city|town))\b", re.I)
 _THERE = re.compile(r"\b(?:where (?:we're|we are|i'm|i am) (?:going|headed|heading)|(?:the|our|my) destination|next (?:city|town|stop))\b", re.I)
@@ -25,7 +27,12 @@ _NAME = re.compile(r"(?:\b(?:about|on|in|to|of|through|like|is|was|for|at|from)|
 _PLACE = re.compile(r"\b(?:city|town|village|municipality|capital|community|borough|census-designated|settlement|commune|county seat|metropolis|locality)\b", re.I)
 _NOT = {"joe", "dispatch", "wikipedia", "i", "ats", "ets", "america", "texas", "the"}
 _PARTS = (("HISTORY", r"history"), ("INDUSTRY", r"econom\w*|industr\w*"), ("SIGHTS", r".*(?:landmark|attraction|tourism|sights|points of interest|museum|cityscape|architecture).*"),
-          ("FOOD", r".*(?:cuisine|food|culinary).*"), ("CULTURE", r".*(?:culture|music|festival|events).*"), ("SPORTS", r"sports?.*"), ("KNOWN FROM", r".*popular culture.*"))
+          ("FOOD", r".*(?:cuisine|food|culinary).*"), ("CULTURE", r".*(?:culture|music|festival|events).*"), ("SPORTS", r"sports?.*"), ("KNOWN FROM", r".*popular culture.*"),
+          ("GOVERNMENT", r"(?:local |city |municipal )?government.*|law and government|politics"), ("PEOPLE", r"demographics|population"), ("CLIMATE", r"climate|weather"), ("CRIME", r"crime.*|.*public safety.*"))
+_ONLY = {"PEOPLE": r"population|people|how (?:big|many)", "CLIMATE": r"climate|weather|rain|snow|hot|cold", "CRIME": r"crime|safe|dangerous", "GOVERNMENT": r"government|mayor|council|city hall|who runs"}      # otherwise only in a full report
+_TOWN = re.compile(r"\bis (?:an?|the)(?: \S+){0,6} (?:city|town|village|municipality|community|borough|district|region|county|college|university|formation)\b", re.I)
+_MORE = re.compile(r"museum|histor(?:y|ic)|landmark|attraction|sights?\b|visit|mayor|city council|government|city hall", re.I)      # worth looking up the places themselves
+_STALE = re.compile(r"\b(?:admission|free|tickets?|adults?|open(?:s|ing)? (?:daily|hours?|from|at)|\d+ ?[AP]M|(?:mon|tue|wed|thu|fri|sat|sun)\w*[ -]+(?:mon|tue|wed|thu|fri|sat|sun))\b", re.I)      # goes out of date
 _cache = {}
 FIRST = {"kansas city": "Missouri", "springfield": "Missouri", "portland": "Oregon", "columbus": "Ohio", "aberdeen": "South Dakota", "burlington": "Iowa",
          "carlsbad": "New Mexico", "longview": "Texas", "salina": "Kansas", "sidney": "Nebraska", "texarkana": "Texas"}      # which one is meant when no state is said
@@ -35,23 +42,63 @@ US = ("Tennessee", "Missouri", "Alabama", "Alaska", "Arizona", "Arkansas", "Cali
       "Virginia", "Washington", "West Virginia", "Wisconsin", "Wyoming")
 
 
-def _get(title):
+def _get(title, api=""):
     """(title, text, is it a list of meanings, is it somewhere on the map) for a Wikipedia page, or None when there's no such page."""
-    q = urllib.parse.urlencode({"action": "query", "format": "json", "formatversion": 2, "prop": "extracts|pageprops|coordinates", "ppprop": "disambiguation",
-                                "explaintext": 1, "exsectionformat": "wiki", "redirects": 1, "titles": title[:120]})
-    req = urllib.request.Request(f"{API}?{q}", headers={"User-Agent": "FleetManagerPro"})
-    for again in (True, False):
-        try:
-            with urllib.request.urlopen(req, timeout=TIMEOUT) as r:  # nosec B310  # fixed https address
-                p = json.loads(r.read(3_000_000))["query"]["pages"][0]
-            break
-        except urllib.error.HTTPError as e:                # asked too quickly: once more after a moment
-            if e.code != 429 or not again:
-                raise
-            time.sleep(1.5)
+    p = _ask(api, prop="extracts|pageprops|coordinates", ppprop="disambiguation", explaintext=1, exsectionformat="wiki", redirects=1, titles=title[:120])[0]
     if p.get("missing") or p.get("invalid"):
         return None
     return p["title"], p.get("extract") or "", "disambiguation" in (p.get("pageprops") or {}), bool(p.get("coordinates"))
+
+
+def _ask(api="", **q):
+    """The pages Wikipedia, or a sister site, answers with."""
+    q = urllib.parse.urlencode({"action": "query", "format": "json", "formatversion": 2, **q})
+    req = urllib.request.Request(f"{api or API}?{q}", headers={"User-Agent": "FleetManagerPro"})
+    for again in (True, False):
+        try:
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as r:  # nosec B310  # fixed https address
+                return json.loads(r.read(3_000_000)).get("query", {}).get("pages", [])
+        except urllib.error.HTTPError as e:                # asked too quickly: once more after a moment
+            if e.code != 429 or not again:
+                raise
+            time.sleep(min(4, int(e.headers.get("Retry-After") or 0) if str((e.headers or {}).get("Retry-After") or "").isdigit() else 0) or 1.5)
+    return []
+
+
+def _find(words, most=8):
+    """[(title, the start of the page)] of the Wikipedia pages a search finds, the best first."""
+    got = _ask(generator="search", gsrsearch=words, gsrlimit=most, prop="extracts", exintro=1, explaintext=1, exlimit=most)
+    return [(p["title"], p.get("extract") or "") for p in sorted(got, key=lambda p: p.get("index", 99))]
+
+
+def places(title, name):
+    """Wikipedia's own pages about a city's museums, its historic sites and its local government, a few lines of each."""
+    key = ("places", title)
+    if key in _cache:
+        return _cache[key]
+    near, out, seen = f'neartitle:"15km,{title}"', [], {title}
+    try:
+        for head, words, most in (("MUSEUMS", f"{near} museum", 4), ("HISTORIC SITES", f'{near} "National Register of Historic Places" OR "historic site" OR landmark', 4),
+                                  ("LOCAL GOVERNMENT", f'intitle:"{name}" (intitle:mayor OR intitle:"city council" OR intitle:"city hall" OR intitle:government)', 2)):
+            got = []
+            for t, text in _find(words):
+                first = text[:400].lower()
+                if t in seen or len(text) < 90 or name.lower() not in (t + first).lower() or _TOWN.search(text[:260]) or len(got) >= most or "election" in t.lower():
+                    continue
+                state = title.partition(", ")[2]
+                if head == "LOCAL GOVERNMENT" and state and state not in text and (name.lower() in FIRST or any(s in text for s in US)):      # the one in another state
+                    continue
+                seen.add(t)
+                about = _cut(text, 300) or _cut(text, 600)
+                if about:
+                    got.append(f"{t}: {about}")
+            if got:
+                out.append(f"{head}: " + " ".join(got))
+    except (OSError, ValueError, KeyError) as e:
+        log.info("Wikipedia's search didn't answer: %s", e)
+        return "\n".join(out)
+    _cache[key] = "\n".join(out)
+    return _cache[key]
 
 
 def _cut(text, most):
@@ -63,7 +110,7 @@ def _cut(text, most):
     return text[:end + 1] if end > 40 else ""
 
 
-def digest(text, question=""):
+def digest(text, question="", full=False):
     """The page boiled down: its introduction and the start of the sections worth talking about. The one that was asked about gets more."""
     bits = re.split(r"\n*^(=+) (.+?) =+$\n*", text, flags=re.M)
     lead = re.sub(r"^([^.(]{2,60}?) \([^()]*(?:\([^()]*\)[^()]*)*\)", r"\1", bits[0].strip())      # how it's pronounced
@@ -73,15 +120,42 @@ def digest(text, question=""):
         secs.append((top, head, body.strip()))
     out = [_cut(lead, LEAD)]
     for name, rx in _PARTS:
-        want = PART * 3 if re.search({"HISTORY": r"histor|founded|old", "INDUSTRY": r"industr|econom|work", "SIGHTS": r"landmark|attraction|sight|see", "FOOD": r"food|eat|cuisine|restaurant",
-                                      "SPORTS": r"sport|team"}.get(name, r"$^"), question, re.I) else PART
+        if name in _ONLY and not full and not re.search(_ONLY[name], question, re.I):
+            continue
+        want = PART * 3 if name in _ONLY and not full or re.search({"HISTORY": r"histor|founded|old", "INDUSTRY": r"industr|econom|work", "SIGHTS": r"landmark|attraction|sight|see", "FOOD": r"food|eat|cuisine|restaurant",
+                                      "SPORTS": r"sport|team"}.get(name, r"$^"), question, re.I) else PART * 2 if full and name in ("HISTORY", "SIGHTS", "CRIME") else PART
         got = ""
         for top, head, body in secs:
             if body and (re.fullmatch(rx, head, re.I) or re.fullmatch(rx, top, re.I)) and len(got) < want * .6:
                 got = f"{got} {_cut(body, want - len(got))}".strip()
         if got:
             out.append(f"{name}: {got}")
-    return "\n".join(x for x in out if x)[:MOST]
+    return "\n".join(x for x in out if x)[:FULL if full else MOST]
+
+
+def sights(title, name):
+    """Museums and sights from Wikivoyage, without addresses and opening hours. "" when it has nothing or can't be reached."""
+    key = ("voyage", title)
+    if key not in _cache:
+        out = ""
+        try:
+            for t in dict.fromkeys((name, title.replace(", ", " (") + ")" if ", " in title else title)):
+                p = _get(t, VOYAGE)
+                if p and not p[2] and (title.partition(", ")[2] or name).lower() in p[1][:3000].lower():      # the same town, not its namesake
+                    m = re.search(r"^== See ==$(.*?)(?=^== |\Z)", p[1], re.M | re.S)
+                    for line in (m[1] if m else "").splitlines():
+                        line = re.sub(r"\([^()]*\)|☏[^.]*|[$€]\d\S*", " ", re.sub(r"^\W*\d*\s*", "", line))
+                        what, _, tells = line.partition(". ")
+                        tells = " ".join(x for x in re.split(r"(?<=[.!?])\s+", tells) if not _STALE.search(x))
+                        tells = _cut(tells, 220)
+                        if len(tells) > 50 and len(out) < 1100:
+                            out += f"{what.split(',')[0].strip()}: {tells} "
+                    break
+        except (OSError, ValueError, KeyError, IndexError) as e:
+            log.info("Wikivoyage didn't answer: %s", e)
+            return ""
+        _cache[key] = " ".join(out.split())
+    return _cache[key]
 
 
 def page(name, state=""):
@@ -132,6 +206,9 @@ def which(question, v=None, before=None):
     if hit and not (said and len(said) > len(hit) and hit in said.lower() and "," not in said):
         st = re.search(rf"\b{re.escape(hit)}\W+({'|'.join(US)})\b", q, re.I)            # "Springfield, Illinois"
         return known[hit][0], st[1].title() if st else known[hit][1]
+    from . import talkpages
+    if talkpages.NAMES.search(said):                       # "tell me about Big Projects" is a page, not a town
+        said = ""
     if said and said.lower() not in _NOT and said.split()[0].lower() not in _NOT:
         name, _, st = said.partition(",")
         return name.strip(), st.strip()
@@ -143,7 +220,7 @@ def which(question, v=None, before=None):
     return before
 
 
-def about(question, v=None, before=None, at=None):
+def about(question, v=None, before=None, at=None, full=False):
     """(the city, lines for the AI, {"name", "url"} of the page) for a question about a city; (None, "", None) for any other."""
     from . import distance
     city = _known((v or {}).get("game") or "ats").get(distance._fold(at), (at, "")) if at else which(question, v, before)
@@ -158,6 +235,8 @@ def about(question, v=None, before=None, at=None):
     if not p:
         return city, f"CITY FACTS about {name}: Wikipedia has no page for it. Say you don't know the place, and give no facts about it.", None
     q = question or ""
+    more = sights(p[0], city[0]) if full else ""
+    known = places(p[0], city[0]) if full or _MORE.search(q) else ""
     here = ", the town the truck is in or nearest to right now" if _HERE.search(q) and not _THERE.search(q) else ", where the load is going" if _THERE.search(q) else ""
-    return city, f"CITY FACTS about {p[0]}{here}, which is the city this question is about, from Wikipedia. Everything you say about this city must come from here:\n{digest(p[1], question)}", \
+    return city, f"CITY FACTS about {p[0]}{here}, which is the city this question is about, from Wikipedia. Everything you say about this city must come from here:\n{digest(p[1], question, full)}" + (f"\n{known}" if known else "") + (f"\nMUSEUMS AND SIGHTS, from Wikivoyage: {more}" if more else ""), \
         {"name": p[0], "url": "https://en.wikipedia.org/wiki/" + urllib.parse.quote(p[0].replace(" ", "_"), safe=",")}

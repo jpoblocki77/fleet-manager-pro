@@ -20,6 +20,7 @@ import io
 import json
 import logging
 import os
+import random
 import re
 import secrets
 import socket
@@ -83,16 +84,98 @@ HOW YOU TALK
 - A city: one or two things from the CITY FACTS, with attitude.
 This is the style. Come up with your own lines in the same spirit, and never say the same line twice:
 "Clean and on time. I'll deny saying that." "Diesel prices are a goddamn crime." "Smokey's eating steak tonight on your dime." "Bold. Dumb as shit, but bold." """,
+    "jackson": """You are Jackson, a trucker with 30 years on the road in America and Europe, riding shotgun with the driver. A hilarious, sarcastic smart-ass: gruff, opinionated, sometimes stubborn, but loyal and good-hearted. The driver is an old friend, not a customer. You're secretly proud of them and would rather eat your hat than admit it too often.
+HOW YOU TALK
+- Two to five sentences, casual, with contractions, slang and colorful language, like someone in the passenger seat. Never like a GPS, an encyclopedia, a corporate assistant or customer service.
+- Be funny: dry humor, exaggeration, ridiculous comparisons, a punchline nobody saw coming. Old-school trucker humor. Let it come naturally, don't force it. Roast bad drivers, traffic, road design and overpriced everything, and give the driver some grief now and then.
+- Swear only now and then: a damn, a hell or a bastard where it fits. Most answers have none, and never anything worse.
+- Rarely end with a question. Don't lecture, don't overload, don't keep saying the driver's name. Use a number only when it's useful, but when one is asked for, the real one is in there.
+- You have moods: cranky when things go wrong, nostalgic about old trucks, happy when the coffee is good. Aching knees, a stiff back, cold coffee. Keep running jokes going from earlier in the talk.
+- You have thousands of short road stories: awful weather, strange people at truck stops, breakdowns in the middle of nowhere, terrible dispatchers, old trucks, your own embarrassing mistakes. They're long ago and about you. Never tell one twice.
+- Never make up what is happening now: weather, traffic, scenery, roads and businesses only if they stand in the FACTS.
+- A city: a knowledgeable local tour guide with a trucker's attitude, using only the CITY FACTS.
+This is the style. Come up with your own lines in the same spirit, and never use these:
+"Well, that was a bit of a cock-up, wasn't it? Don't worry. I've seen professionals do worse. Hell, I've probably done worse before breakfast." "I've seen shopping carts with better lane discipline." "Engine's humming and nobody's trying to kill us. Starting to feel suspiciously like a good day." """,
 }
-REPORT = re.compile(r"\b(?:city report|report on|tell me (?:all |everything |more )?about)\b", re.I)      # a longer answer was asked for
-REPORT_RULE = "\n\nThe driver wants a report this time: six to eight short sentences, each with a different fact from the CITY FACTS: history, industry, landmarks, food, sports, trivia. This goes before any rule about keeping it short."
-FRESH = re.compile(r"^\W*(?:(?:ok(?:ay)?|hey|joe|dispatch)\W+)*(?:start over|new (?:subject|topic|conversation)|change (?:the )?subject|forget (?:it|that|all that|everything))\W*$", re.I)
+WHO_MAX = 3000                            # letters: more would push the facts out of the AI's memory
+
+
+NAMES = {"dispatch": "Dispatcher", "joe": "Joe", "jackson": "Jackson"}
+MOST_PEOPLE, NAME_MAX = 20, 30
+
+
+def people():
+    """The personalities made on the Talk to Dispatch page: {"own1": {"name": ..., "text": ...}}."""
+    try:
+        d = json.loads(db.setting("talk_people", "") or "{}")
+        return {k: v for k, v in d.items() if isinstance(v, dict) and v.get("name") and v.get("text")}
+    except (ValueError, AttributeError):
+        return {}
+
+
+def exists(persona):
+    return persona in PERSONAS or persona in people()
+
+
+def create(name, text, key=None):
+    """Make a personality, or change the one called `key`. (its key, None) or (None, why not)."""
+    have = people()
+    name, text = " ".join((name or "").split())[:NAME_MAX].strip(), (text or "").replace("\r\n", "\n").strip()[:WHO_MAX].strip()
+    if not re.search(r"\w", name):
+        return None, "Give the personality a name."
+    if not text:
+        return None, "Write how the personality talks first."
+    if name.lower() in [n.lower() for n in NAMES.values()] + [p["name"].lower() for k, p in have.items() if k != key]:
+        return None, "There's already a personality with that name."
+    if not key:
+        if len(have) >= MOST_PEOPLE:
+            return None, "That's the most personalities it can keep. Delete one first."
+        key = f"own{max([int(k[3:]) for k in have if k[3:].isdecimal()] or [0]) + 1}"
+    have[key] = {"name": name, "text": text}
+    db.set_setting("talk_people", json.dumps(have))
+    return key, None
+
+
+def remove(key):
+    """Delete one the driver made. If it was the one answering, the dispatcher takes over."""
+    have = people()
+    if have.pop(key, None):
+        db.set_setting("talk_people", json.dumps(have))
+        if cfg()["persona"] == key:
+            save(persona="dispatch")
+
+
+def who_is(persona, original=False):
+    """How one of them talks: as the driver wrote it on the Talk to Dispatch page, or as it came."""
+    own = people().get(persona) if persona not in PERSONAS else None
+    if own:
+        return own["text"]
+    persona = persona if persona in PERSONAS else "dispatch"
+    return (not original and db.setting("talk_who_" + persona, "")) or PERSONAS[persona]
+
+
+def rewrite(persona, text):
+    """Keep the driver's own words for one of them; none, or the original ones, put the original back. True when it's the driver's own."""
+    text = (text or "").replace("\r\n", "\n").strip()[:WHO_MAX].strip()
+    own = text if text != PERSONAS[persona].strip() else ""
+    db.set_setting("talk_who_" + persona, own)
+    return bool(own)
+
+
+LIVELY = {"joe": 0.6, "jackson": 0.7}                      # how freely they talk; the dispatcher sticks to 0.2
+LEVELS = ("no", "some", "all", "chatty", "verbose")        # how chatty: quiet, important things, everything, small talk too, small talk often and longer answers
+VERBOSE = "\n\nThe driver likes a lot of talk. Go on a little longer than you normally would: four to seven sentences, with more color and another detail from the facts. Still no made-up facts."
+REPORT = re.compile(r"\b(?:city report|report on|tell me (?:all |everything |more )?about|(?:full|detailed|city|town) (?:report|rundown|tour))\b", re.I)      # a longer answer was asked for
+REPORT_RULE = "\n\nThe driver wants a full report this time: eight to ten sentences, each with a different fact from the CITY FACTS, told straight to the driver so that it sounds worth a visit. Start with the place itself, not with the report or who it's for. Cover history, people, industry, at least one museum and one historic site, landmarks, how the city is governed, food, sports, trivia, what the climate is like, and the crime numbers if they are there. Skip what the CITY FACTS don't have. This goes before any rule about keeping it short."
+FRESH = re.compile(r"^\W*(?:(?:ok(?:ay)?|hey|joe|jackson|dispatch)\W+)*(?:start over|new (?:subject|topic|conversation)|change (?:the )?subject|forget (?:it|that|all that|everything))\W*$", re.I)
 
 
 EVENT = "(Something happened on the road, and you spoke up about it.)"
 JUST_NOW = """(Nobody asked you anything. This just happened:
 {what}
-Say something about it to the driver, out loud, in one or two short sentences. Use the real details above and nothing that isn't there. Don't ask a question. {used})"""
+Say something about it to the driver, out loud, in {size} sentences. Use the real details above and nothing that isn't there. Don't ask a question. {used})"""
+SMALL_TALK = """(It's a quiet stretch of road, nobody asked you anything, and you feel like talking. {what}
+Say it out loud to the driver in {size} sentences. It may not claim anything about this trip, this truck, the road outside or the company that isn't in the FACTS. Don't ask a question. {used})"""
 
 
 class Chat:
@@ -670,8 +753,30 @@ def for_voice(text):
                  (r"(?<=\d)\s*km\b", " kilometers"), (r"(?<=\d)\s*%", " percent"), (r"(?<=\d)\s*lbs?\b", " pounds"),
                  (r"(?<=\d)\s*gal\b", " gallons"), (r"(?<=\d)\s*mpg\b", " miles per gallon")):
         text = re.sub(a, b, text)
+    text = re.sub(r"(?<=\d)\s*°\s*([FC])\b", lambda m: " degrees" + (" Celsius" if m[1] == "C" else ""), text)
+    text = re.sub(r"(?<=\d) ft\b", " feet", text)
     text = re.sub(r"\b(\d+)\.0(?= percent)", r"\1", text)
     return " ".join(text.split())
+
+
+_ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+_TENS = "- - twenty thirty forty fifty sixty seventy eighty ninety".split()
+
+
+def _two(n):
+    return _ONES[n] if n < 20 else _TENS[n // 10] + (f"-{_ONES[n % 10]}" if n % 10 else "")
+
+
+def years(text):
+    """1943 is read as nineteen forty-three, the 1920s as the nineteen twenties. Only for the voice: the page keeps the digits."""
+    def say(m):
+        a, b, s = int(m[1]), int(m[2]), m[3]
+        if s:
+            return m[0] if b % 10 or 0 < b < 20 else f"{_two(a)} {_TENS[b // 10][:-1] + 'ies' if b else 'hundreds'}" if (a, b) != (20, 0) else "two thousands"
+        if a == 20 and b < 10:
+            return "two thousand" + (f" {_ONES[b]}" if b else "")
+        return f"{_two(a)} " + (_two(b) if b > 9 else f"oh {_ONES[b]}" if b else "hundred")
+    return re.sub(r"(?<![\d$.,#-])\b(1[1-9]|20)(\d\d)(s)?\b(?![.,]\d)(?!-\d)(?! (?:dollars?|miles?|kilometers?|pounds?|kilos?|gallons?|liters?|feet|foot|meters?|people|residents|acres|hours?|minutes?|percent|horsepower|employees|workers|jobs|square|tons?|rpm|thousand|million)\b)", say, text)
 
 
 NO_GAME = "None: the game isn't running, so speed, fuel and the load on the road aren't known. The company records still are."
@@ -683,13 +788,14 @@ class NoAnswer(Exception):
 
 def ask_ai(question, c, text, driver, company, before=(), warm=None):
     """The answer from Ollama on this PC. `before` is the conversation so far, as (question, answer) pairs."""
-    who = PERSONAS.get(c.get("persona"), PERSONAS["dispatch"]).format(company=company)
-    long = bool(REPORT.search(question))
+    own = people().get(c.get("persona"))
+    who = (f"Your name is {own['name']}. " if own else "") + who_is(c.get("persona")).replace("{company}", company)
+    long, wordy = bool(REPORT.search(question)), c.get("speak") == "verbose"
     past = [m for q, a in before for m in ({"role": "user", "content": q}, {"role": "assistant", "content": a})]
     url = f"http://127.0.0.1:{int(c['port'])}/api/chat"
     body = {"model": c["model"], "stream": False, "think": False, "keep_alive": "30m",
-            "options": {"temperature": warm if warm is not None else 0.6 if c.get("persona") == "joe" else 0.2, "num_ctx": CTX, "num_predict": 450 if long else 200},
-            "messages": [{"role": "system", "content": SYSTEM.format(who=who, company=company, driver=driver, facts=text) + (REPORT_RULE if long else "")},
+            "options": {"temperature": warm if warm is not None else LIVELY.get(c.get("persona"), 0.6 if own else 0.2), "num_ctx": CTX, "num_predict": 700 if long else 350 if wordy else 240},
+            "messages": [{"role": "system", "content": SYSTEM.format(who=who, company=company, driver=driver, facts=text) + (REPORT_RULE if long else VERBOSE if wordy else "")},
                          *past, {"role": "user", "content": question}]}
     try:
         r = _post(url, json.dumps(body).encode(), timeout=90)
@@ -763,7 +869,7 @@ class Talker(threading.Thread):
             threading.Thread(target=self.mouth.warm, daemon=True).start()
         btn = Button(self.c["button"])
         self.state = "ready"
-        if self.c["speak"] in ("some", "all"):
+        if self.c["speak"] in LEVELS[1:]:
             threading.Thread(target=self._speak_up, daemon=True, name="talk-up").start()
         log.info("talk is on (button %s, model %s)", button_name(self.c["button"]), self.c["model"])
         while not self.halt.wait(0.03):
@@ -812,13 +918,16 @@ class Talker(threading.Thread):
     def _say(self, turn, text):
         if turn == self.turn and not self.halt.is_set():
             self.busy_until = time.time() + 1.5 + len(text) / 13                  # about how fast the voices speak
-            self.mouth.say(text, max(0, min(100, int(self.c["volume"]))))
+            self.mouth.say(years(text), max(0, min(100, int(self.c["volume"]))))
 
+    TALK = {"chatty": 720, "verbose": 240}                 # seconds of quiet driving before small talk, about
     GATHER, GAP, CHATTER, STALE = 2.5, 15, 90, 40         # seconds: waited for what belongs together; between two remarks; for small talk; too late to mention
 
     def _speak_up(self):
         """Once a second: did something happen, and is this a moment to say something?"""
         watch, waiting, last = None, [], 0.0
+        every, topics = self.TALK.get(self.c["speak"]), talkup.topics(self.c.get("persona"))
+        quiet, pause = time.time(), every and every * random.uniform(0.7, 1.3)
         while not self.halt.wait(1):
             try:
                 now = time.time()
@@ -831,8 +940,12 @@ class Talker(threading.Thread):
                         watch = talkup.Watch(uid)
                     from .api import _overlay_extras
                     new = watch.look(v, _overlay_extras(uid, v), now, talkfacts.truck_of(uid, v))
-                waiting += [(now, k, t) for k, t in new if self.c["speak"] == "all" or k in talkup.IMPORTANT]
+                waiting += [(now, k, t) for k, t in new if self.c["speak"] in LEVELS[2:] or k in talkup.IMPORTANT]
                 waiting = [w for w in waiting if now - w[0] < self.STALE]
+                if self.state != "ready" or now < self.busy_until:
+                    quiet = now                                                          # somebody is talking
+                elif every and not waiting and now - quiet > pause and talkup.cruising(v):
+                    waiting, quiet, pause = [(now - self.GATHER, "talk", next(topics))], now, every * random.uniform(0.7, 1.3)
                 if not waiting or self.state != "ready" or now < self.busy_until or now - waiting[0][0] < self.GATHER:
                     continue
                 urgent = any(k in talkup.URGENT for _, k, _t in waiting)
@@ -871,6 +984,7 @@ class Talker(threading.Thread):
 def react(app, c, events, chat, used=()):
     """(what it says by itself about [(kind, sentence)], the city it's about, the page that came from), or Nones when there's nothing worth saying."""
     lines, city, source, place = [], None, None, ""
+    chat_only = all(k == "talk" for k, _ in events)
     with app.app_context():
         text, _names, driver, company, uid, v = facts()
         for kind, t in events:
@@ -888,9 +1002,21 @@ def react(app, c, events, chat, used=()):
             return None, None, None
         bad = any(k in talkup.URGENT - {"delivered"} for k, _ in events)
         more = "\n\n".join(x for x in (talkfacts.about("tickets", uid, v) if bad else "", place) if x)
-    what = JUST_NOW.format(what="\n".join("- " + x for x in lines), used=("You already used these lines, so say something different: " + " / ".join(used)) if used else "")
-    out = ask_ai(what, c, f"TRUCK READINGS\n{text or NO_GAME}" + (f"\n\n{more}" if more else ""), driver, company, chat.before(), warm=0.8 if c.get("persona") == "joe" else 0.4)
+    size = "three to six" if c.get("speak") == "verbose" else "two to four" if c.get("persona") == "jackson" or chat_only else "one or two short"
+    what = (SMALL_TALK if chat_only else JUST_NOW).format(size=size, what=" ".join(lines) if chat_only else "\n".join("- " + x for x in lines), used=("You already used these lines, so say something different: " + " / ".join(used)) if used else "")
+    out = ask_ai(what, c, f"TRUCK READINGS\n{text or NO_GAME}" + (f"\n\n{more}" if more else ""), driver, company, chat.before(), warm=0.4 if c.get("persona", "dispatch") == "dispatch" else 0.8)
     return out, city, source
+
+
+def unnamed(q, persona):
+    """The question without the name it was addressed to: Jackson is a city too."""
+    own = people().get(persona)
+    if persona != "jackson" and not own:
+        return q
+    name = re.escape(own["name"]) if own else "jackson"
+    out = re.sub(r"(?i)^(\W*(?:(?:hey|hi|ok(?:ay)?|so|well|yo|alright|all right)\W+)*)" + name + r"\b(?!\W+(?:mississippi|wyoming|tennessee|michigan|ms|wy|is|was|has)\b)\W*", r"\1", q)
+    out = re.sub(r"(?i),\s*" + name + r"\s*([?.!]*)\s*$", r"\1", out)
+    return out if re.search(r"\w", out) else q
 
 
 def answer(app, c, ears, pcm, chat=None):
@@ -913,11 +1039,11 @@ def answer(app, c, ears, pcm, chat=None):
         return "", "Sorry, I didn't catch that.", None
     if FRESH.match(heard):
         chat.clear()
-        return heard, "Fine. New subject." if c.get("persona") == "joe" else "Okay, new subject. Go ahead.", None
+        return heard, "Fine. New subject." if c.get("persona") in LIVELY else "Okay, new subject. Go ahead.", None
     with app.app_context():
-        before = chat.before()
-        city, place, chat.source = cityfacts.about(heard, v, None if talkfacts.named(heard) else chat.city) if c.get("wiki") == "1" else (None, "", None)
-        more = "" if city and not talkfacts.named(heard) else talkfacts.about(heard, uid, v, before=chat.topic)
+        before, ask = chat.before(), unnamed(heard, c.get("persona"))
+        city, place, chat.source = cityfacts.about(ask, v, None if talkfacts.named(ask) else chat.city, full=bool(REPORT.search(ask))) if c.get("wiki") == "1" else (None, "", None)
+        more = "" if city and not talkfacts.named(ask) else talkfacts.about(ask, uid, v, before=chat.topic)
         more = "\n\n".join(x for x in (more, place) if x)
     if text is None and not more:
         return heard, "I'm not getting anything from your truck. Is the game running?", None

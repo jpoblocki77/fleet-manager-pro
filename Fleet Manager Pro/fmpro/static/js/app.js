@@ -262,20 +262,27 @@
     try { navigator.serviceWorker?.controller?.postMessage("fmp-forget"); } catch (x) {}
     try { window.caches?.delete("fmp-pages"); } catch (x) {}
   });
-  // a thin bar while the phone has no connection (pages shown then are the copies kept from before)
+  // a thin bar while there's no connection, or the program is closed (pages shown then are the copies kept from before)
+  const NO_NET = "No connection - showing the copy kept on this device. Changes can't be saved until you're back online.",
+    NO_APP = "Fleet Manager Pro isn't running or can't be reached. This page is a saved copy: start the program, then reload.";
+  let gone = false;
+  function askApp(first) {
+    if ((document.hidden && first !== true) || document.body.classList.contains("ov")) return;
+    fetch("/manifest.webmanifest", { cache: "no-store" }).then(() => { gone = false; }, () => { gone = true; }).then(netBar);
+  }
   function netBar() {
     let b = $("#offline-bar");
-    if (navigator.onLine) { if (b) b.hidden = true; return; }
+    if (navigator.onLine && !gone) { if (b) b.hidden = true; return; }
     if (!b) {
       b = document.createElement("div");
       b.id = "offline-bar"; b.className = "offline-bar"; b.setAttribute("role", "status");
-      b.textContent = "No connection - showing the copy kept on this device. Changes can't be saved until you're back online.";
       document.body.prepend(b);
     }
+    b.textContent = navigator.onLine ? NO_APP : NO_NET;
     b.hidden = false;
   }
   addEventListener("online", netBar); addEventListener("offline", netBar);
-  document.addEventListener("DOMContentLoaded", netBar);
+  document.addEventListener("DOMContentLoaded", () => { netBar(); if (!$("#copy-bar")) { askApp(true); setInterval(askApp, 20000); document.addEventListener("visibilitychange", askApp); } });
 
   // ---------- keep a tablet's screen on ----------
   // On by default on tablets (an Android browser that doesn't call itself Mobile, or a touch screen of tablet size:

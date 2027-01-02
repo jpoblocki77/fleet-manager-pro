@@ -41797,5 +41797,449 @@
 ],
 "Press Configure Dispatch below, or follow the setup guide with pictures and links.": [
 "templates/talk.html"
+],
+"§Fleet Manager Pro isn't running or can't be reached. This page is a saved copy: start the program, then reload.": [
+"static/js/app.js"
+],
+"On the PC it's installed on? Start Fleet Manager Pro, then press Try again.": [
+"templates/offline.html"
+],
+"Jackson answered": [
+"templates/talk.html"
+],
+"Jackson, a smart-ass trucker full of stories": [
+"templates/talk.html"
+],
+"Joe swears in nearly every answer, Jackson only now and then. Jackson's road stories are made up.": [
+"templates/talk.html"
+],
+"How chatty": [
+"templates/talk.html"
+],
+"Quiet: only speaks when spoken to": [
+"templates/talk.html"
+],
+"Brief: speaks up about important things": [
+"templates/talk.html"
+],
+"Normal: speaks up about everything that happens": [
+"templates/talk.html"
+],
+"Chatty: small talk too, about every 12 minutes": [
+"templates/talk.html"
+],
+"Verbose: small talk about every 4 minutes, and longer answers": [
+"templates/talk.html"
+],
+"Important: crashes, tickets, deliveries, low fuel, running late and running out of hours. Everything adds new cities, filling up, repair bills, inspections, weigh stations, ferries and a long clean drive. Small talk waits for a quiet stretch of road.": [
+"templates/talk.html"
+],
+"Look up city facts on Wikipedia and Wikivoyage": [
+"templates/talk.html"
+],
+"Only the city's name is sent: when you ask about a city, or drive into one on Normal, Chatty or Verbose.": [
+"templates/talk.html"
+],
+"Brief covers crashes, tickets, deliveries, low fuel, running late and running out of hours. Normal adds new cities, filling up, repair bills, inspections, weigh stations, ferries and a long clean drive. Small talk waits for a quiet stretch of road.": [
+"templates/talk.html"
+],
+"What's the best next load?": [
+"templates/talk.html"
+],
+"Any big projects to bid on?": [
+"templates/talk.html"
+],
+"How's the crew doing?": [
+"templates/talk.html"
+],
+"What museums are in Amarillo?": [
+"templates/talk.html"
+],
+"your version": [
+"templates/talk.html"
+],
+"original": [
+"templates/talk.html"
+],
+"How they talk": [
+"templates/talk.html"
+],
+"Say who they are, how long their answers are, whether they swear, and give a few lines in their style. Write it in English, up to 3,000 letters. {company} becomes your company's name.": [
+"templates/talk.html"
+],
+"The rules stay the same whatever you write here: numbers about your truck and company come only from your records, and city facts only from Wikipedia and its sister sites.": [
+"templates/talk.html"
+],
+"Save personality": [
+"templates/talk.html"
+],
+"Back to the original": [
+"templates/talk.html"
+],
+"Saving changes the words, not who answers. Pick that under Who answers. It also starts a new conversation.": [
+"templates/talk.html"
+],
+"Personality saved. It talks that way from the next answer.": [
+"talk_views.py"
+],
+"The original personality is back.": [
+"talk_views.py"
+],
+"Personalities": [
+"templates/talk.html"
+],
+"{0} answered": [
+"templates/talk.html"
+],
+"+ New personality": [
+"templates/talk.html"
+],
+"Create personality": [
+"templates/talk.html"
+],
+"You are an old ship's captain who never got used to dry land. Two short sentences. Grumpy but kind. Never swear. Call the truck a boat.": [
+"templates/talk.html"
+],
+"Delete this personality? It can't be undone.": [
+"templates/talk.html"
+],
+"Personality created. Pick it under Who answers to talk to it.": [
+"talk_views.py"
+],
+"Personality deleted.": [
+"talk_views.py"
+],
+"Give the personality a name.": [
+"talk.py"
+],
+"Write how the personality talks first.": [
+"talk.py"
+],
+"There's already a personality with that name.": [
+"talk.py"
+],
+"That's the most personalities it can keep. Delete one first.": [
+"talk.py"
+],
+"late fees so far:": [
+"templates/invoices.html"
+],
+"+{0} late fee": [
+"templates/invoices.html"
+],
+"Each day late adds {0} to what they pay.": [
+"templates/invoices.html"
+],
+"Late fee on invoices (a day)": [
+"templates/settings.html"
+],
+"What a customer or broker adds for each day it pays late. 0: no late fee.": [
+"templates/settings.html"
+],
+"invoice late fee": [
+"invoices.py"
+],
+"Late fee on invoice #{0} from {1}": [
+"invoices.py"
+],
+"Late fee: {0}{1}.": [
+"invoices.py"
+],
+"Each day late adds {0}{1}.": [
+"invoices.py"
+],
+"Invoice #{0} to {1} ({2}{3}) is past due. You can wait, or get paid now for a fee on the Invoices page. Each day late adds {4}{5}.": [
+"invoices.py"
+],
+"Training and safety courses": [
+"templates/driver_records.html"
+],
+"passed": [
+"templates/driver_records.html"
+],
+"studying": [
+"templates/driver_records.html"
+],
+"Training and safety courses the company paid for, and night school courses, are listed under Training by themselves.": [
+"howto.py"
+],
+"You can only lower it here. Add more below.": [
+"templates/terminal.html"
+],
+"Add parking slots": [
+"templates/terminal.html"
+],
+"Slots to add": [
+"templates/terminal.html"
+],
+"Each slot costs {0} once, paid by the company, and adds {1} a month to the rent from next month. A terminal has {2} at most.": [
+"templates/terminal.html"
+],
+"Add these parking slots to {0}? Each costs {1} now and {2} a month in rent.": [
+"templates/terminal.html"
+],
+"This terminal has the most parking slots it can have.": [
+"templates/terminal.html"
+],
+"Extra parking slot at a terminal, each ({0})": [
+"templates/settings.html"
+],
+"Need more room? Under Add parking slots on a terminal's page, pick how many. Each has a one-time price and adds to the rent from next month.": [
+"howto.py"
+],
+"terminal parking": [
+"terminals.py"
+],
+"More parking slots are bought with Add parking slots, for {0} each.": [
+"terminals.py"
+],
+"{0} has {1} parking slots now. Look again before adding more.": [
+"terminals.py"
+],
+"{0} more parking slots cost {1}, and the company account doesn't have that.": [
+"terminals.py"
+],
+"That terminal just changed. Try again.": [
+"terminals.py"
+],
+"{0} parking slots at {1} ({2})": [
+"terminals.py"
+],
+"{0} has {1} parking slots now.": [
+"terminals.py"
+],
+"{0} has {1} parking slots now. {2} was paid, and the rent goes up from next month.": [
+"terminals.py"
+],
+"Research: {0}": [
+"templates/rival_research.html"
+],
+"All rivals": [
+"templates/rival_research.html"
+],
+"This rival isn't trading any more, so it can't be researched.": [
+"templates/rival_research.html"
+],
+"Research shows a rival's money, how strong it is, and what to do about it. The figures are from the day of the report.": [
+"templates/rival_research.html"
+],
+"This report is over 4 weeks old.": [
+"templates/rival_research.html"
+],
+"Pay {0} for research on {1}?": [
+"templates/rival_research.html"
+],
+"Research · {0}": [
+"templates/rival_research.html"
+],
+"Research again · {0}": [
+"templates/rival_research.html"
+],
+"Research again": [
+"templates/rival_research.html"
+],
+"Research": [
+"templates/rival_research.html"
+],
+"The Owner or a Manager can order research.": [
+"templates/rival_research.html"
+],
+"Threat to you": [
+"templates/rival_research.html"
+],
+"High": [
+"templates/rival_research.html"
+],
+"Low": [
+"templates/rival_research.html"
+],
+"Makes a week": [
+"templates/rival_research.html"
+],
+"after its costs": [
+"templates/rival_research.html"
+],
+"Money it has": [
+"templates/rival_research.html"
+],
+"in its account": [
+"templates/rival_research.html"
+],
+"Share of its region": [
+"templates/rival_research.html"
+],
+"Evaluation": [
+"templates/rival_research.html"
+],
+"Hold on its region": [
+"templates/rival_research.html"
+],
+"Size of its fleet": [
+"templates/rival_research.html"
+],
+"The threat counts its hold for half, its money for 30% and its size for 20%.": [
+"templates/rival_research.html"
+],
+"Strengths": [
+"templates/rival_research.html"
+],
+"Weaknesses": [
+"templates/rival_research.html"
+],
+"It makes money every week.": [
+"templates/rival_research.html"
+],
+"It holds enough of its region to make brokers there pay less.": [
+"templates/rival_research.html"
+],
+"It has a big fleet.": [
+"templates/rival_research.html"
+],
+"Its farms and factories earn money too.": [
+"templates/rival_research.html"
+],
+"It can afford more trucks soon.": [
+"templates/rival_research.html"
+],
+"It's running out of money.": [
+"templates/rival_research.html"
+],
+"It loses money right now.": [
+"templates/rival_research.html"
+],
+"A few of your loads would put it in the red.": [
+"templates/rival_research.html"
+],
+"It has a small fleet.": [
+"templates/rival_research.html"
+],
+"A world event is slowing it down.": [
+"templates/rival_research.html"
+],
+"None found.": [
+"templates/rival_research.html"
+],
+"What to do:": [
+"templates/rival_research.html"
+],
+"You own enough of its shares. The Owner can take it over for the lawyers' fee of {0}.": [
+"templates/rival_research.html"
+],
+"Wait. At this rate it goes broke soon, and the Owner could then buy it out for about {0}.": [
+"templates/rival_research.html"
+],
+"Push it back. Haul loads out of {0} until its share is under {1}%, so brokers there pay you in full again.": [
+"templates/rival_research.html"
+],
+"Put it under pressure. Keep hauling loads out of {0} until it loses money every week, then wait for it to go broke.": [
+"templates/rival_research.html"
+],
+"Leave it alone for now. It's weak, but it could recover. Look again in a few weeks.": [
+"templates/rival_research.html"
+],
+"Its money, each week": [
+"templates/rival_research.html"
+],
+"Its loads bring in": [
+"templates/rival_research.html"
+],
+"Its farms and factories bring in": [
+"templates/rival_research.html"
+],
+"Its trucks cost": [
+"templates/rival_research.html"
+],
+"It breaks even at a share of": [
+"templates/rival_research.html"
+],
+"Weeks until it's broke": [
+"templates/rival_research.html"
+],
+"Over {0}": [
+"templates/rival_research.html"
+],
+"Its share in {0} weeks": [
+"templates/rival_research.html"
+],
+"Its trucks in {0} weeks": [
+"templates/rival_research.html"
+],
+"The forecast is an estimate. It counts none of your future loads from there.": [
+"templates/rival_research.html"
+],
+"What it means for you": [
+"templates/rival_research.html"
+],
+"Fewer broker offers there": [
+"templates/rival_research.html"
+],
+"Less broker bonus pay there": [
+"templates/rival_research.html"
+],
+"Your loads from there, last 4 weeks": [
+"templates/rival_research.html"
+],
+"Loads a week to stop it growing": [
+"templates/rival_research.html"
+],
+"Loads to get it under {0}%": [
+"templates/rival_research.html"
+],
+"Loads to make it lose money": [
+"templates/rival_research.html"
+],
+"What buying it would cost": [
+"templates/rival_research.html"
+],
+"What it's worth": [
+"templates/rival_research.html"
+],
+"A friendly offer": [
+"templates/rival_research.html"
+],
+"A hostile takeover, shares and lawyers": [
+"templates/rival_research.html"
+],
+"Buying it out if it goes broke": [
+"templates/rival_research.html"
+],
+"The shares you own already are taken off. Hidden problems aren't in here: due diligence on the": [
+"templates/rival_research.html"
+],
+"page finds those.": [
+"templates/rival_research.html"
+],
+"Since the report before": [
+"templates/rival_research.html"
+],
+"All reports": [
+"templates/rival_research.html"
+],
+"No research on this rival yet.": [
+"templates/rival_research.html"
+],
+"Research on a rival, each report ({0})": [
+"templates/settings.html"
+],
+"Press Research on a rival for a report: its money, its strengths and weaknesses, how much of a threat it is and what to do about it. The Owner or a Manager orders it, and the company pays.": [
+"howto.py"
+],
+"rival research": [
+"rivalresearch.py"
+],
+"Only a rival that is still trading can be researched.": [
+"rivalresearch.py"
+],
+"There's a newer report on this rival already.": [
+"rivalresearch.py"
+],
+"Research costs {0}; the company doesn't have it.": [
+"rivalresearch.py"
+],
+"Research on {0}": [
+"rivalresearch.py"
+],
+"The report on {0} is ready.": [
+"rivalresearch.py"
 ]
 }

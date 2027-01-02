@@ -349,6 +349,7 @@ GUIDES = {
     ],
     "driver_records": [
         "Certifications, medical exams and training for each member, with a score from their loads: on time, damage, revenue per distance and violations.",
+        "Training and safety courses the company paid for, and night school courses, are listed under Training by themselves.",
         "You always see your own records. Only the Owner and Managers see everyone's.",
         ("admin", "Open a member to add or delete a record. Expiring lists what has run out or will within 30 days; a renewed one drops off the list."),
         "These are for your own records: an expired one doesn't stop anyone driving or change their pay.",
@@ -574,6 +575,7 @@ GUIDES = {
     "rivals": [
         "Three to ten computer-run companies compete with yours in each game. Each has a home region.",
         "Where a rival holds a big share, brokers offer fewer premium loads there and pay less for them. Every load you deliver from that region pushes it back.",
+        "Press Research on a rival for a report: its money, its strengths and weaknesses, how much of a threat it is and what to do about it. The Owner or a Manager orders it, and the company pays.",
         ("owner", "A rival that runs out of money goes broke. Buy it out within a few weeks and its trucks join your fleet."),
         ("admin", "Buy shares in a rival when you think it will grow, and sell them when they're worth more. Each share you buy makes the next one a little dearer."),
         ("owner", "With 60% of a rival's shares you can take it over against its will. You only pay the lawyers then; its trucks join your fleet."),
@@ -599,6 +601,7 @@ GUIDES = {
         ("admin", "Suggested cities lists where you deliver most without a terminal, with the bonus one would have earned against its rent. Fill in puts the city in the form."),
         ("admin", "Requests from branch managers wait at the top. Approving pays and does it at once, at today's cost and only if there's still money and a free slot."),
         ("admin", "Add a garage to a terminal so its trucks spend less time in the repair shop and use fewer parts kits, set monthly targets on its page, and transfer trucks between terminals for a fee."),
+        ("admin", "Need more room? Under Add parking slots on a terminal's page, pick how many. Each has a one-time price and adds to the rent from next month."),
         ("owner", "Turn on Terminal upgrades in Settings > Recruitment to build a fuel island, a driver lounge, a truck wash, a sales office and a security gate at a terminal."),
     ],
     "tenders": [

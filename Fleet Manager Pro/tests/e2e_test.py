@@ -6848,7 +6848,26 @@ def main():
               "a branch manager can't transfer trucks")
         check(c.post("/terminals/transfer", data={"truck_id": str(_tc41), "terminal_id": str(_tb41["id"])}).status_code == 400,
               "a transfer needs the CSRF token")
+        _sl41 = lambda: db.val("SELECT slots FROM terminals WHERE id=?", (_tb41["id"],))
+        _ex41 = f"/terminals/{_tb41['id']}/expand"
         post(f"/terminals/{_tb41['id']}/edit", {"name": "Beta Yard", "slots": "4", "manager_id": str(_o41), "target_loads": "5"})
+        check(_sl41() == 2 and _e40.balance() == _bal41, "parking slots can't be added for nothing by changing the terminal")
+        check(_m41c.p(_ex41, {"add": "2"}).status_code == 403 and c.post(_ex41, data={"add": "2"}).status_code == 400 and _sl41() == 2, "a branch manager can't buy slots, and it needs the CSRF token")
+        for _bad41 in ("0", "-1", "49", "x", ""):
+            post(_ex41, {"add": _bad41})
+        db.set_setting("terminal_slot_fee", str(_bal41))
+        post(_ex41, {"add": "2"})
+        check(_sl41() == 2 and _e40.balance() == _bal41, "a bad number, too many, or more than the company has: nothing is paid")
+        db.set_setting("terminal_slot_fee", "1000")
+        _rn41 = _ter.rent_of(db.one("SELECT * FROM terminals WHERE id=?", (_tb41["id"],)))
+        post(_ex41, {"add": "2", "have": "2"}); post(_ex41, {"add": "2", "have": "2"})
+        check(_sl41() == 4 and round(_bal41 - _e40.balance(), 2) == 2000 and db.val("SELECT SUM(amount) FROM ledger WHERE category='terminal parking'") == -2000, "2 more parking slots cost $1,000 each, and a second click pays nothing")
+        check(_ter.rent_of(db.one("SELECT * FROM terminals WHERE id=?", (_tb41["id"],))) - _rn41 == 2 * db.setting_f("terminal_rent_per_slot", 250), "and the rent goes up by the rent of 2 slots")
+        check('id="terminal-expand"' in c.get(f"/terminals/{_tb41['id']}").get_data(as_text=True) and 'id="terminal-expand"' not in _m41c.get(f"/terminals/{_tb41['id']}").get_data(as_text=True), "only a Manager or the Owner sees Add parking slots")
+        from fmpro import cashflow as _cf41, savemoney as _sm41
+        check("terminal parking" in _sm41.KEPT and "terminal parking" in _cf41.SKIP, "a linked save keeps the cost, and the forecast doesn't take it for a weekly one")
+        post(f"/terminals/{_tb41['id']}/edit", {"name": "Beta Yard", "slots": "4", "manager_id": str(_o41), "target_loads": "5"})
+        _bal41 = _e40.balance()
         _n41 = db.val("SELECT COUNT(*) FROM notifications WHERE user_id IN (?,?)", (_m41, _o41), 0)
         post("/terminals/transfer", {"truck_id": str(_tc41), "terminal_id": str(_tb41["id"])})
         _cost41 = _ter.transfer_cost() * (1 if _ta41["region"] == _tb41["region"] else 2)
@@ -9483,6 +9502,24 @@ def main():
         economy.post("earnings", 9000 - bank.balance(n1), "test", account="driver", user_id=n1)
 
         db.ex("DELETE FROM night_courses WHERE user_id=?", (n1,))
+        for k_, st_ in (("diesel", "passed"), ("cooking", "studying"), ("travel", "dropped")):
+            db.insert("night_courses", user_id=n1, course=k_, price=0, seed="r", status=st_, started_at=_time.time() - 9e5, ends_at=_time.time() + 9e5, closed_at=None if st_ == "studying" else _time.time() - 60)
+        rec_ = c.get(f"/drivers/{n1}/records").get_data(as_text=True).split('id="rec-night"')[1].split("</table>")[0]
+        check([t["course"] for t in ns.taken(n1)] == ["cooking", "diesel"] and "Diesel mechanic" in rec_ and ">passed<" in rec_ and ">studying<" in rec_ and ns.COURSES["travel"]["name"] not in rec_, "driver records: night school under Training, the one under way and the passed ones, not a dropped one")
+        row_ = c.get("/drivers/records").get_data(as_text=True).split(f'href="/drivers/{n1}/records"')[1].split("</tr>")[0]
+        check('<td class="num">1</td>' in row_, "a passed course counts in the list of members")
+        from fmpro import drivers as drv_, training as trn2_
+        gr_ = db.setting("growth_on"); db.set_setting("growth_on", "1")
+        for k_, at_, end_ in (("eco", 400, -35), ("eco", 20, 345), ("defensive", 360, 5), ("hazmat", 800, -70)):
+            db.insert("training", user_id=n1, course=k_, cost=0, taken_at=_time.time() - at_ * 86400, expires_at=_time.time() + end_ * 86400 + 60)
+        saf_ = c.get(f"/drivers/{n1}/records").get_data(as_text=True).split('id="rec-safety"')[1].split("</table>")[0]
+        check([t["course"] for t in trn2_.taken(n1)] == ["eco", "defensive", "hazmat"] and saf_.count("Eco-driving") == 1 and saf_.count(">expired<") == 1 and "5 days left" in saf_, "driver records: each training and safety course once, by its last certificate")
+        check({r["what"] for r in drv_.expiring() if r["user_id"] == n1} == {"Defensive driving", "Hazmat endorsement"}, "Expiring lists the ones that ran out or will, not a renewed one")
+        check('<td class="num">4</td>' in c.get("/drivers/records").get_data(as_text=True).split(f'href="/drivers/{n1}/records"')[1].split("</tr>")[0], "and they count in the list of members")
+        db.set_setting("growth_on", "0")
+        check(not [r for r in drv_.expiring() if r["user_id"] == n1], "not when company training is off")
+        db.set_setting("growth_on", gr_ or "1"); db.ex("DELETE FROM training WHERE user_id=?", (n1,))
+        db.ex("DELETE FROM night_courses WHERE user_id=?", (n1,))
         db.set_setting("credit_card_on", "1"); _nsc.apply(n1)
         bal_ = bank.balance(n1)
         check(ns.enroll(n1, "money")[0] and _nsc.card(n1)["balance"] == 1500 and bank.balance(n1) == bal_, "a course on the credit card")
@@ -10350,13 +10387,30 @@ def main():
     inv_.process(now_ + 31 * 86400)
     check(db.val("SELECT late_told FROM invoices WHERE id=?", (iv2_,)) == 1, "the Owner is told once when it's past due")
     ok_, msg_ = inv_.factor(iv2_, now_ + 31 * 86400)
-    check(ok_ and abs(eco_.balance("company") - co0_ + 60) < 0.01 and not inv_.factor(iv2_)[0],
-          f"factoring: paid now less 3% ({msg_})")
+    check(ok_ and abs(eco_.balance("company") - co0_ + 45) < 0.01 and not inv_.factor(iv2_)[0],
+          f"factoring: paid now less 3%, with a day's late fee ({msg_})")
     check(inv_.process(now_ + 40 * 86400) == [], "a factored invoice isn't paid again")
+    iv3_ = inv_.issue("freight", "Later Payer", 500, 10, (4, 4), now=now_)
+    b3_ = eco_.balance("company")
+    s3_ = next(r for r in inv_.summary(now_ + 12.5 * 86400)["open"] if r["id"] == iv3_)
+    check(s3_["days_late"] == 2 and s3_["late_fee"] == 30 and eco_.balance("company") == b3_, "a late invoice adds $15 for each full day, not booked before it's paid")
+    check(inv_.process(now_ + 30 * 86400) == [iv3_] and abs(eco_.balance("company") - b3_ - 560) < 0.01 and db.val("SELECT SUM(amount) FROM ledger WHERE category='invoice late fee' AND description LIKE ?", (f"%#{iv3_} %",)) == 60
+          and db.val("SELECT late_fee FROM invoices WHERE id=?", (iv3_,)) == 60, "paid 4 days late: $60 on top, once, counted to the day it pays")
+    iv4_ = inv_.issue("freight", "On Time", 100, 10, (0, 0), now=now_)
+    inv_.process(now_ + 20 * 86400)
+    check(db.val("SELECT late_fee FROM invoices WHERE id=?", (iv4_,)) == 0, "a payer on time pays no late fee, even when it's collected later")
+    db.set_setting("invoice_late_fee", "0")
+    iv5_ = inv_.issue("freight", "Free Late", 100, 10, (9, 9), now=now_)
+    inv_.process(now_ + 30 * 86400)
+    check(db.val("SELECT status || late_fee FROM invoices WHERE id=?", (iv5_,)) == "paid0.0", "0 turns the late fee off")
+    db.set_setting("invoice_late_fee", "15")
+    from fmpro import savemoney as svm_
+    check("invoice late fee" in svm_.KEPT and "invoice late fee" in svm_.EARNED, "a linked save keeps the late fee")
     db.set_setting("invoice_terms", "0")
     check(inv_.issue_freight({"id": None, "game": "ats"}, 500) is None, "terms of 0: paid at delivery, no invoice")
     r_ = c.get("/invoices")
     check(r_.status_code == 200 and "Slow Payer" in r_.get_data(as_text=True), "the Invoices page")
+    check("4 days late" in r_.get_data(as_text=True) and "+$60 late fee" in r_.get_data(as_text=True), "it shows the days late that were charged for, and the fee")
 
     _cu2("retiree", "Retire E", "retiree1234", role="driver")
     ru_ = db.val("SELECT id FROM users WHERE username='retiree'")
@@ -10823,6 +10877,7 @@ def main():
     check(sw_.status_code == 200 and f"fmp-shell-{VERSION}" in swt_ and "__KEEP__" not in swt_
           and sw_.headers.get("Service-Worker-Allowed") == "/" and "no-cache" in sw_.headers.get("Cache-Control", ""),
           "the service worker, versioned and never cached")
+    check("ignoreSearch: true" in swt_ and "/^\\/updates" in swt_, "a page kept from before an update still gets its style, and Updates is never kept")
     check("login|logout" in swt_ and "fmp-forget" in swt_, "it never keeps sign-in pages, and forgets pages at sign-out")
     check('id="offline-page"' in c.get("/offline").get_data(as_text=True), "the no-connection page")
     hp_ = c.get("/").get_data(as_text=True)

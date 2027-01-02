@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, stat %}
+{% block title %}Research: {{ r.name }}{% endblock %}
+{% macro change(now, was, kind) %}{% set n = now - was %}{% if kind == 'money' %}{{ '+' if n > 0 }}{{ n|money }}{% elif kind == 'share' %}{{ '%+.1f'|format(n * 100) }}%{% else %}{{ '%+d'|format(n) }}{% endif %}{% endmacro %}
+{% macro mark(label, n) %}<div style="margin:10px 0"><div class="between small"><span>{{ label }}</span><b>{{ n }} / 100</b></div><div class="bar" style="margin-top:4px"><i style="width:{{ n }}%"></i></div></div>{% endmacro %}
+{% block content %}
+<div class="page-head">
+  <div><h1>🔎 {{ r.name }}</h1><p>{{ r.game|upper }}, {{ r.home }}{% for s in sites %} · {{ s.k.icon }} {{ s.k.name }}, {{ s.city }}{% endfor %}</p></div>
+  <div class="actions"><a class="btn" href="/rivals">All rivals</a></div>
+</div>
+<div class="card" id="research-order" style="margin-bottom:16px"><div style="display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between">
+  <p class="small muted" style="margin:0;flex:1 1 320px">{% if r.status != 'active' %}This rival isn't trading any more, so it can't be researched.{% else %}Research shows a rival's money, how strong it is, and what to do about it. The figures are from the day of the report.{% endif %}{% if x and x.old and r.status == 'active' %} <b>This report is over 4 weeks old.</b>{% endif %}</p>
+  {% if r.status == 'active' and on %}{% if can('admin') %}<form method="post" action="/rivals/{{ r.id }}/research">{{ csrf() }}<input type="hidden" name="last" value="{{ rows[0].id if rows else 0 }}"><button class="btn primary"{% if balance < fee %} disabled title="The company account doesn't have enough"{% else %} data-confirm="Pay {{ fee|money }} for research on {{ r.name }}?"{% endif %}>{{ 'Research again' if rows else 'Research' }} · {{ fee|money }}</button></form>{% else %}<span class="small muted">The Owner or a Manager can order research.</span>{% endif %}{% endif %}</div>
+</div>
+{% if x %}{% set d = x.d %}
+<div class="grid g4" id="research-now" style="margin-bottom:16px">
+  {{ stat('Threat to you', d.level|tr, d.threat ~ ' / 100') }}
+  {{ stat('Makes a week', d.net|money, 'after its costs') }}
+  {{ stat('Money it has', d.cash|money, 'in its account') }}
+  {{ stat('Share of its region', (d.share * 100)|round(1) ~ '%', r.home) }}
+</div>
+<div class="card" id="research-eval" style="margin-bottom:16px"><div class="card-head"><h2>Evaluation</h2><span class="right small muted">{{ x.created_at|dt('%b %d, %Y') }}{% if x.who %} · {{ x.who }}{% endif %}</span></div>
+  <div class="grid g2" style="gap:8px 28px"><div>
+    {{ mark('Money', d.marks.money) }}{{ mark('Hold on its region', d.marks.hold) }}{{ mark('Size of its fleet', d.marks.size) }}
+    <p class="small muted">The threat counts its hold for half, its money for 30% and its size for 20%.</p></div>
+  <div><h3>Strengths</h3><ul class="small" id="research-good">{% for k in d.good %}<li>{% if k == 'earns' %}It makes money every week.{% elif k == 'holds' %}It holds enough of its region to make brokers there pay less.{% elif k == 'big' %}It has a big fleet.{% elif k == 'sites' %}Its farms and factories earn money too.{% elif k == 'grows' %}It can afford more trucks soon.{% endif %}</li>{% else %}<li class="muted">None found.</li>{% endfor %}</ul>
+    <h3>Weaknesses</h3><ul class="small" id="research-bad">{% for k in d.bad %}<li>{% if k == 'broke' %}It's running out of money.{% elif k == 'loses' %}It loses money right now.{% elif k == 'thin' %}A few of your loads would put it in the red.{% elif k == 'small' %}It has a small fleet.{% elif k == 'slow' %}A world event is slowing it down.{% endif %}</li>{% else %}<li class="muted">None found.</li>{% endfor %}</ul></div></div>
+  <div id="research-advice" data-advice="{{ d.advice }}" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)"><b>What to do:</b>
+  {% if d.advice == 'takeover' %}You own enough of its shares. The Owner can take it over for the lawyers' fee of {{ d.lawyers|money }}.
+  {% elif d.advice == 'wait' %}Wait. At this rate it goes broke soon, and the Owner could then buy it out for about {{ d.later|money }}.
+  {% elif d.advice == 'push' %}Push it back. Haul loads out of {{ r.home }} until its share is under {{ (dominates * 100)|int }}%, so brokers there pay you in full again.
+  {% elif d.advice == 'starve' %}Put it under pressure. Keep hauling loads out of {{ r.home }} until it loses money every week, then wait for it to go broke.
+  {% else %}Leave it alone for now. It's weak, but it could recover. Look again in a few weeks.{% endif %}</div>
+</div>
+<div class="grid g2" style="gap:16px;margin-bottom:16px">
+<div class="card" id="research-money"><h2>Its money, each week</h2><table class="small"><tbody>
+  <tr><td>Its loads bring in</td><td class="num">{{ d.income|money }}</td></tr>
+  {% if d.sites %}<tr><td>Its farms and factories bring in</td><td class="num">{{ d.sites|money }}</td></tr>{% endif %}
+  <tr><td>Its trucks cost</td><td class="num">{{ (-d.costs)|money }}</td></tr>
+  <tr><td><b>Left over</b></td><td class="num"><b class="{{ 'pos' if d.net >= 0 else 'neg' }}">{{ d.net|money }}</b></td></tr>
+  <tr><td>It breaks even at a share of</td><td class="num">{{ (d.even * 100)|round(1) }}%</td></tr>
+  <tr><td>Weeks until it's broke</td><td class="num">{% if d.broke %}{{ d.broke }}{% else %}Over {{ AHEAD }}{% endif %}</td></tr>
+  {% if not d.broke %}<tr><td>Its share in {{ AHEAD }} weeks</td><td class="num">{{ (d.then * 100)|round(1) }}%</td></tr>
+  <tr><td>Its trucks in {{ AHEAD }} weeks</td><td class="num">{{ d.trucks }}</td></tr>{% endif %}
+  </tbody></table><p class="small muted">The forecast is an estimate. It counts none of your future loads from there.</p></div>
+<div class="card" id="research-you"><h2>What it means for you</h2><table class="small"><tbody>
+  <tr><td>Fewer broker offers there</td><td class="num">{{ (d.offers * 100)|round|int }}%</td></tr>
+  <tr><td>Less broker bonus pay there</td><td class="num">{{ (d.pay * 100)|round|int }}%</td></tr>
+  <tr><td>Your loads from there, last 4 weeks</td><td class="num">{{ d.loads }}</td></tr>
+  <tr><td>Loads a week to stop it growing</td><td class="num">{{ d.hold }}</td></tr>
+  {% if d.weaken %}<tr><td>Loads to get it under {{ (dominates * 100)|int }}%</td><td class="num">{{ d.weaken }}</td></tr>{% endif %}
+  {% if d.starve %}<tr><td>Loads to make it lose money</td><td class="num">{{ d.starve }}</td></tr>{% endif %}
+  </tbody></table></div>
+<div class="card" id="research-buy"><h2>What buying it would cost</h2><table class="small"><tbody>
+  <tr><td>What it's worth</td><td class="num">{{ d.value|money }}</td></tr>
+  {% if d.friendly is not none %}<tr><td>A friendly offer</td><td class="num">{{ d.friendly|money }}</td></tr>{% endif %}
+  <tr><td>A hostile takeover, shares and lawyers</td><td class="num">{{ d.hostile|money }}</td></tr>
+  <tr><td>Buying it out if it goes broke</td><td class="num">{{ d.later|money }}</td></tr>
+  </tbody></table><p class="small muted">The shares you own already are taken off. Hidden problems aren't in here: due diligence on the <a href="/mergers">Mergers</a> page finds those.</p></div>
+{% if before %}{% set b = before.d %}<div class="card" id="research-change"><h2>Since the report before</h2><p class="small muted">{{ before.created_at|dt('%b %d, %Y') }}</p><table class="small"><tbody>
+  <tr><td>Threat to you</td><td class="num">{{ change(d.threat, b.threat, 'n') }}</td></tr>
+  <tr><td>Share of its region</td><td class="num">{{ change(d.share, b.share, 'share') }}</td></tr>
+  <tr><td>Trucks</td><td class="num">{{ change(d.fleet, b.fleet, 'n') }}</td></tr>
+  <tr><td>Money it has</td><td class="num">{{ change(d.cash, b.cash, 'money') }}</td></tr>
+  <tr><td>Makes a week</td><td class="num">{{ change(d.net, b.net, 'money') }}</td></tr>
+  </tbody></table></div>{% endif %}
+</div>
+{% if rows|length > 1 %}<div class="card" id="research-past"><h2>All reports</h2><table class="small"><tbody>{% for p in rows %}<tr><td><a href="/rivals/{{ r.id }}/research?report={{ p.id }}">{{ p.created_at|dt('%b %d, %Y') }}</a></td><td>{{ p.d.level|tr }}</td><td class="num">{{ p.d.threat }} / 100</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+{% else %}<div class="card empty">No research on this rival yet.</div>{% endif %}
+{% endblock %}

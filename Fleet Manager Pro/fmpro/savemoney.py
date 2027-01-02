@@ -57,7 +57,7 @@ GAMES = ("ats", "ets2")
 # The company growth spending too (training, marketing, upgrades, fuel contracts and savings, investments, the reserve):
 # money moved to the investment and reserve accounts leaves the game's bank, and comes back when it returns.
 KEPT = ("maintenance", "repairs", "compliance fine", "inspection fine", "licence fine", "traffic ticket",
-        "factoring fee", "broker premium", "retirement match", "retirement penalty", "retirement forfeit",
+        "factoring fee", "invoice late fee", "broker premium", "retirement match", "retirement penalty", "retirement forfeit",
         "training", "marketing", "sponsorship", "office upgrade", "office costs", "truck upgrade", "fuel contract",
         "fuel savings", "investment", "investment return", "reserve", "reserve cover",
         "cargo stock", "cargo trading", "storage rent", "site purchase", "site sale", "site costs", "site repairs", "site upgrade", "supply deals", "deal penalty", "project pay", "project penalty", "rival shares", "share trading", "lawyer fees", "crew wages", "crew freight", "crew fuel", "crew repairs", "crew fines", "crew training",
@@ -71,7 +71,7 @@ KEPT = ("maintenance", "repairs", "compliance fine", "inspection fine", "licence
         # 2.2.12: money a load earns on top that the game never pays (they used to be undone at the next save)
         "hazard pay", "terminal bonus", "market premium", "event pay", "event fuel", "relief bonus",
         # 2.2.66: terminal upgrades and their upkeep (buildings.py)
-        "terminal building", "terminal upkeep",
+        "terminal building", "terminal upkeep", "terminal parking", "rival research",
         # 2.2.16: the delivery reputation's bonus or penalty on every load
         "reputation bonus", "reputation penalty",
         # 2.2.44: bankruptcy: without these the next save would bring the debt back
@@ -106,7 +106,7 @@ DRIVER_ACCOUNTS = "('driver','savings','retirement')"
 # pay, insurance paid back, a driver's holiday bonus...) is never netted against its fees: it goes into the Fees
 # Received slot in full, and the fees come out through the Fees paid slot on their own. Earnings of these kinds from
 # the BACKPAY_DAYS before the company's save was linked never reached the game's bank: they're put in once too.
-EARNED = ("broker premium", "contract bonus", "customer bonus", "hazard pay", "terminal bonus", "market premium", "event pay", "relief bonus",
+EARNED = ("broker premium", "invoice late fee", "contract bonus", "customer bonus", "hazard pay", "terminal bonus", "market premium", "event pay", "relief bonus",
           "fuel savings", "fuel card", "fuel bonus", "safety rating", "safe trip bonus", "investment return", "cargo trading", "supply deals", "project pay", "share trading", "crew freight",
           "dividend", "cargo claim", "warranty", "shop repair credit", "reputation bonus", "green bonus", "tender rate")
 BACKPAY_DAYS = 30

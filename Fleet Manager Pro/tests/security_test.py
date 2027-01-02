@@ -226,7 +226,7 @@ def main():
     new_posts = [("/terminals/new", {"game": "ats", "city": "Evil", "slots": "4"}),
                  (f"/terminals/{tn_}/edit", {"name": "Hacked", "slots": "5"}), (f"/terminals/{tn_}/close", {}),
                  ("/terminals/assign", {"kind": "driver", "id": str(drv_id), "terminal_id": str(tn_)}),
-                 (f"/terminals/{tn_}/garage", {}), ("/terminals/transfer", {"truck_id": str(tk_), "terminal_id": str(tn_)}),
+                 (f"/terminals/{tn_}/garage", {}), (f"/terminals/{tn_}/expand", {"add": "3"}), ("/terminals/transfer", {"truck_id": str(tk_), "terminal_id": str(tn_)}),
                  (f"/terminals/{tn_}/request", {"kind": "garage"}), (f"/terminals/requests/{tq_}/approve", {}),
                  (f"/terminals/requests/{tq_}/decline", {}),
                  (f"/tenders/{td_}/bid", {"rate": "2"}), (f"/tenders/{td_}/withdraw", {}),

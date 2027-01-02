@@ -280,6 +280,34 @@ def main():
         w2 = we.lanes("ats")
         check(w("Houston", "Denver") > 2 and w("Reno", "Denver") == 1 and w2("Houston", "Denver") == we.FEWER and w2("Denver", "Houston") > 2, "and offer such lanes more often, but few out of a storm")
 
+        print("one game only")
+        db.ex("DELETE FROM world_events")
+        both = {"ats": event("cold", ["Montana"]), "ets2": event("volcano", ["Italy"])}
+        db.update("world_events", both["ets2"], game="ets2")
+        pref = lambda who, g: db.ex("UPDATE users SET game_pref=? WHERE id=?", (g, who))  # noqa: E731
+        pref(boss, "ats"), pref(mia, "both")
+        db.ex("DELETE FROM notifications")
+        for g, e in both.items():
+            we._tell(one(e), "on")
+        check(len(notes()) == 1 and "Montana" in notes()[0] and len(notes(mia)) == 2, "ATS only: no messages about Europe, and both games still get both")
+        html = page("/cargo-market")
+        box = html[html.index('id="cm-events"'):html.index("</ul></div></div>", html.index('id="cm-events"'))]
+        check("Montana" in box and "ETS2" not in box and "Italy" not in page("/world-events"), "nor on the Cargo Market, or the World Events page")
+        from fmpro import bigprojects as bp_, relief as rl_, rivals as rv_
+        db.ex("DELETE FROM notifications")
+        rl_._tell("x", "info", everyone=True, game="ets2"), bp_._tell("x", "info", game="ets2"), rv_._tell_owner("x", "info", game="ets2")
+        check(db.val("SELECT COUNT(*) FROM notifications WHERE user_id=?", (boss,)) == 0 and db.val("SELECT COUNT(*) FROM notifications WHERE user_id=?", (mia,)) == 1, "nor about its relief loads, projects and rivals")
+        rv_._tell_owner("x", "info"), check(db.val("SELECT COUNT(*) FROM notifications WHERE user_id=?", (boss,)) == 1, "a message about no game still comes")
+        check(we._followed("ets2"), "someone still has ETS2 on")
+        pref(mia, "ats")
+        db.ex("DELETE FROM world_events"), db.ex("DELETE FROM settings WHERE key LIKE 'world_quiet_%'")
+        at = minute()
+        for i in range(60):
+            clock(at + i * DAY), we.process(rng)
+        seen = {x["game"] for x in db.q("SELECT DISTINCT game FROM world_events")}
+        check(not we._followed("ets2") and seen == {"ats"}, f"everyone on ATS only: nothing new happens in Europe ({seen})")
+        db.ex("UPDATE users SET game_pref='both'")
+
         print("turned off again")
         db.set_setting("world_events_on", "0")
         sid, n = event("strike", ["Houston", "Texas"], stage="warning", start=1), len(notes())

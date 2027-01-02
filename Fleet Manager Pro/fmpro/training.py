@@ -72,6 +72,16 @@ def expires(uid, course, now=None):
                   (uid, course, now))
 
 
+def taken(uid):
+    """The member's courses for their driver records: each once, as it was last taken and valid until, newest first."""
+    rows = db.q("SELECT * FROM training WHERE user_id=? ORDER BY expires_at DESC, id DESC", (uid,))
+    last = {}
+    for r in rows:
+        if r["course"] in COURSES:
+            last.setdefault(r["course"], dict(r, name=COURSES[r["course"]][0], perk=COURSES[r["course"]][3]))
+    return sorted(last.values(), key=lambda r: -r["taken_at"])
+
+
 def holders(course, now=None):
     now = now or time.time()
     return [r["user_id"] for r in db.q("SELECT DISTINCT t.user_id FROM training t JOIN users u ON u.id=t.user_id WHERE "

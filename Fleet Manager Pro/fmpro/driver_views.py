@@ -5,7 +5,7 @@ import time
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
-from . import auth, db, drivers
+from . import auth, db, drivers, nightschool, training
 from .auth import can, login_required
 
 bp = Blueprint("drivers", __name__)
@@ -23,7 +23,9 @@ def list_drivers():
     rows = db.q(f"""SELECT u.id, u.display_name, u.color,
                    (SELECT COUNT(*) FROM certifications c WHERE c.user_id=u.id) certs,
                    (SELECT MAX({drivers.LEFT}) FROM medical_exams m WHERE m.user_id=u.id) medical,
-                   (SELECT COUNT(*) FROM training_records t WHERE t.user_id=u.id) courses
+                   (SELECT COUNT(*) FROM training_records t WHERE t.user_id=u.id)
+                   + (SELECT COUNT(*) FROM night_courses n WHERE n.user_id=u.id AND n.status='passed')
+                   + (SELECT COUNT(DISTINCT s.course) FROM training s WHERE s.user_id=u.id) courses
                    FROM users u WHERE u.status='active' ORDER BY u.display_name""")  # nosec B608  # fixed text
     for u in rows:
         u["medical"] = drivers.game_days(u["medical"]) if u["medical"] is not None else None
@@ -40,7 +42,8 @@ def driver_profile(uid):
     certs, medicals = drivers.get_certs(uid), drivers.get_medicals(uid)
     for r in certs:
         r["days"] = drivers._days_until(r["expires_at"])
-    return render_template("driver_records.html", tab="one", d=u, certs=certs, medicals=medicals, training=drivers.get_training(uid),
+    safety = [dict(r, days=drivers._days_until(r["expires_at"])) for r in training.taken(uid)]
+    return render_template("driver_records.html", tab="one", d=u, certs=certs, medicals=medicals, training=drivers.get_training(uid), safety=safety, night=nightschool.taken(uid), night_on=nightschool.enabled(),
                            score=drivers.compute_scorecard(uid, "month"), kinds=drivers.CERT_KINDS)
 
 

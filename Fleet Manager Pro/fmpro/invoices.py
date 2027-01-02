@@ -9,6 +9,10 @@ Who pays on time depends on the customer's reputation with the company (Customer
 the day, Good ones up to a few days late, Fair and Poor ones later. A broker pays as its record says. The Owner can
 "get paid now" (factoring): a factoring company pays the invoice at once for a fee (invoice_factor_pct, default 3%).
 
+Late fee: a payer that settles after the due date adds invoice_late_fee (default 15) for each full day it's late. It's
+booked as "invoice late fee" when the money comes in, so a fee that's still growing isn't counted as income. Selling a
+late invoice to the factoring company brings in the late fee so far too; the factoring fee is on the invoice alone.
+
 The save game: the game pays a load at delivery, so for a company account linked to a save, the receivable account
 counts as the company's money (savemoney.account_balance); the factoring fee is Fleet Manager Pro's own charge and is
 kept on top like its other fees.
@@ -40,8 +44,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS invoices_job_kind ON invoices(job_id, kind) WH
 
 
 def init():
-    db.conn().executescript(SCHEMA)
-    db.conn().commit()
+    c = db.conn()
+    c.executescript(SCHEMA)
+    if "late_fee" not in [r["name"] for r in c.execute("PRAGMA table_info(invoices)")]:
+        c.execute("ALTER TABLE invoices ADD COLUMN late_fee REAL NOT NULL DEFAULT 0")
+    c.commit()
 
 
 def terms():
@@ -54,6 +61,17 @@ def terms():
 
 def factor_pct():
     return max(0.0, min(20.0, db.setting_f("invoice_factor_pct", 3.0)))
+
+
+def late_rate():
+    """What a payer adds for each day an invoice is late (0: nothing)."""
+    return max(0.0, min(10000.0, db.setting_f("invoice_late_fee", 15.0)))
+
+
+def late_fee(inv, when):
+    """(full days late, the late fee) for an invoice settled at `when`."""
+    days = int(max(0, (when - inv["due_at"]) // DAY))
+    return days, round(days * late_rate(), 2)
 
 
 def late_days(seed, low, high):
@@ -97,13 +115,15 @@ def issue_freight(job, amount, now=None):
                                                    f"({job.get('cargo')})", now=now)
 
 
-def _pay(inv, amount_in, text, now):
+def _pay(inv, amount_in, text, now, late=0.0):
     from . import economy
     c = db.conn()
     with c:
         for account, v in (("receivable", -inv["amount"]), ("company", inv["amount"])):
             c.execute("INSERT INTO ledger(account, user_id, category, amount, description, job_id, created_at) "
                       "VALUES (?,?,?,?,?,?,?)", (account, None, "receivable", v, text, inv["job_id"], now))
+    if late >= 0.01:
+        economy.post("invoice late fee", late, f"Late fee on invoice #{inv['id']} from {inv['payer']}", job_id=inv["job_id"])
     fee = round(inv["amount"] - amount_in, 2)
     if fee >= 0.01:
         economy.post("factoring fee", -fee, f"Factoring fee {factor_pct():g}% on invoice #{inv['id']}",
@@ -128,21 +148,22 @@ def process(now=None):
     cur = db.setting("currency", "$") or "$"
     paid = []
     for inv in db.q("SELECT * FROM invoices WHERE status='open' AND pay_at<=? ORDER BY pay_at", (now,)):
-        late = int(max(0, (inv["pay_at"] - inv["due_at"]) // DAY))
-        if not _claim("UPDATE invoices SET status='paid', paid_at=? WHERE id=? AND status='open'", (now, inv["id"])):
+        late, extra = late_fee(inv, inv["pay_at"])           # the day it pays, not when this PC was next switched on
+        if not _claim("UPDATE invoices SET status='paid', paid_at=?, late_fee=? WHERE id=? AND status='open'", (now, extra, inv["id"])):
             continue
         _pay(inv, inv["amount"], f"Invoice #{inv['id']} paid by {inv['payer']}" + (f" ({late} days late)" if late else ""),
-             now)
+             now, extra)
         paid.append(inv["id"])
         if late:
             for uid in _owners():
-                db.notify(uid, f"{inv['payer']} paid invoice #{inv['id']} ({cur}{inv['amount']:,.0f}) {late} days late.",
-                          "/invoices", "info")
+                db.notify(uid, f"{inv['payer']} paid invoice #{inv['id']} ({cur}{inv['amount']:,.0f}) {late} days late."
+                          + (f" Late fee: {cur}{extra:,.0f}." if extra else ""), "/invoices", "info")
     for inv in db.q("SELECT * FROM invoices WHERE status='open' AND due_at<? AND late_told=0", (now,)):
         db.ex("UPDATE invoices SET late_told=1 WHERE id=?", (inv["id"],))
         for uid in _owners():
             db.notify(uid, f"Invoice #{inv['id']} to {inv['payer']} ({cur}{inv['amount']:,.0f}) is past due. "
-                           "You can wait, or get paid now for a fee on the Invoices page.", "/invoices", "warning")
+                           "You can wait, or get paid now for a fee on the Invoices page."
+                           + (f" Each day late adds {cur}{late_rate():,.0f}." if late_rate() else ""), "/invoices", "warning")
     if paid:
         log.info("invoices paid: %s", paid)
     return paid
@@ -156,10 +177,11 @@ def factor(iid, now=None):
     if not inv or inv["status"] != "open":
         return False, "That invoice isn't open."
     fee = round(inv["amount"] * factor_pct() / 100, 2)
-    if not _claim("UPDATE invoices SET status='factored', paid_at=?, fee=? WHERE id=? AND status='open'", (now, fee, iid)):
+    _days, extra = late_fee(inv, now)
+    if not _claim("UPDATE invoices SET status='factored', paid_at=?, fee=?, late_fee=? WHERE id=? AND status='open'", (now, fee, extra, iid)):
         return False, "That invoice isn't open."
-    _pay(inv, inv["amount"] - fee, f"Invoice #{iid} sold to a factoring company", now)
-    return True, f"Invoice #{iid}: {cur}{inv['amount'] - fee:,.2f} paid in now ({cur}{fee:,.2f} fee)."
+    _pay(inv, inv["amount"] - fee, f"Invoice #{iid} sold to a factoring company", now, extra)
+    return True, f"Invoice #{iid}: {cur}{inv['amount'] - fee + extra:,.2f} paid in now ({cur}{fee:,.2f} fee)."
 
 
 def open_total():
@@ -185,9 +207,9 @@ def summary(now=None):
     rows = db.q("SELECT * FROM invoices WHERE status='open' ORDER BY due_at")
     for r in rows:
         r["overdue"] = r["due_at"] < now
-        r["days_late"] = int((now - r["due_at"]) // DAY) if r["overdue"] else 0
+        r["days_late"], r["late_fee"] = late_fee(r, now)
     return {"open": rows, "total": round(sum(r["amount"] for r in rows), 2),
-            "overdue": round(sum(r["amount"] for r in rows if r["overdue"]), 2)}
+            "overdue": round(sum(r["amount"] for r in rows if r["overdue"]), 2), "late_fees": round(sum(r["late_fee"] for r in rows), 2)}
 
 
 # --------------------------------------------------------------------------------------------- page
@@ -199,11 +221,11 @@ def page():
     s = summary(now)
     done = db.q("SELECT * FROM invoices WHERE status!='open' ORDER BY COALESCE(paid_at, issued_at) DESC LIMIT 30")
     for r in done:
-        r["late"] = int(max(0, ((r["paid_at"] or 0) - r["due_at"]) // DAY)) if r["status"] == "paid" else 0
-    payers = db.q("SELECT payer, kind, COUNT(*) n, SUM(CASE WHEN status='paid' AND paid_at>due_at+? THEN 1 ELSE 0 END) "
-                  "late, AVG(CASE WHEN status='paid' THEN (paid_at-issued_at)/? END) days FROM invoices GROUP BY payer, kind "
+        r["late"] = late_fee(r, min(r["paid_at"] or 0, r["pay_at"]))[0] if r["status"] == "paid" else 0     # the days it was charged for
+    payers = db.q("SELECT payer, kind, COUNT(*) n, SUM(CASE WHEN status='paid' AND MIN(paid_at, pay_at)>=due_at+? THEN 1 ELSE 0 END) "
+                  "late, AVG(CASE WHEN status='paid' THEN (MIN(paid_at, pay_at)-issued_at)/? END) days FROM invoices GROUP BY payer, kind "
                   "ORDER BY n DESC LIMIT 20", (DAY, DAY))
-    return render_template("invoices.html", s=s, done=done, payers=payers, terms=terms(), fpct=factor_pct(), now=now)
+    return render_template("invoices.html", s=s, done=done, payers=payers, terms=terms(), fpct=factor_pct(), rate=late_rate(), now=now)
 
 
 @bp.route("/invoices/<int:iid>/factor", methods=["POST"])
